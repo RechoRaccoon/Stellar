@@ -25,7 +25,6 @@ import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
@@ -1126,9 +1125,13 @@ private fun FeedView(
         // Images: this post and the next few — every image of a multi-image
         // post (grid thumbnails and the full-size versions the viewer
         // opens), not just the first.
-        (0..4).mapNotNull { mediaItems.getOrNull(currentIndex + it) }.forEach { item ->
+        // (Full-size versions of a multi-image post's pictures only for
+        // this post and the next: they're only seen once its viewer opens,
+        // and each is far bigger than the tile.)
+        (0..4).forEach { ahead ->
+            val item = mediaItems.getOrNull(currentIndex + ahead) ?: return@forEach
             val urls = buildList {
-                if (item.mediaGroup.size > 1) item.mediaGroup.forEach { g -> add(g.thumbUrl); add(g.mediaUrl) }
+                if (item.mediaGroup.size > 1) item.mediaGroup.forEach { g -> add(g.thumbUrl); if (ahead <= 1) add(g.mediaUrl) }
                 else { if (!item.isVideo) add(item.mediaUrl); add(item.thumbUrl) }
             }
             urls.filter { it.isNotBlank() }.distinct().forEach { url ->
@@ -1577,11 +1580,6 @@ private fun PostContent(
 
     // (A tick when a pinch on the bar locks onto the standard size.)
     val barSnapTap = rememberHapticTap()
-    // Text-only post text selection: the card's text reports whether a
-    // finger is down on the text itself, so the outer gesture below can
-    // tell a selection hold apart from a long-press for the quick-action
-    // wheel. (This Compose version has no SelectionState to hoist.)
-    var downOnCardText by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize()
             .onGloballyPositioned { postBoxRootOrigin = it.positionInRoot() }
@@ -1713,7 +1711,6 @@ private fun PostContent(
                         while (true) {
                             val elapsed = com.mediaviewer.platform.currentTimeMillis() - downTime
                             if (!menuOpen && !longPressFired && !pointerCountEverTwo && !externallyClaimed && !strayed &&
-                                !downOnCardText &&
                                 elapsed >= 450L && abs(stillDx) < 28f && abs(stillDy) < 28f) {
                                 longPressFired = true; haptic(context)
                                 menuCenter = downPos; menuOpen = true
@@ -1886,8 +1883,7 @@ private fun PostContent(
                 } else TextOnlyPostCard(
                     item.text, dominantColor, translationState, onToggleTranslationView,
                     emojiImageUrl = item.textshotImageUrl, emojiAspectRatio = item.aspectRatio,
-                    facets = item.facets,
-                    onTextPress = { downOnCardText = it }
+                    facets = item.facets
                 )
             } else if (item.isVideo && item.videoPlaylistUrl != null) {
                 VideoPlayer(
@@ -2917,11 +2913,7 @@ private fun TextOnlyPostCard(
     emojiImageUrl: String = "",
     emojiAspectRatio: Float? = null,
     /** The post's facets, as posted — custom emoji facets included. */
-    facets: List<kotlinx.serialization.json.JsonElement>? = null,
-    /** Called with true while a finger is down on the card's text itself
-     *  (never consumes), so the post's outer gesture can tell a selection
-     *  hold apart from a long-press for the quick-action wheel. */
-    onTextPress: (Boolean) -> Unit = {}
+    facets: List<kotlinx.serialization.json.JsonElement>? = null
 ) {
     // (Landscape: a card of a comfortable reading width, not the window's.)
     val sideways = rememberLandscape()
@@ -3012,78 +3004,33 @@ private fun TextOnlyPostCard(
                     .padding(horizontal = hPad, vertical = vPad).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                // Selectable, like the text bubble. The outer gesture
-                // stands down for holds on the text itself via the
-                // down-on-text flag (no quick-action wheel); selection
-                // drags claim the pointer, so no post swipe mid-select.
-                val textContent: @Composable () -> Unit = {
-                    if (emojiSpans.isEmpty()) {
-                        Text(
-                            displayText,
-                            color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
-                            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
-                            modifier = (if (toggleable) {
-                                Modifier.clickable(
-                                    indication = null, interactionSource = remember { MutableInteractionSource() },
-                                    onClick = onToggleTranslationView
-                                )
-                            } else Modifier)
-                                .pointerInput(Unit) {
-                                    // Observes only, never consumes: reports
-                                    // whether this finger is down on the text
-                                    // itself, so the outer gesture can tell a
-                                    // selection hold apart from a long-press
-                                    // for the quick-action wheel.
-                                    awaitEachGesture {
-                                        awaitFirstDown(requireUnconsumed = false)
-                                        try {
-                                            onTextPress(true)
-                                            while (true) {
-                                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                                if (event.changes.none { it.pressed }) break
-                                            }
-                                        } finally {
-                                            onTextPress(false)
-                                        }
-                                    }
-                                }
-                        )
-                    } else {
-                        // (DmMessageText falls back to plain text on its own
-                        // when the spans are empty; here they aren't.)
-                        DmMessageText(
-                            displayText, facets,
-                            color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
-                            textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
-                            modifier = (if (toggleable) {
-                                Modifier.clickable(
-                                    indication = null, interactionSource = remember { MutableInteractionSource() },
-                                    onClick = onToggleTranslationView
-                                )
-                            } else Modifier)
-                                .pointerInput(Unit) {
-                                    // Observes only, never consumes: reports
-                                    // whether this finger is down on the text
-                                    // itself, so the outer gesture can tell a
-                                    // selection hold apart from a long-press
-                                    // for the quick-action wheel.
-                                    awaitEachGesture {
-                                        awaitFirstDown(requireUnconsumed = false)
-                                        try {
-                                            onTextPress(true)
-                                            while (true) {
-                                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                                if (event.changes.none { it.pressed }) break
-                                            }
-                                        } finally {
-                                            onTextPress(false)
-                                        }
-                                    }
-                                }
-                        )
-                    }
+                if (emojiSpans.isEmpty()) {
+                    Text(
+                        displayText,
+                        color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
+                        fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                        modifier = if (toggleable) {
+                            Modifier.clickable(
+                                indication = null, interactionSource = remember { MutableInteractionSource() },
+                                onClick = onToggleTranslationView
+                            )
+                        } else Modifier
+                    )
+                } else {
+                    // (DmMessageText falls back to plain text on its own
+                    // when the spans are empty; here they aren't.)
+                    DmMessageText(
+                        displayText, facets,
+                        color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
+                        textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
+                        modifier = if (toggleable) {
+                            Modifier.clickable(
+                                indication = null, interactionSource = remember { MutableInteractionSource() },
+                                onClick = onToggleTranslationView
+                            )
+                        } else Modifier
+                    )
                 }
-                SelectionContainer { textContent() }
             }
         }
     }
@@ -3302,27 +3249,20 @@ private fun AuthorRow(
  *  (so the post never sees it): a clear horizontal swipe is claimed — so the
  *  bubble's own tap/scroll don't also fire — and handed to [onSwipe] with its
  *  total distance, exactly like a swipe anywhere else on the post. */
-private fun Modifier.horizontalSwipeWatcher(onSwipe: (Float) -> Unit, holdCancelsSwipe: Boolean = false): Modifier = this.pointerInput(Unit) {
+private fun Modifier.horizontalSwipeWatcher(onSwipe: (Float) -> Unit): Modifier = this.pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var totalX = 0f; var totalY = 0f
         var claimed = false
         var vertical = false
-        var held = false
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (!change.pressed) break
             val d = change.positionChange()
             totalX += d.x; totalY += d.y
-            if (!claimed && !vertical && !held) {
-                // A drag that only starts after a hold is a selection drag
-                // (or another hold gesture), not a swipe: the text bubble's
-                // selection holds the pointer first, so a swipe must not
-                // steal it mid-selection. Other watchers keep the old
-                // behavior (holdCancelsSwipe = false).
-                if (holdCancelsSwipe && change.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) held = true
-                else if (abs(totalX) > viewConfiguration.touchSlop && abs(totalX) > abs(totalY) * 1.2f) claimed = true
+            if (!claimed && !vertical) {
+                if (abs(totalX) > viewConfiguration.touchSlop && abs(totalX) > abs(totalY) * 1.2f) claimed = true
                 else if (abs(totalY) > viewConfiguration.touchSlop) vertical = true
             }
             if (claimed) change.consume()
@@ -3389,20 +3329,11 @@ private fun PostTextBubble(
     val bubbleModifier = modifier
         .tipAnchor("tl.text")
         .clip(shape)
-        .horizontalSwipeWatcher(onHorizontalSwipe, holdCancelsSwipe = true)
+        .horizontalSwipeWatcher(onHorizontalSwipe)
         .clickable(
             indication = null, interactionSource = remember { MutableInteractionSource() },
             onClick = onToggle
         )
-
-    // Only the visible copy is selectable: the bubble lays out both the
-    // one-line and the full text at once (cross-fading between them), so
-    // wrapping both would register the invisible copy for selection too.
-    @Composable
-    fun Selectable(whenSelected: Boolean, content: @Composable () -> Unit) {
-        if (whenSelected) SelectionContainer { content() }
-        else content()
-    }
 
     @Composable
     fun Body() {
@@ -3419,25 +3350,21 @@ private fun PostTextBubble(
                 Crossfade(text, animationSpec = tween(260), label = "bubbleTextOne") { t ->
                     // Custom emoji draw as pictures, as in DMs — never
                     // over the folder prompt (its text isn't the post's).
-                    Selectable(!expanded) {
-                        DmMessageText(
-                            t, if (t == centeredText) null else facets,
-                            color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
-                            modifier = Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
-                        )
-                    }
+                    DmMessageText(
+                        t, if (t == centeredText) null else facets,
+                        color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
+                        modifier = Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
+                    )
                 }
                 Crossfade(text, animationSpec = tween(260), label = "bubbleTextFull") { t ->
                     Column(Modifier.fillMaxWidth()) {
-                        Selectable(expanded) {
-                            DmMessageText(
-                                t, if (t == centeredText) null else facets,
-                                color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
-                            )
-                        }
+                        DmMessageText(
+                            t, if (t == centeredText) null else facets,
+                            color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
+                        )
                         if (stats != null && t != centeredText) PostStatsRow(stats, style)
                     }
                 }

@@ -19,3 +19,14 @@ expect val PlatformContext.coilContext: coil3.PlatformContext
 /** A QR code's module grid (true = dark), no quiet zone, high error
  *  correction. ZXing on Android; [com.mediaviewer.util.QrEncoder] on iOS. */
 expect fun qrModuleMatrix(content: String): Array<BooleanArray>
+
+/**
+ * A colour sample's own small picture: decoded at exactly [size] px and
+ * cached under its own key. Before, a sample shared the memory-cache entry
+ * of the picture itself, so it either replaced the full picture on screen
+ * with a 16 px one (which then had to be decoded again) or was handed the
+ * full-size picture and read every one of its millions of pixels.
+ */
+fun coil3.request.ImageRequest.Builder.sampleOnly(url: String, size: Int): coil3.request.ImageRequest.Builder =
+    precision(coil3.size.Precision.EXACT)
+        .memoryCacheKey("stellar-sample:$size:$url")

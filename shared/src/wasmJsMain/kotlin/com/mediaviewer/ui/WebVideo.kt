@@ -223,7 +223,12 @@ private fun createVideo(url: String, muted: Boolean): JsAny = js("""(() => {
     v.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;object-fit:contain;background:#000;display:none';
     const isHls = /\.m3u8(\?|$)/i.test(url);
     if (isHls && !v.canPlayType('application/vnd.apple.mpegurl') && globalThis.Hls && globalThis.Hls.isSupported()) {
-        const hls = new globalThis.Hls({ capLevelToPlayerSize: true, maxBufferLength: 20 });
+        // backBufferLength: hls.js keeps every second already played by
+        // default — a looping video's memory grew for as long as it played.
+        const hls = new globalThis.Hls({
+            capLevelToPlayerSize: true, maxBufferLength: 20, maxMaxBufferLength: 30,
+            maxBufferSize: 20 * 1000 * 1000, backBufferLength: 8
+        });
         hls.loadSource(url);
         hls.attachMedia(v);
         v.__hls = hls;

@@ -43,6 +43,9 @@ object ImageLoading {
         val app = context.applicationContext
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val lowRam = am?.isLowRamDevice == true
+        // Pictures are never decoded bigger than this screen.
+        val metrics = app.resources.displayMetrics
+        ImageSizeCap.maxSide = maxOf(metrics.widthPixels, metrics.heightPixels).coerceIn(1280, 2560)
         SingletonImageLoader.setSafe {
             val dispatcher = Dispatcher().apply {
                 maxRequests = 48
@@ -61,10 +64,13 @@ object ImageLoading {
             ImageLoader.Builder(app)
                 // Coil 3 ignores servers' Cache-Control by default (the
                 // equivalent of Coil 2's respectCacheHeaders(false)).
-                .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+                .components {
+                    add(ImageSizeCap)
+                    add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+                }
                 .memoryCache {
                     MemoryCache.Builder()
-                        .maxSizePercent(app, if (lowRam) 0.2 else 0.3)
+                        .maxSizePercent(app, if (lowRam) 0.15 else 0.25)
                         .build()
                 }
                 .diskCache {

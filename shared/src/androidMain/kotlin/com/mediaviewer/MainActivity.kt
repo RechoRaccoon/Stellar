@@ -311,6 +311,17 @@ class MainActivity : ComponentActivity() {
         com.mediaviewer.worker.StellarNotificationScheduler.appInForeground = false
     }
 
+    // The system is short of memory: let go of what can be rebuilt (Coil
+    // trims its own picture cache), rather than be closed for holding it.
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            com.mediaviewer.util.MemoryPressure.release()
+            com.mediaviewer.ui.FeedVideos.releaseIdle()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         // Re-assert immersive mode: the system can bring the status/nav bars

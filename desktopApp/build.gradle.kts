@@ -34,6 +34,17 @@ compose.desktop {
         mainClass = "com.mediaviewer.desktop.MainKt"
         jvmArgs += listOf(
             "-Xmx2g",
+            // Memory back to the system when it isn't needed. Pictures and
+            // fonts live outside the Java heap (in Skia) and are only freed
+            // once a garbage collection notices nothing uses them; with a
+            // 2 GB heap that could take a very long time, so the app's
+            // memory just kept climbing. A collection every 20 s while
+            // idle, and a heap that shrinks back, keep it down.
+            "-XX:+UseG1GC",
+            "-XX:G1PeriodicGCInterval=20000",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=30",
+            "-XX:+UseStringDeduplication",
             // Crisp text on high-DPI Windows screens.
             "-Dsun.java2d.uiScale.enabled=true",
         )

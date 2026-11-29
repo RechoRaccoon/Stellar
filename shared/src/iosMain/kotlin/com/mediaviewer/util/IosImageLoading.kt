@@ -55,11 +55,17 @@ object IosImageLoading {
             ImageLoader.Builder(context)
                 .components {
                     add(BlockedHostsImageInterceptor)
+                    add(ImageSizeCap)
                     // Picked photos/videos are IosUri("file://…").
                     add(IosUriMapper)
                     add(KtorNetworkFetcherFactory(httpClient = client))
                 }
-                .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+                .memoryCache {
+                    // A fixed budget, not a share of the phone's RAM: iOS
+                    // stops an app long before a quarter of the RAM is its
+                    // pictures alone.
+                    MemoryCache.Builder().maxSizeBytes(128L * 1024 * 1024).build()
+                }
                 .diskCache {
                     DiskCache.Builder()
                         .directory((IosPaths.cacheDir() + "/image_cache").toPath())
@@ -67,6 +73,18 @@ object IosImageLoading {
                         .build()
                 }
                 .build()
+        }
+        // iOS's memory warning: drop the pictures held in memory (they come
+        // back from the disk cache) and anything else that can be rebuilt,
+        // instead of being closed by the system for holding on to them.
+        platform.Foundation.NSNotificationCenter.defaultCenter.addObserverForName(
+            platform.UIKit.UIApplicationDidReceiveMemoryWarningNotification,
+            null,
+            platform.Foundation.NSOperationQueue.mainQueue
+        ) { _ ->
+            runCatching { SingletonImageLoader.get(PlatformContext.INSTANCE).memoryCache?.clear() }
+            MemoryPressure.release()
+            com.mediaviewer.ui.FeedVideos.releaseIdle()
         }
         IosImagePreloader.preload = { urls ->
             val ctx = PlatformContext.INSTANCE
