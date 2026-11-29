@@ -1556,7 +1556,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             } else {
                 currentDominantColor
             }
-            CameraNotchButton(
+            // (Only with Dev Tools → Enable Camera/VRM Features on.)
+            if (com.mediaviewer.util.UiToggles.devCameraVrm) CameraNotchButton(
                 liquidGlass = liquidGlass,
                 tint = notchTint,
                 interactive = notchInteractive,

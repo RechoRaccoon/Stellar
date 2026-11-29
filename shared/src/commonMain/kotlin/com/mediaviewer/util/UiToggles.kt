@@ -45,6 +45,7 @@ object UiToggles {
     private const val KEY_HUB_DIVIDER_HEADERS = "hub_divider_headers"
     private const val KEY_HUB_HEADER_LINES = "hub_header_lines"
     private const val KEY_DEV_GRADIENT_BUTTONS = "dev_gradient_buttons"
+    private const val KEY_DEV_CAMERA_VRM = "dev_camera_vrm"
     private const val KEY_STATUS_AMOUNT = "status_amount_" // + unit name
     private const val KEY_STATUS_UNIT = "status_unit"
     // Override App Colors is saved per signed-in account: these are the old
@@ -302,6 +303,15 @@ object UiToggles {
         prefs?.edit()?.putBoolean(KEY_DEV_GRADIENT_BUTTONS, on)?.apply()
     }
 
+    /** Dev Tools → Enable Camera/VRM Features: the Camera and VRM pages (the
+     *  button around the camera notch) are off unless this is on. */
+    var devCameraVrm by mutableStateOf(false)
+        private set
+    fun updateDevCameraVrm(on: Boolean) {
+        devCameraVrm = on
+        prefs?.edit()?.putBoolean(KEY_DEV_CAMERA_VRM, on)?.apply()
+    }
+
     /** Landscape: how big the Hub's rows are (the Hub Size slider). */
     var hubScale by mutableStateOf(1f)
         private set
@@ -512,6 +522,7 @@ object UiToggles {
         hubDividerHeaders = p.getBoolean(KEY_HUB_DIVIDER_HEADERS, !leftTitles)
         hubHeaderLines = p.getBoolean(KEY_HUB_HEADER_LINES, false)
         devGradientButtons = p.getBoolean(KEY_DEV_GRADIENT_BUTTONS, false)
+        devCameraVrm = p.getBoolean(KEY_DEV_CAMERA_VRM, false)
         overrideDid = p.getString(KEY_OVERRIDE_ACTIVE_DID, null) ?: ""
         loadOverride(p, overrideDid)
         devToolsUnlocked = p.getBoolean(KEY_DEV_TOOLS_UNLOCKED, false)

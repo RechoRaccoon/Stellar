@@ -2494,9 +2494,9 @@ private fun PostContent(
                 anchorSize = repostButtonSize,
                 containerRootOrigin = postBoxRootOrigin,
                 actions = listOf(
-                    BubbleAction("Quote Repost", icon = Icons.Default.FormatQuote, iconTint = if (item.isQuoteReposted) vividAccent(dominantColor) else null) { onQuoteRepost() },
                     BubbleAction(if (item.isReposted) "Undo Repost" else "Repost", icon = Icons.Default.Repeat,
-                        iconTint = if (item.isReposted) vividAccent(dominantColor) else null) { onToggleRepost() }
+                        iconTint = if (item.isReposted) vividAccent(dominantColor) else null) { onToggleRepost() },
+                    BubbleAction("Quote Repost", icon = Icons.Default.FormatQuote, iconTint = if (item.isQuoteReposted) vividAccent(dominantColor) else null) { onQuoteRepost() }
                 ),
                 liquidGlass = liquidGlass, tint = dominantColor, backdrop = glassBackdrop,
                 onDismissRequest = { repostMenuExpanded = false },

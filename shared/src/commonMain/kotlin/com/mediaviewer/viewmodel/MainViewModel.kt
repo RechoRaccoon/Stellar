@@ -1688,6 +1688,8 @@ class MainViewModel(
     }
 
     fun openVrmMode() {
+        // Off unless Dev Tools → Enable Camera/VRM Features is on.
+        if (!com.mediaviewer.util.UiToggles.devCameraVrm) return
         closeAllPagesForCapture(keepComposer = false)
         // Opened from the posting page's notch bubble: VRM mode replaces the
         // posting page rather than stacking on top of it (a capture taken in
@@ -1705,6 +1707,7 @@ class MainViewModel(
     val cameraModeOpen: StateFlow<Boolean> = _cameraModeOpen
     private var cameraOpenedFromComposer = false
     fun openCameraMode() {
+        if (!com.mediaviewer.util.UiToggles.devCameraVrm) return
         cameraOpenedFromComposer = _composePostOpen.value
         closeAllPagesForCapture(keepComposer = cameraOpenedFromComposer)
         _cameraModeOpen.value = true

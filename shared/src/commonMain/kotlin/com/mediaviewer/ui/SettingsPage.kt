@@ -1659,6 +1659,11 @@ internal fun SettingsPageContent(
                     "FPS Overlay", com.mediaviewer.util.UiToggles.debugOverlay,
                     { com.mediaviewer.util.UiToggles.updateDebugOverlay(it) }, liquidGlass, tint, backdrop
                 )
+                // The Camera and VRM pages (the button around the camera notch).
+                ToggleBubble(
+                    "Enable Camera/VRM Features", com.mediaviewer.util.UiToggles.devCameraVrm,
+                    { com.mediaviewer.util.UiToggles.updateDevCameraVrm(it) }, liquidGlass, tint, backdrop
+                )
                 // Glass Theme + its Background/Outline dials + the highlight toggle
                 // share one bubble; none of the rows inside draws its own outline.
                 SettingsBubble(liquidGlass, tint, backdrop) {
