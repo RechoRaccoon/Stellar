@@ -1,8 +1,8 @@
 import Foundation
 import UIKit
 import Shared
-#if canImport(OnnxRuntimeBindings)
-import OnnxRuntimeBindings
+#if canImport(onnxruntime_objc)
+import onnxruntime_objc
 #endif
 
 /// AI Tagging on iOS: runs the same model file Android uses
@@ -15,7 +15,7 @@ final class StellarTagger: NSObject, IosTagger, URLSessionDownloadDelegate {
     /// Loading and running the model happen here, one job at a time.
     private let work = DispatchQueue(label: "stellar.tagger", qos: .userInitiated)
 
-    #if canImport(OnnxRuntimeBindings)
+    #if canImport(onnxruntime_objc)
     private var env: ORTEnv?
     private var session: ORTSession?
     private var inputName = ""
@@ -24,7 +24,7 @@ final class StellarTagger: NSObject, IosTagger, URLSessionDownloadDelegate {
     private var loaded = false
 
     func isAvailable() -> Bool {
-        #if canImport(OnnxRuntimeBindings)
+        #if canImport(onnxruntime_objc)
         return true
         #else
         return false
@@ -115,7 +115,7 @@ final class StellarTagger: NSObject, IosTagger, URLSessionDownloadDelegate {
     func isLoaded() -> Bool { loaded }
 
     func load(modelPath: String, onDone: @escaping (String?) -> Void) {
-        #if canImport(OnnxRuntimeBindings)
+        #if canImport(onnxruntime_objc)
         work.async {
             if self.loaded { onDone(nil); return }
             do {
@@ -146,7 +146,7 @@ final class StellarTagger: NSObject, IosTagger, URLSessionDownloadDelegate {
     }
 
     func unload() {
-        #if canImport(OnnxRuntimeBindings)
+        #if canImport(onnxruntime_objc)
         work.async {
             self.loaded = false
             self.session = nil
@@ -156,7 +156,7 @@ final class StellarTagger: NSObject, IosTagger, URLSessionDownloadDelegate {
     }
 
     func tag(imagePath: String, minScore: Float, onResult: @escaping ([KotlinInt]?, [KotlinFloat]?) -> Void) {
-        #if canImport(OnnxRuntimeBindings)
+        #if canImport(onnxruntime_objc)
         work.async {
             guard let session = self.session,
                   let image = UIImage(contentsOfFile: imagePath),
