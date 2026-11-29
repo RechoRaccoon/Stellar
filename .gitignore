@@ -22,3 +22,7 @@ captures/
 /androidApp/release/
 # Copied in by the iOS workflow
 /iosApp/compose-resources
+# Made by `pod install` in the iOS workflow
+/iosApp/Pods
+/iosApp/Podfile.lock
+/iosApp/iosApp.xcworkspace

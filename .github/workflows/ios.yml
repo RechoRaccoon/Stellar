@@ -60,13 +60,6 @@ jobs:
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.gradle.kts', 'shared/build.gradle.kts', 'gradle.properties') }}
           restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-
 
-      # The release link needs a big heap: 10 GB of the Intel Mac's 14
-      # (6 GB, the gradle.properties default, on a 7 GB macos-15).
-      - name: Build Kotlin framework (iPhone)
-        run: |
-          if [ "$(uname -m)" = "x86_64" ]; then HEAP=10g; else HEAP=6g; fi
-          gradle :shared:linkReleaseFrameworkIosArm64 --stacktrace "-Dorg.gradle.jvmargs=-Xmx$HEAP -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
-
       # Compose Multiplatform reads fonts/images from the app bundle's
       # compose-resources folder (Res.font.audiowide, the Stellar logo…).
       - name: Copy Compose resources into the app
@@ -82,9 +75,23 @@ jobs:
           brew install xcodegen
           cd iosApp && xcodegen generate
 
+      # ONNX Runtime for AI Tagging (see iosApp/Podfile). Makes
+      # iosApp.xcworkspace, which is what gets built below. Done before the
+      # hour-long Kotlin build, so a failed download shows up in minutes.
+      - name: Install CocoaPods dependencies
+        run: |
+          cd iosApp && pod install
+
+      # The release link needs a big heap: 10 GB of the Intel Mac's 14
+      # (6 GB, the gradle.properties default, on a 7 GB macos-15).
+      - name: Build Kotlin framework (iPhone)
+        run: |
+          if [ "$(uname -m)" = "x86_64" ]; then HEAP=10g; else HEAP=6g; fi
+          gradle :shared:linkReleaseFrameworkIosArm64 --stacktrace "-Dorg.gradle.jvmargs=-Xmx$HEAP -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+
       - name: Build unsigned device app (.ipa)
         run: |
-          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp \
+          xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build

@@ -1,0 +1,10 @@
+# ONNX Runtime (Microsoft, MIT licence): runs the AI Tagging model on the
+# device, the same model file Android uses. The iOS workflow runs
+# `pod install` here after `xcodegen generate`, then builds the workspace.
+platform :ios, '16.0'
+project 'iosApp.xcodeproj'
+use_frameworks! :linkage => :static
+
+target 'iosApp' do
+  pod 'onnxruntime-objc', '~> 1.19'
+end
