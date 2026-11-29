@@ -1713,8 +1713,15 @@ private fun AtProtocolPageContent(
         val scanRowId = if (showScanIntro) enabledRows.firstOrNull {
             it.id == com.mediaviewer.util.HubLayout.BLOGS || it.id == com.mediaviewer.util.HubLayout.REVIEWS
         }?.id else null
-        // (Keyed by place too, so two rows can never share a key.)
-        items(enabledRows.size, key = { i -> "$i:${enabledRows[i].id}" }) { i ->
+        // Keyed by each row's own id, so a row scrolled off screen and back
+        // keeps its sideways position (saved by the list) even after rows
+        // are turned on or off; a repeated id gets a count so no two rows
+        // ever share a key.
+        val rowKeys = run {
+            val seen = HashMap<String, Int>()
+            enabledRows.map { r -> val n = seen.getOrElse(r.id) { 0 }; seen[r.id] = n + 1; if (n == 0) r.id else "${r.id}#$n" }
+        }
+        items(enabledRows.size, key = { i -> rowKeys[i] }) { i ->
             val row = enabledRows[i]
             when (row.id) {
                 // (Landscape: these two are in the side list.)

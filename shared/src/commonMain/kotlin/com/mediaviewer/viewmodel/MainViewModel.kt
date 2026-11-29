@@ -699,13 +699,29 @@ class MainViewModel(
     private val _profileOverlay = ProfileOverlayFlow(MutableStateFlow(null))
 
     /** Profiles kept open under the one showing (see openProfile). */
-    private val PROFILE_CHAIN_MAX = 8
+    private val PROFILE_CHAIN_MAX = 20
+    /** How many of those stay exactly as they were; deeper ones are kept
+     *  light (see [lightened]). */
+    private val PROFILE_CHAIN_FULL = 3
 
-    /** This profile with at most [depth] of the profiles under it. */
-    private fun ProfileOverlayState.keepingParents(depth: Int): ProfileOverlayState {
-        val p = parent ?: return this
-        return if (depth <= 0) copy(parent = null) else copy(parent = p.keepingParents(depth - 1))
+    /** This profile with at most [depth] of the profiles under it; those
+     *  past [PROFILE_CHAIN_FULL] levels down are [lightened]. */
+    private fun ProfileOverlayState.keepingParents(depth: Int, level: Int = 0): ProfileOverlayState {
+        val self = if (level > PROFILE_CHAIN_FULL) lightened() else this
+        val p = parent ?: return self
+        return if (depth <= 0) self.copy(parent = null) else self.copy(parent = p.keepingParents(depth - 1, level + 1))
     }
+
+    /** A profile further back in the chain, kept light: the tab you were on
+     *  stays whole (so going back lands exactly where you were), the others
+     *  keep only their first posts and load again when opened (as a tab
+     *  seeded from the cache does). */
+    private fun ProfileOverlayState.lightened(): ProfileOverlayState = copy(
+        tabStates = tabStates.mapValues { (tab, st) ->
+            if (tab == selectedTab || st.items.size <= 30 || st.loading) st
+            else st.copy(items = st.items.take(30), cursor = null, fromCache = true)
+        }
+    )
     val profileOverlay: StateFlow<ProfileOverlayState?> = _profileOverlay
 
     // ── Own profile preview (for the Settings "Profile" button) ────────────────
