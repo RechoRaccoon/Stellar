@@ -1197,8 +1197,10 @@ private fun FeedView(
     DisposableEffect(Unit) { onDispose { FeedVideos.releaseIdle() } }
 
     Box(
-        Modifier.fillMaxSize().background(OledBlack)
-
+        Modifier.fillMaxSize()
+            // Not drawn while a full-screen page covers it (see PageCover).
+            .drawWithContent { if (!PageCover.covered) drawContent() }
+            .background(OledBlack)
     ) {
         if (isLoading && currentItem == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 1.5.dp)

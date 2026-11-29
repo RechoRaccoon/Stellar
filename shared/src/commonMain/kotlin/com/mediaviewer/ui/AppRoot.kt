@@ -695,6 +695,15 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // inside MainFeedScreen isn't preserved across this — an
         // acceptable trade for a screen whose whole point is to run VRM
         // tracking/rendering as smoothly as possible.
+        // A full-screen page over the feed (see PageCover): set once it has
+        // finished opening, cleared as soon as it starts to close.
+        val dmCovering by viewModel.dmHiddenBehindFeed.collectAsState()
+        val coverWanted = (profileOverlay?.let { !it.hidden } == true && profileRevealArmed) ||
+            searchOpen || (dmInboxOpen && !dmCovering) || inboxOpen
+        LaunchedEffect(coverWanted) {
+            if (coverWanted) { kotlinx.coroutines.delay(600); PageCover.covered = true }
+            else PageCover.covered = false
+        }
         if (!vrmModeOpen) {
         MainFeedScreen(
             subImageIndices           = subImageIndices,
