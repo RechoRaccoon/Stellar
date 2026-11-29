@@ -1174,7 +1174,9 @@ class MainViewModel(
         val snippet: String,
         val thumbUrl: String?,
         val indexedAt: String,
-        val isRead: Boolean
+        val isRead: Boolean,
+        /** Likes/reposts: the post itself, drawn as a tile at the card's right. */
+        val preview: MediaItem? = null
     )
     private val _inboxOpen = MutableStateFlow(false)
     val inboxOpen: StateFlow<Boolean> = _inboxOpen
@@ -1352,6 +1354,12 @@ class MainViewModel(
             did = a.did, handle = a.handle, displayName = a.displayName?.takeIf { it.isNotBlank() } ?: a.handle, avatarUrl = a.avatar
         )
         fun recordText(n: BskyNotification) = runCatching { n.record?.asJsonObject?.get("text")?.asString }.getOrNull().orEmpty()
+        // A like or repost of your repost points at the repost (reasonSubject);
+        // the post itself is the like/repost record's own subject.
+        fun subjectUri(n: BskyNotification): String? =
+            if (n.reason.endsWith("-via-repost")) runCatching { n.record?.asJsonObject?.getAsJsonObject("subject")?.get("uri")?.asString }.getOrNull()
+                ?: n.reasonSubject
+            else n.reasonSubject
         val groupable = setOf("like", "repost", "follow", "like-via-repost", "repost-via-repost", "starterpack-joined")
         // Consecutive notifications of the same kind about the same post
         // become one row, like Bluesky's own list.
@@ -1363,7 +1371,7 @@ class MainViewModel(
             } else groups.add(mutableListOf(n))
         }
         // The posts likes/reposts are about — one batched lookup.
-        val subjectUris = groups.mapNotNull { g -> g.first().takeIf { it.reason in groupable && it.reason != "follow" }?.reasonSubject }
+        val subjectUris = groups.mapNotNull { g -> g.first().takeIf { it.reason in groupable && it.reason != "follow" }?.let(::subjectUri) }
             .filter { it.contains("app.bsky.feed.post") }
         val missing = subjectUris.distinct().filterNot { inboxPostCache.containsKey(it) }
         if (fetchMissing && missing.isNotEmpty()) {
@@ -1372,7 +1380,8 @@ class MainViewModel(
         val posts: Map<String, BskyPost> = inboxPostCache
         return groups.map { g ->
             val first = g.first()
-            val subject = first.reasonSubject?.let { posts[it] }
+            val subjectUri = subjectUri(first)?.takeIf { it.contains("app.bsky.feed.post") }
+            val subject = subjectUri?.let { posts[it] }
             val isPostAbout = first.reason in setOf("reply", "mention", "quote", "subscribed-post")
             val thumb = subject?.embed?.let { e ->
                 e.images?.firstOrNull()?.thumb ?: e.items?.firstOrNull()?.thumb ?: e.thumbnail
@@ -1381,11 +1390,12 @@ class MainViewModel(
                 key = first.uri + "|" + first.reason,
                 reason = first.reason,
                 authors = g.map { author(it.author) }.distinctBy { it.did },
-                postUri = if (isPostAbout) first.uri else first.reasonSubject?.takeIf { it.contains("app.bsky.feed.post") },
+                postUri = if (isPostAbout) first.uri else subjectUri,
                 snippet = if (isPostAbout) recordText(first) else subject?.record?.text.orEmpty(),
                 thumbUrl = thumb,
                 indexedAt = first.indexedAt,
-                isRead = g.all { it.isRead }
+                isRead = g.all { it.isRead },
+                preview = if (first.reason.startsWith("like") || first.reason.startsWith("repost")) subject?.let { bskyRepo.postPreviewItem(it) } else null
             )
         }
     }

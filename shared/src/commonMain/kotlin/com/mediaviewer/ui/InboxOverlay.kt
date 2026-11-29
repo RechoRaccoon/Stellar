@@ -246,11 +246,14 @@ private fun InboxCard(
                 else Modifier.clip(shape).background(lerp(Color(0xFF16161B), tint, 0.18f))
             )
             .then(if (unread) Modifier.border(1.2.dp, lerp(tint, Color.White, 0.25f).copy(alpha = 0.9f), shape) else Modifier)
+            // The card opens the post it's about; only the avatars open
+            // whoever it's from (a follow has no post, so it opens them).
             .clickable {
                 val uri = item.postUri
                 if (uri != null) onOpenPost(uri) else onOpenProfile(lead)
             }
-            .padding(12.dp)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             // Who: up to six overlapping avatars.
@@ -289,7 +292,7 @@ private fun InboxCard(
                 },
                 color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
-            if (item.snippet.isNotBlank() || item.thumbUrl != null) {
+            if (item.preview == null && (item.snippet.isNotBlank() || item.thumbUrl != null)) {
                 Spacer(Modifier.height(6.dp))
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.22f)).padding(8.dp),
@@ -310,6 +313,13 @@ private fun InboxCard(
                     }
                 }
             }
+        }
+        // Likes and reposts: the post itself, at the far right.
+        val preview = item.preview
+        val uri = item.postUri
+        if (preview != null && uri != null) {
+            Spacer(Modifier.width(10.dp))
+            HubPostTile(preview, tint, liquidGlass, height = 64.dp, onClick = { onOpenPost(uri) })
         }
     }
 }
