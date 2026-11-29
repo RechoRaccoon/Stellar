@@ -319,7 +319,10 @@ private fun InboxCard(
         val uri = item.postUri
         if (preview != null && uri != null) {
             Spacer(Modifier.width(10.dp))
-            HubPostTile(preview, tint, liquidGlass, height = 64.dp, onClick = { onOpenPost(uri) })
+            // (No hold-to-select here: a tap on it always opens the post.)
+            androidx.compose.runtime.CompositionLocalProvider(LocalPostSelectable provides false) {
+                HubPostTile(preview, tint, liquidGlass, height = 64.dp, onClick = { onOpenPost(uri) })
+            }
         }
     }
 }
