@@ -767,6 +767,10 @@ class BlueskyRepository {
     suspend fun replyRootOf(token: String, myDid: String, uri: String): BskyRef? =
         getPostsByUri(token, myDid, listOf(uri))[uri]?.record?.reply?.root?.takeIf { it.uri.isNotBlank() && it.uri != uri }
 
+    /** A post already fetched, as the tile the app draws for it (the Inbox's
+     *  preview of a liked/reposted post): its first picture, or its text. */
+    fun postPreviewItem(post: BskyPost): MediaItem? = parseFeedItemSafe(BskyFeedItem(post = post)).firstOrNull()
+
     suspend fun getPostItems(token: String, myDid: String, uris: List<String>): List<MediaItem> {
         val byUri = getPostsByUri(token, myDid, uris)
         return uris.mapNotNull { byUri[it] }.flatMap { parseFeedItemSafe(BskyFeedItem(post = it)) }
