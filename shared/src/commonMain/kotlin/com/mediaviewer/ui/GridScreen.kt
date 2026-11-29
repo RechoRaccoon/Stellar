@@ -54,6 +54,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -322,15 +323,19 @@ fun GridScreen(
 
     // Paging: ask for more once the last dozen tiles come into view (the
     // old masonry asked on every composition, so it kept loading forever).
-    LaunchedEffect(gridState, isLoading, matched.size) {
+    // While the end stays in view, it keeps asking now and then (a page
+    // that failed, or came back with nothing to show, used to be the last
+    // one ever asked for: the grid simply stopped). Asking while a page is
+    // already on its way does nothing.
+    LaunchedEffect(gridState, isLoading, matched.size, items.size) {
         if (isLoading) return@LaunchedEffect
         // A sub-tab with nothing matching on the loaded pages yet: keep paging.
-        if (matched.isEmpty() && items.isNotEmpty()) { onLoadMore(); return@LaunchedEffect }
+        if (matched.isEmpty() && items.isNotEmpty()) { keepAskingForMore(onLoadMore); return@LaunchedEffect }
         snapshotFlow {
             val info = gridState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
             info.totalItemsCount > 0 && last >= info.totalItemsCount - 30
-        }.distinctUntilChanged().filter { it }.collect { onLoadMore() }
+        }.distinctUntilChanged().collectLatest { nearEnd -> if (nearEnd) keepAskingForMore(onLoadMore) }
     }
 
     // Live glass backdrop: this page's background AND its scrolling posts,
@@ -835,5 +840,16 @@ internal fun SentByTileOverlay(
         } else {
             Box(bubbleModifier.clip(shape).background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.CenterStart, content = content)
         }
+    }
+}
+
+/** Calls [loadMore] now and again after 2, 4, 8… (at most 30) seconds,
+ *  until cancelled — by more posts arriving or the end leaving the view. */
+internal suspend fun keepAskingForMore(loadMore: () -> Unit) {
+    var wait = 2_000L
+    while (true) {
+        loadMore()
+        kotlinx.coroutines.delay(wait)
+        wait = (wait * 2).coerceAtMost(30_000L)
     }
 }

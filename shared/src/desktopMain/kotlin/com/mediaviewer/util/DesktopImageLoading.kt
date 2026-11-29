@@ -38,17 +38,24 @@ object DesktopImageLoading {
     fun install() {
         if (installed) return
         installed = true
+        // Big monitors show pictures larger than a phone does.
+        ImageSizeCap.maxSide = 2560
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .components {
                     add(BlockedHostsImageInterceptor)
+                    add(ImageSizeCap)
                     // The app's own files ("file:///C:/…" on Windows too).
                     add(LocalFileMapper)
                     add(DesktopUriMapper)
                     add(LocalFileFetcher.Factory)
                     add(OkHttpNetworkFetcherFactory(callFactory = { DesktopHttpClients.downloadClient }))
                 }
-                .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+                .memoryCache {
+                    // A fixed budget: a share of the JVM heap says nothing
+                    // about how much native memory Skia's pixels may use.
+                    MemoryCache.Builder().maxSizeBytes(256L * 1024 * 1024).build()
+                }
                 .diskCache {
                     DiskCache.Builder()
                         .directory(File(DesktopPaths.cacheDir, "image_cache").toOkioPath())

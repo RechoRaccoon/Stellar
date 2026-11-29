@@ -10,7 +10,7 @@ import com.mediaviewer.platform.PlatformContext
 
 actual suspend fun sampleAverageColor(context: PlatformContext, url: String, size: Int): Color? {
     val loader = SingletonImageLoader.get(context)
-    val request = ImageRequest.Builder(context).data(url).size(size, size).allowHardware(false).build()
+    val request = ImageRequest.Builder(context).data(url).size(size, size).sampleOnly(url, size).allowHardware(false).build()
     val bmp = (loader.execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
     var r = 0L; var g = 0L; var b = 0L; var n = 0
     for (x in 0 until bmp.width) for (y in 0 until bmp.height) {
@@ -23,7 +23,7 @@ actual suspend fun sampleAverageColor(context: PlatformContext, url: String, siz
 
 actual suspend fun samplePixels(context: PlatformContext, url: String, size: Int): IntArray? {
     val loader = SingletonImageLoader.get(context)
-    val request = ImageRequest.Builder(context).data(url).size(size, size).allowHardware(false).build()
+    val request = ImageRequest.Builder(context).data(url).size(size, size).sampleOnly(url, size).allowHardware(false).build()
     val bmp = (loader.execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
     if (bmp.width <= 0 || bmp.height <= 0) return null
     val out = IntArray(bmp.width * bmp.height)

@@ -330,7 +330,19 @@ class MainViewModel(
     val currentIndex: StateFlow<Int> = _currentIndex
 
     private var feedCursor: String?  = null
-    private var isLoadingMore        = false
+    // Set by whoever starts a page load *before* it launches (not inside
+    // the launched coroutine): two quick "load more" calls used to both see
+    // it false and fetch the same page twice, doubling posts.
+    @kotlin.concurrent.Volatile private var isLoadingMore = false
+    @kotlin.concurrent.Volatile private var e621LoadingMore = false
+
+    /** [current] followed by the posts of [page] it doesn't have yet. */
+    private fun appendNew(current: List<MediaItem>, page: List<MediaItem>): List<MediaItem> {
+        if (page.isEmpty()) return current
+        val known = current.mapTo(HashSet(current.size * 2)) { it.id }
+        val fresh = page.filter { known.add(it.id) }
+        return if (fresh.isEmpty()) current else current + fresh
+    }
     /** Bumped by every feed reset/switch — see loadFeed. */
     @kotlin.concurrent.Volatile private var feedLoadGeneration = 0
 
@@ -532,8 +544,23 @@ class MainViewModel(
                         .take(profileTabCache.size - PROFILE_TAB_CACHE_MAX_ENTRIES).map { it.key }
                     toDrop.forEach { profileTabCache.remove(it) }
                 }
-                runCatching { prefs.setProfileTabCacheJson(com.mediaviewer.json.StellarJson.default.encodeToString<Map<String, CachedProfileTabs>>(profileTabCache)) }
             }
+            scheduleProfileTabCacheWrite()
+        }
+    }
+
+    // Opening one profile finishes several tabs and probes one after another,
+    // and each used to write the whole cache (25 profiles of posts) out
+    // again. Now they're gathered into one write a moment after the last.
+    private var profileTabCacheWriteJob: Job? = null
+    private fun scheduleProfileTabCacheWrite() {
+        profileTabCacheWriteJob?.cancel()
+        profileTabCacheWriteJob = viewModelScope.launch(ioDispatcher) {
+            delay(2_000)
+            val json = profileTabCacheMutex.withLock {
+                runCatching { com.mediaviewer.json.StellarJson.default.encodeToString<Map<String, CachedProfileTabs>>(profileTabCache) }.getOrNull()
+            } ?: return@launch
+            runCatching { prefs.setProfileTabCacheJson(json) }
         }
     }
 
@@ -670,6 +697,15 @@ class MainViewModel(
             }
     }
     private val _profileOverlay = ProfileOverlayFlow(MutableStateFlow(null))
+
+    /** Profiles kept open under the one showing (see openProfile). */
+    private val PROFILE_CHAIN_MAX = 8
+
+    /** This profile with at most [depth] of the profiles under it. */
+    private fun ProfileOverlayState.keepingParents(depth: Int): ProfileOverlayState {
+        val p = parent ?: return this
+        return if (depth <= 0) copy(parent = null) else copy(parent = p.keepingParents(depth - 1))
+    }
     val profileOverlay: StateFlow<ProfileOverlayState?> = _profileOverlay
 
     // ── Own profile preview (for the Settings "Profile" button) ────────────────
@@ -783,6 +819,7 @@ class MainViewModel(
     // History button can show them again later. Capped to avoid unbounded growth.
     private val _history = MutableStateFlow<List<HistoryEntry>>(emptyList())
     private val HISTORY_LIMIT = 500
+    private var historyWriteJob: Job? = null
 
     private fun loadHistoryFromPrefs() {
         viewModelScope.launch {
@@ -824,7 +861,14 @@ class MainViewModel(
         )
         val updated = (listOf(entry) + _history.value.filterNot { it.uri.ifBlank { it.cid } == key }).take(HISTORY_LIMIT)
         _history.value = updated
-        viewModelScope.launch { prefs.setHistoryJson(com.mediaviewer.json.StellarJson.default.encodeToString<List<HistoryEntry>>(updated)) }
+        // Saved a few seconds after the last post looked at, not on every
+        // one: the whole list (up to 500 posts) was turned into text and
+        // written out on each swipe — on the web, on the page's only thread.
+        historyWriteJob?.cancel()
+        historyWriteJob = viewModelScope.launch(ioDispatcher) {
+            delay(3_000)
+            prefs.setHistoryJson(com.mediaviewer.json.StellarJson.default.encodeToString<List<HistoryEntry>>(_history.value))
+        }
         // Tag Media When Viewed: tagged like a liked post.
         if (com.mediaviewer.util.UiToggles.tagWhenViewed && _appMode.value == AppMode.BLUESKY) enqueueTagging(item)
     }
@@ -928,15 +972,16 @@ class MainViewModel(
     private fun loadMoreSaves() {
         // A bookmark folder is loaded whole.
         if (_bookmarkFolderId.value != null) return
+        if (isLoadingMore) return
+        isLoadingMore = true
         viewModelScope.launch(ioDispatcher) {
-            isLoadingMore = true
             var result = bskyRepo.getBookmarkedPosts(bskyToken, feedCursor)
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
                 if (refreshBskyTokenIfPossible()) result = bskyRepo.getBookmarkedPosts(bskyToken, feedCursor)
             }
             result.onSuccess { (items, cursor) ->
                 feedCursor = cursor
-                _mediaItems.value = _mediaItems.value + filterHidden(items)
+                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
             }.onFailure { _errorMessage.value = it.message }
             isLoadingMore = false
         }
@@ -4349,16 +4394,17 @@ class MainViewModel(
         // feed the person has already switched away from is dropped instead
         // of overwriting (or being appended to) the new feed.
         if (reset) feedLoadGeneration++
+        else if (isLoadingMore) return
         val generation = feedLoadGeneration
+        isLoadingMore = true
         viewModelScope.launch(ioDispatcher) {
             if (reset) {
                 _isLoading.value = true; feedCursor = null; _currentIndex.value = 0
                 activeFeedMode = ActiveFeedMode.NORMAL; activeFeedActorDid = null
                 _authorFeedState.value = null   // clear any saved overlay state
             }
-            if (isLoadingMore && !reset) return@launch
-            isLoadingMore = true
 
+            val itemsBefore = _mediaItems.value.size
             suspend fun attempt(): Result<Pair<List<MediaItem>, String?>> {
                 val feedUri = _selectedFeedUri.value
                 // The pinned "Following" entry is a synthetic stand-in (it isn't a real
@@ -4399,16 +4445,30 @@ class MainViewModel(
                 }
             }
             if (generation != feedLoadGeneration) {
-                // Superseded by a newer feed load — that one owns the flags.
-                if (!reset) isLoadingMore = false
+                // Superseded by something newer. Many of those (Saved Posts,
+                // History, a shared feed…) never touch this flag, so leaving
+                // it set here blocked "load more" for good.
+                isLoadingMore = false
                 return@launch
             }
             result.onSuccess { (items, cursor) ->
+                val before = feedCursor
                 feedCursor = cursor
-                _mediaItems.value = if (reset) filterHidden(items) else _mediaItems.value + filterHidden(items)
+                _mediaItems.value = if (reset) filterHidden(items) else appendNew(_mediaItems.value, filterHidden(items))
+                // A page whose posts were all hidden (text-only, blocked,
+                // already shown) adds nothing, so nothing on screen moves
+                // and nothing would ever ask for the next one: the feed
+                // just stopped. Go straight on to the next page instead.
+                if (!reset && cursor != null && cursor != before && _mediaItems.value.size == itemsBefore) emptyPagesInARow++
+                else emptyPagesInARow = 0
             }.onFailure { _errorMessage.value = it.message }
             _isLoading.value = false
             isLoadingMore = false
+            if (emptyPagesInARow in 1..5 && generation == feedLoadGeneration && activeFeedMode == ActiveFeedMode.NORMAL) {
+                loadFeed(reset = false)
+                return@launch
+            }
+            emptyPagesInARow = 0
             // Get the second page ready before it's needed.
             if (reset && result.isSuccess && feedCursor != null) {
                 delay(600)
@@ -4421,6 +4481,9 @@ class MainViewModel(
      *  no image/video from every feed this app renders. Applied at each fetch
      *  site (rather than as a post-hoc filter on [_mediaItems]) so pagination
      *  cursors and currentIndex math never have to account for hidden items. */
+    /** Pages in a row that came back with nothing left to show — see loadFeed. */
+    private var emptyPagesInARow = 0
+
     private fun filterHidden(items: List<MediaItem>): List<MediaItem> {
         // Blocked either way: never in any feed (a post you block from while
         // viewing it stays on screen as "Blocked" so it can be undone — this
@@ -4498,15 +4561,16 @@ class MainViewModel(
 
     private fun loadMoreAuthorFeed() {
         val did = activeFeedActorDid ?: return
+        if (isLoadingMore) return
+        isLoadingMore = true
         viewModelScope.launch(ioDispatcher) {
-            isLoadingMore = true
             var result = bskyRepo.getAuthorFeed(bskyToken, did, feedCursor)
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
                 if (refreshBskyTokenIfPossible()) result = bskyRepo.getAuthorFeed(bskyToken, did, feedCursor)
             }
             result.onSuccess { (items, cursor) ->
                 feedCursor = cursor
-                _mediaItems.value = _mediaItems.value + filterHidden(items)
+                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
             }.onFailure { _errorMessage.value = it.message }
             isLoadingMore = false
         }
@@ -4514,15 +4578,16 @@ class MainViewModel(
 
     private fun loadMoreLikes() {
         val did = activeFeedActorDid ?: _bskyDid.value
+        if (isLoadingMore) return
+        isLoadingMore = true
         viewModelScope.launch(ioDispatcher) {
-            isLoadingMore = true
             var result = bskyRepo.getActorLikes(bskyToken, did, feedCursor)
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
                 if (refreshBskyTokenIfPossible()) result = bskyRepo.getActorLikes(bskyToken, did, feedCursor)
             }
             result.onSuccess { (items, cursor) ->
                 feedCursor = cursor
-                _mediaItems.value = _mediaItems.value + filterHidden(items)
+                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
             }.onFailure { _errorMessage.value = it.message }
             isLoadingMore = false
         }
@@ -4670,7 +4735,11 @@ class MainViewModel(
         // Item 17: don't clobber a profile that's already open (visible or
         // hidden behind a post pager) — chain onto it via `parent` so
         // closeProfile() can unwind back through it instead of losing it.
-        val parent = _profileOverlay.value
+        // Kept to the last few profiles: each one in the chain holds every
+        // post its tabs loaded, so hopping profile to profile to profile
+        // used to keep all of them in memory for good. Back still steps
+        // through the most recent ones; past those it closes.
+        val parent = _profileOverlay.value?.keepingParents(PROFILE_CHAIN_MAX - 1)
         // Feature request #4: seed instantly from whatever's cached on disk
         // for this exact profile (see cachedProfileTabsFor's doc comment) —
         // the network probes below still run unconditionally right after,
@@ -6068,10 +6137,11 @@ class MainViewModel(
     }
 
     fun loadE621Posts(reset: Boolean = true) {
-        // Bug fix (Outstanding Issue #1 — diagnostic, temporary): see
-        // loadFeed()'s matching Log.d above.
-        Log.d("Stellar-FeedState", "loadE621Posts(reset=$reset)", Exception("trace"))
         if (!_e621LoggedIn.value) return
+        // One page at a time: two at once asked for the same page and
+        // added its posts twice.
+        if (!reset && e621LoadingMore) return
+        if (!reset) e621LoadingMore = true
         viewModelScope.launch(ioDispatcher) {
             if (reset) { e621Page = 1; _isLoading.value = true; _currentIndex.value = 0 }
             try {
@@ -6090,13 +6160,15 @@ class MainViewModel(
                 result.onSuccess { items ->
                     val followed = _e621FollowedArtists.value
                     val stamped = items.map { it.copy(author = it.author.copy(isFollowing = followed.contains(it.author.handle))) }
-                    _mediaItems.value = if (reset) stamped else _mediaItems.value + stamped
+                    _mediaItems.value = if (reset) stamped else appendNew(_mediaItems.value, stamped)
                     e621Page++
                 }.onFailure { _errorMessage.value = it.message }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 _errorMessage.value = e.message ?: "e621 request timed out"
             } finally {
                 _isLoading.value = false
+                if (!reset) e621LoadingMore = false
             }
         }
     }

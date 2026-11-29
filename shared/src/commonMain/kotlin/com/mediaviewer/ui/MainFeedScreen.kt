@@ -1125,9 +1125,13 @@ private fun FeedView(
         // Images: this post and the next few — every image of a multi-image
         // post (grid thumbnails and the full-size versions the viewer
         // opens), not just the first.
-        (0..4).mapNotNull { mediaItems.getOrNull(currentIndex + it) }.forEach { item ->
+        // (Full-size versions of a multi-image post's pictures only for
+        // this post and the next: they're only seen once its viewer opens,
+        // and each is far bigger than the tile.)
+        (0..4).forEach { ahead ->
+            val item = mediaItems.getOrNull(currentIndex + ahead) ?: return@forEach
             val urls = buildList {
-                if (item.mediaGroup.size > 1) item.mediaGroup.forEach { g -> add(g.thumbUrl); add(g.mediaUrl) }
+                if (item.mediaGroup.size > 1) item.mediaGroup.forEach { g -> add(g.thumbUrl); if (ahead <= 1) add(g.mediaUrl) }
                 else { if (!item.isVideo) add(item.mediaUrl); add(item.thumbUrl) }
             }
             urls.filter { it.isNotBlank() }.distinct().forEach { url ->

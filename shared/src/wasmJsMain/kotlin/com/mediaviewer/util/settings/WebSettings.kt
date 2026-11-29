@@ -47,9 +47,35 @@ internal object WebSettings : SettingsStore {
         val now: Map<PreferenceKey<*>, Any> = m.map
         if (now != state.value) {
             state.value = now
-            save(now)
+            scheduleSave()
         }
         MapPreferences(now)
+    }
+
+    // The file holds the big caches too (History, profiles' posts, the
+    // Hub's lists), so writing it out is a lot of text. Every setting change
+    // used to rebuild all of it on the page's only thread; now changes made
+    // close together are saved once, a moment later — and straight away
+    // when the page is hidden or closed.
+    private var saveScheduled = false
+    private var hiddenHook = false
+
+    private fun scheduleSave() {
+        if (!hiddenHook) {
+            hiddenHook = true
+            com.mediaviewer.platform.onPageHidden { saveNow() }
+        }
+        if (saveScheduled) return
+        saveScheduled = true
+        com.mediaviewer.platform.setTimeoutMs(600) { saveNow() }
+    }
+
+    private fun saveNow() {
+        if (!saveScheduled) return
+        saveScheduled = false
+        save(state.value)
+        // (Hidden: the files go to the browser's storage now, not later.)
+        com.mediaviewer.platform.WebFiles.flush()
     }
 
     private fun ensureLoaded() {

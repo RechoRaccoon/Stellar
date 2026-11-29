@@ -55,12 +55,18 @@ object WebImageLoading {
             ImageLoader.Builder(context)
                 .components {
                     add(BlockedHostsImageInterceptor)
+                    add(ImageSizeCap)
                     // A picked file (the composer's attached pictures) is a
                     // WebUri: the loader reads it by its address.
                     add(WebUriMapper)
                     add(WebFetcher.Factory)
                 }
-                .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+                .memoryCache {
+                    // Kept small on purpose: a web page's memory never
+                    // shrinks once grown, and the browser closes a tab that
+                    // asks for too much (the "crash after a few minutes").
+                    MemoryCache.Builder().maxSizeBytes(80L * 1024 * 1024).build()
+                }
                 .build()
         }
         WebImagePreloader.preloader = { urls ->
@@ -185,7 +191,7 @@ private class WebFetcher(private val uri: String, private val options: Options) 
 }
 
 /** Longest side a picture is ever kept at (a full-screen one included). */
-private const val MAX_SIDE = 2560
+private const val MAX_SIDE = 2048
 
 /** Bluesky's picture CDN: https://cdn.bsky.app/img/<size>/plain/<did>/<cid>@<format>. */
 internal object BskyCdn {

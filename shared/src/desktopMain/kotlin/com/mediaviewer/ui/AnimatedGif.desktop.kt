@@ -24,25 +24,22 @@ import org.jetbrains.skia.Data
 
 /** Decoded GIFs this session (a comment scrolled away and back plays at
  *  once). Small: a few recent GIFs only. */
-private val gifCache = LinkedHashMap<String, List<Pair<ImageBitmap, Int>>>()
+private val gifCache = GifFrameCache(maxPixels = 24_000_000L, maxEntries = 4)
 
 @Composable
 actual fun AnimatedGifImage(url: String, contentDescription: String?, modifier: Modifier, contentScale: ContentScale) {
-    var frames by remember(url) { mutableStateOf(com.mediaviewer.platform.synchronizedCompat(gifCache) { gifCache[url] }) }
+    var frames by remember(url) { mutableStateOf(gifCache[url]) }
     LaunchedEffect(url) {
         if (frames != null) return@LaunchedEffect
         val decoded = withContext(Dispatchers.Default) {
             runCatching {
                 val resp = PlainHttp.get(url)
                 if (!resp.isSuccessful) return@runCatching null
-                decodeGifFrames(resp.body, 90, 20_000_000L)
+                decodeGifFrames(resp.body, 90, 12_000_000L)
             }.getOrNull()
         }
         if (decoded != null && decoded.isNotEmpty()) {
-            com.mediaviewer.platform.synchronizedCompat(gifCache) {
-                gifCache[url] = decoded
-                while (gifCache.size > 6) gifCache.remove(gifCache.keys.first())
-            }
+            gifCache[url] = decoded
             frames = decoded
         }
     }
@@ -64,11 +61,11 @@ actual fun AnimatedGifImage(url: String, contentDescription: String?, modifier: 
 
 /** Small decoded GIFs (custom emoji) by key: many of them can be on screen
  *  at once, so this holds more than [gifCache]. */
-private val bytesGifCache = LinkedHashMap<String, List<Pair<ImageBitmap, Int>>>()
+private val bytesGifCache = GifFrameCache(maxPixels = 8_000_000L, maxEntries = 64)
 
 @Composable
 actual fun AnimatedGifBytes(key: String, load: suspend () -> ByteArray?, contentDescription: String?, modifier: Modifier, contentScale: ContentScale) {
-    var frames by remember(key) { mutableStateOf(com.mediaviewer.platform.synchronizedCompat(bytesGifCache) { bytesGifCache[key] }) }
+    var frames by remember(key) { mutableStateOf(bytesGifCache[key]) }
     LaunchedEffect(key) {
         if (frames != null) return@LaunchedEffect
         val bytes = runCatching { load() }.getOrNull() ?: return@LaunchedEffect
@@ -78,10 +75,7 @@ actual fun AnimatedGifBytes(key: String, load: suspend () -> ByteArray?, content
             }.getOrNull()
         }
         if (decoded != null && decoded.isNotEmpty()) {
-            com.mediaviewer.platform.synchronizedCompat(bytesGifCache) {
-                bytesGifCache[key] = decoded
-                while (bytesGifCache.size > 48) bytesGifCache.remove(bytesGifCache.keys.first())
-            }
+            bytesGifCache[key] = decoded
             frames = decoded
         }
     }

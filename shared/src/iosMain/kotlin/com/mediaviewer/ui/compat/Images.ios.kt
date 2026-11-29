@@ -11,7 +11,7 @@ import coil3.PlatformContext as CoilContext
 actual suspend fun sampleAverageColor(context: PlatformContext, url: String, size: Int): Color? {
     val coil = CoilContext.INSTANCE
     val loader = SingletonImageLoader.get(coil)
-    val request = ImageRequest.Builder(coil).data(url).size(size, size).build()
+    val request = ImageRequest.Builder(coil).data(url).size(size, size).sampleOnly(url, size).build()
     val bmp = (loader.execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
     var r = 0L; var g = 0L; var b = 0L; var n = 0
     for (x in 0 until bmp.width) for (y in 0 until bmp.height) {
@@ -25,7 +25,7 @@ actual suspend fun sampleAverageColor(context: PlatformContext, url: String, siz
 actual suspend fun samplePixels(context: PlatformContext, url: String, size: Int): IntArray? {
     val coil = CoilContext.INSTANCE
     val loader = SingletonImageLoader.get(coil)
-    val request = ImageRequest.Builder(coil).data(url).size(size, size).build()
+    val request = ImageRequest.Builder(coil).data(url).size(size, size).sampleOnly(url, size).build()
     val bmp = (loader.execute(request) as? SuccessResult)?.image?.toBitmap() ?: return null
     if (bmp.width <= 0 || bmp.height <= 0) return null
     return IntArray(bmp.width * bmp.height) { i -> bmp.getColor(i % bmp.width, i / bmp.width) }
