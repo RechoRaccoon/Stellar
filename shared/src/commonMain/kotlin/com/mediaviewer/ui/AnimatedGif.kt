@@ -36,6 +36,8 @@ internal class GifFrameCache(private val maxPixels: Long, private val maxEntries
     private val map = LinkedHashMap<String, List<Pair<androidx.compose.ui.graphics.ImageBitmap, Int>>>()
     private var pixels = 0L
 
+    init { com.mediaviewer.util.MemoryPressure.register { clear() } }
+
     private fun cost(frames: List<Pair<androidx.compose.ui.graphics.ImageBitmap, Int>>): Long =
         frames.sumOf { it.first.width.toLong() * it.first.height }
 

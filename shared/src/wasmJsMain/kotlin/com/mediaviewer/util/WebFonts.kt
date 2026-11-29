@@ -59,18 +59,35 @@ object WebFonts {
             return null
         }
         loaded[font.file] = bytes
-        runCatching {
-            val face: Typeface? = FontMgr.default.makeFromData(Data.makeFromBytes(bytes))
-            // (Registered for its name and as a fallback for any text.)
-            if (face != null) provider.registerTypeface(face, font.name)
-            fontCollection = null
-        }
+        names[font.file] = font.name
+        // A collection already in use takes the new font now; otherwise it's
+        // added only once something draws outside Compose (see collection).
+        if (fontCollection != null) register(font.file)
         return bytes
     }
 
+    private val names = HashMap<String, String>()
+    private val registered = HashSet<String>()
+
+    /** Gives Skia its own copy of a loaded font (for its name and as a
+     *  fallback for any text). Done only when needed: the emoji and CJK
+     *  fonts are tens of MB each, and Compose already holds its own copy. */
+    private fun register(file: String) {
+        if (!registered.add(file)) return
+        val bytes = loaded[file] ?: return
+        runCatching {
+            val face: Typeface? = FontMgr.default.makeFromData(Data.makeFromBytes(bytes))
+            if (face != null) provider.registerTypeface(face, names[file] ?: file)
+            fontCollection = null
+        }
+    }
+
     /** Every loaded font, for drawing outside Compose (Textshot). */
-    fun collection(): FontCollection = fontCollection ?: FontCollection().apply {
-        setDefaultFontManager(provider, LATIN.name)
-        setEnableFallback(true)
-    }.also { fontCollection = it }
+    fun collection(): FontCollection {
+        loaded.keys.toList().forEach { register(it) }
+        return fontCollection ?: FontCollection().apply {
+            setDefaultFontManager(provider, LATIN.name)
+            setEnableFallback(true)
+        }.also { fontCollection = it }
+    }
 }

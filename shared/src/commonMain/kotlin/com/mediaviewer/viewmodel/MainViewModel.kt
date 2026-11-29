@@ -2465,7 +2465,7 @@ class MainViewModel(
         markConvoRead(convo.convoId)
         // A chat opened before shows straight away from memory while its
         // newest messages are fetched underneath.
-        val cached = dmThreadCache[convo.convoId]
+        val cached = com.mediaviewer.platform.synchronizedCompat(dmThreadCache) { dmThreadCache[convo.convoId] }
         _dmThread.value = cached?.copy(convo = convo, loading = false, loadingMore = false) ?: DmThreadState(
             convo = convo, loading = true,
             members = if (convo.isGroup) convo.groupMembers.associateBy { it.did } else emptyMap()
@@ -2493,7 +2493,7 @@ class MainViewModel(
                         members = if (convo.isGroup) groupSenders(messages) + cur.members else cur.members
                     )
                     _dmThread.value = next
-                    dmThreadCache[convo.convoId] = next
+                    com.mediaviewer.platform.synchronizedCompat(dmThreadCache) { dmThreadCache[convo.convoId] = next }
                 }
                 .onFailure {
                     _dmThread.value = _dmThread.value?.copy(loading = false)
@@ -2557,12 +2557,14 @@ class MainViewModel(
         messages.mapNotNull { m -> bskyRepo.parseMessageEmbed(m.embed)?.let { m.id to it } }.toMap()
 
     fun closeDmThread() {
-        _dmThread.value?.let { t -> if (t.convo.convoId.isNotBlank() && !t.loading) dmThreadCache[t.convo.convoId] = t }
+        _dmThread.value?.let { t -> if (t.convo.convoId.isNotBlank() && !t.loading) com.mediaviewer.platform.synchronizedCompat(dmThreadCache) { dmThreadCache[t.convo.convoId] = t } }
         _dmThread.value = null
     }
 
     /** Each chat as last shown, so reopening it is instant. */
-    private val dmThreadCache = com.mediaviewer.platform.ConcurrentHashMap<String, DmThreadState>()
+    // The most recently opened chats only (each holds its messages): it
+    // used to keep every chat opened this session.
+    private val dmThreadCache = com.mediaviewer.util.LruMap<String, DmThreadState>(12)
 
     /** Group chats: the people who sent [messages], as far as known. */
     private fun groupSenders(messages: List<BskyMessageView>): Map<String, AuthorInfo> =
@@ -6540,7 +6542,7 @@ class MainViewModel(
     /** A bsky.app/profile/<handle or DID> link opened with Stellar (see
      *  MainActivity's intent filter): looks the account up and opens its
      *  profile page. */
-    private val profileCardCache = HashMap<String, AuthorInfo>()
+    private val profileCardCache = com.mediaviewer.util.LruMap<String, AuthorInfo>(300)
 
     /** A profile shared in a DM (its bsky.app link): who it is, for the
      *  message's profile card. Cached for the session. */
