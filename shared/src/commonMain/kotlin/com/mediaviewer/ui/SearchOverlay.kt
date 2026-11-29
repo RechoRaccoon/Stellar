@@ -566,7 +566,9 @@ fun SearchOverlay(
                     isE621Filter -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Type e621 tags, then hit search", color = DimGray, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
-                    state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    // (Only for the first search: while typing on, the last
+                    // results stay up until the new ones are in.)
+                    state.loading && !state.hasSearched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
                     }
                     // People tab before searching: the accounts you searched

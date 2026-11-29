@@ -2175,12 +2175,9 @@ class MainViewModel(
         } else if (_searchState.value.query.isNotBlank()) runSearch(_searchState.value.query)
     }
 
-    /** Search › All: what's typed, without searching yet (All searches
-     *  every kind at once, so only when the search key is pressed). */
-    fun setSearchQueryText(query: String) {
-        if (query.isBlank()) { runSearch(query); return }
-        _searchState.value = _searchState.value.copy(query = query)
-    }
+    /** Search › All: searches as you type, like the other tabs (see
+     *  runSearch's short pause between keystrokes). */
+    fun setSearchQueryText(query: String) = runSearch(query)
 
     fun runSearch(query: String) {
         searchJob?.cancel()
@@ -2194,6 +2191,12 @@ class MainViewModel(
         }
         val filter = _searchState.value.filter
         searchJob = viewModelScope.launch(ioDispatcher) {
+            // Searches as you type: a moment's pause after each character
+            // first, so a quickly typed word doesn't send a search for
+            // every letter (each new character cancels the one before).
+            // All asks for every kind at once, so it waits a little longer.
+            // The last results stay up meanwhile instead of a spinner.
+            delay(if (filter == SearchFilter.ALL) 250 else 150)
             _searchState.value = _searchState.value.copy(loading = true)
             when (filter) {
                 // Every kind at once, each a few results (they fill the
