@@ -128,6 +128,7 @@ internal fun decodeGifFrames(bytes: ByteArray, maxFrames: Int, maxPixels: Long):
             var ms = 0
             for (j in i until minOf(count, i + step)) ms += (infos.getOrNull(j)?.duration ?: 100).let { if (it < 20) 100 else it }
             bmp.setImmutable()
+            com.mediaviewer.platform.WebMemory.allocated(info.width.toLong() * info.height * 4)
             bmp.asComposeImageBitmap() to ms
         }
     } finally {

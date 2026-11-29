@@ -1132,7 +1132,10 @@ private fun FeedView(
             val item = mediaItems.getOrNull(currentIndex + ahead) ?: return@forEach
             val urls = buildList {
                 if (item.mediaGroup.size > 1) item.mediaGroup.forEach { g -> add(g.thumbUrl); if (ahead <= 1) add(g.mediaUrl) }
-                else { if (!item.isVideo) add(item.mediaUrl); add(item.thumbUrl) }
+                // (A picture's thumbnail isn't needed once its full version
+                // is in memory — see PostContent; a video's is its poster.)
+                else if (item.isVideo || item.mediaUrl.isBlank()) add(item.thumbUrl)
+                else add(item.mediaUrl)
             }
             urls.filter { it.isNotBlank() }.distinct().forEach { url ->
                 imageLoader.enqueue(ImageRequest.Builder(context.coilContext).data(url).build())
@@ -1972,17 +1975,38 @@ private fun PostContent(
                     val displayFull  = currentImage?.mediaUrl ?: item.mediaUrl
                     val displayAlt   = currentImage?.altText ?: item.altText
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        AsyncImage(model = displayThumb.ifBlank { displayFull }, contentDescription = null,
-                            contentScale = ContentScale.Fit, modifier = mediaModifier)
+                        val isGif = displayFull.substringBefore('?').endsWith(".gif", ignoreCase = true)
+                        val hasFull = !isGif && displayFull != displayThumb && displayFull.isNotBlank()
+                        // The thumbnail only stands in until the full picture
+                        // is there: not at all when the full one is already in
+                        // memory (preloaded), and gone once it has faded in.
+                        // Both used to be decoded and drawn, every frame, for
+                        // as long as the post was open.
+                        val coilContext = coil3.compose.LocalPlatformContext.current
+                        val fullInMemory = remember(displayFull) {
+                            hasFull && runCatching {
+                                coil3.SingletonImageLoader.get(coilContext).memoryCache?.keys?.any { it.key == displayFull } == true
+                            }.getOrDefault(false)
+                        }
+                        var fullShown by remember(displayFull) { mutableStateOf(fullInMemory) }
+                        var fullLoaded by remember(displayFull) { mutableStateOf(false) }
+                        LaunchedEffect(fullLoaded) {
+                            if (fullLoaded) { kotlinx.coroutines.delay(450); fullShown = true }
+                        }
+                        if (!hasFull || !fullShown) {
+                            AsyncImage(model = displayThumb.ifBlank { displayFull }, contentDescription = null,
+                                contentScale = ContentScale.Fit, modifier = mediaModifier)
+                        }
                         // A GIF (a GIF link no video service has an MP4 of)
                         // moves, looping, over its still.
-                        if (displayFull.substringBefore('?').endsWith(".gif", ignoreCase = true)) {
+                        if (isGif) {
                             AnimatedGifImage(displayFull, displayAlt.ifBlank { null }, mediaModifier, ContentScale.Fit)
-                        } else if (displayFull != displayThumb && displayFull.isNotBlank()) {
+                        } else if (hasFull) {
                             AsyncImage(
-                                model = ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(displayFull).crossfade(true).build(),
+                                model = ImageRequest.Builder(coilContext).data(displayFull).crossfade(true).build(),
                                 contentDescription = displayAlt.ifBlank { null },
-                                contentScale = ContentScale.Fit, modifier = mediaModifier
+                                contentScale = ContentScale.Fit, modifier = mediaModifier,
+                                onSuccess = { fullLoaded = true }
                             )
                         }
                     }

@@ -56,6 +56,14 @@ object WebImageLoading {
                 .components {
                     add(BlockedHostsImageInterceptor)
                     add(ImageSizeCap)
+                    // Counts each freshly decoded picture (see WebMemory).
+                    add(coil3.intercept.Interceptor { chain ->
+                        val result = chain.proceed()
+                        if (result is coil3.request.SuccessResult && result.dataSource != DataSource.MEMORY_CACHE) {
+                            com.mediaviewer.platform.WebMemory.allocated(result.image.size)
+                        }
+                        result
+                    })
                     // A picked file (the composer's attached pictures) is a
                     // WebUri: the loader reads it by its address.
                     add(WebUriMapper)
@@ -68,6 +76,11 @@ object WebImageLoading {
                     MemoryCache.Builder().maxSizeBytes(80L * 1024 * 1024).build()
                 }
                 .build()
+        }
+        // Short of memory (see WebMemory): the pictures held in memory go,
+        // and come back from the browser's cache when shown again.
+        com.mediaviewer.util.MemoryPressure.register {
+            SingletonImageLoader.get(PlatformContext.INSTANCE).memoryCache?.clear()
         }
         WebImagePreloader.preloader = { urls ->
             val ctx = PlatformContext.INSTANCE
