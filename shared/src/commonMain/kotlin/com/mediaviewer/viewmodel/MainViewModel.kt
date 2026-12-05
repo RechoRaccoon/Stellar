@@ -3901,7 +3901,14 @@ class MainViewModel(
             if (!e621User.isNullOrBlank() && !e621Key.isNullOrBlank()) {
                 e621Username = e621User; e621ApiKey = e621Key; _e621LoggedIn.value = true
             }
-            if (!accessJwt.isNullOrBlank() && did != null && handle != null) {
+            if (!accessJwt.isNullOrBlank() && did != null && handle != null && !com.mediaviewer.util.oauth.OAuthSessions.isOAuth(did)) {
+                // Signed in with an app password or the old password sign-in:
+                // those can't reach Spaces (private data), so this version
+                // asks once to sign in again, the new way. Nothing on the
+                // device is lost; the login page has the handle filled in.
+                prefs.clearBskySession()
+                com.mediaviewer.util.LoginFlow.prefillHandle = handle
+            } else if (!accessJwt.isNullOrBlank() && did != null && handle != null) {
                 // (An account on its own PDS talks to that server.)
                 bskyRepo.updateServiceUrl(com.mediaviewer.util.BskyServices.urlFor(did))
                 bskyToken = accessJwt; bskyRefreshToken = refreshJwt ?: ""
@@ -3957,29 +3964,66 @@ class MainViewModel(
     // ── Auth ──────────────────────────────────────────────────────────────────
 
     /**
-     * Signs in. [identifier] is any AT Protocol handle (Bluesky's or a
-     * custom domain, on Bluesky's servers or any other PDS), a DID or an
-     * email; [password] an app password or the account's own. The account's
-     * server is looked up first, and that's where the password goes.
+     * Signs in with AT Protocol OAuth: [identifier] is any handle (on
+     * Bluesky's servers or any other PDS) or a DID, or blank to pick the
+     * account on Bluesky's own page. The account's server opens in the
+     * browser (the password is typed there, never in Stellar); the app
+     * opens on the account when it comes back (see [finishOAuth]).
+     * [password] is unused: app passwords are gone.
      */
-    fun loginBluesky(identifier: String, password: String) {
+    @Suppress("UNUSED_PARAMETER")
+    fun loginBluesky(identifier: String, password: String = "") {
+        com.mediaviewer.util.LoginFlow.problem = null
+        startOAuth(identifier, com.mediaviewer.util.oauth.AtprotoOAuth.Purpose.SIGN_IN) { it?.let { e -> com.mediaviewer.util.LoginFlow.problem = e } }
+    }
+
+    /** Opens [identifier]'s sign-in page; [onResult] gets null once it's
+     *  open, or what went wrong. */
+    private fun startOAuth(identifier: String, purpose: com.mediaviewer.util.oauth.AtprotoOAuth.Purpose, onResult: (String?) -> Unit) {
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            val flow = com.mediaviewer.util.LoginFlow
-            val result = runCatching {
-                val service = bskyRepo.resolveLoginService(identifier)
-                val session = bskyRepo.loginAt(service, identifier, password, flow.code.takeIf { flow.needsCode }).getOrThrow()
-                service to session
-            }
-            result.onSuccess { (service, session) ->
-                flow.reset()
-                startSession(session, service)
-            }.onFailure {
-                if (it is BlueskyRepository.SignInCodeRequired) flow.needsCode = true
-                _errorMessage.value = it.message ?: "Sign in failed"
-            }
+            val result = runCatching { withContext(Dispatchers.Default) { com.mediaviewer.util.oauth.AtprotoOAuth.begin(identifier, purpose) } }
             _isLoading.value = false
+            onResult(result.exceptionOrNull()?.let { it.message ?: "Sign in failed" })
+        }
+    }
+
+    /** The browser came back from the account's server: tokens, then the
+     *  app opens on the account (or adds it beside the current one). */
+    private fun finishOAuth(callbackUrl: String) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val result = runCatching { withContext(Dispatchers.Default) { com.mediaviewer.util.oauth.AtprotoOAuth.complete(callbackUrl) } }
+            _isLoading.value = false
+            val r = result.getOrElse {
+                com.mediaviewer.util.LoginFlow.problem = it.message ?: "Sign in failed"
+                if (_bskyLoggedIn.value) com.mediaviewer.ui.compat.showPlatformToast(it.message ?: "Sign in failed")
+                return@launch
+            }
+            com.mediaviewer.util.LoginFlow.reset()
+            // (Dev Tools' preview of the login page closes once it's used.)
+            com.mediaviewer.util.UiToggles.devLoginPreview = false
+            val session = BskySession(accessJwt = r.accessToken, refreshJwt = r.refreshToken, handle = r.handle, did = r.did)
+            val signedInElsewhere = _bskyLoggedIn.value && _bskyDid.value.isNotBlank() && _bskyDid.value != r.did
+            if (signedInElsewhere) {
+                // Already signed in to another account: the new one is added
+                // beside it (Settings › Integrations), or replaces its own
+                // old entry there (an account signing in again).
+                com.mediaviewer.util.BskyServices.set(r.did, r.pds)
+                val profile = bskyRepo.getFullProfile(r.accessToken, r.did).getOrNull()
+                prefs.removeOtherBskyAccount(r.did)
+                val account = StoredBskyAccount(
+                    did = r.did, handle = r.handle,
+                    displayName = profile?.author?.displayName?.takeIf { it.isNotBlank() } ?: r.handle,
+                    avatarUrl = profile?.author?.avatarUrl,
+                    accessJwt = r.accessToken, refreshJwt = r.refreshToken
+                )
+                prefs.addOtherBskyAccount(account)
+                if (r.purpose == com.mediaviewer.util.oauth.AtprotoOAuth.Purpose.SIGN_IN) switchBskyAccountInternal(account, keepOutgoing = true)
+            } else {
+                startSession(session, r.pds)
+            }
         }
     }
 
@@ -4015,6 +4059,9 @@ class MainViewModel(
 
     private fun connectLoginFlow() {
         val flow = com.mediaviewer.util.LoginFlow
+        // Sign-ins coming back from the account's server (one may already
+        // be waiting: the app was restarted while the browser was open).
+        com.mediaviewer.util.oauth.OAuthCallbacks.handler = { url -> finishOAuth(url) }
         flow.needsVerification = { bskyRepo.signupNeedsVerification() }
         flow.handleAvailable = { handle -> bskyRepo.isHandleAvailable(handle) }
         flow.createAccount = { email, handle, password, verificationCode, birthDate ->
@@ -4042,24 +4089,10 @@ class MainViewModel(
             val session = pendingSignup
             pendingSignup = null
             if (session != null) {
-                // (Made from Dev Tools' preview of this page: it closes.)
-                com.mediaviewer.util.UiToggles.devLoginPreview = false
-                val service = com.mediaviewer.util.BskyServices.DEFAULT
-                if (_bskyLoggedIn.value && _bskyDid.value.isNotBlank() && _bskyDid.value != session.did) {
-                    // Already signed in to another account: the new one is
-                    // added beside it (Settings › Integrations) and switched
-                    // to, exactly as "Add" then "Switch To" would — the
-                    // account that was in use stays signed in.
-                    viewModelScope.launch {
-                        com.mediaviewer.util.BskyServices.set(session.did, service)
-                        val account = StoredBskyAccount(
-                            did = session.did, handle = session.handle, displayName = session.handle,
-                            accessJwt = session.accessJwt, refreshJwt = session.refreshJwt
-                        )
-                        prefs.addOtherBskyAccount(account)
-                        switchBskyAccountInternal(account, keepOutgoing = true)
-                    }
-                } else viewModelScope.launch { startSession(session, service) }
+                // The account exists: it signs in the same way as any other
+                // (its own server's page, with the password just chosen), so
+                // its session can use Stellar's private space.
+                loginBluesky(session.handle)
             }
         }
     }
@@ -4074,6 +4107,8 @@ class MainViewModel(
             return
         }
         viewModelScope.launch {
+            val outgoingDid = _bskyDid.value
+            if (outgoingDid.isNotBlank()) launch { runCatching { com.mediaviewer.util.oauth.AtprotoOAuth.revoke(outgoingDid) } }
             prefs.clearBskySession()
             bskyToken = ""; bskyRefreshToken = ""; _bskyDid.value = ""; bskyHandle = ""
             applyAccountSettings("")
@@ -4147,49 +4182,28 @@ class MainViewModel(
     }
 
     /** Signs in to another AT Protocol account WITHOUT making it the active
-     *  one. [onResult] is called on the main thread with null on success, or
-     *  a message to show under the row on failure. */
+     *  one: its sign-in page opens, and it's added when it comes back (see
+     *  [finishOAuth]). [onResult] gets null once the page is open, or a
+     *  message to show under the row. [password] is unused. */
+    @Suppress("UNUSED_PARAMETER")
     fun addBskyAccount(identifier: String, password: String, onResult: (String?) -> Unit) {
         val id = identifier.trim().removePrefix("@")
-        if (id.isBlank() || password.isBlank()) { onResult("Enter a handle and password"); return }
-        viewModelScope.launch {
-            val service = runCatching { bskyRepo.resolveLoginService(id) }.getOrElse {
-                onResult(it.message ?: "Sign in failed")
-                return@launch
-            }
-            val session = bskyRepo.loginAt(service, id, password).getOrElse {
-                onResult(
-                    if (it is BlueskyRepository.SignInCodeRequired) "This account asks for an emailed code. Use an app password here."
-                    else it.message ?: "Sign in failed"
-                )
-                return@launch
-            }
-            if (session.did == _bskyDid.value || _otherBskyAccounts.value.any { it.did == session.did }) {
-                onResult("@${session.handle} is already added")
-                return@launch
-            }
-            com.mediaviewer.util.BskyServices.set(session.did, service)
-            // Best-effort — only used to show the account nicely in lists.
-            val profile = bskyRepo.getFullProfile(session.accessJwt, session.did).getOrNull()
-            prefs.addOtherBskyAccount(
-                StoredBskyAccount(
-                    did = session.did,
-                    handle = session.handle,
-                    displayName = profile?.author?.displayName?.takeIf { it.isNotBlank() } ?: session.handle,
-                    avatarUrl = profile?.author?.avatarUrl,
-                    accessJwt = session.accessJwt,
-                    refreshJwt = session.refreshJwt
-                )
-            )
-            onResult(null)
+        if (id.isBlank()) { onResult("Enter a handle"); return }
+        if (id.equals(bskyHandle, ignoreCase = true) || _otherBskyAccounts.value.any { it.handle.equals(id, ignoreCase = true) && com.mediaviewer.util.oauth.OAuthSessions.isOAuth(it.did) }) {
+            onResult("@$id is already added")
+            return
         }
+        startOAuth(id, com.mediaviewer.util.oauth.AtprotoOAuth.Purpose.ADD_ACCOUNT, onResult)
     }
 
     /** Signs an inactive account out. Nothing else is connected to an
      *  inactive account (no polling, no background jobs), so removing its
      *  stored session and parked state is the whole disconnect. */
     fun removeBskyAccount(did: String) {
-        viewModelScope.launch { prefs.removeOtherBskyAccount(did) }
+        viewModelScope.launch {
+            prefs.removeOtherBskyAccount(did)
+            runCatching { com.mediaviewer.util.oauth.AtprotoOAuth.revoke(did) }
+        }
     }
 
     /** Makes [did] the active account and restarts the app. */
@@ -4210,6 +4224,12 @@ class MainViewModel(
 
     private fun switchBskyAccountInternal(target: StoredBskyAccount, keepOutgoing: Boolean) {
         if (_accountSwitching.value) return
+        // An account still on an old password session signs in again first
+        // (its own server's page); it's switched to when that's done.
+        if (!com.mediaviewer.util.oauth.OAuthSessions.isOAuth(target.did)) {
+            loginBluesky(target.handle)
+            return
+        }
         _accountSwitching.value = true
         viewModelScope.launch {
             // Refresh the target's session first: its access token has been

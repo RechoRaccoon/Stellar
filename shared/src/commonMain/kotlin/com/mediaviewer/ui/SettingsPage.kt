@@ -1809,8 +1809,9 @@ private fun SettingsColumns(modifier: Modifier, content: @Composable () -> Unit)
 
 /** The AT Protocol accounts bubble: the active account, every other signed-in
  *  account (each with Switch To / Log out), and an "Add additional AT
- *  Protocol account" row that turns into a handle + app password + Login row
- *  when tapped — all in one bubble that grows downward. */
+ *  Protocol account" row that turns into a handle + Continue row when
+ *  tapped (Continue opens the account's own sign-in page) — all in one
+ *  bubble that grows downward. */
 @Composable
 private fun AtProtocolAccountsBubble(
     bskyLoggedIn: Boolean, bskyHandle: String, isLoading: Boolean,
@@ -1818,50 +1819,41 @@ private fun AtProtocolAccountsBubble(
     extras: SettingsExtras, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?
 ) {
     // Used for the first sign-in when nobody's logged in yet, and for adding
-    // another account afterwards — one set of fields, two destinations.
+    // another account afterwards — one field, two destinations.
     var adding by remember { mutableStateOf(false) }
     var handleField by remember { mutableStateOf("") }
-    var passwordField by remember { mutableStateOf("") }
     var addBusy by remember { mutableStateOf(false) }
     var addError by remember { mutableStateOf<String?>(null) }
 
-    fun cancelAdd() { adding = false; handleField = ""; passwordField = ""; addError = null }
+    fun cancelAdd() { adding = false; handleField = ""; addError = null }
 
     // Back closes an open add row instead of leaving the page.
     BackHandler(enabled = adding && bskyLoggedIn) { cancelAdd() }
 
     fun submit() {
         val id = handleField.trim()
-        if (id.isBlank() || passwordField.isBlank() || addBusy) return
+        if (id.isBlank() || addBusy) return
         if (!bskyLoggedIn) {
-            onLoginBluesky(id, passwordField)
+            onLoginBluesky(id, "")
             return
         }
         addBusy = true
         addError = null
-        extras.onAddBskyAccount(id, passwordField) { error ->
+        // (The sign-in page opens; the account's row appears once it's done.)
+        extras.onAddBskyAccount(id, "") { error ->
             addBusy = false
-            if (error == null) {
-                // Back to the normal "Add" row; the new account's own row
-                // appears above it.
-                adding = false; handleField = ""; passwordField = ""
-            } else addError = error
+            if (error == null) { adding = false; handleField = "" } else addError = error
         }
     }
 
     @Composable
     fun LoginFieldsRow(buttonLabel: String, busy: Boolean, onCancel: (() -> Unit)? = null) {
         BubbleRow {
-            CompactField(handleField, { handleField = it }, "handle", Modifier.weight(1f))
-            Spacer(Modifier.width(6.dp))
-            CompactField(
-                passwordField, { passwordField = it }, "password", Modifier.weight(1f),
-                password = true, imeAction = ImeAction.Done, onDone = { submit() }
-            )
+            CompactField(handleField, { handleField = it }, "handle", Modifier.weight(1f), imeAction = ImeAction.Done, onDone = { submit() })
             Spacer(Modifier.width(6.dp))
             PillButton(
                 if (busy) "…" else buttonLabel, { submit() },
-                enabled = !busy && handleField.isNotBlank() && passwordField.isNotBlank()
+                enabled = !busy && handleField.isNotBlank()
             )
             if (onCancel != null) {
                 Spacer(Modifier.width(6.dp))
@@ -1874,7 +1866,7 @@ private fun AtProtocolAccountsBubble(
         if (!bskyLoggedIn) {
             BubbleRow { RowLabel("Not logged in to the AT Protocol", Modifier.weight(1f), dim = true) }
             BubbleDivider()
-            LoginFieldsRow("Login", isLoading)
+            LoginFieldsRow("Continue", isLoading)
             return@SettingsBubble
         }
 
@@ -1914,7 +1906,7 @@ private fun AtProtocolAccountsBubble(
 
         BubbleDivider()
         if (adding) {
-            LoginFieldsRow("Login", addBusy, onCancel = { cancelAdd() })
+            LoginFieldsRow("Continue", addBusy, onCancel = { cancelAdd() })
             val error = addError
             if (error != null) {
                 Text(

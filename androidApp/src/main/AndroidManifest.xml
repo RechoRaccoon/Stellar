@@ -90,6 +90,14 @@
                 <data android:host="www.bsky.app" />
                 <data android:pathPrefix="/profile/" />
             </intent-filter>
+            <!-- Signing in: the account's server sends the browser back
+                 here when the sign-in is done (AT Protocol OAuth). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.github.rechoraccoon" android:path="/oauth/callback" />
+            </intent-filter>
         </activity>
 
         <!-- Account switching: relaunches the app in a fresh process — see

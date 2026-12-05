@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.ui.theme.AvatarShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -72,10 +74,13 @@ private enum class LoginStep { SIGN_IN, CREATE, VERIFY, EMAIL }
 
 /**
  * The sign-in page: black space with stars, the big Stellar logo near the
- * top, compact rounded fields and a pink button. Signs in to any AT
- * Protocol account (any handle, app password or the account's own), and
- * "Create Account" makes a new Bluesky account without leaving Stellar:
- * its details, Bluesky's own human check, then the emailed code.
+ * top, one handle field and a pink Continue button. Continue opens the
+ * account's own server's sign-in page (AT Protocol OAuth, the way every
+ * AT Protocol app signs in): any handle on any PDS works, and the password
+ * is only ever typed there. While a handle is typed, matching accounts
+ * show above the field; tapping one fills it in. "Create Account" makes a
+ * new Bluesky account without leaving Stellar: its details, Bluesky's own
+ * human check, then the emailed code, then the same sign-in.
  * [drawBackground] false when the caller already draws the starry
  * background behind it (the Hub). [onClose] non-null shows a back button
  * (Dev Tools' preview).
@@ -88,13 +93,15 @@ fun LoginScreen(
     drawBackground: Boolean = true,
     onClose: (() -> Unit)? = null
 ) {
-    var handle by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val flow = com.mediaviewer.util.LoginFlow
+    var handle by remember { mutableStateOf(flow.prefillHandle) }
     var showPassword by remember { mutableStateOf(false) }
-    val passwordFocus = remember { FocusRequester() }
+    /** The account tapped in the suggestions (its picture goes in the field). */
+    var picked by remember { mutableStateOf<com.mediaviewer.util.LoginTypeahead.Account?>(null) }
+    var suggestions by remember { mutableStateOf<List<com.mediaviewer.util.LoginTypeahead.Account>>(emptyList()) }
+    var handleFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val tap = rememberHapticTap()
-    val flow = com.mediaviewer.util.LoginFlow
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(LoginStep.SIGN_IN) }
 
@@ -112,11 +119,20 @@ fun LoginScreen(
     val canCreate = newEmail.contains('@') && newEmail.contains('.') && isValidNewName(newName) &&
         newPassword.length >= 8 && birthIso != null && !working
 
-    val canSubmit = handle.isNotBlank() && password.isNotBlank() && !isLoading && (!flow.needsCode || flow.code.isNotBlank())
+    // (A blank handle is fine: Bluesky's own page then asks which account.)
+    val canSubmit = !isLoading
     fun submit() {
         if (!canSubmit) return
         focusManager.clearFocus()
-        onLogin(handle.trim().removePrefix("@"), password)
+        suggestions = emptyList()
+        onLogin(handle.trim().removePrefix("@"), "")
+    }
+    // Matching accounts while a handle is being typed.
+    LaunchedEffect(handle, handleFocused) {
+        val q = handle.trim().removePrefix("@")
+        if (!handleFocused || q.length < 2 || picked?.handle.equals(q, ignoreCase = true)) { suggestions = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(160)
+        suggestions = com.mediaviewer.util.LoginTypeahead.search(q)
     }
 
     /** The account itself, once the details (and the human check) are in. */
@@ -244,29 +260,29 @@ fun LoginScreen(
                 }
                 when (step) {
                     LoginStep.SIGN_IN -> {
-                        LoginField(
-                            value = handle, onValueChange = { handle = it.trim() },
-                            placeholder = "Handle", icon = Icons.Default.AlternateEmail,
-                            keyboardType = KeyboardType.Email, imeAction = ImeAction.Next,
-                            onImeAction = { runCatching { passwordFocus.requestFocus() } }
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        PasswordField(
-                            password, { password = it }, "Password",
-                            if (flow.needsCode) ImeAction.Next else ImeAction.Done, { submit() },
-                            Modifier.focusRequester(passwordFocus)
-                        )
-                        if (flow.needsCode) {
-                            Spacer(Modifier.height(10.dp))
+                        var fieldWidth by remember { mutableStateOf(0.dp) }
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        Box(Modifier.fillMaxWidth().onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
+                            val shown = picked?.takeIf { it.handle.equals(handle.trim().removePrefix("@"), ignoreCase = true) }
                             LoginField(
-                                value = flow.code, onValueChange = { flow.code = it.trim().take(16) },
-                                placeholder = "Email code", icon = Icons.Default.MarkEmailRead,
-                                keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done,
-                                onImeAction = { submit() }, noAutoCorrect = true
+                                value = handle, onValueChange = { handle = it.trim(); flow.problem = null },
+                                placeholder = "Handle", icon = Icons.Default.AlternateEmail,
+                                keyboardType = KeyboardType.Email, imeAction = ImeAction.Go,
+                                onImeAction = { submit() }, noAutoCorrect = true,
+                                onFocus = { handleFocused = it },
+                                leading = shown?.avatar?.let { url -> { LoginAvatar(url, 22.dp) } }
                             )
+                            if (suggestions.isNotEmpty()) {
+                                LoginSuggestions(suggestions, fieldWidth) { account ->
+                                    tap()
+                                    picked = account
+                                    handle = account.handle
+                                    suggestions = emptyList()
+                                }
+                            }
                         }
                         Spacer(Modifier.height(16.dp))
-                        LoginButton("Sign In", enabled = canSubmit, busy = isLoading) { tap(); submit() }
+                        LoginButton("Continue", enabled = canSubmit, busy = isLoading) { tap(); submit() }
                         Spacer(Modifier.height(10.dp))
                         LoginButton("Create Account", enabled = !isLoading, busy = false, outlined = true) {
                             tap(); focusManager.clearFocus(); problem = null; step = LoginStep.CREATE
@@ -394,11 +410,11 @@ fun LoginScreen(
                         }
                     }
                 }
-                val message = problem ?: notice
+                val message = problem ?: (if (step == LoginStep.SIGN_IN) flow.problem else null) ?: notice
                 if (message != null) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        message, color = if (problem != null) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.7f),
+                        message, color = if (problem != null || (step == LoginStep.SIGN_IN && flow.problem != null)) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.7f),
                         fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -601,10 +617,14 @@ private fun LoginField(
     password: Boolean = false,
     noAutoCorrect: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    /** In place of [icon] (the picked account's picture). */
+    leading: (@Composable () -> Unit)? = null,
+    onFocus: ((Boolean) -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    if (onFocus != null) LaunchedEffect(focused) { onFocus(focused) }
     val shape = RoundedCornerShape(24.dp)
     BasicTextField(
         value = value, onValueChange = onValueChange, singleLine = true,
@@ -630,7 +650,8 @@ private fun LoginField(
                     .padding(start = 16.dp, end = if (trailing != null) 6.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, contentDescription = null, tint = if (focused) LoginPink else Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                if (leading != null) Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { leading() }
+                else Icon(icon, contentDescription = null, tint = if (focused) LoginPink else Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1)
@@ -640,4 +661,79 @@ private fun LoginField(
             }
         }
     )
+}
+
+/** An account's picture, round, for the handle field and its suggestions. */
+@Composable
+private fun LoginAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
+    coil3.compose.AsyncImage(
+        model = url, contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        modifier = Modifier.size(size).clip(AvatarShape).background(Color.White.copy(alpha = 0.1f))
+    )
+}
+
+/**
+ * Accounts matching what's typed, laid over the page just above the handle
+ * field (a popup of its own, so nothing on the page clips it or moves for
+ * it): picture on the left, name and handle beside it. Below the field
+ * instead when there isn't room above. Filled like the language menu.
+ */
+@Composable
+private fun LoginSuggestions(
+    accounts: List<com.mediaviewer.util.LoginTypeahead.Account>,
+    width: androidx.compose.ui.unit.Dp,
+    onPick: (com.mediaviewer.util.LoginTypeahead.Account) -> Unit
+) {
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
+    val position = remember(gap) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize
+            ): androidx.compose.ui.unit.IntOffset {
+                val above = anchorBounds.top - gap - popupContentSize.height
+                val y = if (above >= 0) above else anchorBounds.bottom + gap
+                return androidx.compose.ui.unit.IntOffset(anchorBounds.left, y)
+            }
+        }
+    }
+    val shape = RoundedCornerShape(20.dp)
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = position,
+        // (Not focusable: typing carries on in the field underneath.)
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false)
+    ) {
+        run {
+            Column(
+                Modifier
+                    .width(width)
+                    .clip(shape)
+                    .background(Color(0xFF16121A))
+                    .border(1.dp, LoginPink.copy(alpha = 0.35f), shape)
+                    .padding(vertical = 6.dp)
+            ) {
+                accounts.forEach { account ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(account) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (account.avatar != null) LoginAvatar(account.avatar, 32.dp)
+                        else Box(Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.1f)))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            if (account.name.isNotBlank()) androidx.compose.material3.Text(
+                                account.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            androidx.compose.material3.Text(
+                                "@" + account.handle, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

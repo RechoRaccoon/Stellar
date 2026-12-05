@@ -160,6 +160,12 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent?.data ?: return
         if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        // A sign-in coming back from the account's server (AT Protocol OAuth).
+        if (data.scheme == "io.github.rechoraccoon") {
+            com.mediaviewer.util.oauth.OAuthCallbacks.deliver(data.toString())
+            intent.data = null
+            return
+        }
         val host = data.host?.lowercase() ?: return
         if (host != "bsky.app" && host != "www.bsky.app") return
         val segments = data.pathSegments ?: return

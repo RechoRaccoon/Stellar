@@ -651,7 +651,8 @@ fun SettingsSheet(
             // top row beside the search bar (see AtProtocolPageContent's
             // topBar); on the Settings page it stays down here, its edges
             // lined up with the Settings column's.
-            if (!hubBarAtTop) Box(
+            // (Signed out, the login page stands alone: no Settings button.)
+            if (!hubBarAtTop && (bskyLoggedIn || hubPage == HubPage.SETTINGS)) Box(
                 Modifier.landscapeReadable(if (hubPage == HubPage.SETTINGS && settingsTab == SettingsTab.SETTINGS) SETTINGS_LANDSCAPE_WIDTH else Landscape.READABLE_WIDTH)
                     .padding(horizontal = if (hubLandscape && hubPage == HubPage.SETTINGS) 0.dp else if (hubLandscape) 16.dp else 14.dp).padding(top = if (hubLandscape) 2.dp else 6.dp)
                     // (Landscape Settings: no gap for the navigation bar — its

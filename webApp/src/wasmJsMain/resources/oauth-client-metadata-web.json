@@ -1,0 +1,20 @@
+{
+  "client_id": "https://rechoraccoon.github.io/Stellar/oauth-client-metadata-web.json",
+  "application_type": "web",
+  "redirect_uris": [
+    "https://rechoraccoon.github.io/Stellar/"
+  ],
+  "client_name": "Stellar",
+  "client_uri": "https://rechoraccoon.github.io/Stellar/",
+  "logo_uri": "https://rechoraccoon.github.io/Stellar/icon-192.png",
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "scope": "atproto transition:generic transition:chat.bsky space:com.rechoraccoon.stellar.private?collection=*&manage=create&manage=update",
+  "token_endpoint_auth_method": "none",
+  "dpop_bound_access_tokens": true
+}

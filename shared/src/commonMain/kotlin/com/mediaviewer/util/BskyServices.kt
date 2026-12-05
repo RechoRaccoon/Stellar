@@ -17,6 +17,9 @@ object BskyServices {
 
     fun init(context: PlatformContext) {
         if (prefs == null) prefs = context.sharedPreferences("bsky_services")
+        // (Everywhere that needs the servers needs the OAuth sessions too:
+        // the app, and each platform's background notification check.)
+        com.mediaviewer.util.oauth.AtprotoOAuth.init(context)
     }
 
     fun urlFor(did: String?): String =

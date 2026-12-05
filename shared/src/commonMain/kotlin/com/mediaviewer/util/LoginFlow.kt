@@ -5,12 +5,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * What the sign-in page needs beyond "handle + password": the emailed code
- * for accounts with two-factor sign-in, and the Create Account steps. The
- * ViewModel fills in the actions; the page only shows them. Passwords are
- * never kept here (or anywhere) — they go straight to the account's server.
+ * What the sign-in page needs beyond its handle field: the Create Account
+ * steps, a handle to start with and what went wrong last. The ViewModel
+ * fills in the actions; the page only shows them. Signing in itself
+ * happens on the account's own server's page (AT Protocol OAuth), so no
+ * password is ever typed into Stellar to sign in.
  */
 object LoginFlow {
+    /** The handle the page starts with (an account asked to sign in again). */
+    var prefillHandle by mutableStateOf("")
+    /** What went wrong with the last sign-in, shown under the buttons. */
+    var problem by mutableStateOf<String?>(null)
+
     /** Bluesky has emailed a sign-in code: the page shows a field for it. */
     var needsCode by mutableStateOf(false)
     /** What's typed in that field. */
@@ -29,5 +35,5 @@ object LoginFlow {
     /** Opens the app on the account just made. */
     var finish: (() -> Unit)? = null
 
-    fun reset() { needsCode = false; code = "" }
+    fun reset() { needsCode = false; code = ""; problem = null; prefillHandle = "" }
 }

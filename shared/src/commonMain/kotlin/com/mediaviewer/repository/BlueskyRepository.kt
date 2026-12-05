@@ -256,6 +256,7 @@ class BlueskyRepository {
     }
 
     suspend fun refreshToken(refreshJwt: String): Result<BskyRefreshResponse> = runCatching {
+        oauthRefresh(refreshJwt)?.let { return@runCatching it }
         val resp = api.refreshSession("Bearer $refreshJwt")
         resp.body() ?: error("Refresh failed: ${resp.code()}")
     }
@@ -263,9 +264,17 @@ class BlueskyRepository {
     /** Refreshes a session that lives on [serviceUrl] (an account that
      *  isn't the active one — it may be on another server). */
     suspend fun refreshTokenAt(serviceUrl: String, refreshJwt: String): Result<BskyRefreshResponse> = runCatching {
+        oauthRefresh(refreshJwt)?.let { return@runCatching it }
         val client = if (serviceUrl == baseUrl) api else NetworkClient.buildBlueskyApi(serviceUrl)
         val resp = client.refreshSession("Bearer $refreshJwt")
         resp.body() ?: error("Refresh failed: ${resp.code()}")
+    }
+
+    /** An OAuth session's refresh (its server's token endpoint, not
+     *  refreshSession); null when [refreshToken] isn't an OAuth one. */
+    private suspend fun oauthRefresh(refreshToken: String): BskyRefreshResponse? {
+        val s = com.mediaviewer.util.oauth.AtprotoOAuth.refresh(refreshToken) ?: return null
+        return BskyRefreshResponse(accessJwt = s.access, refreshJwt = s.refresh, did = s.did, handle = s.handle)
     }
 
     /** The account has email two-factor sign-in on: Bluesky has just

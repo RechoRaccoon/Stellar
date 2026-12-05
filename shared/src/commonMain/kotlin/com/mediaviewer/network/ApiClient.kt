@@ -19,7 +19,8 @@ abstract class ApiClient(baseUrl: String, profile: HttpProfile) {
     /** Base URL with a trailing slash, like Retrofit's baseUrl. */
     val baseUrl: String = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
     private val dropProxyHeader = profile == HttpProfile.DIRECT_SERVICE
-    @PublishedApi internal val engine: HttpEngine = createHttpEngine(profile)
+    // (OAuth sessions' requests get their DPoP proofs here: see DpopEngine.)
+    @PublishedApi internal val engine: HttpEngine = DpopEngine(createHttpEngine(profile))
 
     @PublishedApi internal fun buildRequest(
         method: String,

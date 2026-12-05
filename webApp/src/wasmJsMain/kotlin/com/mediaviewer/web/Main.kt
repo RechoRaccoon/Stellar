@@ -43,6 +43,8 @@ fun main() {
     installMiddleClickScroll()
     MainScope().launch {
         WebFiles.load()
+        // A sign-in coming back from the account's server (see OAuthPlatform).
+        com.mediaviewer.util.oauth.OAuthPlatform.checkPageForCallback()
         val crash = WebCrashLog.read()
         ComposeViewport(document.body!!) {
             WebFontsLoader()
