@@ -57,7 +57,9 @@ class StreamplaceRepository {
             uri = uri, cid = cid, authorDid = author.did, authorHandle = author.handle,
             authorDisplayName = author.displayName, authorAvatarUrl = author.avatar,
             title = title,
-            thumbUrl = thumbCid?.let { "https://stream.place/xrpc/place.stream.playback.getVideoBlob?did=${author.did}&cid=$it" },
+            // (The thumbnail is a blob in the streamer's own repo, which
+            // Bluesky's image CDN serves like any post picture.)
+            thumbUrl = thumbCid?.let { "https://cdn.bsky.app/img/feed_thumbnail/plain/${author.did}/$it@jpeg" },
             viewerCount = viewerCount?.count ?: 0
         )
     }

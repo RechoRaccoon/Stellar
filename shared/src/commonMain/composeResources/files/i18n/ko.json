@@ -2316,5 +2316,7 @@
 "custom emoji (Bluemoji)": "커스텀 이모지 (Bluemoji)",
 "signing in without app passwords": "앱 비밀번호 없이 로그인",
 "private data, synced only to you": "나에게만 동기화되는 비공개 데이터",
-"Private Spaces": "비공개 공간"
+"Private Spaces": "비공개 공간",
+"Your old private data is safe where it was. Stellar will try again later.": "이전 비공개 데이터는 원래 있던 곳에 안전하게 남아 있어요. Stellar가 나중에 다시 시도합니다.",
+"Your PDS asked Stellar to slow down": "PDS가 Stellar에 속도를 늦추라고 요청했어요"
 }

@@ -2316,5 +2316,7 @@
 "custom emoji (Bluemoji)": "emojis personalizados (Bluemoji)",
 "signing in without app passwords": "iniciar sesión sin contraseñas de app",
 "private data, synced only to you": "datos privados, sincronizados solo para ti",
-"Private Spaces": "Espacios privados"
+"Private Spaces": "Espacios privados",
+"Your old private data is safe where it was. Stellar will try again later.": "Tus datos privados antiguos siguen seguros donde estaban. Stellar lo intentará de nuevo más tarde.",
+"Your PDS asked Stellar to slow down": "Tu PDS pidió a Stellar que fuera más despacio"
 }

@@ -177,6 +177,10 @@ object PrivateSync {
     /** Moving the old public vault into the space, as the person sees it:
      *  null when there's nothing to tell. */
     enum class Move { MOVING, MOVED, FAILED }
+
+    /** The PDS asked to slow down and kept asking: what's uploaded so far
+     *  is kept, and the rest goes on a later sync. */
+    class RateLimited : Exception("Your PDS asked Stellar to slow down")
     var legacyMove by mutableStateOf<Move?>(null)
     var legacyMoveError by mutableStateOf<String?>(null)
         private set
@@ -484,7 +488,7 @@ object PrivateSync {
                     }
                     if (!WriteBudget.take(2)) {
                         lastError = "Waiting to stay within your PDS's limits"
-                        if (legacyMove == Move.MOVING) { legacyMoveError = lastError; legacyMove = Move.FAILED; legacyMoveFailed = true }
+                        // (Not a failure: the move carries on with the next sync.)
                         return
                     }
                     // (No compare-and-swap in a space: check nobody wrote
@@ -508,7 +512,15 @@ object PrivateSync {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 lastError = e.message
-                if (legacyMove == Move.MOVING) { legacyMoveError = e.message; legacyMove = Move.FAILED; legacyMoveFailed = true }
+                // Slowed down or offline: the old data stays where it is and
+                // the move carries on with a later sync, quietly. Only
+                // something that won't fix itself is told.
+                val passing = e is RateLimited || e is SwapFailed || e is com.mediaviewer.platform.IOException ||
+                    e.message.orEmpty().let { it.contains("429") || it.contains("RateLimit") || Regex("""\b5\d\d\b""").containsMatchIn(it) }
+                if (legacyMove == Move.MOVING) {
+                    if (passing) legacyMove = null
+                    else { legacyMoveError = "Your old private data is safe where it was. Stellar will try again later."; legacyMove = Move.FAILED; legacyMoveFailed = true }
+                }
             } finally {
                 syncing = false
             }
@@ -788,7 +800,13 @@ object PrivateSync {
             for (i in 0 until n) {
                 val part = PrivateFiles.readRange(ctx, uri, i.toLong() * CHUNK, CHUNK)
                 if (part == null || (part.size != CHUNK && i < n - 1)) { ok = false; break }
-                val up = r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
+                val up = try {
+                    r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
+                } catch (e: RateLimited) {
+                    // Slowed down: the files done so far are kept, the
+                    // rest wait for the next sync.
+                    budget = 0; ok = false; break
+                }
                 val cid = ((up["ref"] as? Map<*, *>)?.get("\$link") as? String) ?: run { ok = false; null } ?: break
                 blobs += buildJsonObject { put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L) }
             }

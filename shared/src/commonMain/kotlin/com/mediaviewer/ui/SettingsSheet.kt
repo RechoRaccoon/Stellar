@@ -281,6 +281,7 @@ fun SettingsSheet(
     onLoadLiveFriends: () -> Unit = {},
     blueskyLiveNow: List<com.mediaviewer.model.BlueskyLiveNowStream> = emptyList(),
     blueskyLiveNowLoading: Boolean = false,
+    onLoadMoreLive: () -> Unit = {},
     onLoadBlueskyLiveNow: () -> Unit = {},
     onOpenLivePlayer: (String, String, String) -> Unit = { _, _, _ -> },
     // Bug fix (this session): lets the Hub's AT Protocol page trigger a
@@ -572,7 +573,7 @@ fun SettingsSheet(
                             onOpenProfile = onOpenProfile, onOpenReview = onOpenReview,
                             liveFriends = liveFriends, liveFriendsLoading = liveFriendsLoading,
                             onLoadLiveFriends = onLoadLiveFriends,
-                            blueskyLiveNow = blueskyLiveNow, blueskyLiveNowLoading = blueskyLiveNowLoading,
+                            blueskyLiveNow = blueskyLiveNow, blueskyLiveNowLoading = blueskyLiveNowLoading, onLoadMoreLive = onLoadMoreLive,
                             onLoadBlueskyLiveNow = onLoadBlueskyLiveNow, onOpenLivePlayer = onOpenLivePlayer,
                             onEnsureFriends = onEnsureFriends,
                             friendsBlogs = friendsBlogs, onOpenBlog = onOpenBlog, selfDid = selfDid,
@@ -791,6 +792,7 @@ private fun AtProtocolPageContent(
     onLoadLiveFriends: () -> Unit = {},
     blueskyLiveNow: List<com.mediaviewer.model.BlueskyLiveNowStream> = emptyList(),
     blueskyLiveNowLoading: Boolean = false,
+    onLoadMoreLive: () -> Unit = {},
     onLoadBlueskyLiveNow: () -> Unit = {},
     // Item (this session): generic over both Live sources — see
     // MainViewModel.PlayingLiveStream.
@@ -1417,11 +1419,23 @@ private fun AtProtocolPageContent(
             Spacer(Modifier.height(6.dp))
             HubRowHeader("Livestreams", dominantColor)
             Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            // Lazy, like Reviews: only the cards on screen are built, and
+            // nearing the end asks for more of the people live elsewhere.
+            val liveListState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val nearEnd by remember {
+                derivedStateOf {
+                    val last = liveListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    last >= liveListState.layoutInfo.totalItemsCount - 3
+                }
+            }
+            LaunchedEffect(nearEnd, combinedLive.size) { if (nearEnd) onLoadMoreLive() }
+            com.mediaviewer.ui.compat.LazyRow(
+                Modifier.fillMaxWidth(),
+                state = liveListState,
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                combinedLive.forEach { source -> LiveCard(source, liquidGlass, onOpenLivePlayer, onOpenProfile) }
+                items(combinedLive.size) { i -> LiveCard(combinedLive[i], liquidGlass, onOpenLivePlayer, onOpenProfile) }
             }
         }
 
@@ -2304,7 +2318,6 @@ internal fun LiveCard(
         is LiveCardSource.Streamplace -> com.mediaviewer.model.AuthorInfo(did = source.stream.authorDid, handle = source.stream.authorHandle, displayName = accountName, avatarUrl = accountAvatarUrl)
         is LiveCardSource.BlueskyLive -> source.stream.author
     }
-    val viewers = (source as? LiveCardSource.Streamplace)?.stream?.viewerCount ?: 0
     // Same bubble as the Mutuals row: the streamer's own picture tint.
     val bubbleTint = if (accountAvatarUrl != null) rememberDominantColor(accountAvatarUrl) else tint
     val thumbShape = RoundedCornerShape(12.dp)
@@ -2335,12 +2348,6 @@ internal fun LiveCard(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(accountName, color = DimGray, fontSize = 12.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (viewers > 0) {
-                    Text(
-                        "$viewers watching",
-                        color = DimGray, fontSize = 12.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

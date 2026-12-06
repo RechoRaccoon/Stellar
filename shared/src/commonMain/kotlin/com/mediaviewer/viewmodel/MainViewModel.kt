@@ -3585,9 +3585,19 @@ class MainViewModel(
                     val dids = follows.getOrThrow().follows.map { it.did }.toSet()
                     // Everyone live on Streamplace, the people followed first.
                     // (A failed Streamplace read just means none shown, as before.)
-                    _liveFriends.value = allLive.getOrDefault(emptyList())
+                    val live = allLive.getOrDefault(emptyList())
                         .map { it.copy(followed = it.authorDid in dids) }
                         .sortedByDescending { it.followed }
+                    _liveFriends.value = live
+                    // Streamplace doesn't always say who the streamer is in
+                    // full: their picture and name come from Bluesky.
+                    val missing = live.filter { it.authorAvatarUrl.isNullOrBlank() }.map { it.authorDid }
+                    if (missing.isNotEmpty()) {
+                        val found = bskyRepo.getAuthorInfos(bskyToken, missing)
+                        _liveFriends.value = live.map { s ->
+                            found[s.authorDid]?.let { a -> s.copy(authorAvatarUrl = a.avatarUrl ?: s.authorAvatarUrl, authorDisplayName = s.authorDisplayName ?: a.displayName) } ?: s
+                        }
+                    }
                     liveFriendsLoaded = true
                 }
             } finally {
@@ -3642,20 +3652,42 @@ class MainViewModel(
                     blueskyLiveNowLoaded = true
                     // …then everyone else live across the network (see
                     // LiveDirectory), after them.
+                    // Looked up a page at a time as the row is scrolled
+                    // (loadMoreLiveNow), not all at once.
                     val others = runCatching { com.mediaviewer.util.LiveDirectory.candidates() }.getOrDefault(emptyList())
                         .filter { it !in followed && mine.none { m -> m.author.did == it } }
-                    if (others.isNotEmpty()) {
-                        val found = bskyRepo.getLiveNowStreams(bskyToken, others).getOrDefault(emptyList())
-                        val order = others.withIndex().associate { it.value to it.index }
-                        val more = enrichLive(found.sortedBy { order[it.author.did] ?: Int.MAX_VALUE })
-                        if (more.isNotEmpty()) _blueskyLiveNow.value = mine + more
-                    }
+                    liveMoreMutex.withLock { liveCandidates = others; liveCandidatePos = 0 }
+                    loadNextLivePage()
                 }
             } finally {
                 _blueskyLiveNowLoading.value = false
             }
         }
     }
+    private val liveMoreMutex = kotlinx.coroutines.sync.Mutex()
+    private var liveCandidates: List<String> = emptyList()
+    private var liveCandidatePos = 0
+
+    /** The Livestreams row was scrolled near its end: the next few live
+     *  accounts from across the network. */
+    fun loadMoreLiveNow() { viewModelScope.launch(ioDispatcher) { loadNextLivePage() } }
+
+    private suspend fun loadNextLivePage() {
+        if (liveMoreMutex.isLocked) return
+        liveMoreMutex.withLock {
+            // (A page with nobody live after all goes straight on to the next.)
+            while (liveCandidatePos < liveCandidates.size) {
+                val batch = liveCandidates.subList(liveCandidatePos, minOf(liveCandidatePos + 25, liveCandidates.size))
+                liveCandidatePos += batch.size
+                val found = bskyRepo.getLiveNowStreams(bskyToken, batch).getOrDefault(emptyList())
+                val order = batch.withIndex().associate { it.value to it.index }
+                val shown = _blueskyLiveNow.value.map { it.author.did }.toSet()
+                val more = enrichLive(found.filter { it.author.did !in shown }.sortedBy { order[it.author.did] ?: Int.MAX_VALUE })
+                if (more.isNotEmpty()) { _blueskyLiveNow.value = _blueskyLiveNow.value + more; return@withLock }
+            }
+        }
+    }
+
     /** Each stream's own picture and title where they can be found
      *  (LiveDirectory.enrich), a few at a time. */
     private suspend fun enrichLive(list: List<BlueskyLiveNowStream>): List<BlueskyLiveNowStream> = coroutineScope {
