@@ -2351,8 +2351,14 @@ internal fun LiveCard(
                 .background(tint.copy(0.18f))
                 .border(2.dp, tint, thumbShape)
         ) {
-            if (thumbUrl != null) {
-                AsyncImage(model = thumbUrl, contentDescription = null, contentScale = ContentScale.Crop,
+            // (A Twitch card's live preview falls back to the Go Live
+            // status's own picture if it won't load.)
+            val fallback = (source as? LiveCardSource.BlueskyLive)?.stream?.fallbackThumbUrl
+            var failed by remember(thumbUrl) { mutableStateOf(false) }
+            val shown = if (failed) fallback else thumbUrl
+            if (shown != null) {
+                AsyncImage(model = shown, contentDescription = null, contentScale = ContentScale.Crop,
+                    onError = { if (!failed && fallback != null) failed = true },
                     modifier = Modifier.fillMaxSize().clip(thumbShape))
             }
             LiveCoverBadge("Live", Modifier.align(Alignment.BottomStart).padding(6.dp), dot = LikeRed)

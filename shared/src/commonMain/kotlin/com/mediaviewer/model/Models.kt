@@ -1536,6 +1536,9 @@ data class BlueskyLiveNowStream(
     val uri: String,
     val thumbUrl: String?,
     val platform: LiveNowPlatform,
+    /** The Go Live status's own picture, shown if [thumbUrl] (the stream's
+     *  live preview) won't load. */
+    val fallbackThumbUrl: String? = null,
     /** Someone the signed-in account follows (shown first). */
     val followed: Boolean = false
 )
