@@ -1,5 +1,10 @@
 package com.mediaviewer.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import com.mediaviewer.resources.stellar_logo_vector
 
 import androidx.compose.foundation.Image
@@ -39,9 +44,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -98,14 +100,10 @@ fun LoginScreen(
     val flow = com.mediaviewer.util.LoginFlow
     var handle by remember { mutableStateOf(flow.prefillHandle) }
     var showPassword by remember { mutableStateOf(false) }
-    /** The account tapped in the suggestions (its picture goes in the field). */
-    var picked by remember { mutableStateOf<com.mediaviewer.util.LoginTypeahead.Account?>(null) }
-    var suggestions by remember { mutableStateOf<List<com.mediaviewer.util.LoginTypeahead.Account>>(emptyList()) }
+    /** The most likely account for what's typed so far: the rest of its
+     *  handle shows dimmed after the text, like @mentions in posts. */
+    var guess by remember { mutableStateOf<com.mediaviewer.util.LoginTypeahead.Account?>(null) }
     var handleFocused by remember { mutableStateOf(false) }
-    // Suggestions tapped away from stay away until the handle changes.
-    var dismissedQuery by remember { mutableStateOf<String?>(null) }
-    // Where the handle field is on the page (the suggestions sit above it).
-    var fieldBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val focusManager = LocalFocusManager.current
     val tap = rememberHapticTap()
     val scope = rememberCoroutineScope()
@@ -127,18 +125,39 @@ fun LoginScreen(
 
     // (A blank handle is fine: Bluesky's own page then asks which account.)
     val canSubmit = !isLoading
+    // What's typed, without the "@" or the space that turned the guess off.
+    val typed = handle.trim().removePrefix("@")
+    // A space at the end turns the guess off, so Continue uses exactly
+    // what was typed (the space itself is never part of the handle).
+    val guessOff = handle.endsWith(' ')
+    val ghost = guess?.handle
+        ?.takeIf { !guessOff && typed.isNotEmpty() && it.startsWith(typed, ignoreCase = true) && it.length > typed.length }
+        ?.drop(typed.length)
+    fun acceptGuess(): Boolean {
+        val g = guess ?: return false
+        if (ghost == null) return false
+        handle = g.handle
+        return true
+    }
     fun submit() {
         if (!canSubmit) return
         focusManager.clearFocus()
-        suggestions = emptyList()
-        onLogin(handle.trim().removePrefix("@"), "")
+        // Continue takes the guess as if it had been swiped in.
+        val use = if (ghost != null) guess!!.handle else typed
+        onLogin(use, "")
     }
-    // Matching accounts while a handle is being typed.
-    LaunchedEffect(handle, handleFocused) {
-        val q = handle.trim().removePrefix("@")
-        if (!handleFocused || q.length < 2 || q == dismissedQuery || picked?.handle.equals(q, ignoreCase = true)) { suggestions = emptyList(); return@LaunchedEffect }
-        kotlinx.coroutines.delay(160)
-        suggestions = com.mediaviewer.util.LoginTypeahead.search(q)
+    // The likeliest account while a handle is being typed.
+    LaunchedEffect(typed, handleFocused, guessOff) {
+        if (guessOff || typed.length < 2) { guess = null; return@LaunchedEffect }
+        // Looked up only while typing; a guess already shown stays when the
+        // keyboard closes, since Continue will use it.
+        if (!handleFocused) return@LaunchedEffect
+        // The last guess stays up while it still fits, so it doesn't blink
+        // with every letter.
+        if (guess?.handle?.startsWith(typed, ignoreCase = true) != true) guess = null
+        kotlinx.coroutines.delay(120)
+        guess = com.mediaviewer.util.LoginTypeahead.search(typed)
+            .firstOrNull { it.handle.startsWith(typed, ignoreCase = true) }
     }
 
     /** The account itself, once the details (and the human check) are in. */
@@ -191,8 +210,7 @@ fun LoginScreen(
         }
     }
 
-    var pageOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    Box(modifier.fillMaxSize().onGloballyPositioned { pageOrigin = it.boundsInRoot().topLeft }) {
+    Box(modifier.fillMaxSize()) {
         if (drawBackground) SpaceSky(Color.Black, Modifier.matchParentSize())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val logoWidth = (maxWidth * 0.8f).coerceAtMost(380.dp)
@@ -267,17 +285,27 @@ fun LoginScreen(
                 }
                 when (step) {
                     LoginStep.SIGN_IN -> {
-                        Box(
-                            Modifier.fillMaxWidth()
-                                .onGloballyPositioned { fieldBounds = it.boundsInRoot() }
-                        ) {
-                            val shown = picked?.takeIf { it.handle.equals(handle.trim().removePrefix("@"), ignoreCase = true) }
+                        val ghostShown = rememberUpdatedState(ghost != null)
+                        val accept = rememberUpdatedState { acceptGuess() }
+                        Box(Modifier.fillMaxWidth().ghostSwipe(ghostShown, accept, tap)) {
+                            // The guessed (or finished) account's picture.
+                            val shown = guess?.takeIf { ghost != null || it.handle.equals(typed, ignoreCase = true) }
+                            val ghostText = ghost
                             LoginField(
-                                value = handle, onValueChange = { handle = it.trim(); flow.problem = null },
+                                // Handles have no spaces; one at the end is kept
+                                // only to show the guess is off.
+                                value = handle,
+                                onValueChange = { v ->
+                                    val core = v.filterNot { it.isWhitespace() }
+                                    handle = if (core.isNotEmpty() && v.last().isWhitespace()) "$core " else core
+                                    flow.problem = null
+                                },
                                 placeholder = "Handle", icon = Icons.Default.AlternateEmail,
                                 keyboardType = KeyboardType.Email, imeAction = ImeAction.Go,
                                 onImeAction = { submit() }, noAutoCorrect = true,
                                 onFocus = { handleFocused = it },
+                                visualTransformation = if (ghostText == null) VisualTransformation.None
+                                    else remember(handle, ghostText) { ghostTransformation(VisualTransformation.None, handle.length, ghostText) },
                                 leading = shown?.avatar?.let { url -> { LoginAvatar(url, 22.dp) } }
                             )
                         }
@@ -419,22 +447,6 @@ fun LoginScreen(
                     )
                 }
                 Spacer(Modifier.height(40.dp))
-            }
-        }
-        // The handle suggestions: always just above the field, over the
-        // logo, never over the field itself or under the keyboard. Drawn in
-        // the page (not a popup window), so where it lands never depends on
-        // the window's insets.
-        val bounds = fieldBounds
-        if (step == LoginStep.SIGN_IN && suggestions.isNotEmpty() && bounds != null) {
-            LoginSuggestions(
-                accounts = suggestions, fieldBounds = bounds.translate(-pageOrigin),
-                topLimit = rememberTopCutoutClearance() + 8.dp
-            ) { account ->
-                tap()
-                picked = account
-                handle = account.handle
-                suggestions = emptyList()
             }
         }
         if (onClose != null) {
@@ -656,7 +668,7 @@ private fun LoginField(
             capitalization = KeyboardCapitalization.None,
             keyboardType = keyboardType, imeAction = imeAction
         ),
-        keyboardActions = KeyboardActions(onNext = { onImeAction() }, onDone = { onImeAction() }),
+        keyboardActions = KeyboardActions(onNext = { onImeAction() }, onDone = { onImeAction() }, onGo = { onImeAction() }),
         modifier = modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Row(
@@ -679,7 +691,7 @@ private fun LoginField(
     )
 }
 
-/** An account's picture, round, for the handle field and its suggestions. */
+/** An account's picture, round, for the handle field. */
 @Composable
 private fun LoginAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
     coil3.compose.AsyncImage(
@@ -689,63 +701,36 @@ private fun LoginAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
     )
 }
 
-/**
- * The handle suggestions, filled like the language menu, placed by the
- * login page above the field ([fieldBounds], in the page's coordinates):
- * its bottom a gap above the field's top, as many rows as fit below
- * [topLimit] (the rest scroll).
- */
-@Composable
-private fun LoginSuggestions(
-    accounts: List<com.mediaviewer.util.LoginTypeahead.Account>,
-    fieldBounds: androidx.compose.ui.geometry.Rect,
-    topLimit: androidx.compose.ui.unit.Dp,
-    onPick: (com.mediaviewer.util.LoginTypeahead.Account) -> Unit
-) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val gap = with(density) { 12.dp.toPx() }
-    val top = with(density) { topLimit.toPx() }
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        Modifier
-            .layout { measurable, constraints ->
-                val room = (fieldBounds.top - gap - top).toInt().coerceAtLeast(0)
-                val list = measurable.measure(
-                    androidx.compose.ui.unit.Constraints(
-                        minWidth = fieldBounds.width.toInt(), maxWidth = fieldBounds.width.toInt(),
-                        maxHeight = room
-                    )
-                )
-                // (The whole page's size, so the list's place is inside it
-                // and its rows take taps; empty space here takes none.)
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    list.place(fieldBounds.left.toInt(), (fieldBounds.top - gap).toInt() - list.height)
+/** A left-to-right swipe across the handle field fills in the guess, as
+ *  over a post's @mention; other touches go to the field as usual. */
+private fun Modifier.ghostSwipe(
+    shown: androidx.compose.runtime.State<Boolean>,
+    accept: androidx.compose.runtime.State<() -> Boolean>,
+    tap: () -> Unit
+) = pointerInput(Unit) {
+    val reach = 36.dp.toPx()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (!shown.value) return@awaitEachGesture
+        var dx = 0f
+        var dy = 0f
+        while (true) {
+            val ev = awaitPointerEvent(PointerEventPass.Initial)
+            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+            if (!ch.pressed) break
+            val d = ch.positionChange()
+            dx += d.x; dy += d.y
+            if (kotlin.math.abs(dy) > reach || dx < -reach) break
+            if (dx > reach && dx > kotlin.math.abs(dy) * 2f) {
+                if (accept.value()) {
+                    tap()
+                    // The rest of this swipe is ours, not a text selection.
+                    do {
+                        val more = awaitPointerEvent(PointerEventPass.Initial)
+                        more.changes.forEach { it.consume() }
+                    } while (more.changes.any { it.pressed })
                 }
-            }
-            .clip(shape)
-            .background(Color(0xFF16121A))
-            .border(1.dp, LoginPink.copy(alpha = 0.35f), shape)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 6.dp)
-    ) {
-        accounts.forEach { account ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onPick(account) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (account.avatar != null) LoginAvatar(account.avatar, 32.dp)
-                else Box(Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.1f)))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    if (account.name.isNotBlank()) androidx.compose.material3.Text(
-                        account.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                    androidx.compose.material3.Text(
-                        "@" + account.handle, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
+                break
             }
         }
     }
