@@ -1645,6 +1645,20 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 viewModel.openWelcome()
             }
         }
+        // Accounts welcomed before the Raccoon Army was in the welcome popup:
+        // asked once, on its own.
+        LaunchedEffect(hubShowing, bskyDid, welcomeState != null, tutorialOpen) {
+            if (hubShowing && welcomeState == null && !tutorialOpen &&
+                !com.mediaviewer.util.Onboarding.needsWelcome(bskyDid) &&
+                com.mediaviewer.util.Onboarding.needsArmyPrompt(bskyDid)
+            ) {
+                kotlinx.coroutines.delay(1200)
+                com.mediaviewer.util.Onboarding.markArmyAsked(bskyDid)
+                com.mediaviewer.ui.LocalOverlays.confirm = com.mediaviewer.ui.ConfirmRequest(
+                    "Join The Raccoon Army Colibri space? (18+)", "", "Join", selfProfileTint, destructive = false
+                ) { viewModel.communities.joinRaccoonArmy(openIfNeeded = true) }
+            }
+        }
         // The Support popup: on the tenth open, once the Hub is up and the
         // welcome flow isn't.
         // (Switched off with FeatureFlags.SUPPORT_POPUP_ENABLED; Dev Tools'

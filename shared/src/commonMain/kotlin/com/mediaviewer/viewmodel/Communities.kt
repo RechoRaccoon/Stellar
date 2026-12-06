@@ -149,6 +149,14 @@ class CommunitiesController(
             try {
                 runCatching { ensureAccount() }.onFailure { if (it is ColibriException && it.needsPermission) throw it }
                 val list = authed { t, d -> repo.listSpaces(t, d) }
+                // A Raccoon Army yes from before Communities was allowed.
+                val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first
+                if (com.mediaviewer.util.Onboarding.armyJoinPending(did()) && list.none { it.did == army }) {
+                    if (joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) == null) {
+                        com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
+                        return@launch reload()
+                    }
+                } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
                 spaces = list
                 needsSignIn = false
                 loaded = true
@@ -333,6 +341,23 @@ class CommunitiesController(
             }
         } finally {
             joining = false
+        }
+    }
+
+    /**
+     * Joins The Raccoon Army (the welcome popup, or the one-time prompt).
+     * Before this sign-in has Colibri's permission, the yes is remembered
+     * and carried out once Communities is allowed; [openIfNeeded] then
+     * opens Communities, where that's one tap.
+     */
+    suspend fun joinRaccoonArmy(openIfNeeded: Boolean) {
+        val me = did()
+        com.mediaviewer.util.Onboarding.setArmyJoinPending(me, true)
+        val problem = joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)
+        when {
+            problem == null || problem == "Your request to join was sent" ->
+                com.mediaviewer.util.Onboarding.setArmyJoinPending(me, false)
+            needsSignIn && openIfNeeded -> withContext(kotlinx.coroutines.Dispatchers.Main) { openPage() }
         }
     }
 

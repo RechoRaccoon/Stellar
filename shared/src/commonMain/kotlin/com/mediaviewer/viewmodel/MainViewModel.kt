@@ -10701,7 +10701,7 @@ class MainViewModel(
                 }
                 if (welcomeFollowStellar in selected) follow(official.STELLAR_DID)
                 if (welcomeFollowRecho in selected) follow(official.RECHO_HANDLE)
-                if (welcomeJoinRaccoonArmy in selected) communities.joinInvite(official.RACCOON_ARMY_INVITE)
+                if (welcomeJoinRaccoonArmy in selected) communities.joinRaccoonArmy(openIfNeeded = false)
                 if (feedsChanged) loadAvailableFeeds()
             }
             withContext(Dispatchers.Main) {
