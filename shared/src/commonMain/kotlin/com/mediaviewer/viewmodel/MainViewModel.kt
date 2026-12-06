@@ -11062,7 +11062,7 @@ class MainViewModel(
                     val b = async { bskyRepo.getLiveNowStreams(bskyToken, pick).getOrDefault(emptyList()) }
                     a.await() to b.await()
                 }
-                setHubList(key) { it.copy(liveStreams = sp, liveNow = bl) }
+                setHubList(key) { it.copy(liveStreams = sp, liveNow = bl.map { com.mediaviewer.util.LiveDirectory.withPreview(it) }) }
             }
             if (!feed.blogs && !feed.reviews) return@launch
             // Each account's blogs and reviews live on its own PDS: they're
