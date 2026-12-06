@@ -190,17 +190,35 @@ fun CommunitiesOverlay(
                         Box(Modifier.fillMaxHeight().width(0.5.dp).background(Color.White.copy(0.10f)))
                         SideListEdge(tint)
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onOpenProfile = onOpenProfile)
+                            if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onOpenProfile = onOpenProfile)
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
                             }
                         }
                     } else {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onOpenProfile = onOpenProfile)
+                            if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onOpenProfile = onOpenProfile)
                             else ChannelList(c, liquidGlass, tint)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The Raccoon Army, selected before joining it: join right here. */
+@Composable
+private fun JoinArmyNote(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Join the Raccoon Army?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(14.dp))
+            GlassPill("Join Space", liquidGlass, tint, busy = c.joining) {
+                c.joinFromField(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) { problem ->
+                    problem?.let { com.mediaviewer.ui.compat.showPlatformToast(it) }
                 }
             }
         }

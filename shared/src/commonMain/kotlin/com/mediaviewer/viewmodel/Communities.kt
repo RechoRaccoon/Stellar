@@ -161,11 +161,15 @@ class CommunitiesController(
                         return@launch reload()
                     }
                 } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
-                spaces = list
+                // The Raccoon Army always comes first, joined or not (not
+                // joined: a stand-in from its invite, offering to join).
+                val shown = (list.filter { it.did == army }.ifEmpty { listOfNotNull(armyStandIn()) } + list.filter { it.did != army })
+                spaces = shown
                 needsSignIn = false
                 loaded = true
-                val keep = selectedSpace?.takeIf { s -> list.any { it.did == s } }
-                val pick = keep ?: list.firstOrNull()?.did
+                val keep = selectedSpace?.takeIf { s -> shown.any { it.did == s } }
+                // (Opens on a space you're in, when there is one.)
+                val pick = keep ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
                 if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
                 else if (channel != null) startPolling()
             } catch (e: Throwable) {
@@ -176,6 +180,32 @@ class CommunitiesController(
         }
     }
 
+    /** The selected space is The Raccoon Army and you're not in it yet. */
+    val joinArmyShowing: Boolean
+        get() = spaces.firstOrNull { it.did == selectedSpace }?.isMember == false
+
+    private var armyCache: ColibriSpace? = null
+
+    /** The Raccoon Army as its invite describes it (null if that can't be read). */
+    private suspend fun armyStandIn(): ColibriSpace? {
+        armyCache?.let { return it }
+        val (hint, code) = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) ?: return null
+        val invite = runCatching { authed { t, d -> repo.getInvite(t, d, code, hint) } }.getOrNull()
+        val did = invite?.space?.did ?: hint ?: return null
+        return (invite?.space ?: ColibriSpace(did, com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_NAME))
+            .copy(isMember = false).also { armyCache = it }
+    }
+
+    /**
+     * Whether you're in The Raccoon Army, asked of Colibri itself (you may
+     * have joined from Colibri or another app). Null when it can't tell
+     * (no Colibri permission yet, or no connection).
+     */
+    suspend fun inRaccoonArmy(): Boolean? = runCatching {
+        val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first ?: return null
+        authed { t, d -> repo.listSpaces(t, d) }.any { it.did == army }
+    }.getOrNull()
+
     fun selectSpace(space: String) {
         if (space != selectedSpace) {
             selectedSpace = space
@@ -183,6 +213,8 @@ class CommunitiesController(
             channel = null; messages = emptyList(); replyTo = null
             poll?.cancel()
         }
+        // (Not joined yet: nothing to list, the page offers to join.)
+        if (spaces.firstOrNull { it.did == space }?.isMember == false) return
         scope.launch(ioDispatcher) {
             channelsLoading = true
             try {
@@ -485,6 +517,8 @@ class CommunitiesController(
      */
     suspend fun joinRaccoonArmy(openIfNeeded: Boolean) {
         val me = did()
+        // (Already in it, from any app: nothing to do.)
+        if (inRaccoonArmy() == true) { com.mediaviewer.util.Onboarding.setArmyJoinPending(me, false); return }
         com.mediaviewer.util.Onboarding.setArmyJoinPending(me, true)
         val problem = joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)
         when {

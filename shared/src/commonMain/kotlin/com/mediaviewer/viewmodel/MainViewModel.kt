@@ -10679,6 +10679,12 @@ class MainViewModel(
             launch { setImage(welcomeFollowStellar, bskyRepo.getProfileBasics(bskyToken, official.STELLAR_DID).getOrNull()?.avatarUrl) }
             launch { setImage(welcomeFollowRecho, bskyRepo.getProfileBasics(bskyToken, official.RECHO_HANDLE).getOrNull()?.avatarUrl) }
             launch {
+                // Already in it (from any app): no switch for joining it.
+                if (communities.inRaccoonArmy() == true) {
+                    _welcome.value?.let { cur -> _welcome.value = cur.copy(spaces = cur.spaces.filter { it.key != welcomeJoinRaccoonArmy }) }
+                }
+            }
+            launch {
                 // The space's picture, from its invite (needs this sign-in's
                 // Colibri permission; the row shows its initial without).
                 val (space, code) = com.mediaviewer.repository.Colibri.parseInvite(official.RACCOON_ARMY_INVITE) ?: return@launch
