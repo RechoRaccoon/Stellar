@@ -193,7 +193,7 @@ internal fun EmojiPanel(
         if (!com.mediaviewer.util.EmojiCloud.shouldAskConvert(did)) return@LaunchedEffect
         LocalOverlays.confirm = ConfirmRequest(
             "Convert to Moji.blue?",
-            "Your emoji will work in other AT Protocol apps too.",
+            "Moji.blue is a standard that enables your emoji to be used across other platforms in the ATmosphere.",
             "Convert", tint, destructive = false
         ) {
             com.mediaviewer.util.EmojiCloud.convertToMoji(store, did)
