@@ -39,8 +39,8 @@ it through the account's PDS.
 | `com.rechoraccoon.stellar.profile` | Profile style: icon shape, effect, color, video banner/icon, status | Account (single record, key `self`) |
 | `com.rechoraccoon.stellar.home` | Profile Home tab rows and header style | Row (plus one `settings` record) |
 | `com.rechoraccoon.stellar.folder` | Public bookmark folders | Folder |
-| `blue.moji.collection.item` | Custom emoji (Bluemoji, from Stellar 3.0): alias, picture, plus Stellar's `hash`/`folder` | Emoji (key: its alias) |
-| `com.rechoraccoon.stellar.emoji` | Custom emoji from before 3.0: still read and shown, converted to Bluemoji on request | Emoji |
+| `blue.moji.collection.item` | Custom emoji (Bluemoji, from Stellar 2.14): alias, picture, plus Stellar's `hash`/`folder` | Emoji (key: its alias) |
+| `com.rechoraccoon.stellar.emoji` | Custom emoji from before 2.14: still read and shown, converted to Bluemoji on request | Emoji |
 | `com.rechoraccoon.stellar.emojiLayout` | Emoji library arrangement: All order, folder order, per-folder order | Account (single record, key `self`) |
 
 ---
@@ -319,7 +319,7 @@ Written to: `at://<did>/com.rechoraccoon.stellar.folder/<folder id>`
 
 ## 4. Custom emoji — `com.rechoraccoon.stellar.emoji`
 
-> **From Stellar 3.0, new emoji are Bluemoji** (`blue.moji.collection.item`,
+> **From Stellar 2.14, new emoji are Bluemoji** (`blue.moji.collection.item`,
 > the format Moji.blue uses), so other AT Protocol apps can show them.
 > Record key: the alias (lowercase; punycode with `xn--` when it isn't
 > ASCII). `name` is `":alias:"`, the picture is under
