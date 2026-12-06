@@ -2925,61 +2925,56 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
     }
 }
 
-/** Data and Privacy → Data Sync Key: hidden until asked for, then shown on
- *  one line; Copy, Show and Regenerate beside it. (Syncing itself runs on
- *  its own, so there's no switch or Sync Now for it.) */
+/** Data and Privacy → Enable Private Data Encryption. Private data lives
+ *  in your PDS's private space either way (only your own signed-in
+ *  sessions can read it); this seals it with a key of your own on top.
+ *  The key popups and the wait are PrivateDataPopups'. */
 @Composable
 private fun PrivateSyncBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
     val sync = com.mediaviewer.util.PrivateSync
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var reveal by remember { mutableStateOf(false) }
-    var regenerating by remember { mutableStateOf(false) }
-    var regenError by remember { mutableStateOf<String?>(null) }
-    var newKeyShown by remember { mutableStateOf(false) }
     val ready = sync.state == com.mediaviewer.util.PrivateSync.State.READY
-    val key = remember(sync.state, reveal, regenerating) { if (reveal) sync.savedSecretKey() else null }
-    // Only shown while the key can't be used yet, so the row still says why.
+    val key = remember(sync.state, sync.encrypted, reveal) { if (reveal && sync.encrypted) sync.savedSecretKey() else null }
+    // Only shown while it can't be used yet, so the row still says why.
     val status = when (sync.state) {
-        com.mediaviewer.util.PrivateSync.State.READY -> if (regenerating) "Encrypting your data again…" else regenError
+        com.mediaviewer.util.PrivateSync.State.READY -> null
         com.mediaviewer.util.PrivateSync.State.OFFLINE -> "Can't reach your PDS right now; trying again soon"
+        com.mediaviewer.util.PrivateSync.State.UNAVAILABLE -> "Your PDS doesn't offer private spaces yet"
         com.mediaviewer.util.PrivateSync.State.CHECKING -> "Checking…"
-        com.mediaviewer.util.PrivateSync.State.NEEDS_KEY -> "Waiting for your sync key"
-        com.mediaviewer.util.PrivateSync.State.NEEDS_SETUP -> "Not set up yet"
-        com.mediaviewer.util.PrivateSync.State.OFF -> "Off"
+        com.mediaviewer.util.PrivateSync.State.NEEDS_KEY -> "Waiting for your encryption key"
+        com.mediaviewer.util.PrivateSync.State.OFF -> null
     }
     SettingsBubble(liquidGlass, tint, backdrop) {
         BubbleRow {
-            // (Three buttons leave this label a few dp short of one line,
-            // so it never wraps: the words draw in full instead.)
-            RowLabel("Data Sync Key", Modifier.weight(1f), sub = status, singleLine = true)
-            if (ready) {
+            RowLabel("Enable Private Data Encryption", Modifier.weight(1f), sub = status)
+            CompactSwitch(sync.encrypted, ready && !sync.syncing && PrivateDataPopups.step == null) { PrivateDataPopups.toggle(it) }
+        }
+        if (ready && sync.encrypted) {
+            BubbleDivider()
+            BubbleRow {
+                RowLabel("Encryption Key", Modifier.weight(1f), singleLine = true)
                 PillButton("Copy", { sync.savedSecretKey()?.let { clipboard.setText(androidx.compose.ui.text.AnnotatedString(it)) } })
                 Spacer(Modifier.width(6.dp))
                 PillButton(if (reveal) "Hide" else "Show", { reveal = !reveal })
-                Spacer(Modifier.width(6.dp))
-                PillButton("Regenerate", {
-                    LocalOverlays.confirm = ConfirmRequest(
-                        "Regenerate Sync Key?",
-                        "Stellar will encrypt your synced data again with a new key and delete the old copy. Your old key will stop working, and every other device signed in to this account will have to enter the new key before it can sync again.",
-                        "Regenerate", tint
-                    ) {
-                        regenerating = true; regenError = null
-                        val e = sync.regenerateKey()
-                        regenerating = false
-                        if (e == null) { reveal = true; newKeyShown = true } else regenError = e
-                    }
-                }, enabled = !regenerating && !sync.syncing)
             }
+            if (key != null) Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { SecretKeyLine(key) }
         }
-        if (key != null) Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { SecretKeyLine(key) }
-    }
-    if (newKeyShown) androidx.compose.ui.window.Dialog(
-        onDismissRequest = {},
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = false, usePlatformDefaultWidth = false)
-    ) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)), contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(max = 460.dp).fillMaxWidth(0.9f).clip(RoundedCornerShape(22.dp)).background(OffBlack)) {
-                NewSyncKeyStep(tint, onContinue = { newKeyShown = false })
+        // The old (before spaces) synced copy, still on the PDS because
+        // this device never had its key: its key brings it in.
+        if (ready && sync.legacyWaiting) {
+            BubbleDivider()
+            BubbleRow {
+                RowLabel("Old Sync Key", Modifier.weight(1f), singleLine = true)
+                PillButton("Enter", {
+                    LocalOverlays.confirm = ConfirmRequest(
+                        "Old Sync Key", "", "Bring In", tint, destructive = false,
+                        input = "", inputPlaceholder = "XXXX-XXXX-XXXX-…"
+                    ) {
+                        val typed = LocalOverlays.confirm?.text.orEmpty()
+                        sync.importLegacy(typed)?.let { com.mediaviewer.platform.AppEvents.postMessage(it) }
+                    }
+                })
             }
         }
     }

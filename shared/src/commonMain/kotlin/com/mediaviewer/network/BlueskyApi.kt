@@ -247,6 +247,21 @@ class BlueskyApi(baseUrl: String = "https://bsky.social/", profile: HttpProfile 
         headers = listOf("Authorization" to token),
         query = listOf("repo" to repo, "collection" to collection, "rkey" to rkey)
     )
+    // ── Spaces (com.atproto.space.*): private records only your own
+    //    signed-in sessions can read. Raw in/out: the shapes are new and
+    //    small enough to read by hand in BlueskyRepository.
+    suspend fun xrpcGet(token: String, nsid: String, query: List<Pair<String, Any?>>): Response<ResponseBody> = call(
+        "GET",
+        "xrpc/$nsid",
+        headers = listOf("Authorization" to token),
+        query = query
+    )
+    suspend fun xrpcPost(token: String, nsid: String, jsonText: String): Response<ResponseBody> = call(
+        "POST",
+        "xrpc/$nsid",
+        headers = listOf("Authorization" to token),
+        body = jsonBody(jsonText)
+    )
     // Profile editing: changing your handle.
     suspend fun updateHandle(
         token: String,

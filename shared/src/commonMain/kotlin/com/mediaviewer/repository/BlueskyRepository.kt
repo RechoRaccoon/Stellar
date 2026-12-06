@@ -5044,6 +5044,72 @@ class BlueskyRepository {
         )
     }
 
+    // ── Spaces: Private Sync's home (only your own sessions can read it) ──
+
+    /** A space call that failed: the PDS doesn't have spaces, or this
+     *  sign-in wasn't given them, reads as "unavailable" (not a retry). */
+    private fun spaceError(what: String, code: Int, body: String): Nothing {
+        val missing = code == 501 || code == 404 && body.contains("MethodNotImplemented") ||
+            body.contains("MethodNotImplemented") || body.contains("InsufficientScope") ||
+            body.contains("ScopeMissing") || code == 403
+        if (missing) throw com.mediaviewer.util.PrivateSync.SpacesUnavailable("Your PDS doesn't offer private spaces yet")
+        error("$what $code: ${body.take(120)}")
+    }
+
+    /** Makes [space] (yours) when it doesn't exist yet. */
+    suspend fun spaceEnsure(token: String, did: String, space: String) = withContext(ioDispatcher) {
+        val get = api.xrpcGet("Bearer $token", "com.atproto.space.getSpace", listOf("space" to space))
+        if (get.isSuccessful) return@withContext
+        val getBody = errorBodyText(get)
+        if (get.code() != 400 && get.code() != 404) spaceError("Space", get.code(), getBody)
+        val parts = space.removePrefix("at:space/").split('/')
+        val body = com.mediaviewer.json.anyToJsonString(mapOf(
+            "spaceType" to parts.getOrElse(1) { "" },
+            "skey" to parts.getOrElse(2) { "self" },
+            "policy" to mapOf("\$type" to "com.atproto.personalspace.policy")
+        ))
+        val made = api.xrpcPost("Bearer $token", "com.atproto.space.createSpace", body)
+        if (!made.isSuccessful) {
+            val text = errorBodyText(made)
+            if (!text.contains("SpaceAlreadyExists")) spaceError("Space", made.code(), text)
+        }
+    }
+
+    suspend fun spaceGetRecord(token: String, space: String, did: String, collection: String, rkey: String): com.mediaviewer.util.PrivateSync.Rec? = withContext(ioDispatcher) {
+        val resp = api.xrpcGet("Bearer $token", "com.atproto.space.getRecord",
+            listOf("space" to space, "repo" to did, "collection" to collection, "rkey" to rkey))
+        if (!resp.isSuccessful) {
+            val body = errorBodyText(resp)
+            if (resp.code() == 404 || resp.code() == 400 && body.contains("RecordNotFound")) return@withContext null
+            spaceError("Private read", resp.code(), body)
+        }
+        val env = kotlinx.serialization.json.Json.parseToJsonElement(resp.body()?.string().orEmpty()) as? kotlinx.serialization.json.JsonObject
+            ?: error("Private read: empty reply")
+        val value = env["value"] as? kotlinx.serialization.json.JsonObject ?: error("Private read: no record")
+        val cid = (env["cid"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        com.mediaviewer.util.PrivateSync.Rec(rkey, cid, value)
+    }
+
+    /** Writes a record into [space]; its new CID. */
+    suspend fun spacePutRecord(token: String, space: String, did: String, collection: String, rkey: String, record: Map<String, Any>): String = withContext(ioDispatcher) {
+        val body = com.mediaviewer.json.anyToJsonString(mapOf(
+            "space" to space, "repo" to did, "collection" to collection, "rkey" to rkey,
+            "validate" to false, "record" to record
+        ))
+        val resp = api.xrpcPost("Bearer $token", "com.atproto.space.putRecord", body)
+        if (!resp.isSuccessful) spaceError("Private write", resp.code(), errorBodyText(resp))
+        val out = kotlinx.serialization.json.Json.parseToJsonElement(resp.body()?.string().orEmpty()) as? kotlinx.serialization.json.JsonObject
+        (out?.get("cid") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: error("Private write: empty reply")
+    }
+
+    /** A blob a record in [space] holds (signed in: the public blob
+     *  address won't hand these out). */
+    suspend fun spaceGetBlob(token: String, space: String, did: String, cid: String): ByteArray = withContext(ioDispatcher) {
+        val resp = api.xrpcGet("Bearer $token", "com.atproto.space.getBlob", listOf("space" to space, "repo" to did, "cid" to cid))
+        if (!resp.isSuccessful) spaceError("Private file", resp.code(), errorBodyText(resp))
+        resp.body()?.bytes()?.takeIf { it.isNotEmpty() } ?: error("Private file: empty")
+    }
+
     /** An account's blob (an emoji's picture), from its PDS. */
     suspend fun fetchBlob(did: String, cid: String): ByteArray = withContext(ioDispatcher) {
         val resp = PlainHttp.get(BlueskyBlobResolver.resolveBlobUrl(did, cid))

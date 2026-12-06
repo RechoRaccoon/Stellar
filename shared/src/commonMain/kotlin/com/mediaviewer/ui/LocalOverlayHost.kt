@@ -351,6 +351,10 @@ fun LocalOverlayHost(
             )
         }
     }
+    // Private data: its key, and turning encryption on / off.
+    if (PrivateDataPopups.open) Box(Modifier.fillMaxSize().zIndex(10.66f)) {
+        PrivateDataPopups.Host(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop)
+    }
     FadingPopupHost(LocalOverlays.editHistoryFor, Modifier.zIndex(10.6f)) { item ->
         EditHistoryPopup(item, liquidGlass, postTint, backdrop, onClose = { LocalOverlays.editHistoryFor = null })
     }

@@ -6828,7 +6828,7 @@ class MainViewModel(
             override suspend fun add(did: String, entry: com.mediaviewer.util.StatusHistory.Entry) = signedIn { bskyRepo.addStatusHistory(bskyToken, did, entry) }
             override suspend fun delete(did: String, rkey: String) = signedIn { bskyRepo.deleteStatusHistory(bskyToken, did, rkey) }
         }
-        // Private Sync: this device's private data, encrypted, on your PDS.
+        // Private Sync: this device's private data, in a private space on your PDS.
         com.mediaviewer.util.PrivateSync.init(platform.context)
         com.mediaviewer.util.PrivateSync.remote = object : com.mediaviewer.util.PrivateSync.Remote {
             private suspend fun <T> signedIn(call: suspend () -> T): T {
@@ -6846,6 +6846,12 @@ class MainViewModel(
             override suspend fun delete(did: String, collection: String, rkey: String) = signedIn { bskyRepo.syncDeleteRecord(bskyToken, did, collection, rkey) }
             override suspend fun upload(bytes: ByteArray) = signedIn { bskyRepo.syncUploadBlob(bskyToken, bytes) }
             override suspend fun blob(did: String, cid: String) = bskyRepo.fetchBlob(did, cid)
+            override suspend fun spaceEnsure(did: String, space: String) = signedIn { bskyRepo.spaceEnsure(bskyToken, did, space) }
+            override suspend fun spaceGet(space: String, did: String, collection: String, rkey: String) =
+                signedIn { bskyRepo.spaceGetRecord(bskyToken, space, did, collection, rkey) }
+            override suspend fun spacePut(space: String, did: String, collection: String, rkey: String, record: Map<String, Any>) =
+                signedIn { bskyRepo.spacePutRecord(bskyToken, space, did, collection, rkey, record) }
+            override suspend fun spaceBlob(space: String, did: String, cid: String) = signedIn { bskyRepo.spaceGetBlob(bskyToken, space, did, cid) }
         }
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(_bskyLoggedIn, _bskyDid) { inn, did -> if (inn) did else "" }

@@ -3,15 +3,6 @@ package com.mediaviewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,165 +10,156 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaviewer.i18n.Text
-import com.mediaviewer.ui.theme.DimGray
-import com.mediaviewer.ui.theme.OffBlack
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.util.PrivateSync
-import com.mediaviewer.util.rememberHapticTap
 import kotlinx.coroutines.launch
 
 /**
- * Private Sync's sign-in step (required): a new account gets its Secret
- * Key to save; a device joining an account that already has Private Sync
- * asks for it. Shown over everything until it's done; the account's data
- * stays usable on this device the whole time.
+ * The popups around private data (see PrivateSync): the key a device
+ * asks for when encryption is on and it doesn't have the key yet, and
+ * turning encryption on or off (the key to copy, the wait while
+ * everything is rewritten, then done). Drawn by LocalOverlayHost, over
+ * the blurred app like every other popup.
  */
-@Composable
-fun PrivateSyncGate(signedIn: Boolean, tint: Color) {
-    val state = PrivateSync.state
-    // Shown once syncing has started (or started over): the key to take to
-    // the other devices.
-    var keyReady by remember { mutableStateOf(false) }
-    val needed = signedIn && (state == PrivateSync.State.NEEDS_SETUP || state == PrivateSync.State.NEEDS_KEY)
-    if (!needed && !keyReady) return
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = {},
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = false, usePlatformDefaultWidth = false)
-    ) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)).imePadding(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.widthIn(max = 460.dp).fillMaxWidth(0.9f).clip(RoundedCornerShape(22.dp)).background(OffBlack)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                when {
-                    keyReady -> KeyReadyStep(tint, onContinue = { keyReady = false })
-                    state == PrivateSync.State.NEEDS_SETUP -> SetupStep(tint, onStarted = { keyReady = true })
-                    else -> UnlockStep(tint, onStartedOver = { keyReady = true })
-                }
-            }
+object PrivateDataPopups {
+    sealed class Step {
+        /** A new key, shown to copy before anything is sealed with it. */
+        class NewKey(val key: String) : Step()
+        class Working(val encrypting: Boolean) : Step()
+        class Done(val encrypting: Boolean, val error: String?) : Step()
+    }
+
+    var step by mutableStateOf<Step?>(null)
+
+    /** NEEDS_KEY's "Lost it?" prompt. */
+    var startingOver by mutableStateOf(false)
+
+    val open: Boolean
+        get() = step != null || startingOver ||
+            PrivateSync.state == PrivateSync.State.NEEDS_KEY
+
+    /** Settings → Enable Private Data Encryption. */
+    fun toggle(on: Boolean) {
+        if (step != null) return
+        if (on) step = Step.NewKey(PrivateSync.newSecret()) else run(null)
+    }
+
+    private fun run(secret: String?) {
+        step = Step.Working(encrypting = secret != null)
+        @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            val e = PrivateSync.setEncryption(secret)
+            step = Step.Done(encrypting = secret != null, error = e)
         }
     }
-}
 
-@Composable
-private fun StepTitle(text: String) =
-    Text(text, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-
-@Composable
-private fun StepBody(text: String) =
-    Text(text, color = DimGray, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
-
-/** No sync yet: what it is, and Start Syncing (there's no key to copy
- *  until it has started). */
-@Composable
-private fun SetupStep(tint: Color, onStarted: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val tap = rememberHapticTap()
-    var working by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        StepTitle("Private Data Sync")
-        Spacer(Modifier.height(10.dp))
-        StepBody("Stellar encrypts your private data and keeps it in sync across your devices through your PDS. Only your sync key can unlock it. Never show it to anyone.")
-        Spacer(Modifier.height(10.dp))
-        StepBody("If this is the device you mostly use Stellar on, tap Start Syncing. If your Stellar data is on another device, tap Start Syncing there first, then restart Stellar here and enter the key it gives you.")
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth()) {
-            Button(
-                onClick = {
-                    tap(); working = true; error = null
-                    scope.launch {
-                        val e = PrivateSync.createVault()
-                        working = false
-                        if (e == null) onStarted() else error = e
+    @Composable
+    fun Host(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val scope = rememberCoroutineScope()
+        when (val s = step) {
+            is Step.NewKey -> {
+                var copied by remember(s) { mutableStateOf(false) }
+                ConfirmPopup(
+                    title = "Your Encryption Key",
+                    message = "Every device will need it. Save it somewhere safe.",
+                    confirmLabel = "Encrypt",
+                    liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                    destructive = false,
+                    // (Encrypt waits for the copy: a key nobody kept would
+                    // lock this account's other devices out for good.)
+                    confirmEnabled = copied,
+                    dismissOnOutsideTap = false,
+                    onConfirm = { run(s.key) },
+                    onDismiss = { step = null },
+                    extra = {
+                        SecretKeyBox(s.key)
+                        Spacer(Modifier.height(10.dp))
+                        val pill = RoundedCornerShape(19.dp)
+                        Box(
+                            Modifier.fillMaxWidth().height(38.dp).clip(pill).popupButtonFill(tint, pill)
+                                .clickable {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(s.key)); copied = true
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { Text(if (copied) "Copied" else "Copy Key", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     }
+                )
+            }
+            is Step.Working -> ConfirmPopup(
+                title = if (s.encrypting) "Encrypting…" else "Decrypting…",
+                message = "",
+                confirmLabel = "",
+                liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                destructive = false, busy = true, showCancel = false, dismissOnOutsideTap = false,
+                progress = PrivateSync.progress.takeIf { it > 0f } ?: -1f,
+                onConfirm = {}, onDismiss = {}
+            )
+            is Step.Done -> ConfirmPopup(
+                title = when {
+                    s.error != null -> "Couldn't Finish"
+                    s.encrypting -> "Private Data Encrypted"
+                    else -> "Private Data Decrypted"
                 },
-                enabled = !working,
-                colors = ButtonDefaults.buttonColors(containerColor = tint),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                if (working) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Text("Start Syncing", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                message = s.error.orEmpty(),
+                confirmLabel = "Got It",
+                liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                destructive = false, showCancel = false, dismissOnOutsideTap = false,
+                onConfirm = { step = null }, onDismiss = { step = null }
+            )
+            null -> if (startingOver) {
+                var busy by remember { mutableStateOf(false) }
+                var error by remember { mutableStateOf<String?>(null) }
+                ConfirmPopup(
+                    title = "Start Over?",
+                    message = error ?: "This device's data replaces what's encrypted. Anything only your other devices had is lost.",
+                    confirmLabel = "Start Over",
+                    liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                    busy = busy, dismissOnOutsideTap = false,
+                    onConfirm = {
+                        busy = true; error = null
+                        scope.launch {
+                            val e = PrivateSync.startOver()
+                            busy = false
+                            if (e == null) startingOver = false else error = e
+                        }
+                    },
+                    onDismiss = { startingOver = false }
+                )
+            } else if (PrivateSync.state == PrivateSync.State.NEEDS_KEY) {
+                UnlockPopup(liquidGlass, tint, backdrop)
             }
         }
-        if (error != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(error!!, color = Color(0xFFFF8A80), fontSize = 12.sp, textAlign = TextAlign.Center)
-        }
     }
 }
 
-/** Syncing has started: enter this key on the other devices (once each). */
+/** Encryption is on and this device doesn't have the key: asks for it
+ *  (or, lost, Start Over). The account's data stays usable here meanwhile. */
 @Composable
-private fun KeyReadyStep(tint: Color, onContinue: () -> Unit) {
-    val tap = rememberHapticTap()
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val key = remember { PrivateSync.savedSecretKey() ?: PrivateSync.newSecretKey }
-    var copied by remember { mutableStateOf(false) }
-    var revealed by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        StepTitle("You're Syncing")
-        Spacer(Modifier.height(10.dp))
-        StepBody("To sync another device, open Stellar there and enter this key. You only need to do it once per device. Don't show it to anyone.")
-        Spacer(Modifier.height(18.dp))
-        // Tap to show the key right in the button; tap again to hide it.
-        OutlinedButton(
-            onClick = { tap(); revealed = !revealed },
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        ) {
-            if (revealed) Text(key, fontFamily = FontFamily.Monospace, fontSize = 14.sp, letterSpacing = 0.5.sp, textAlign = TextAlign.Center)
-            else Text("Reveal Key")
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = { tap(); clipboard.setText(androidx.compose.ui.text.AnnotatedString(key)); copied = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text(if (copied) "Copied" else "Copy Key", maxLines = 1) }
-            Button(
-                onClick = { tap(); onContinue() },
-                colors = ButtonDefaults.buttonColors(containerColor = tint),
-                modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text("Continue", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-        }
-    }
-}
-
-/** After Regenerate Sync Key: the new key, to enter on the other devices. */
-@Composable
-internal fun NewSyncKeyStep(tint: Color, onContinue: () -> Unit) {
-    val tap = rememberHapticTap()
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-    val key = remember { PrivateSync.savedSecretKey() ?: "" }
-    var copied by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        StepTitle("New Sync Key")
-        Spacer(Modifier.height(10.dp))
-        StepBody("Your data is encrypted with this new key and the old copy is gone. Your other devices will ask for it the next time they sync. Don't show it to anyone.")
-        Spacer(Modifier.height(14.dp))
-        SecretKeyBox(key)
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = { tap(); clipboard.setText(androidx.compose.ui.text.AnnotatedString(key)); copied = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text(if (copied) "Copied" else "Copy Key", maxLines = 1) }
-            Button(
-                onClick = { tap(); onContinue() },
-                colors = ButtonDefaults.buttonColors(containerColor = tint),
-                modifier = Modifier.weight(1f).height(48.dp)
-            ) { Text("Done", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-        }
-    }
+private fun UnlockPopup(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
+    val scope = rememberCoroutineScope()
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    ConfirmPopup(
+        title = "Enter Your Encryption Key",
+        message = error ?: if (PrivateSync.keyChangedElsewhere) "Your key was changed on another device." else "",
+        confirmLabel = "Unlock",
+        cancelLabel = "Lost It",
+        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+        destructive = false, busy = busy, dismissOnOutsideTap = false,
+        confirmEnabled = typed.count { it.isLetterOrDigit() } >= 32,
+        input = typed, onInputChange = { typed = it.uppercase().take(48); error = null },
+        inputPlaceholder = "XXXX-XXXX-XXXX-…",
+        onConfirm = {
+            busy = true; error = null
+            scope.launch { error = PrivateSync.unlock(typed); busy = false }
+        },
+        onDismiss = { PrivateDataPopups.startingOver = true }
+    )
 }
 
 /** The key in large, evenly spaced characters, two groups of four per line. */
@@ -211,78 +193,5 @@ internal fun SecretKeyLine(key: String) {
             key, color = Color.White, fontSize = fit.sp, maxLines = 1, softWrap = false,
             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
         )
-    }
-}
-
-@Composable
-private fun UnlockStep(tint: Color, onStartedOver: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val tap = rememberHapticTap()
-    var typed by remember { mutableStateOf("") }
-    var working by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmStartOver by remember { mutableStateOf(false) }
-    Box {
-        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            StepTitle("Private Data Sync")
-            Spacer(Modifier.height(10.dp))
-            Text(
-                if (PrivateSync.keyChangedElsewhere) "Your sync key was changed on another device. Enter the new key to keep syncing."
-                else "Your Stellar data is already syncing from another device. Enter the key from that device to bring it here. You can find it in Settings → Data and Privacy on that device.",
-                color = DimGray, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = typed, onValueChange = { typed = it.uppercase().take(48); error = null },
-                placeholder = { Text("XXXX-XXXX-XXXX-…", color = DimGray, fontFamily = FontFamily.Monospace) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                colors = fieldColors(),
-                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 15.sp, color = Color.White),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = {
-                    tap(); working = true; error = null
-                    scope.launch { error = PrivateSync.unlock(typed); working = false }
-                },
-                enabled = !working && typed.count { it.isLetterOrDigit() } >= 32,
-                colors = ButtonDefaults.buttonColors(containerColor = tint),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                if (working) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                else Text("Unlock", color = Color.White, fontWeight = FontWeight.SemiBold)
-            }
-            if (error != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(error!!, color = Color(0xFFFF8A80), fontSize = 12.sp, textAlign = TextAlign.Center)
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                "Lost it? Start Over", color = DimGray, fontSize = 13.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { tap(); confirmStartOver = true }.padding(8.dp)
-            )
-        }
-        if (confirmStartOver) androidx.compose.ui.window.Dialog(
-            onDismissRequest = { confirmStartOver = false },
-            properties = com.mediaviewer.ui.compat.edgeToEdgeDialogProperties()
-        ) { Box(Modifier.fillMaxSize()) {
-            ConfirmPopup(
-                title = "Start Over?",
-                message = "This device's data becomes your synced data, with a new key. Anything only your other devices had synced can't be opened anymore, and they'll ask for the new key.",
-                confirmLabel = "Start Over",
-                liquidGlass = false, tint = tint, backdrop = null,
-                onConfirm = {
-                    confirmStartOver = false; working = true; error = null
-                    scope.launch {
-                        val e = PrivateSync.startOver()
-                        working = false
-                        if (e == null) onStartedOver() else error = e
-                    }
-                },
-                onDismiss = { confirmStartOver = false }
-            )
-        } }
     }
 }

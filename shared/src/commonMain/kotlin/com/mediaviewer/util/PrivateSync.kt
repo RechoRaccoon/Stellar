@@ -40,56 +40,68 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
- * Private Sync: what Stellar keeps only on your devices — drafts, notes,
- * the calendar, bookmark folders, archived posts (with their pictures and
- * videos), the Hub's layout, Blogs/Reviews lists, saved emoji accounts,
- * status history (never app settings: each device keeps its own) — kept on your own PDS, end-to-end encrypted,
- * so it follows you to every device you sign in on.
+ * Private Sync: what Stellar keeps only for you — drafts, notes, the
+ * calendar, bookmark folders (private ones; public folders are public
+ * records), archived posts (with their pictures and videos), the Hub's
+ * layout, Blogs/Reviews lists, saved emoji accounts, status history (never
+ * app settings: each device keeps its own) — kept in your own private
+ * **space** on your PDS (AT Protocol Spaces), so it follows you to every
+ * device you sign in on, with nothing to type.
  *
- * ## Keys
- * Your **Secret Key** is 160 random bits, shown as 32 characters
- * ("ABCD-…"). It never leaves your devices: the PDS only ever sees
- * ciphertext. From it (and your DID) HKDF-SHA256 derives a key-encryption
- * key, which seals a random 256-bit data key; the sealed data key sits in
- * the vault record, so the Secret Key can be checked (and could be
- * replaced) without re-encrypting everything. Because the Secret Key is
- * random rather than a typed password, no slow password hash is needed:
- * there's nothing to guess. This device keeps the Secret Key in its private
- * app storage (next to the data it protects, which is already there in
- * plain form) so you can see it again in Settings.
+ * ## Where it lives
+ * A space is an access-controlled corner of your PDS that only you (and
+ * apps you've signed in to with permission for it) can read: nothing in it
+ * is public, nobody else's account can see it. Stellar's is
+ * `at:space/<your DID>/com.rechoraccoon.stellar.private/self`, made the
+ * first time it's needed (a personal-space policy: only the account
+ * itself). In it is one record, [COLLECTION]/self, listing the bundle
+ * (every section, as JSON) and every synced file (a draft's or note's
+ * picture, an archived post's photo or video) as blobs of at most [CHUNK]
+ * bytes. The record only lists the blobs (so the PDS keeps them); which
+ * blob is which file is inside the bundle. A sync, however much it carries,
+ * is that one record written once (2 points).
  *
- * ## On the PDS: one record
- * Everything is [COLLECTION]/self: the sealed data key, the encrypted
- * bundle (every section, as JSON) and every synced file (a draft's or
- * note's picture, an archived post's photo or video), all as blobs of at
- * most [CHUNK] bytes so even a PDS with the old 5 MB blob limit takes
- * them. The record only lists the blobs (so the PDS keeps them); which
- * blob is which file is inside the encrypted bundle. A sync, however much
- * it carries, is that one record written once (2 points); a file dropped
- * from the list is deleted by the PDS itself, with no write for it.
- * Every piece is XChaCha20-Poly1305 with its own random nonce, bound (as
- * associated data) to your DID, the record, its place and the number of
- * pieces, so nothing can be swapped, reordered or cut short unnoticed.
+ * ## Encryption (optional)
+ * A space is access control, not encryption: the PDS itself can read what
+ * it stores. Data and Privacy → Enable Private Data Encryption seals
+ * everything in the space as well (the record's "mode" is then "sealed"):
+ * a **Secret Key**, 160 random bits shown as 32 characters, never leaves
+ * your devices; from it (and your DID) HKDF-SHA256 derives a key-encryption
+ * key that seals a random 256-bit data key kept in the record. Every piece
+ * is then XChaCha20-Poly1305 with its own nonce, bound to your DID, the
+ * record, its place and the number of pieces. Another device then needs
+ * the key once. Turning it off unseals everything again.
+ *
+ * ## Moving from the old vault
+ * Older versions kept the (always sealed) vault as a public record,
+ * com.rechoraccoon.stellar.vault/self, in the account's public repository.
+ * A device that still has that vault's key merges it into the space and
+ * then deletes the old record; one that doesn't just syncs what it has,
+ * and leaves the old record for a device that can open it (or for the
+ * key, typed under Data and Privacy). Nothing is deleted before it's safely
+ * in the space.
  *
  * ## Staying under the PDS's limits
- * A write only happens when something changed (checked every
- * [CHECK_MS]), at most once per [MIN_PUSH_GAP_MS], and every write is
- * counted against [WriteBudget]: well under Bluesky's 5,000 points an hour
- * and 35,000 a day, leaving the rest of the app plenty.
+ * A write only happens when something changed (checked every [CHECK_MS]),
+ * at most once per [MIN_PUSH_GAP_MS], and every write is counted against
+ * [WriteBudget].
  *
  * ## Two devices at once
  * Each sync is pull → three-way merge (against what was last synced) →
- * push with compare-and-swap, so an edit on one device and another edit
- * on a second device both survive; only the same thing changed in two
- * places at once is settled by whichever changed it last.
+ * push, so an edit on one device and another edit on a second device both
+ * survive. (A space record has no compare-and-swap: the record's CID is
+ * checked again right before writing, which leaves only a tiny window.)
  */
 @OptIn(ExperimentalEncodingApi::class)
 object PrivateSync {
     const val COLLECTION = "com.rechoraccoon.stellar.vault"
     private const val RKEY = "self"
-    private const val VERSION = 1
+    private const val VERSION = 2
+    private const val LEGACY_VERSION = 1
+    const val SPACE_TYPE = com.mediaviewer.util.oauth.AtprotoOAuth.PRIVATE_SPACE_TYPE
+    private const val SPACE_KEY = "self"
 
-    /** Plaintext bytes per encrypted piece (each blob is this + 40). */
+    /** Plaintext bytes per piece (a sealed blob is this + 40). */
     const val CHUNK = 4_000_000
     /** Files larger than this stay on their own device. */
     private const val MAX_FILE = 300L * 1024 * 1024
@@ -98,38 +110,50 @@ object PrivateSync {
     private const val MIN_PUSH_GAP_MS = 15_000L
     /** New files uploaded per sync; the rest go on the next one. */
     private const val FILES_PER_SYNC = 40
-    /** Blobs the record may list (~130 bytes each keeps it far below the
-     *  PDS's size limit for a record: about 2.8 GB of files). */
+    /** Blobs the record may list (about 2.8 GB of files). */
     private const val MAX_RECORD_BLOBS = 700
+
+    fun spaceOf(did: String) = "at:space/$did/$SPACE_TYPE/$SPACE_KEY"
 
     class Rec(val rkey: String, val cid: String, val value: JsonObject)
 
-    /** A compare-and-swap write lost the race: pull and merge again. */
-    class SwapFailed : Exception("The vault changed meanwhile")
+    /** A write lost a race with another device: pull and merge again. */
+    class SwapFailed : Exception("Your private data changed meanwhile")
 
     /** The PDS side (set by MainViewModel; null while signed out). */
     interface Remote {
+        // The public repository (the old vault; public folders).
         suspend fun get(did: String, collection: String, rkey: String): Rec?
         suspend fun put(did: String, collection: String, rkey: String, record: Map<String, Any>, swap: String?): String
         suspend fun list(did: String, collection: String): List<Rec>
         suspend fun delete(did: String, collection: String, rkey: String)
         suspend fun upload(bytes: ByteArray): Map<String, Any>
         suspend fun blob(did: String, cid: String): ByteArray
+        // The private space.
+        /** Makes [space] (a personal space) unless it's there already. */
+        suspend fun spaceEnsure(did: String, space: String)
+        suspend fun spaceGet(space: String, did: String, collection: String, rkey: String): Rec?
+        suspend fun spacePut(space: String, did: String, collection: String, rkey: String, record: Map<String, Any>): String
+        suspend fun spaceBlob(space: String, did: String, cid: String): ByteArray
     }
     var remote: Remote? = null
+
+    /** The account's server or sign-in can't use Spaces (yet). */
+    class SpacesUnavailable(message: String) : Exception(message)
 
     enum class State {
         /** Signed out, or not started yet. */
         OFF,
-        /** Looking for the vault. */
+        /** Looking for the space. */
         CHECKING,
-        /** No vault yet: show [newSecretKey] and make one. */
-        NEEDS_SETUP,
-        /** There's a vault but this device doesn't have its Secret Key. */
+        /** The space is sealed and this device doesn't have its key yet. */
         NEEDS_KEY,
         READY,
         /** Couldn't reach the PDS; tried again later. */
-        OFFLINE
+        OFFLINE,
+        /** The account's server (or this sign-in) can't use Spaces: the
+         *  data stays on this device until it can. */
+        UNAVAILABLE
     }
 
     var state by mutableStateOf(State.OFF)
@@ -141,11 +165,17 @@ object PrivateSync {
         private set
     var lastError by mutableStateOf<String?>(null)
         private set
-    /** The Secret Key shown while setting up (formatted). */
-    var newSecretKey by mutableStateOf("")
+    /** Whether the space is sealed (Enable Private Data Encryption). */
+    var encrypted by mutableStateOf(false)
         private set
-    /** True when the vault was re-keyed on another device (Start Over). */
+    /** True when the space was sealed with a different key elsewhere. */
     var keyChangedElsewhere by mutableStateOf(false)
+        private set
+    /** The old public vault is still there and this device can't open it. */
+    var legacyWaiting by mutableStateOf(false)
+        private set
+    /** 0–1 while the space is being sealed or unsealed (below 0: starting). */
+    var progress by mutableStateOf(-1f)
         private set
 
     private var prefs: SharedPreferences? = null
@@ -153,11 +183,11 @@ object PrivateSync {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Mutex()
     private var did = ""
+    /** The data key while the space is sealed (null = plain). */
     private var dek: ByteArray? = null
     private var loop: Job? = null
     private var lastPush = 0L
     private var lastPull = 0L
-    private var pendingSecret: ByteArray? = null
 
     fun init(context: PlatformContext) {
         if (prefs != null) return
@@ -168,7 +198,7 @@ object PrivateSync {
 
     private fun k(name: String) = "$name@$did"
 
-    // ── Secret Key ─────────────────────────────────────────────────────
+    // ── Secret Keys ────────────────────────────────────────────────────
 
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32
 
@@ -211,8 +241,12 @@ object PrivateSync {
         return out
     }
 
-    /** This device's copy of the signed-in account's Secret Key, if any. */
-    fun savedSecretKey(): String? = prefs?.getString(k("secret"), null)?.let { parseSecret(it) }?.let { formatSecret(it) }
+    /** This device's copy of the space's Secret Key (encryption on). */
+    fun savedSecretKey(): String? = prefs?.getString(k("space_secret"), null)?.let { parseSecret(it) }?.let { formatSecret(it) }
+
+    private fun spaceSecret(): ByteArray? = prefs?.getString(k("space_secret"), null)?.let { parseSecret(it) }
+    /** The old public vault's key, while it's still to be brought in. */
+    private fun legacySecret(): ByteArray? = prefs?.getString(k("secret"), null)?.let { parseSecret(it) }
 
     private fun kek(secret: ByteArray, did: String) =
         Sha256.hkdf(secret, "stellar-private-sync-v1".encodeToByteArray(), "kek|$did".encodeToByteArray(), 32)
@@ -220,7 +254,7 @@ object PrivateSync {
     // ── Lifecycle ──────────────────────────────────────────────────────
 
     /** The account [account] is signed in (at launch, after signing in,
-     *  after switching): find its vault and keep it in sync. */
+     *  after switching): find its space and keep it in sync. */
     fun start(account: String) {
         if (account.isBlank()) { stop(); return }
         if (account == did && state != State.OFF && state != State.OFFLINE) return
@@ -233,43 +267,54 @@ object PrivateSync {
 
     fun stop() {
         loop?.cancel(); loop = null
-        dek = null; pendingSecret = null; newSecretKey = ""
+        dek = null
         keyChangedElsewhere = false
+        legacyWaiting = false
+        encrypted = false
         state = State.OFF
         did = ""
+    }
+
+    private fun failed(account: String, e: Exception) {
+        lastError = e.message
+        if (did != account) return
+        if (e is SpacesUnavailable) { state = State.UNAVAILABLE; return }
+        state = State.OFFLINE
+        retryLater()
     }
 
     private suspend fun open() {
         val account = did
         val r = remote ?: run { state = State.OFF; return }
+        val space = spaceOf(account)
         val rec = try {
-            r.get(account, COLLECTION, RKEY)
+            r.spaceEnsure(account, space)
+            r.spaceGet(space, account, COLLECTION, RKEY)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            lastError = e.message
-            if (did == account) { state = State.OFFLINE; retryLater() }
-            return
+            failed(account, e); return
         }
         if (did != account) return
-        val saved = prefs?.getString(k("secret"), null)?.let { parseSecret(it) }
         if (rec == null) {
-            if (saved != null && prefs?.getString(k("cid"), null) != null) {
-                // It was here and is gone (deleted from the PDS): put it
-                // back from this device, under the same key.
-                val key = secureRandomBytes(32)
-                dek = key
-                setupPush(account, saved, key, swap = null)
-                return
-            }
-            val fresh = secureRandomBytes(20)
-            pendingSecret = fresh
-            newSecretKey = formatSecret(fresh)
-            state = State.NEEDS_SETUP
+            // A first sync into the space: this device's data (and the old
+            // vault's, if this device can open it) goes in, unsealed.
+            encrypted = false
+            dek = null
+            prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
+            state = State.READY
+            runLoop()
             return
         }
-        val key = saved?.let { unwrap(rec.value, it, account) }
+        encrypted = rec.value.isSealed()
+        if (!encrypted) {
+            dek = null
+            state = State.READY
+            runLoop()
+            return
+        }
+        val key = spaceSecret()?.let { unwrap(rec.value, it, account) }
         if (key == null) {
-            keyChangedElsewhere = saved != null
+            keyChangedElsewhere = spaceSecret() != null
             state = State.NEEDS_KEY
             return
         }
@@ -277,6 +322,8 @@ object PrivateSync {
         state = State.READY
         runLoop()
     }
+
+    private fun JsonObject.isSealed() = (this["mode"] as? JsonPrimitive)?.contentOrNull == "sealed" || this["key"] is JsonObject
 
     private fun retryLater() {
         loop?.cancel()
@@ -287,137 +334,46 @@ object PrivateSync {
         }
     }
 
-    /** NEEDS_SETUP: makes the vault with [newSecretKey] and this device's data. */
-    suspend fun createVault(): String? {
-        val account = did
-        val secret = pendingSecret ?: return "Nothing to set up"
-        return setupPush(account, secret, secureRandomBytes(32), swap = null)
-    }
-
-    /** NEEDS_KEY: checks a typed Secret Key; null when it opened the vault. */
+    /** NEEDS_KEY: checks a typed Secret Key; null when it opened the space. */
     suspend fun unlock(typed: String): String? {
         val account = did
-        val secret = parseSecret(typed) ?: return "A sync key is 32 letters and numbers"
+        val secret = parseSecret(typed) ?: return "A key is 32 letters and numbers"
         val r = remote ?: return "Not signed in"
-        val rec = try { r.get(account, COLLECTION, RKEY) } catch (e: Exception) { return e.message ?: "Couldn't reach your PDS" }
-            ?: return "Your synced data is gone; reload Stellar to start syncing again"
-        val key = unwrap(rec.value, secret, account) ?: return "That key doesn't match your synced data"
+        val rec = try { r.spaceGet(spaceOf(account), account, COLLECTION, RKEY) } catch (e: Exception) { return e.message ?: "Couldn't reach your PDS" }
+            ?: return "Your private data is gone; reload Stellar to start syncing again"
+        val key = unwrap(rec.value, secret, account) ?: return "That key doesn't match your private data"
         if (did != account) return null
-        prefs?.edit()?.putString(k("secret"), formatSecret(secret))?.commit()
-        // (A first sync on this device: nothing synced before, so the merge
-        // keeps everything from both sides.)
-        prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
+        prefs?.edit()?.putString(k("space_secret"), formatSecret(secret))
+            // (A first sync on this device: the merge keeps everything from both sides.)
+            ?.remove(k("base"))?.remove(k("cid"))?.commit()
         dek = key
+        encrypted = true
         keyChangedElsewhere = false
         state = State.READY
         runLoop()
         return null
     }
 
-    /** Lost Secret Key: a new key and a new vault, made from this device's
-     *  data. What only the old vault had can't be read anymore and is
-     *  removed. */
+    /** Lost the key (encryption on): this device's data becomes the
+     *  private data, unsealed. What only the sealed copy had is gone. */
     suspend fun startOver(): String? {
         val account = did
-        val secret = secureRandomBytes(20)
-        newSecretKey = formatSecret(secret)
-        prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
-        // (The new record replaces the old one; its blobs, unlisted, are
-        // removed by the PDS.)
-        val current = runCatching { remote?.get(account, COLLECTION, RKEY) }.getOrNull()
-        return setupPush(account, secret, secureRandomBytes(32), swap = current?.cid)
-    }
-
-    /**
-     * Settings → Regenerate Sync Key (READY only). Everything synced so far
-     * is pulled and merged in first, so nothing is lost; then it's all
-     * encrypted again under a new random data key sealed by a new Secret
-     * Key, and written over the old vault with compare-and-swap. The old
-     * vault's pieces aren't listed anymore, so the PDS deletes them, and
-     * neither the old key nor the old data key opens anything after. Every
-     * other device finds its key no longer opens the vault on its next sync,
-     * forgets it, and asks for the new one. Null when done; the new key is
-     * then [savedSecretKey].
-     */
-    suspend fun regenerateKey(): String? {
-        val account = did
-        val oldKey = dek ?: return "Sync isn't on"
         val r = remote ?: return "Not signed in"
         val ctx = context ?: return "Not ready"
-        if (state != State.READY) return "Sync isn't on"
-        return lock.withLock {
-            syncing = true
-            try {
-                val rec = r.get(account, COLLECTION, RKEY)
-                val oldSecret = prefs?.getString(k("secret"), null)?.let { parseSecret(it) } ?: return@withLock "This device has no sync key"
-                // (Checks this device still holds the vault's current key: a
-                // device that was itself re-keyed elsewhere can't re-key it.)
-                val remoteBundle = if (rec == null) null else {
-                    val keyNow = unwrap(rec.value, oldSecret, account)
-                    if (keyNow == null || !keyNow.contentEquals(oldKey)) return@withLock "Your sync key was changed on another device"
-                    readVault(account, oldKey, rec)
-                }
-                val base = prefs?.getString(k("base"), null)?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-                val local = Sections.collect(ctx, account)
-                val merged = merge(base, local, remoteBundle)
-                val changedHere = sectionsOf(merged).filter { (name, v) -> local[name] != v }
-                if (changedHere.isNotEmpty()) withContext(Dispatchers.Main) {
-                    if (did == account) Sections.apply(ctx, account, changedHere)
-                }
-                // Every file is on this device before it's sealed again.
-                fetchMissingFiles(ctx, account, oldKey, merged)
-                if (did != account) return@withLock null
-                val secret = secureRandomBytes(20)
-                val key = secureRandomBytes(32)
-                // (known = null: every file is uploaded again under the new key.)
-                val bundle = withFiles(ctx, key, sectionsOf(merged), null)
-                if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
-                val cid = writeVault(account, key, kek(secret, account), bundle, swap = rec?.cid)
-                prefs?.edit()
-                    ?.putString(k("secret"), formatSecret(secret))
-                    ?.putString(k("base"), bundle.toString())
-                    ?.putString(k("cid"), cid)
-                    ?.commit()
-                oldSecret.fill(0); oldKey.fill(0)
-                dek = key
-                lastPush = currentTimeMillis()
-                markSynced()
-                null
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                lastError = e.message
-                if (e is SwapFailed) "Another device synced at the same time; try again" else e.message ?: "Couldn't reach your PDS"
-            } finally {
-                syncing = false
-            }
-        }
-    }
-
-    private suspend fun setupPush(account: String, secret: ByteArray, key: ByteArray, swap: String?): String? {
-        if (remote == null) return "Not signed in"
         return lock.withLock {
             try {
-                val ctx = context ?: return@withLock "Not ready"
-                val local = Sections.collect(ctx, account)
-                val bundle = withFiles(ctx, key, local, null)
+                prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.remove(k("space_secret"))?.commit()
+                val bundle = withFiles(ctx, null, Sections.collect(ctx, account), null)
                 if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
-                val cid = writeVault(account, key, kek(secret, account), bundle, swap)
-                if (did != account) return@withLock null
-                prefs?.edit()
-                    ?.putString(k("secret"), formatSecret(secret))
-                    ?.putString(k("base"), bundle.toString())
-                    ?.putString(k("cid"), cid)
-                    ?.commit()
-                dek = key
-                pendingSecret = null
-                keyChangedElsewhere = false
+                val cid = writeSpace(account, null, null, bundle)
+                prefs?.edit()?.putString(k("base"), bundle.toString())?.putString(k("cid"), cid)?.commit()
+                dek = null; encrypted = false; keyChangedElsewhere = false
                 markSynced()
                 state = State.READY
                 runLoop()
                 null
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                lastError = e.message
                 e.message ?: "Couldn't reach your PDS"
             }
         }
@@ -425,7 +381,7 @@ object PrivateSync {
 
     /** Settings → Private Sync → Sync Now. */
     fun syncNow() {
-        if (state == State.OFFLINE) { state = State.CHECKING; scope.launch { open() }; return }
+        if (state == State.OFFLINE || state == State.UNAVAILABLE) { state = State.CHECKING; scope.launch { open() }; return }
         if (state != State.READY) return
         scope.launch { sync(force = true) }
     }
@@ -462,66 +418,72 @@ object PrivateSync {
 
     private suspend fun sync(force: Boolean) {
         val account = did
-        val key = dek ?: return
         val r = remote ?: return
         val ctx = context ?: return
         lock.withLock {
-            if (did != account) return
+            if (did != account || state != State.READY) return
             syncing = true
             try {
                 repeat(3) { attempt ->
                     lastPull = currentTimeMillis()
-                    val rec = r.get(account, COLLECTION, RKEY)
-                    val baseRaw = prefs?.getString(k("base"), null)
-                    val base = baseRaw?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                    val space = spaceOf(account)
+                    val rec = r.spaceGet(space, account, COLLECTION, RKEY)
+                    val key = dek
+                    val base = prefs?.getString(k("base"), null)?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
                     val knownCid = prefs?.getString(k("cid"), null)
                     val remoteBundle: JsonObject? = when {
                         rec == null -> null
                         rec.cid == knownCid && base != null -> base
                         else -> {
-                            // Re-keyed elsewhere (Start Over): this key no longer opens it.
-                            val keyNow = unwrap(rec.value, prefs?.getString(k("secret"), null)?.let { parseSecret(it) } ?: ByteArray(0), account)
-                            if (keyNow == null || !keyNow.contentEquals(key)) {
-                                withContext(Dispatchers.Main) {
-                                    dek = null; keyChangedElsewhere = true; state = State.NEEDS_KEY
-                                }
-                                prefs?.edit()?.remove(k("secret"))?.commit()
+                            // Sealed (or unsealed, or re-keyed) on another device.
+                            val sealedNow = rec.value.isSealed()
+                            if (sealedNow != (key != null) || (sealedNow && unwrap(rec.value, spaceSecret() ?: ByteArray(0), account)?.contentEquals(key) != true)) {
+                                withContext(Dispatchers.Main) { loop?.cancel(); state = State.CHECKING }
+                                prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
+                                scope.launch { open() }
                                 return
                             }
-                            readVault(account, key, rec)
+                            readSpace(account, key, rec)
                         }
                     }
-                    val local = Sections.collect(ctx, account)
+                    var local = Sections.collect(ctx, account)
+                    // The old public vault, when this device can open it:
+                    // its data joins this device's (which wins where both
+                    // changed the same thing — the vault is the older copy).
+                    val legacy = legacyBundle(account)
+                    if (legacy != null) {
+                        local = mergeInto(local, sectionsOf(legacy.second))
+                        legacySecret()?.let { fetchMissingFiles(ctx, legacy.second) { cid, i, n, set -> legacyOpen(account, it, cid, i, n, set) } }
+                    }
                     val merged = merge(base, local, remoteBundle)
                     // This device takes in what changed elsewhere.
                     val changedHere = sectionsOf(merged).filter { (name, v) -> local[name] != v }
                     if (changedHere.isNotEmpty()) withContext(Dispatchers.Main) {
                         if (did == account) Sections.apply(ctx, account, changedHere)
                     }
-                    fetchMissingFiles(ctx, account, key, merged)
+                    fetchMissingFiles(ctx, merged) { cid, i, n, set -> unpack(key, r.spaceBlob(space, account, cid), "stellar-sync-file|v1|$set|$i|$n") }
                     val final = withFiles(ctx, key, sectionsOf(merged), merged["files"] as? JsonObject)
                     val unchanged = remoteBundle != null && final == remoteBundle
-                    if (unchanged) {
+                    if (unchanged && legacy == null) {
                         prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), rec!!.cid)?.commit()
                         markSynced()
                         return
                     }
                     if (!WriteBudget.take(2)) {
-                        // (Over budget: what's here stays here until the next try.)
                         lastError = "Waiting to stay within your PDS's limits"
                         return
                     }
-                    try {
-                        val cid = writeVault(account, key, null, final, rec?.cid, keep = rec?.value)
-                        prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), cid)?.commit()
-                        lastPush = currentTimeMillis()
-                        markSynced()
-                        StatusHistory.retirePublic(account)
-                        return
-                    } catch (e: SwapFailed) {
-                        // Another device wrote first: pull its version and merge again.
-                        if (attempt == 2) throw e
-                    }
+                    // (No compare-and-swap in a space: check nobody wrote
+                    // since this sync read it.)
+                    val now = r.spaceGet(space, account, COLLECTION, RKEY)
+                    if (now?.cid != rec?.cid) { if (attempt == 2) throw SwapFailed(); return@repeat }
+                    val cid = writeSpace(account, key, rec?.value, final)
+                    prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), cid)?.commit()
+                    lastPush = currentTimeMillis()
+                    markSynced()
+                    if (legacy != null) retireLegacy(account, legacy.first)
+                    StatusHistory.retirePublic(account)
+                    return
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -532,7 +494,70 @@ object PrivateSync {
         }
     }
 
-    // ── The vault record ───────────────────────────────────────────────
+    // ── Encryption on / off ────────────────────────────────────────────
+
+    /** A new Secret Key to show before sealing (not used until [seal]). */
+    fun newSecret(): String = formatSecret(secureRandomBytes(20))
+
+    /**
+     * Seals ([secretText] non-null) or unseals (null) everything in the
+     * space: the latest data from every device is merged in first, every
+     * file is brought to this device, then all of it is written again in
+     * the new form, replacing the old. [progress] moves along meanwhile.
+     * Null when done.
+     */
+    suspend fun setEncryption(secretText: String?): String? {
+        val account = did
+        val r = remote ?: return "Not signed in"
+        val ctx = context ?: return "Not ready"
+        if (state != State.READY) return "Your private data isn't ready yet"
+        val newSecret = secretText?.let { parseSecret(it) ?: return "That isn't a key" }
+        progress = 0f
+        return lock.withLock {
+            syncing = true
+            try {
+                val space = spaceOf(account)
+                val oldKey = dek
+                val rec = r.spaceGet(space, account, COLLECTION, RKEY)
+                val base = prefs?.getString(k("base"), null)?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                val remoteBundle = rec?.let { readSpace(account, oldKey, it) }
+                progress = 0.1f
+                val local = Sections.collect(ctx, account)
+                val merged = merge(base, local, remoteBundle)
+                val changedHere = sectionsOf(merged).filter { (name, v) -> local[name] != v }
+                if (changedHere.isNotEmpty()) withContext(Dispatchers.Main) { if (did == account) Sections.apply(ctx, account, changedHere) }
+                fetchMissingFiles(ctx, merged) { cid, i, n, set -> unpack(oldKey, r.spaceBlob(space, account, cid), "stellar-sync-file|v1|$set|$i|$n") }
+                progress = 0.3f
+                if (did != account) return@withLock null
+                val key = if (newSecret != null) secureRandomBytes(32) else null
+                // (known = null: every file is uploaded again in the new form.)
+                val bundle = withFiles(ctx, key, sectionsOf(merged), null, everything = true) { done, total ->
+                    progress = 0.3f + 0.6f * (if (total == 0) 1f else done.toFloat() / total)
+                }
+                if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
+                val cid = writeSpace(account, key, null, bundle, kek = newSecret?.let { kek(it, account) })
+                prefs?.edit()?.apply {
+                    if (newSecret != null) putString(k("space_secret"), formatSecret(newSecret)) else remove(k("space_secret"))
+                    putString(k("base"), bundle.toString()); putString(k("cid"), cid)
+                }?.commit()
+                oldKey?.fill(0)
+                dek = key
+                encrypted = key != null
+                lastPush = currentTimeMillis()
+                markSynced()
+                progress = 1f
+                null
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                lastError = e.message
+                e.message ?: "Couldn't reach your PDS"
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
+    // ── The space record ───────────────────────────────────────────────
 
     private fun b64(b: ByteArray) = Base64.Default.encode(b)
     private fun unb64(s: String?): ByteArray? = s?.let { runCatching { Base64.Default.decode(it) }.getOrNull() }
@@ -551,53 +576,61 @@ object PrivateSync {
         }
     }
 
-    /** Encrypts [bundle] and writes the vault. [kek] set = a new data key
-     *  is being sealed; otherwise the record's existing sealed key ([keep])
-     *  is kept as it is. */
-    private suspend fun writeVault(account: String, key: ByteArray, kek: ByteArray?, bundle: JsonObject, swap: String?, keep: JsonObject? = null): String {
+    /** Writes [bundle] into the space. Sealed when [key] is set: with
+     *  [kek] a new data key is sealed into the record, otherwise the old
+     *  record's ([keep]) sealed key stays as it is. */
+    private suspend fun writeSpace(account: String, key: ByteArray?, keep: JsonObject?, bundle: JsonObject, kek: ByteArray? = null): String {
         val r = remote ?: error("Not signed in")
-        val keyField: Any = if (kek != null) {
-            val n = secureRandomBytes(XChaCha20Poly1305.NONCE_BYTES)
-            mapOf("nonce" to b64(n), "wrapped" to b64(XChaCha20Poly1305.seal(kek, n, key, "stellar-sync-key|v1|$account".encodeToByteArray())))
-        } else {
-            val o = keep?.get("key") as? JsonObject ?: error("The vault has no key")
-            mapOf("nonce" to (o["nonce"]?.jsonPrimitive?.content ?: ""), "wrapped" to (o["wrapped"]?.jsonPrimitive?.content ?: ""))
-        }
         val set = b64(secureRandomBytes(12))
-        val chunks = sealPieces(bundle.toString().encodeToByteArray(), key) { i, n -> "stellar-sync-data|v1|$account|$set|$i|$n" }
+        val chunks = packPieces(bundle.toString().encodeToByteArray(), key) { i, n -> "stellar-sync-data|v1|$account|$set|$i|$n" }
             .map { r.upload(it) }
         val record = linkedMapOf<String, Any>(
             "\$type" to COLLECTION,
             "v" to VERSION,
-            "key" to keyField,
+            "mode" to if (key != null) "sealed" else "plain",
             "set" to set,
             "chunks" to chunks,
             "files" to fileBlobs(bundle),
             "updatedAt" to nowIsoString()
         )
-        return r.put(account, COLLECTION, RKEY, record, swap)
+        if (key != null) {
+            record["key"] = if (kek != null) {
+                val n = secureRandomBytes(XChaCha20Poly1305.NONCE_BYTES)
+                mapOf("nonce" to b64(n), "wrapped" to b64(XChaCha20Poly1305.seal(kek, n, key, "stellar-sync-key|v1|$account".encodeToByteArray())))
+            } else {
+                val o = keep?.get("key") as? JsonObject ?: error("The private data has no key")
+                mapOf("nonce" to (o["nonce"]?.jsonPrimitive?.content ?: ""), "wrapped" to (o["wrapped"]?.jsonPrimitive?.content ?: ""))
+            }
+        }
+        return r.spacePut(spaceOf(account), account, COLLECTION, RKEY, record)
     }
 
-    private suspend fun readVault(account: String, key: ByteArray, rec: Rec): JsonObject {
-        val set = rec.value["set"]?.jsonPrimitive?.contentOrNull ?: error("The vault is incomplete")
-        val bytes = openPieces(account, key, rec.value) { i, n -> "stellar-sync-data|v1|$account|$set|$i|$n" }
-        return Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject ?: error("The vault is unreadable")
+    private suspend fun readSpace(account: String, key: ByteArray?, rec: Rec): JsonObject {
+        val r = remote ?: error("Not signed in")
+        val set = rec.value["set"]?.jsonPrimitive?.contentOrNull ?: error("Your private data is incomplete")
+        val cids = blobCids(rec.value)
+        var out = ByteArray(0)
+        cids.forEachIndexed { i, cid -> out += unpack(key, r.spaceBlob(spaceOf(account), account, cid), "stellar-sync-data|v1|$account|$set|$i|${cids.size}") }
+        return Json.parseToJsonElement(out.decodeToString()) as? JsonObject ?: error("Your private data is unreadable")
     }
 
-    private fun sealPieces(plain: ByteArray, key: ByteArray, aad: (Int, Int) -> String): List<ByteArray> {
+    private fun packPieces(plain: ByteArray, key: ByteArray?, aad: (Int, Int) -> String): List<ByteArray> {
         val n = maxOf(1, (plain.size + CHUNK - 1) / CHUNK)
         return (0 until n).map { i ->
             val part = plain.copyOfRange(i * CHUNK, minOf(plain.size, (i + 1) * CHUNK))
-            seal(key, part, aad(i, n))
+            pack(key, part, aad(i, n))
         }
     }
 
-    private fun seal(key: ByteArray, part: ByteArray, aad: String): ByteArray {
+    /** One piece as stored: sealed with [key], or as it is when the space is plain. */
+    private fun pack(key: ByteArray?, part: ByteArray, aad: String): ByteArray {
+        if (key == null) return part
         val nonce = secureRandomBytes(XChaCha20Poly1305.NONCE_BYTES)
         return nonce + XChaCha20Poly1305.seal(key, nonce, part, aad.encodeToByteArray())
     }
 
-    private fun open(key: ByteArray, piece: ByteArray, aad: String): ByteArray {
+    private fun unpack(key: ByteArray?, piece: ByteArray, aad: String): ByteArray {
+        if (key == null) return piece
         if (piece.size < XChaCha20Poly1305.NONCE_BYTES + XChaCha20Poly1305.TAG_BYTES) throw VaultDecryptException()
         return XChaCha20Poly1305.open(
             key, piece.copyOfRange(0, XChaCha20Poly1305.NONCE_BYTES),
@@ -610,12 +643,60 @@ object PrivateSync {
             ((c as? JsonObject)?.get("ref") as? JsonObject)?.get("\$link")?.jsonPrimitive?.contentOrNull ?: error("A piece is missing")
         }
 
-    private suspend fun openPieces(account: String, key: ByteArray, record: JsonObject, aad: (Int, Int) -> String): ByteArray {
-        val r = remote ?: error("Not signed in")
-        val cids = blobCids(record)
+    // ── The old public vault ───────────────────────────────────────────
+
+    /** The old vault's (record CID, bundle) when it's still there and this
+     *  device has its key; null otherwise ([legacyWaiting] says which). */
+    private suspend fun legacyBundle(account: String): Pair<String, JsonObject>? {
+        val r = remote ?: return null
+        val rec = runCatching { r.get(account, COLLECTION, RKEY) }.getOrNull()
+        if (rec == null) { legacyWaiting = false; return null }
+        val secret = legacySecret()
+        val key = secret?.let { unwrap(rec.value, it, account) }
+        if (key == null) { legacyWaiting = true; return null }
+        legacyKey = key
+        val set = rec.value["set"]?.jsonPrimitive?.contentOrNull ?: return null
+        val cids = blobCids(rec.value)
         var out = ByteArray(0)
-        cids.forEachIndexed { i, cid -> out += open(key, r.blob(account, cid), aad(i, cids.size)) }
-        return out
+        cids.forEachIndexed { i, cid -> out += unpack(key, r.blob(account, cid), "stellar-sync-data|v1|$account|$set|$i|${cids.size}") }
+        val bundle = Json.parseToJsonElement(out.decodeToString()) as? JsonObject ?: return null
+        return rec.cid to bundle
+    }
+
+    private var legacyKey: ByteArray? = null
+
+    private suspend fun legacyOpen(account: String, secret: ByteArray, cid: String, i: Int, n: Int, set: String): ByteArray {
+        val r = remote ?: error("Not signed in")
+        val key = legacyKey ?: error("No key")
+        return unpack(key, r.blob(account, cid), "stellar-sync-file|v1|$set|$i|$n")
+    }
+
+    /** Everything the old vault had is in the space now: the public record
+     *  goes (its pieces with it), and so does its key on this device. */
+    private suspend fun retireLegacy(account: String, cid: String) {
+        val r = remote ?: return
+        // (Only the copy that was merged: a newer one waits for the next sync.)
+        val now = runCatching { r.get(account, COLLECTION, RKEY) }.getOrNull() ?: return
+        if (now.cid != cid) return
+        if (!WriteBudget.take(1)) return
+        runCatching { r.delete(account, COLLECTION, RKEY) }.onSuccess {
+            prefs?.edit()?.remove(k("secret"))?.commit()
+            legacyKey = null
+            legacyWaiting = false
+        }
+    }
+
+    /** Data and Privacy → the old synced data's key, typed: it's brought in
+     *  on the next sync. Null when the key opens it. */
+    suspend fun importLegacy(typed: String): String? {
+        val account = did
+        val secret = parseSecret(typed) ?: return "A key is 32 letters and numbers"
+        val rec = try { remote?.get(account, COLLECTION, RKEY) } catch (e: Exception) { return e.message ?: "Couldn't reach your PDS" }
+            ?: run { legacyWaiting = false; return null }
+        unwrap(rec.value, secret, account) ?: return "That key doesn't match your old synced data"
+        prefs?.edit()?.putString(k("secret"), formatSecret(secret))?.commit()
+        syncNow()
+        return null
     }
 
     // ── Files ──────────────────────────────────────────────────────────
@@ -656,17 +737,23 @@ object PrivateSync {
             mapOf("\$type" to "blob", "ref" to mapOf("\$link" to cid), "mimeType" to "application/octet-stream", "size" to size)
         }
 
-    /** The bundle for [sections]: files they point at that the vault
+    /** The bundle for [sections]: files they point at that the space
      *  doesn't hold yet are uploaded (a few per sync, while the record has
-     *  room), and ones nothing points at anymore leave the list. */
-    private suspend fun withFiles(ctx: PlatformContext, key: ByteArray, sections: JsonObject, known: JsonObject?): JsonObject {
+     *  room — or all of them when [everything]), and ones nothing points at
+     *  anymore leave the list. */
+    private suspend fun withFiles(
+        ctx: PlatformContext, key: ByteArray?, sections: JsonObject, known: JsonObject?,
+        everything: Boolean = false, onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): JsonObject {
         val r = remote ?: error("Not signed in")
         val refs = referencedFiles(sections)
         val files = linkedMapOf<String, JsonElement>()
         known?.forEach { (token, entry) -> if (token in refs && entryBlobs(entry).isNotEmpty()) files[token] = entry }
         var blobCount = files.values.sumOf { entryBlobs(it).size }
-        var budget = FILES_PER_SYNC
+        var budget = if (everything) Int.MAX_VALUE else FILES_PER_SYNC
+        var done = 0
         for (token in refs) {
+            onProgress(done++, refs.size)
             if (token in files || budget <= 0) continue
             val uri = localUri(ctx, token) ?: continue
             val size = PrivateFiles.ownSize(ctx, uri)
@@ -680,7 +767,7 @@ object PrivateSync {
             for (i in 0 until n) {
                 val part = PrivateFiles.readRange(ctx, uri, i.toLong() * CHUNK, CHUNK)
                 if (part == null || (part.size != CHUNK && i < n - 1)) { ok = false; break }
-                val up = r.upload(seal(key, part, "stellar-sync-file|v1|$set|$i|$n"))
+                val up = r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
                 val cid = ((up["ref"] as? Map<*, *>)?.get("\$link") as? String) ?: run { ok = false; null } ?: break
                 blobs += buildJsonObject { put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L) }
             }
@@ -688,6 +775,7 @@ object PrivateSync {
             files[token] = buildJsonObject { put("set", set); put("blobs", JsonArray(blobs)) }
             blobCount += n
         }
+        onProgress(refs.size, refs.size)
         return buildJsonObject {
             put("v", VERSION)
             put("s", sections)
@@ -695,8 +783,9 @@ object PrivateSync {
         }
     }
 
-    private suspend fun fetchMissingFiles(ctx: PlatformContext, account: String, key: ByteArray, bundle: JsonObject) {
-        val r = remote ?: return
+    /** Brings to this device the files [bundle] lists that it doesn't
+     *  have; [read] gives one piece's plain bytes. */
+    private suspend fun fetchMissingFiles(ctx: PlatformContext, bundle: JsonObject, read: suspend (cid: String, i: Int, n: Int, set: String) -> ByteArray) {
         val files = bundle["files"] as? JsonObject ?: return
         for ((token, entry) in files) {
             val uri = localUri(ctx, token) ?: continue
@@ -707,7 +796,7 @@ object PrivateSync {
             runCatching {
                 var ok = true
                 blobs.forEachIndexed { i, (cid, _) ->
-                    val part = open(key, r.blob(account, cid), "stellar-sync-file|v1|$set|$i|${blobs.size}")
+                    val part = read(cid, i, blobs.size, set)
                     if (!PrivateFiles.appendBytes(ctx, uri, part, restart = i == 0)) ok = false
                 }
                 if (!ok) PrivateFiles.delete(ctx, uri)
@@ -719,6 +808,17 @@ object PrivateSync {
 
     private fun sectionsOf(bundle: JsonObject?): JsonObject = bundle?.get("s") as? JsonObject ?: JsonObject(emptyMap())
 
+    /** [extra]'s sections joined into [local] (no common base: each
+     *  section is united, [local] winning where both have a value). */
+    private fun mergeInto(local: JsonObject, extra: JsonObject): JsonObject {
+        val out = linkedMapOf<String, JsonElement>()
+        for (name in LinkedHashSet(local.keys + extra.keys)) {
+            if (name in Sections.RETIRED) continue
+            JsonMerge.merge3(null, local[name], extra[name], localWins = true)?.let { out[name] = it }
+        }
+        return JsonObject(out)
+    }
+
     /** Three-way merge of whole bundles (sections and the file list). */
     private fun merge(base: JsonObject?, local: JsonObject, remoteBundle: JsonObject?): JsonObject {
         if (remoteBundle == null) return buildJsonObject { put("v", VERSION); put("s", local); put("files", base?.get("files") ?: JsonObject(emptyMap())) }
@@ -728,16 +828,12 @@ object PrivateSync {
         val s = linkedMapOf<String, JsonElement>()
         for (name in names) {
             if (name in Sections.RETIRED) continue
-            // A section only one side knows (a newer app version's, say)
-            // passes through as it is.
             // The same thing changed here and elsewhere: this device's change
             // is the newer one (it's pushed within seconds), except on a
             // device joining for the first time, whose values are just its
             // defaults.
             JsonMerge.merge3(b[name], local[name], r[name], localWins = base != null)?.let { s[name] = it }
         }
-        // (The file list is the vault's; this device's additions join it in
-        // withFiles once they're uploaded.)
         val files = remoteBundle["files"] ?: base?.get("files") ?: JsonObject(emptyMap())
         return buildJsonObject { put("v", VERSION); put("s", JsonObject(s)); put("files", files) }
     }

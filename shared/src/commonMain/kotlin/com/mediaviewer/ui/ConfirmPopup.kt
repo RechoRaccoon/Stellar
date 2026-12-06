@@ -81,7 +81,11 @@ fun ConfirmPopup(
     progress: Float? = null,
     progressLabel: String? = null,
     /** False: tapping outside does nothing (only the buttons close it). */
-    dismissOnOutsideTap: Boolean = true
+    dismissOnOutsideTap: Boolean = true,
+    /** False: the confirm button is dimmed and ignores taps. */
+    confirmEnabled: Boolean = true,
+    /** Something of its own under the message (a key to copy…). */
+    extra: (@Composable () -> Unit)? = null
 ) {
     BackHandler(onBack = { if (!busy) onDismiss() })
     val tap = rememberHapticTap()
@@ -128,6 +132,10 @@ fun ConfirmPopup(
                     Spacer(Modifier.height(6.dp))
                     Text(message, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
                 }
+                if (extra != null) {
+                    Spacer(Modifier.height(12.dp))
+                    extra()
+                }
                 if (input != null) {
                     Spacer(Modifier.height(12.dp))
                     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -140,7 +148,7 @@ fun ConfirmPopup(
                         textStyle = fieldStyle,
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (!busy) onConfirm() }),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (!busy && confirmEnabled) onConfirm() }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).clip(fieldShape)
                             .background(Color.White.copy(alpha = 0.08f)).border(1.dp, tint.copy(alpha = 0.5f), fieldShape)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -176,7 +184,8 @@ fun ConfirmPopup(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val pill = RoundedCornerShape(19.dp)
                     val cancelMod = Modifier.weight(1f).height(38.dp).clip(pill).clickable(enabled = !busy) { tap(); onDismiss() }
-                    val confirmMod = Modifier.weight(1f).height(38.dp).clip(pill).clickable(enabled = !busy) {
+                    val confirmMod = Modifier.weight(1f).height(38.dp).graphicsLayer { alpha = if (confirmEnabled) 1f else 0.45f }
+                        .clip(pill).clickable(enabled = !busy && confirmEnabled) {
                         view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.LONG_PRESS)
                         onConfirm()
                     }
