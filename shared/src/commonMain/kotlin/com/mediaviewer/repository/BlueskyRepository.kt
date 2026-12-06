@@ -3187,7 +3187,13 @@ class BlueskyRepository {
         if (store == null) return richText(raw.replace("\u2060", ""))
         val (words, facets) = richText(raw)
         val prepared = com.mediaviewer.util.EmojiCloud.prepareMessage(store, did, words)
-        val all = (facets + prepared.facets).sortedBy { ((it["index"] as Map<*, *>)["byteStart"] as Int) }
+        // (Each emoji's ":alias:" is longer than the one character it was:
+        // the links, mentions and tags after it move along with it.)
+        val moved = if (prepared.edits.isEmpty()) facets else facets.map { f ->
+            val idx = f["index"] as Map<*, *>
+            f + ("index" to mapOf("byteStart" to prepared.shift(idx["byteStart"] as Int), "byteEnd" to prepared.shift(idx["byteEnd"] as Int)))
+        }
+        val all = (moved + prepared.facets).sortedBy { ((it["index"] as Map<*, *>)["byteStart"] as Int) }
         return prepared.text to all
     }
 
@@ -4918,50 +4924,77 @@ class BlueskyRepository {
     /** Your own record, read through your own signed-in server. */
     // ── Custom emoji: one record per emoji (its picture as a blob), on your own PDS ──
 
-    /** Every emoji record in [did]'s library. */
+    /** Every emoji record in [did]'s library: Bluemoji first, then any
+     *  Stellar records from before it (until they're converted). */
     suspend fun listEmojiRecords(token: String, did: String): List<com.mediaviewer.util.EmojiCloud.RemoteEmoji> = withContext(ioDispatcher) {
+        listEmojiCollection(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, legacy = false) +
+            listEmojiCollection(token, did, com.mediaviewer.util.EmojiCloud.COLLECTION, legacy = true)
+    }
+
+    private suspend fun listEmojiCollection(token: String, did: String, collection: String, legacy: Boolean): List<com.mediaviewer.util.EmojiCloud.RemoteEmoji> {
         val out = ArrayList<com.mediaviewer.util.EmojiCloud.RemoteEmoji>()
         var cursor: String? = null
         var pages = 0
         do {
-            val resp = api.listRecords("Bearer $token", did, com.mediaviewer.util.EmojiCloud.COLLECTION, 100, cursor)
+            val resp = api.listRecords("Bearer $token", did, collection, 100, cursor)
             if (!resp.isSuccessful) error("Emoji ${resp.code()}: ${errorBodyText(resp).take(120)}")
             val body = resp.body() ?: break
             for (rec in body.records) {
                 val value = rec.value?.takeIf { it.isJsonObject }?.toKx() as? kotlinx.serialization.json.JsonObject ?: continue
-                fun text(key: String) = (value[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
-                val image = value["image"] as? kotlinx.serialization.json.JsonObject ?: continue
-                val cid = ((image["ref"] as? kotlinx.serialization.json.JsonObject)?.get("\$link") as? kotlinx.serialization.json.JsonPrimitive)?.content
-                    ?: continue
-                out += com.mediaviewer.util.EmojiCloud.RemoteEmoji(
-                    rkey = rec.uri.substringAfterLast('/'), name = text("name").orEmpty().ifBlank { "emoji" },
-                    cid = cid, hash = text("hash").orEmpty(), folder = text("folder"),
-                    animated = (image["mimeType"] as? kotlinx.serialization.json.JsonPrimitive)?.content.let { it == "image/gif" || it == "image/webp" }
-                )
+                out += com.mediaviewer.util.EmojiCloud.parseRecord(rec.uri.substringAfterLast('/'), value, legacy) ?: continue
             }
             cursor = body.cursor?.takeIf { body.records.isNotEmpty() }
         } while (cursor != null && ++pages < 70)
-        out
+        return out
     }
 
-    /** Uploads one emoji's PNG and saves its record; returns (record key, blob cid). */
-    suspend fun createEmojiRecord(token: String, did: String, name: String, png: ByteArray, hash: String, folder: String?): Pair<String, String> = withContext(ioDispatcher) {
+    /**
+     * Uploads one emoji's picture and saves it as a Bluemoji record (key:
+     * its alias; a name already taken by a different picture gets "_2",
+     * "_3"…). Returns (record key, blob cid, alias).
+     */
+    suspend fun createEmojiRecord(token: String, did: String, name: String, png: ByteArray, hash: String, folder: String?): Triple<String, String, String> = withContext(ioDispatcher) {
         // (An animated emoji is a GIF or an animated WebP.)
-        val mime = if (com.mediaviewer.util.GifInfo.isGif(png)) "image/gif"
-            else if (com.mediaviewer.util.EmojiMedia.isAnimatedWebP(png)) "image/webp" else "image/png"
+        val gif = com.mediaviewer.util.GifInfo.isGif(png)
+        val webp = !gif && com.mediaviewer.util.EmojiMedia.isAnimatedWebP(png)
+        val mime = if (gif) "image/gif" else if (webp) "image/webp" else "image/png"
         val up = api.uploadBlob("Bearer $token", mime, png.toRequestBody(mime.toMediaType()))
         val blob = up.body()?.blob ?: error("Emoji upload ${up.code()}: ${errorBodyText(up).take(120)}")
+        val base = com.mediaviewer.util.EmojiCloud.aliasOf(name)
+        var alias = base
+        var n = 1
+        while (true) {
+            val existing = syncGetRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, com.mediaviewer.util.EmojiCloud.mojiKey(alias))
+                ?: break
+            // The same picture already saved under this name: that's the one.
+            val same = (existing.value["hash"] as? kotlinx.serialization.json.JsonPrimitive)?.content == hash
+            if (same) {
+                val parsed = com.mediaviewer.util.EmojiCloud.parseRecord(existing.rkey, existing.value, legacy = false)
+                if (parsed != null) return@withContext Triple(existing.rkey, parsed.cid, alias)
+            }
+            if (++n > 50) error("Too many emoji named $base")
+            alias = "${base}_$n"
+        }
+        val formatKey = if (gif) "gif_128" else if (webp) "webp_128" else "png_128"
         val record = linkedMapOf<String, Any>(
-            "\$type" to com.mediaviewer.util.EmojiCloud.COLLECTION,
-            "name" to name,
-            "image" to blob,
-            "hash" to hash,
-            "createdAt" to com.mediaviewer.platform.nowIsoString()
+            "\$type" to com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION,
+            "name" to ":$alias:",
+            "alt" to name,
+            "createdAt" to com.mediaviewer.platform.nowIsoString(),
+            "adultOnly" to false,
+            "formats" to mapOf(
+                "\$type" to "${com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION}#formats_v0",
+                formatKey to blob,
+                "original" to blob
+            ),
+            // (Stellar's own: tells devices' pictures apart, and the folder
+            // for libraries without a saved arrangement. Other apps skip them.)
+            "hash" to hash
         )
         if (!folder.isNullOrBlank()) record["folder"] = folder
-        val resp = api.createRecord("Bearer $token", BskyCreateRecordRequest(did, com.mediaviewer.util.EmojiCloud.COLLECTION, record))
-        val body = resp.body() ?: error("Emoji ${resp.code()}: ${errorBodyText(resp).take(120)}")
-        body.uri.substringAfterLast('/') to blob.ref.link
+        val rkey = com.mediaviewer.util.EmojiCloud.mojiKey(alias)
+        syncPutRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, rkey, record, swap = null)
+        Triple(rkey, blob.ref.link, alias)
     }
 
     /** How the emoji library is arranged (EmojiCloud.Layout as JSON text), or null when none is saved. */
@@ -4977,8 +5010,9 @@ class BlueskyRepository {
         )
     }
 
-    suspend fun deleteEmojiRecord(token: String, did: String, rkey: String) = withContext(ioDispatcher) {
-        val resp = api.deleteRecord("Bearer $token", BskyDeleteRecordRequest(did, com.mediaviewer.util.EmojiCloud.COLLECTION, rkey))
+    suspend fun deleteEmojiRecord(token: String, did: String, rkey: String, legacy: Boolean) = withContext(ioDispatcher) {
+        val collection = if (legacy) com.mediaviewer.util.EmojiCloud.COLLECTION else com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION
+        val resp = api.deleteRecord("Bearer $token", BskyDeleteRecordRequest(did, collection, rkey))
         if (!resp.isSuccessful && resp.code() != 404) error("Emoji ${resp.code()}: ${errorBodyText(resp).take(120)}")
     }
 

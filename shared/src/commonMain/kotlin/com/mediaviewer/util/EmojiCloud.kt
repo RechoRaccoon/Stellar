@@ -1,5 +1,7 @@
 package com.mediaviewer.util
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.mediaviewer.json.StellarJson
 import com.mediaviewer.platform.PlatformContext
 import com.mediaviewer.platform.SharedPreferences
@@ -22,18 +24,21 @@ import kotlinx.serialization.json.intOrNull
 
 /**
  * Custom emoji on the person's own PDS, so they follow them to every device
- * and can be shown to whoever they message.
+ * and can be shown to whoever they message — as Bluemoji (Moji.blue), so
+ * other AT Protocol apps that know it show them too.
  *
- * - The library: each emoji is a [COLLECTION] record (its name, folder, a
- *   hash of the picture, and the picture as a blob). [sync] uploads emoji
+ * - The library: each emoji is a [MOJI_COLLECTION] record (key: its alias;
+ *   its picture as a blob, plus a hash of it so devices can tell pictures
+ *   apart). Libraries from before are [COLLECTION] records: still read and
+ *   shown, and converted on request ([convertToMoji]). [sync] uploads emoji
  *   added on this device, downloads ones added on another, and deletes the
  *   record of one deleted here (an emoji that was here at the last sync and
  *   isn't any more).
- * - In a DM: each emoji is sent as one invisible character ([HIDDEN],
- *   a word joiner: no width, no space) plus a facet of type [FACET_TYPE]
- *   over it, pointing at the sender's record and blob. Stellar draws the
- *   picture there ([emojiSpans]); other apps, which don't know the facet,
- *   show nothing at all. (If the chat service ever refuses the facets, the
+ * - In a message: each emoji is sent as its ":alias:" with a
+ *   [MOJI_FACET] facet over it, pointing at the sender's picture. Stellar
+ *   (and other Bluemoji apps) draw the picture there ([emojiSpans]); other
+ *   apps show the ":alias:". Older messages used one invisible character
+ *   ([HIDDEN]) with a [FACET_TYPE] facet: still drawn. (If the chat service ever refuses the facets, the
  *   message goes as ":name:" text instead — see [Prepared.fallback].)
  * - Other people's emoji: [libraryOf] reads anyone's library straight from
  *   their own PDS (no sign-in needed), for the emoji menu's account row.
@@ -41,6 +46,30 @@ import kotlinx.serialization.json.intOrNull
 object EmojiCloud {
     const val COLLECTION = "com.rechoraccoon.stellar.emoji"
     const val FACET_TYPE = "com.rechoraccoon.stellar.richtext.facet#emoji"
+    /** Bluemoji (moji.blue): one record per emoji, keyed by its alias. */
+    const val MOJI_COLLECTION = "blue.moji.collection.item"
+    const val MOJI_FACET = "blue.moji.richtext.facet"
+
+    /** The alias an emoji goes by in Bluemoji: lowercase, spaces as "_",
+     *  only letters, digits, "_" and "-". */
+    fun aliasOf(name: String): String {
+        val a = name.trim().lowercase().replace(' ', '_').filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        return a.ifBlank { "emoji" }.take(60)
+    }
+
+    /** A Bluemoji record key for [alias]: itself when it's plain ASCII,
+     *  otherwise its punycode with "xn--" (as Bluemoji does it). */
+    fun mojiKey(alias: String): String =
+        if (alias.all { it.code < 128 }) alias else "xn--" + Punycode.encode(alias)
+
+    /** One of [did]'s libraries still holds emoji from before Bluemoji:
+     *  the emoji menu offers to convert them (once per session). */
+    var legacyFound by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+    private val legacyAsked = HashSet<String>()
+
+    /** True the first time the menu should ask about [did]'s old emoji. */
+    fun shouldAskConvert(did: String): Boolean = did.isNotBlank() && legacyFound == did && legacyAsked.add(did)
 
     /** Stands in for an emoji in a sent message's text: U+2060 WORD JOINER,
      *  which every text engine draws as nothing (and isn't whitespace, so
@@ -63,21 +92,43 @@ object EmojiCloud {
     @Serializable
     data class LayoutFolder(val name: String, val emoji: List<String> = emptyList())
 
-    /** One emoji record on a PDS. [animated]: its picture is a GIF. */
+    /** One emoji record on a PDS. [animated]: its picture is a GIF.
+     *  [legacy]: a Stellar record from before Bluemoji. */
     data class RemoteEmoji(
         val rkey: String, val name: String, val cid: String, val hash: String, val folder: String?,
-        val animated: Boolean = false
+        val animated: Boolean = false, val legacy: Boolean = false, val mime: String = ""
     )
 
+    /** A record's value as a [RemoteEmoji] (either kind); null if it isn't one. */
+    fun parseRecord(rkey: String, value: JsonObject, legacy: Boolean): RemoteEmoji? {
+        fun text(k: String) = (value[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        fun cidOf(o: JsonElement?) = (((o as? JsonObject)?.get("ref") as? JsonObject)?.get("\$link") as? JsonPrimitive)?.content
+        fun mimeOf(o: JsonElement?) = ((o as? JsonObject)?.get("mimeType") as? JsonPrimitive)?.content.orEmpty()
+        if (legacy) {
+            val image = value["image"] ?: return null
+            val cid = cidOf(image) ?: return null
+            val mime = mimeOf(image)
+            return RemoteEmoji(rkey, text("name").orEmpty().ifBlank { "emoji" }, cid, text("hash").orEmpty(), text("folder"),
+                animated = mime == "image/gif" || mime == "image/webp", legacy = true, mime = mime)
+        }
+        val formats = value["formats"] as? JsonObject ?: return null
+        val key = listOf("png_128", "webp_128", "gif_128", "original").firstOrNull { cidOf(formats[it]) != null } ?: return null
+        val mime = mimeOf(formats[key])
+        return RemoteEmoji(
+            rkey, text("name").orEmpty().trim(':').ifBlank { "emoji" }, cidOf(formats[key])!!, text("hash").orEmpty(), text("folder"),
+            animated = key == "gif_128" || mime == "image/gif" || mime == "image/webp", mime = mime
+        )
+    }
+
     @Serializable
-    private data class Uploaded(val rkey: String, val cid: String)
+    private data class Uploaded(val rkey: String, val cid: String, val moji: Boolean = false, val alias: String = "")
 
     /** The PDS side. Set by the ViewModel. */
     interface Remote {
         suspend fun list(did: String): List<RemoteEmoji>
-        /** Returns (record key, blob cid). */
-        suspend fun create(did: String, name: String, png: ByteArray, hash: String, folder: String?): Pair<String, String>
-        suspend fun delete(did: String, rkey: String)
+        /** Saves a Bluemoji record; returns (record key, blob cid, alias). */
+        suspend fun create(did: String, name: String, png: ByteArray, hash: String, folder: String?): Triple<String, String, String>
+        suspend fun delete(did: String, rkey: String, legacy: Boolean)
         suspend fun fetch(did: String, cid: String): ByteArray
         /** The saved [Layout] (as JSON text), or null when there isn't one yet. */
         suspend fun getLayout(did: String): String?
@@ -241,7 +292,7 @@ object EmojiCloud {
         for ((hash, recs) in byHash) {
             if (hash in localByHash) continue
             if (hash in before) {
-                recs.forEach { runCatching { r.delete(did, it.rkey) } }
+                recs.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
                 up.remove(hash)
             } else {
                 val rec = recs.first()
@@ -250,14 +301,15 @@ object EmojiCloud {
                 // record's own folder name is only for libraries without one.)
                 val added = store.addPng(rec.name, png, if (remoteLayout != null) null else rec.folder) ?: continue
                 hashFor(store, added)?.let { localByHash[it] = added }
-                up[hash] = Uploaded(rec.rkey, rec.cid)
+                up[hash] = rec.uploaded()
             }
         }
         // Duplicate records of one picture: one is kept.
         for ((hash, recs) in byHash) {
-            val keep = up[hash]?.rkey ?: recs.first().rkey
-            recs.filter { it.rkey != keep }.forEach { runCatching { r.delete(did, it.rkey) } }
-            if (hash in localByHash && up[hash] == null) recs.firstOrNull { it.rkey == keep }?.let { up[hash] = Uploaded(it.rkey, it.cid) }
+            // (A Bluemoji one before an old one.)
+            val keep = up[hash]?.rkey?.takeIf { k -> recs.any { it.rkey == k } } ?: recs.sortedBy { it.legacy }.first().rkey
+            recs.filter { it.rkey != keep }.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
+            if (hash in localByHash && up[hash] == null) recs.firstOrNull { it.rkey == keep }?.let { up[hash] = it.uploaded() }
         }
         // Here but not on the PDS: uploaded.
         val folders = store.state.index.folders
@@ -265,9 +317,10 @@ object EmojiCloud {
             if (byHash.containsKey(hash) && up[hash] != null) continue
             val png = store.pngBytes(entry) ?: continue
             val folder = folders.firstOrNull { entry.id in it.emojiIds }?.name
-            val (rkey, cid) = runCatching { r.create(did, entry.name, png, hash, folder) }.getOrNull() ?: continue
-            up[hash] = Uploaded(rkey, cid)
+            val (rkey, cid, alias) = runCatching { r.create(did, entry.name, png, hash, folder) }.getOrNull() ?: continue
+            up[hash] = Uploaded(rkey, cid, moji = true, alias = alias)
         }
+        legacyFound = if (records.any { it.legacy }) did else legacyFound?.takeIf { it != did }
         saveUploaded(did, up.filterKeys { it in localByHash })
         // (Only emoji that do have a record: one whose upload failed must not
         // later look like something another device deleted.)
@@ -304,58 +357,117 @@ object EmojiCloud {
         val r = remote ?: return null
         val png = store.pngBytes(entry) ?: return null
         val folder = store.state.index.folders.firstOrNull { entry.id in it.emojiIds }?.name
-        val (rkey, cid) = runCatching { r.create(did, entry.name, png, hash, folder) }.getOrNull() ?: return null
+        val (rkey, cid, alias) = runCatching { r.create(did, entry.name, png, hash, folder) }.getOrNull() ?: return null
         val up = uploaded(did)
-        up[hash] = Uploaded(rkey, cid)
+        val made = Uploaded(rkey, cid, moji = true, alias = alias)
+        up[hash] = made
         saveUploaded(did, up)
         saveKnown(did, known(did) + hash)
-        return Uploaded(rkey, cid)
+        return made
+    }
+
+    private fun RemoteEmoji.uploaded() = Uploaded(rkey, cid, moji = !legacy, alias = if (legacy) "" else name)
+
+    /**
+     * The emoji menu's "Convert to Moji.blue?": every old Stellar emoji
+     * record of [did]'s becomes a Bluemoji record (same picture, same
+     * name), and the old record is deleted. How many were converted.
+     */
+    suspend fun convertToMoji(store: EmojiStore, did: String): Int = mutex.withLock {
+        val r = remote ?: return@withLock 0
+        val records = r.list(did)
+        val mojiHashes = records.filter { !it.legacy && it.hash.isNotBlank() }.map { it.hash }.toHashSet()
+        val up = uploaded(did)
+        var n = 0
+        for (rec in records.filter { it.legacy }.sortedBy { it.rkey }) {
+            val png = runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: continue
+            val hash = rec.hash.ifBlank { hashOf(png) }
+            if (hash !in mojiHashes) {
+                val (rkey, cid, alias) = runCatching { r.create(did, rec.name, png, hash, rec.folder) }.getOrNull() ?: continue
+                mojiHashes += hash
+                up[hash] = Uploaded(rkey, cid, moji = true, alias = alias)
+            }
+            // (The old record goes only once its Bluemoji copy is saved.)
+            if (runCatching { r.delete(did, rec.rkey, legacy = true) }.isSuccess) n++
+        }
+        saveUploaded(did, up)
+        if (n == records.count { it.legacy }) legacyFound = null
+        com.mediaviewer.platform.synchronizedCompat(others) { others.remove(did) }
+        n
     }
 
     /** A message ready to send: [text] with [facets]; [fallback] is the
      *  same message with ":name:" for each emoji, sent instead if the chat
      *  service won't take the facets. */
-    data class Prepared(val text: String, val facets: List<Map<String, Any>>, val fallback: String)
+    data class Prepared(
+        val text: String, val facets: List<Map<String, Any>>, val fallback: String,
+        /** Each emoji swapped in: (UTF-8 byte start in the text given, bytes
+         *  there, bytes now), for moving other facets along ([shift]). */
+        val edits: List<Triple<Int, Int, Int>> = emptyList()
+    ) {
+        /** A byte offset in the text given → the same place in [text]. */
+        fun shift(byte: Int): Int = byte + edits.sumOf { (at, was, now) -> if (at < byte) now - was else 0 }
+    }
 
     /**
      * A DM's text from the field: every emoji (one private-use character)
-     * becomes [HIDDEN], with a [FACET_TYPE] facet over it pointing at the
-     * emoji's record on [did]'s PDS (uploaded first if needed). An emoji
-     * that can't be uploaded is sent as just its ":name:".
+     * becomes its ":alias:", with a [MOJI_FACET] facet over it pointing at
+     * the emoji's picture on [did]'s PDS (uploaded first if needed). An
+     * emoji that can't be uploaded is sent as just its ":alias:".
      */
     suspend fun prepareMessage(store: EmojiStore, did: String, text: String): Prepared {
         if (!store.containsEmoji(text)) return Prepared(text, emptyList(), text)
         val out = StringBuilder()
         val facets = ArrayList<Map<String, Any>>()
+        val edits = ArrayList<Triple<Int, Int, Int>>()
         var bytes = 0
+        var oldBytes = 0
         // Plain text since the last emoji, measured in UTF-8 as a whole (so
         // characters outside the BMP count right; emoji tokens are never
         // surrogates).
         val plain = StringBuilder()
-        fun flush() { bytes += plain.toString().encodeToByteArray().size; out.append(plain); plain.clear() }
+        fun flush() {
+            val n = plain.toString().encodeToByteArray().size
+            bytes += n; oldBytes += n
+            out.append(plain); plain.clear()
+        }
         for (c in text) {
             val entry = store.entryFor(c)
             if (entry == null) { plain.append(c); continue }
             flush()
             val up = ensureUploaded(store, did, entry)
-            // Uploaded: invisible, with its facet. Not: its ":name:".
-            val code = if (up != null) HIDDEN else ":${entry.name}:"
+            // Its ":alias:", with a Bluemoji facet over it when it's
+            // uploaded (other apps that know Bluemoji draw it too).
+            val alias = if (up != null && up.moji && up.alias.isNotBlank()) up.alias else aliasOf(entry.name)
+            val code = ":$alias:"
             val start = bytes
             out.append(code)
             bytes += code.encodeToByteArray().size
+            val was = c.toString().encodeToByteArray().size
+            edits += Triple(oldBytes, was, bytes - start)
+            oldBytes += was
             if (up == null) continue
+            val png = store.pngBytes(entry)
+            val format = when {
+                png != null && GifInfo.isGif(png) -> "gif_128"
+                png != null && EmojiMedia.isAnimatedWebP(png) -> "webp_128"
+                else -> "png_128"
+            }
             val feature = linkedMapOf<String, Any>(
-                "\$type" to FACET_TYPE,
-                "did" to did, "rkey" to up.rkey, "cid" to up.cid, "name" to entry.name
+                "\$type" to MOJI_FACET,
+                "did" to did, "name" to code, "alt" to entry.name, "adultOnly" to false,
+                "formats" to mapOf(
+                    "\$type" to "$MOJI_FACET#formats_v0",
+                    format to up.cid, "apng_128" to false, "lottie" to false
+                )
             )
-            if (entry.animated) feature["animated"] = true
             facets += mapOf(
                 "index" to mapOf("byteStart" to start, "byteEnd" to bytes),
                 "features" to listOf(feature)
             )
         }
         flush()
-        return Prepared(out.toString(), facets, store.toShortcodes(text))
+        return Prepared(out.toString(), facets, store.toShortcodes(text), edits)
     }
 
     // ── Statuses ──
@@ -477,13 +589,18 @@ object EmojiCloud {
 
     private suspend fun readPublic(did: String): List<RemoteEmoji> {
         val pds = com.mediaviewer.worker.BlueskyBlobResolver.pdsEndpoint(did)
+        // (Bluemoji first; then any from before it not yet converted.)
+        return readPublic(pds, did, MOJI_COLLECTION, legacy = false) + readPublic(pds, did, COLLECTION, legacy = true)
+    }
+
+    private suspend fun readPublic(pds: String, did: String, collection: String, legacy: Boolean): List<RemoteEmoji> {
         val out = ArrayList<RemoteEmoji>()
         var cursor: String? = null
         var pages = 0
         do {
             val resp = com.mediaviewer.network.PlainHttp.get(
                 "$pds/xrpc/com.atproto.repo.listRecords",
-                query = listOfNotNull("repo" to did, "collection" to COLLECTION, "limit" to "100", cursor?.let { "cursor" to it })
+                query = listOfNotNull("repo" to did, "collection" to collection, "limit" to "100", cursor?.let { "cursor" to it })
             )
             if (resp.code !in 200..299) error("Emoji ${resp.code}")
             val root = StellarJson.default.parseToJsonElement(resp.body.decodeToString()) as? JsonObject ?: break
@@ -491,15 +608,8 @@ object EmojiCloud {
             for (r in records) {
                 val o = r as? JsonObject ?: continue
                 val value = o["value"] as? JsonObject ?: continue
-                fun text(k: String) = (value[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                val image = value["image"] as? JsonObject ?: continue
-                val cid = ((image["ref"] as? JsonObject)?.get("\$link") as? JsonPrimitive)?.content ?: continue
-                val mime = (image["mimeType"] as? JsonPrimitive)?.content.orEmpty()
                 val uri = (o["uri"] as? JsonPrimitive)?.content.orEmpty()
-                out += RemoteEmoji(
-                    rkey = uri.substringAfterLast('/'), name = text("name").orEmpty().ifBlank { "emoji" },
-                    cid = cid, hash = text("hash").orEmpty(), folder = text("folder"), animated = mime == "image/gif" || mime == "image/webp"
-                )
+                out += parseRecord(uri.substringAfterLast('/'), value, legacy) ?: continue
             }
             cursor = (root["cursor"] as? JsonPrimitive)?.content?.takeIf { records.isNotEmpty() }
         } while (cursor != null && ++pages < 30)
@@ -574,12 +684,22 @@ object EmojiCloud {
         return facets.mapNotNull { f ->
             val o = f as? JsonObject ?: return@mapNotNull null
             val idx = o["index"] as? JsonObject ?: return@mapNotNull null
-            val feature = (o["features"] as? JsonArray)?.firstOrNull { (it as? JsonObject)?.get("\$type")?.let { t -> (t as? JsonPrimitive)?.content } == FACET_TYPE } as? JsonObject
+            fun typeOf(e: JsonElement) = ((e as? JsonObject)?.get("\$type") as? JsonPrimitive)?.content
+            val feature = (o["features"] as? JsonArray)?.firstOrNull { typeOf(it) == FACET_TYPE || typeOf(it) == MOJI_FACET } as? JsonObject
                 ?: return@mapNotNull null
             fun str(k: String) = (feature[k] as? JsonPrimitive)?.content.orEmpty()
             val start = byteToChar[(idx["byteStart"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null] ?: return@mapNotNull null
             val end = byteToChar[(idx["byteEnd"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null] ?: return@mapNotNull null
-            if (end <= start || str("did").isBlank() || str("cid").isBlank()) return@mapNotNull null
+            if (end <= start || str("did").isBlank()) return@mapNotNull null
+            if (typeOf(feature) == MOJI_FACET) {
+                // Bluemoji: the picture's CID under its format.
+                val formats = feature["formats"] as? JsonObject ?: return@mapNotNull null
+                fun cid(k: String) = (formats[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                val png = cid("png_128"); val webp = cid("webp_128"); val gif = cid("gif_128")
+                val pick = gif ?: webp ?: png ?: return@mapNotNull null
+                return@mapNotNull EmojiSpan(start, end, str("did"), pick, str("name").trim(':'), animated = pick == gif || pick == webp)
+            }
+            if (str("cid").isBlank()) return@mapNotNull null
             EmojiSpan(start, end, str("did"), str("cid"), str("name"), animated = str("animated") == "true")
         }.sortedBy { it.start }.fold(ArrayList()) { acc, s -> if (acc.isEmpty() || s.start >= acc.last().end) acc.add(s); acc }
     }

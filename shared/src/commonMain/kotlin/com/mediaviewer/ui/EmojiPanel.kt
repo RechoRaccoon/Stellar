@@ -184,6 +184,22 @@ internal fun EmojiPanel(
     val keyboard = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
 
+    // Emoji saved before Bluemoji (found by the sync this menu starts):
+    // asked once a session whether to convert them.
+    val legacyOwner = com.mediaviewer.util.EmojiCloud.legacyFound
+    LaunchedEffect(legacyOwner, selfDid) {
+        val did = legacyOwner ?: return@LaunchedEffect
+        if (selfDid.isNotBlank() && did != selfDid) return@LaunchedEffect
+        if (!com.mediaviewer.util.EmojiCloud.shouldAskConvert(did)) return@LaunchedEffect
+        LocalOverlays.confirm = ConfirmRequest(
+            "Convert to Moji.blue?",
+            "Your emoji will work in other AT Protocol apps too.",
+            "Convert", tint, destructive = false
+        ) {
+            com.mediaviewer.util.EmojiCloud.convertToMoji(store, did)
+        }
+    }
+
     val folders = store.state.index.folders
     // null = the "All" tab.
     // (Starts on the folder you were last on, on this device.)

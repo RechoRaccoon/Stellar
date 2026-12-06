@@ -6752,7 +6752,7 @@ class MainViewModel(
             override suspend fun list(did: String) = signedIn { bskyRepo.listEmojiRecords(bskyToken, did) }
             override suspend fun create(did: String, name: String, png: ByteArray, hash: String, folder: String?) =
                 signedIn { bskyRepo.createEmojiRecord(bskyToken, did, name, png, hash, folder) }
-            override suspend fun delete(did: String, rkey: String) = signedIn { bskyRepo.deleteEmojiRecord(bskyToken, did, rkey) }
+            override suspend fun delete(did: String, rkey: String, legacy: Boolean) = signedIn { bskyRepo.deleteEmojiRecord(bskyToken, did, rkey, legacy) }
             override suspend fun fetch(did: String, cid: String) = bskyRepo.fetchBlob(did, cid)
             override suspend fun getLayout(did: String) = signedIn { bskyRepo.getEmojiLayout(bskyToken, did) }
             override suspend fun putLayout(did: String, json: String) = signedIn { bskyRepo.putEmojiLayout(bskyToken, did, json) }
