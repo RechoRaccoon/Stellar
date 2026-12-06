@@ -64,10 +64,18 @@ object AtprotoOAuth {
      * What Stellar asks for: the usual app access (posting, liking, lists,
      * blobs — what app passwords used to give), DMs, and its own private
      * space (read and write any of its records, and create it the first
-     * time). Every scope here is also in both client documents.
+     * time), and Colibri (the Communities page: see Colibri.SCOPE). Every
+     * scope here is also in both client documents.
      */
     const val SCOPE = "atproto transition:generic transition:chat.bsky " +
-        "space:$PRIVATE_SPACE_TYPE?collection=*&manage=create&manage=update"
+        "space:$PRIVATE_SPACE_TYPE?collection=*&manage=create&manage=update " +
+        com.mediaviewer.repository.Colibri.SCOPE
+
+    /** [SCOPE] without Colibri's part: asked for instead when a sign-in
+     *  server won't take Colibri's (its permission sets couldn't be read,
+     *  or the published client documents don't list them yet), so signing
+     *  in never fails over Communities. */
+    private val SCOPE_WITHOUT_COLIBRI = SCOPE.removeSuffix(" " + com.mediaviewer.repository.Colibri.SCOPE)
 
     /** Bluesky's own server: where a sign-in starts when no handle is typed. */
     private const val DEFAULT_ENTRYWAY = "https://bsky.social"
@@ -123,18 +131,21 @@ object AtprotoOAuth {
         val redirect = OAuthPlatform.redirectUri()
         val clientId = OAuthPlatform.clientId
 
-        val form = buildList {
+        fun form(scope: String) = buildList {
             add("client_id" to clientId)
             add("response_type" to "code")
             add("code_challenge" to challenge)
             add("code_challenge_method" to "S256")
             add("state" to state)
             add("redirect_uri" to redirect)
-            add("scope" to SCOPE)
+            add("scope" to scope)
             if (typed.isNotBlank()) add("login_hint" to typed)
         }
         val dpop = DpopKey(key.d, key.x, key.y)
-        val par = postForm(parEndpoint, form, dpop, issuer)
+        var par = postForm(parEndpoint, form(SCOPE), dpop, issuer)
+        if (!par.isSuccessful && par.bodyString().contains("scope", ignoreCase = true)) {
+            par = postForm(parEndpoint, form(SCOPE_WITHOUT_COLIBRI), dpop, issuer)
+        }
         if (!par.isSuccessful) throw OAuthException(errorText(par, "The sign-in server refused the request"))
         val requestUri = json.parseToJsonElement(par.bodyString()).let { it as? JsonObject }?.str("request_uri")
             ?: throw OAuthException("The sign-in server didn't answer properly")

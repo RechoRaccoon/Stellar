@@ -206,7 +206,7 @@ object HubLayout {
     const val LP_DMS = "dms"
     /** One button split four ways: Likes, Reposts, Saved Posts, History. */
     const val LP_LISTS = "lists"
-    /** Coming soon: a placeholder for now. */
+    /** Communities: Colibri spaces (the id stays "server" so saved orders keep its place). */
     const val LP_SERVER = "server"
     // (Older saved orders: Saved Posts' place is the lists', History's the Server's.)
     private const val OLD_SAVED = "saved"

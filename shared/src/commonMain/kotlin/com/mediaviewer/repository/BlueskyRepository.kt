@@ -3616,6 +3616,19 @@ class BlueskyRepository {
         resp.body()?.message
     }
 
+    /** One call to the account's own PDS (passed on to [proxy] when set):
+     *  its status and body text. Goes to the account's real PDS, like chat,
+     *  since only that server can hand a request on in its name. */
+    suspend fun pdsCall(
+        token: String, myDid: String, method: String, nsid: String, proxy: String?,
+        query: List<Pair<String, Any?>> = emptyList(), jsonText: String? = null
+    ): Pair<Int, String> = withContext(ioDispatcher) {
+        ensureChatApi(myDid)
+        val resp = chatApi.xrpcVia("Bearer $token", method, nsid, proxy, query, jsonText)
+        val text = if (resp.isSuccessful) resp.body()?.string().orEmpty() else errorBodyText(resp)
+        resp.code() to text
+    }
+
     private fun errorBodyText(resp: com.mediaviewer.network.Response<*>): String =
         runCatching { resp.errorBody()?.string() }.getOrNull()?.takeIf { it.isNotBlank() } ?: resp.message()
 

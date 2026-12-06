@@ -1233,6 +1233,20 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             )
         }
 
+        // Communities: Colibri spaces, channels and messages.
+        val communities = viewModel.communities
+        androidx.compose.runtime.SideEffect { LocalOverlays.openCommunities = { communities.openPage() } }
+        if (communities.open) {
+            com.mediaviewer.ui.CommunitiesOverlay(
+                c = communities,
+                liquidGlass = liquidGlass,
+                selfAvatarUrl = selfProfile?.author?.avatarUrl,
+                selfDid = bskyDid,
+                onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
+                onOpenProfile = { did -> communities.close(); viewModel.openProfileFromLink(did) }
+            )
+        }
+
         // The Hub's Inbox: Bluesky notifications (likes, follows, replies…).
         if (inboxOpen) {
             val inboxItems by viewModel.inboxItems.collectAsState()

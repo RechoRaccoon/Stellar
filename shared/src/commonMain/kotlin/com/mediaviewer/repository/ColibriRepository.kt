@@ -1,0 +1,338 @@
+package com.mediaviewer.repository
+
+import com.mediaviewer.json.StellarJson
+import com.mediaviewer.json.anyToJsonString
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * Colibri (colibri.social): group chat on the AT Protocol, in "spaces"
+ * with channels, like a Discord server. Stellar's Communities page talks
+ * to it directly, so nobody needs Colibri's own app.
+ *
+ * How it works (https://colibri.social/docs/developers):
+ *  - Reading (your spaces, their channels, messages) and joining are
+ *    calls to Colibri's server, made through your own PDS with the
+ *    atproto-proxy header — the PDS signs each one for you.
+ *  - A message you send is a record in your own repository, inside the
+ *    channel's permissioned space. A PDS that can't hold space records
+ *    yet has them kept on Colibri's server instead (its "polyfill"); the
+ *    server says which applies to you (polyfill.getStatus).
+ *  - Your Colibri profile is a public record; Stellar makes one that
+ *    shows your Bluesky profile (syncBluesky), so there's no setup step.
+ *
+ * The method names are still "beta" on Colibri's side, so they may change.
+ */
+object Colibri {
+    /** Colibri's hosted server, as the PDS addresses it. */
+    const val APPVIEW_DID = "did:web:api.colibri.social"
+    const val PROXY = "$APPVIEW_DID#colibri_appview"
+    private const val NS = "social.colibri.beta"
+    const val MESSAGE = "$NS.message"
+    const val PROFILE = "$NS.actor.profile"
+    const val APPVIEW_RECORD = "$NS.actor.appview"
+    const val CUSTOM_EMOJI = "$NS.richtext.facet#customEmoji"
+
+    /** What Stellar asks for at sign-in to use Colibri: messages and
+     *  membership, and the account part (your list of spaces, and where
+     *  your messages are kept). */
+    const val SCOPE = "include:$NS.permissionMessaging?aud=$PROXY include:$NS.permissionAccount?aud=$PROXY"
+
+    /** An invite link: https://colibri.social/invite/<code> or
+     *  …/invite/<space did>/<code>. (space, code), or null. */
+    fun parseInvite(link: String): Pair<String?, String>? {
+        val path = link.trim().substringAfter("/invite/", "").substringBefore('?').substringBefore('#').trim('/')
+        if (path.isBlank()) return null
+        val parts = path.split('/')
+        return when (parts.size) {
+            1 -> null to parts[0]
+            2 -> parts[0].takeIf { it.startsWith("did:") } to parts[1]
+            else -> null
+        }
+    }
+}
+
+class ColibriException(val status: Int, val error: String, message: String) : Exception(message) {
+    /** This sign-in wasn't given Colibri's permissions (sign in again). */
+    val needsPermission get() = error == "ScopeMissingError" || error == "InsufficientScope" ||
+        (status == 403 && error != "Forbidden" && error != "Banned") ||
+        message.orEmpty().contains("scope", ignoreCase = true)
+    /** The write went to the wrong place (PDS ↔ Colibri's server). */
+    val hostMismatch get() = status == 501 || error in setOf("SpacesUnsupported", "RepoNotHosted", "MethodNotImplemented")
+}
+
+data class ColibriSpace(
+    val did: String,
+    val name: String,
+    val description: String = "",
+    val picture: String? = null,
+    val banner: String? = null,
+    val memberCount: Int = 0,
+    val isMember: Boolean = true
+)
+
+data class ColibriChannel(
+    /** The channel's space (its identity). */
+    val space: String,
+    val name: String,
+    val description: String = "",
+    val voice: Boolean = false,
+    val category: String? = null
+)
+
+data class ColibriCategory(val rkey: String, val name: String)
+
+data class ColibriAuthor(val did: String, val handle: String, val displayName: String, val avatar: String?)
+
+data class ColibriAttachment(val url: String, val previewUrl: String?, val mimeType: String, val width: Int, val height: Int, val name: String)
+
+data class ColibriReaction(val emoji: String, val count: Int, val mine: Boolean)
+
+data class ColibriMessage(
+    val rkey: String,
+    val uri: String,
+    val author: ColibriAuthor,
+    val text: String,
+    /** The message's own facets, as sent. */
+    val facets: List<JsonElement>,
+    val createdAt: String,
+    val edited: Boolean,
+    val replyTo: ColibriMessage? = null,
+    val attachments: List<ColibriAttachment> = emptyList(),
+    val reactions: List<ColibriReaction> = emptyList(),
+    /** Sent from this device and not yet confirmed by Colibri's server. */
+    val pending: Boolean = false
+)
+
+data class ColibriPage(val messages: List<ColibriMessage>, val cursor: String?)
+
+data class ColibriInvite(val code: String, val space: ColibriSpace, val active: Boolean)
+
+/** The calls themselves. [call] makes one request through the PDS. */
+class ColibriRepository(private val bsky: BlueskyRepository) {
+
+    private fun obj(text: String): JsonObject =
+        runCatching { StellarJson.default.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+
+    private suspend fun call(
+        token: String, did: String, method: String, nsid: String, proxy: String? = Colibri.PROXY,
+        query: List<Pair<String, Any?>> = emptyList(), body: Map<String, Any?>? = null
+    ): JsonObject {
+        val (code, text) = bsky.pdsCall(token, did, method, nsid, proxy, query, body?.let { anyToJsonString(it) })
+        if (code !in 200..299) {
+            val o = obj(text)
+            throw ColibriException(code, o.str("error").orEmpty(), o.str("message") ?: "$nsid $code")
+        }
+        return obj(text)
+    }
+
+    // ── Reading ──
+
+    suspend fun listSpaces(token: String, did: String): List<ColibriSpace> =
+        call(token, did, "GET", "social.colibri.beta.actor.listCommunities")
+            .arr("communities").mapNotNull { (it as? JsonObject)?.let(::space) }
+
+    suspend fun listChannels(token: String, did: String, space: String): Pair<List<ColibriCategory>, List<ColibriChannel>> {
+        val channels = call(token, did, "GET", "social.colibri.beta.community.listChannels", query = listOf("community" to space))
+            .arr("channels").mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                ColibriChannel(
+                    space = o.str("space") ?: return@mapNotNull null,
+                    name = o.str("name").orEmpty(),
+                    description = o.str("description").orEmpty(),
+                    voice = o.str("type")?.endsWith(".voice") == true,
+                    category = o.str("category")
+                )
+            }
+        // (Categories are only names here: a space without them still works.)
+        val categories = runCatching {
+            call(token, did, "GET", "social.colibri.beta.community.listCategories", query = listOf("community" to space))
+                .arr("categories").mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    ColibriCategory(o.str("rkey") ?: return@mapNotNull null, o.str("name").orEmpty())
+                }
+        }.getOrDefault(emptyList())
+        return categories to channels
+    }
+
+    /** Newest first. */
+    suspend fun listMessages(token: String, did: String, channel: String, cursor: String? = null, limit: Int = 50): ColibriPage {
+        val o = call(
+            token, did, "GET", "social.colibri.beta.channel.listMessages",
+            query = listOf("channel" to channel, "limit" to limit, "cursor" to cursor)
+        )
+        return ColibriPage(o.arr("messages").mapNotNull { (it as? JsonObject)?.let { m -> message(m, did) } }, o.str("cursor"))
+    }
+
+    suspend fun getInvite(token: String, did: String, code: String, space: String?): ColibriInvite {
+        val o = call(
+            token, did, "GET", "social.colibri.beta.community.getInvitation",
+            query = listOf("code" to code, "community" to space)
+        )
+        val inv = o["invitation"] as? JsonObject
+        val sp = (o["community"] as? JsonObject)?.let(::space) ?: throw ColibriException(404, "InvitationNotFound", "Invite not found")
+        return ColibriInvite(code, sp, inv?.bool("active") ?: true)
+    }
+
+    /** "joined", or "pending" when the space approves new members first. */
+    suspend fun join(token: String, did: String, space: String, code: String?): String =
+        try {
+            call(token, did, "POST", "social.colibri.beta.community.join", body = mapOf("community" to space, "invitation" to code))
+                .str("status") ?: "joined"
+        } catch (e: ColibriException) {
+            if (e.error == "AlreadyMember") "joined" else throw e
+        }
+
+    // ── First use: a Colibri profile, and Colibri's server named as yours ──
+
+    /** Makes sure [did] has a Colibri profile (showing their Bluesky one)
+     *  and lists Colibri's server as theirs. Both are public records in
+     *  their own repository; nothing is changed when they already exist. */
+    suspend fun ensureAccount(token: String, did: String) {
+        suspend fun get(collection: String): JsonObject? = try {
+            call(token, did, "GET", "com.atproto.repo.getRecord", proxy = null,
+                query = listOf("repo" to did, "collection" to collection, "rkey" to "self"))["value"] as? JsonObject
+        } catch (e: ColibriException) {
+            if (e.status == 400 || e.status == 404) null else throw e
+        }
+        suspend fun put(collection: String, record: Map<String, Any?>) {
+            call(token, did, "POST", "com.atproto.repo.putRecord", proxy = null, body = mapOf(
+                "repo" to did, "collection" to collection, "rkey" to "self",
+                "record" to mapOf("\$type" to collection) + record
+            ))
+        }
+        val profile = get(Colibri.PROFILE)
+        if (profile == null) put(Colibri.PROFILE, mapOf("syncBluesky" to true))
+        val appviews = (get(Colibri.APPVIEW_RECORD)?.get("appviews") as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+        if (Colibri.APPVIEW_DID !in appviews) {
+            put(Colibri.APPVIEW_RECORD, mapOf(
+                "appviews" to (appviews + Colibri.APPVIEW_DID).take(8),
+                "updatedAt" to com.mediaviewer.platform.nowIsoString()
+            ))
+        }
+    }
+
+    // ── Writing ──
+
+    /** Where this account's space records live: true = its own PDS. */
+    private var onPds: Boolean? = null
+    private var onPdsFor: String? = null
+
+    private suspend fun writesToPds(token: String, did: String, fresh: Boolean = false): Boolean {
+        if (!fresh && onPdsFor == did) onPds?.let { return it }
+        val o = runCatching { call(token, did, "GET", "social.colibri.beta.polyfill.getStatus") }.getOrNull()
+        // (Unknown: try the PDS; a refusal there switches over.)
+        val native = o == null || o.str("mode") == "native"
+        onPds = native; onPdsFor = did
+        return native
+    }
+
+    /** Sends a message; its record key. [facets] in Colibri's own form. */
+    suspend fun sendMessage(
+        token: String, did: String, channel: String, text: String,
+        facets: List<Map<String, Any?>>, replyTo: ColibriMessage?
+    ): String {
+        val rkey = newTid()
+        val record = buildMap<String, Any?> {
+            put("\$type", Colibri.MESSAGE)
+            put("text", text)
+            put("createdAt", com.mediaviewer.platform.nowIsoString())
+            if (facets.isNotEmpty()) put("facets", facets)
+            if (replyTo != null) {
+                put("parent", mapOf("did" to replyTo.author.did, "rkey" to replyTo.rkey))
+                put("parentUri", replyTo.uri)
+            }
+        }
+        suspend fun toPds() = call(token, did, "POST", "com.atproto.space.createRecord", proxy = null, body = mapOf(
+            "space" to channel, "repo" to did, "collection" to Colibri.MESSAGE, "rkey" to rkey, "record" to record
+        ))
+        suspend fun toColibri() = call(token, did, "POST", "social.colibri.beta.polyfill.applyWrites", body = mapOf(
+            "space" to channel,
+            "writes" to listOf(mapOf(
+                "\$type" to "social.colibri.beta.polyfill.applyWrites#create",
+                "collection" to Colibri.MESSAGE, "rkey" to rkey, "value" to record
+            ))
+        ))
+        suspend fun once(pds: Boolean) { if (pds) toPds() else toColibri() }
+        val pds = writesToPds(token, did)
+        try {
+            once(pds)
+        } catch (e: ColibriException) {
+            if (!e.hostMismatch) throw e
+            // Asked again (a PDS may have just gained spaces, or lost them).
+            val now = writesToPds(token, did, fresh = true)
+            once(if (now != pds) now else !pds)
+        }
+        return rkey
+    }
+
+    // ── Reading the replies ──
+
+    private fun space(o: JsonObject): ColibriSpace? = ColibriSpace(
+        did = o.str("did") ?: return null,
+        name = o.str("name").orEmpty().ifBlank { "Space" },
+        description = o.str("description").orEmpty(),
+        picture = o.str("picture"),
+        banner = o.str("banner"),
+        memberCount = (o["memberCount"] as? JsonPrimitive)?.intOrNull ?: 0,
+        isMember = ((o["viewer"] as? JsonObject)?.bool("isMember")) ?: true
+    )
+
+    private fun author(o: JsonObject?): ColibriAuthor {
+        val did = o?.str("did").orEmpty()
+        val handle = o?.str("handle").orEmpty()
+        return ColibriAuthor(did, handle, o?.str("displayName").orEmpty().ifBlank { handle.ifBlank { did } }, o?.str("avatar"))
+    }
+
+    private fun message(o: JsonObject, me: String, nested: Boolean = false): ColibriMessage? {
+        // (A reply to a deleted message carries a stand-in without text.)
+        val rkey = o.str("rkey") ?: return null
+        return ColibriMessage(
+            rkey = rkey,
+            uri = o.str("uri").orEmpty(),
+            author = author(o["author"] as? JsonObject),
+            text = o.str("text").orEmpty(),
+            facets = o.arr("facets"),
+            createdAt = o.str("createdAt").orEmpty(),
+            edited = o.str("updatedAt") != null,
+            replyTo = if (nested) null else (o["parent"] as? JsonObject)?.let { message(it, me, nested = true) },
+            attachments = o.arr("attachments").mapNotNull { e ->
+                val a = e as? JsonObject ?: return@mapNotNull null
+                ColibriAttachment(
+                    url = a.str("url") ?: return@mapNotNull null, previewUrl = a.str("previewUrl"),
+                    mimeType = a.str("mimeType").orEmpty(),
+                    width = (a["width"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    height = (a["height"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    name = a.str("name").orEmpty()
+                )
+            },
+            reactions = o.arr("reactions").mapNotNull { e ->
+                val r = e as? JsonObject ?: return@mapNotNull null
+                ColibriReaction(
+                    emoji = r.str("emoji") ?: return@mapNotNull null,
+                    count = (r["count"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    mine = r.bool("viewerReacted") ?: (r.arr("reactors").any { (it as? JsonPrimitive)?.content == me })
+                )
+            }
+        )
+    }
+
+    private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.bool(k: String): Boolean? = (this[k] as? JsonPrimitive)?.booleanOrNull
+    private fun JsonObject.arr(k: String): List<JsonElement> = (this[k] as? JsonArray).orEmpty()
+
+    /** A timestamp record key (TID), as createRecord would pick. */
+    private fun newTid(): String {
+        val chars = "234567abcdefghijklmnopqrstuvwxyz"
+        val micros = com.mediaviewer.platform.currentTimeMillis() * 1000 + (com.mediaviewer.platform.nanoTime() / 1000) % 1000
+        var v = (micros shl 10) or kotlin.random.Random.nextLong(0, 1024)
+        val out = CharArray(13)
+        for (i in 12 downTo 0) { out[i] = chars[(v and 31).toInt()]; v = v ushr 5 }
+        return out.concatToString()
+    }
+}

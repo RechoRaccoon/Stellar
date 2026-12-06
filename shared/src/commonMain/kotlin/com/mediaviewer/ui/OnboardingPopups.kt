@@ -172,7 +172,7 @@ fun OnboardingPopupHost(
                         isOn = { key -> switches[key] ?: true },
                         onToggle = { key, on -> switches[key] = on },
                         onContinue = {
-                            onContinue((state.feeds + state.accounts).map { it.key }.filter { switches[it] ?: true }.toSet())
+                            onContinue((state.feeds + state.accounts + state.spaces).map { it.key }.filter { switches[it] ?: true }.toSet())
                         }
                     )
                 }
@@ -246,6 +246,11 @@ private fun WelcomeContent(
         Spacer(Modifier.height(8.dp))
         WelcomeQuestion("Would you like to follow these accounts?", tint)
         state.accounts.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
+        if (state.spaces.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            WelcomeQuestion("Would you like to join The Raccoon Army Colibri space?", tint)
+            state.spaces.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
+        }
         Spacer(Modifier.height(10.dp))
         Text("Press \"Continue\" to apply", color = DimGray, fontSize = 11.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
@@ -296,9 +301,13 @@ private fun WelcomeRow(
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    (if (entry.round) "" else "by ") + entry.by, color = DimGray, fontSize = 10.sp,
+                    (if (entry.round || entry.badge != null) "" else "by ") + entry.by, color = DimGray, fontSize = 10.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                 )
+                entry.badge?.let {
+                    Spacer(Modifier.width(5.dp))
+                    Text("($it)", color = DimGray, fontSize = 10.sp, maxLines = 1)
+                }
             }
             Text(
                 entry.description, color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, lineHeight = 14.sp,

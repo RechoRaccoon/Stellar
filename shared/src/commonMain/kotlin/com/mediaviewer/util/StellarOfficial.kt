@@ -25,6 +25,12 @@ object StellarOfficial {
     const val FOR_YOU_FEED_URI = "at://did:plc:3guzzweuqraryl3rdkimjamk/app.bsky.feed.generator/for-you"
     const val FOR_YOU_FEED_BY = "spacecowboy17.bsky.social"
 
+    /** The Raccoon Army: Stellar's space on Colibri (the welcome popup
+     *  offers to join it; Communities offers it while you're in none).
+     *  Never expires, no use limit. */
+    const val RACCOON_ARMY_INVITE = "https://colibri.social/invite/did:plc:b5rc6kpthocosvok7ec5va4f/Bsz9nkMHfD"
+    const val RACCOON_ARMY_NAME = "The Raccoon Army"
+
     /** The "Supporter" label's color (#FF4FA1). */
     const val SUPPORTER_COLOR = 0xFFFF4FA1L
 
