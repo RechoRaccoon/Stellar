@@ -347,7 +347,11 @@ class MainViewModel(
     @kotlin.concurrent.Volatile private var feedLoadGeneration = 0
 
     // Tracks what kind of feed is active so loadMore() uses the right endpoint
-    private enum class ActiveFeedMode { NORMAL, AUTHOR, LIKES, FRIENDS, SAVES, HISTORY, EXTERNAL }
+    private enum class ActiveFeedMode { NORMAL, AUTHOR, LIKES, FRIENDS, SAVES, HISTORY, EXTERNAL, MY_LIKES, MY_REPOSTS }
+    /** The Launchpad's own lists (Likes, Reposts, Saved Posts, History):
+     *  opened in Explore, left again for the Hub's feed. */
+    private val ActiveFeedMode.ownList get() = this == ActiveFeedMode.SAVES || this == ActiveFeedMode.HISTORY ||
+        this == ActiveFeedMode.MY_LIKES || this == ActiveFeedMode.MY_REPOSTS
     private var activeFeedMode = ActiveFeedMode.NORMAL
     private var activeFeedActorDid: String? = null  // set when mode == AUTHOR or LIKES
 
@@ -966,6 +970,56 @@ class MainViewModel(
                 _screenState.value = ScreenState.GRID
             }.onFailure { _errorMessage.value = it.message }
             _isLoading.value = false
+        }
+    }
+
+    // ── Likes / Reposts (the Launchpad's list button) ─────────────────────
+    // Opened like Saved Posts: the grid straight away, the posts as they
+    // arrive. Reposts has plain reposts and quote posts (a quote shows its
+    // words over the quoted post, as on the profile).
+    fun showMyLikes() = showOwnList("Likes", ActiveFeedMode.MY_LIKES) { cursor -> bskyRepo.getActorLikes(bskyToken, _bskyDid.value, cursor) }
+    fun showMyReposts() = showOwnList("Reposts", ActiveFeedMode.MY_REPOSTS) { cursor -> bskyRepo.getProfileReposts(bskyToken, _bskyDid.value, cursor) }
+
+    private fun showOwnList(label: String, mode: ActiveFeedMode, load: suspend (String?) -> Result<Pair<List<MediaItem>, String?>>) {
+        clearHomeRowExplore()
+        if (!_bskyLoggedIn.value) return
+        _currentIndex.value = 0
+        enterSpecialFeed(label)
+        feedLoadGeneration++
+        val generation = feedLoadGeneration
+        feedCursor = null
+        activeFeedMode = mode
+        activeFeedActorDid = _bskyDid.value
+        _mediaItems.value = emptyList()
+        _isLoading.value = true
+        _screenState.value = ScreenState.GRID
+        viewModelScope.launch(ioDispatcher) {
+            var result = load(null)
+            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
+                if (refreshBskyTokenIfPossible()) result = load(null)
+            }
+            if (generation != feedLoadGeneration || activeFeedMode != mode) return@launch
+            result.onSuccess { (items, cursor) ->
+                feedCursor = cursor
+                _mediaItems.value = filterHidden(items)
+            }.onFailure { _errorMessage.value = it.message }
+            _isLoading.value = false
+        }
+    }
+
+    private fun loadMoreMyReposts() {
+        if (isLoadingMore) return
+        isLoadingMore = true
+        viewModelScope.launch(ioDispatcher) {
+            var result = bskyRepo.getProfileReposts(bskyToken, _bskyDid.value, feedCursor)
+            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
+                if (refreshBskyTokenIfPossible()) result = bskyRepo.getProfileReposts(bskyToken, _bskyDid.value, feedCursor)
+            }
+            result.onSuccess { (items, cursor) ->
+                feedCursor = cursor
+                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
+            }.onFailure { _errorMessage.value = it.message }
+            isLoadingMore = false
         }
     }
 
@@ -4412,6 +4466,8 @@ class MainViewModel(
             return
         }
         if (reset && activeFeedMode == ActiveFeedMode.HISTORY) { showHistory(); return }
+        if (reset && activeFeedMode == ActiveFeedMode.MY_LIKES) { showMyLikes(); return }
+        if (reset && activeFeedMode == ActiveFeedMode.MY_REPOSTS) { showMyReposts(); return }
         // Every reset starts a new "generation": a slower response for a
         // feed the person has already switched away from is dropped instead
         // of overwriting (or being appended to) the new feed.
@@ -4576,6 +4632,8 @@ class MainViewModel(
             ActiveFeedMode.AUTHOR  -> loadMoreAuthorFeed()
             ActiveFeedMode.LIKES   -> loadMoreLikes()
             ActiveFeedMode.SAVES   -> loadMoreSaves()
+            ActiveFeedMode.MY_LIKES -> loadMoreLikes()
+            ActiveFeedMode.MY_REPOSTS -> loadMoreMyReposts()
             ActiveFeedMode.FRIENDS, ActiveFeedMode.HISTORY -> { /* fully loaded up front, no further pagination */ }
             ActiveFeedMode.EXTERNAL -> loadExternalFeed(reset = false)
         }
@@ -6154,7 +6212,7 @@ class MainViewModel(
         hasAutoSelectedFeed = true
         viewModelScope.launch { prefs.setLastFeedUri(uri) }
         // (A feed picked from Saved Posts or History leaves them.)
-        if (activeFeedMode == ActiveFeedMode.SAVES || activeFeedMode == ActiveFeedMode.HISTORY) activeFeedMode = ActiveFeedMode.NORMAL
+        if (activeFeedMode.ownList) activeFeedMode = ActiveFeedMode.NORMAL
         loadFeed(reset = true)
     }
 
@@ -7765,7 +7823,7 @@ class MainViewModel(
         // feed picked in the Hub is the Timeline's again (they're only ever
         // reached through their own buttons, never by swiping into the
         // Timeline).
-        if (screen == ScreenState.SETTINGS && (activeFeedMode == ActiveFeedMode.SAVES || activeFeedMode == ActiveFeedMode.HISTORY)) {
+        if (screen == ScreenState.SETTINGS && activeFeedMode.ownList) {
             feedLoadGeneration++
             _bookmarkFolderId.value = null
             val saved = _authorFeedState.value

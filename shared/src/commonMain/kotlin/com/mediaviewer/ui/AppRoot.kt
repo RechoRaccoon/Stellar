@@ -914,6 +914,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onOpenOwnProfile          = viewModel::openOwnProfile,
             onShowSaves               = viewModel::showSaves,
             onShowHistory             = viewModel::showHistory,
+            onShowMyLikes             = viewModel::showMyLikes,
+            onShowMyReposts           = viewModel::showMyReposts,
             onOpenDmInbox             = viewModel::openDmInbox,
             onOpenInbox               = viewModel::openInbox,
             inboxUnreadCount          = inboxUnreadCount,

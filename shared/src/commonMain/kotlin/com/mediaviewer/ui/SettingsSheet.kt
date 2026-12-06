@@ -124,6 +124,8 @@ import com.mediaviewer.model.DownloadProgress
 import com.mediaviewer.ui.theme.*
 import com.mediaviewer.viewmodel.MainViewModel
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Repeat
 
 // Item 5: which panel of the Hub is currently showing. This is purely local
 // UI state for the sheet itself — separate from `appMode`, which tracks
@@ -240,6 +242,8 @@ fun SettingsSheet(
     onOpenOwnProfile: () -> Unit,
     onShowSaves: () -> Unit,
     onShowHistory: () -> Unit,
+    onShowMyLikes: () -> Unit = {},
+    onShowMyReposts: () -> Unit = {},
     onOpenDmInbox: () -> Unit,
     onOpenInbox: () -> Unit = {},
     inboxUnreadCount: Int = 0,
@@ -554,6 +558,7 @@ fun SettingsSheet(
                             onShowLikes = onShowLikes, onShowFriends = onShowFriends,
                             selfProfile = selfProfile, onOpenOwnProfile = onOpenOwnProfile,
                             onShowSaves = onShowSaves, onShowHistory = onShowHistory, onOpenDmInbox = onOpenDmInbox,
+                            onShowMyLikes = onShowMyLikes, onShowMyReposts = onShowMyReposts,
                             onOpenInbox = onOpenInbox, inboxUnreadCount = inboxUnreadCount, dmUnreadCount = dmUnreadCount,
                             onSelectFeed = { uri -> pickedFeed = PickedFeed(uri) }, isLoading = isLoading,
                             highlightedFeedUri = pickedFeed.let { if (it != null) it.uri else selectedFeedUri },
@@ -742,6 +747,8 @@ private fun AtProtocolPageContent(
     onOpenOwnProfile: () -> Unit,
     onShowSaves: () -> Unit,
     onShowHistory: () -> Unit,
+    onShowMyLikes: () -> Unit = {},
+    onShowMyReposts: () -> Unit = {},
     onOpenDmInbox: () -> Unit,
     onOpenInbox: () -> Unit = {},
     inboxUnreadCount: Int = 0,
@@ -1017,12 +1024,13 @@ private fun AtProtocolPageContent(
         fun openApp(app: LaunchApp): () -> Unit = {
             if (supporter) LocalOverlays.launchApp = app else com.mediaviewer.util.Supporter.openPage()
         }
+        /** The four parts of the lists button, left to right. */
+        val listActions = listOf(onShowMyLikes, onShowMyReposts, onShowSaves, onShowHistory)
         fun lpAction(id: String): () -> Unit = when (id) {
             com.mediaviewer.util.HubLayout.LP_INBOX -> onOpenInbox
             com.mediaviewer.util.HubLayout.LP_PROFILE -> onOpenOwnProfile
             com.mediaviewer.util.HubLayout.LP_DMS -> onOpenDmInbox
-            com.mediaviewer.util.HubLayout.LP_SAVED -> onShowSaves
-            com.mediaviewer.util.HubLayout.LP_HISTORY -> onShowHistory
+            com.mediaviewer.util.HubLayout.LP_LISTS -> onShowSaves
             com.mediaviewer.util.HubLayout.LP_FRIENDS -> onShowFriends
             com.mediaviewer.util.HubLayout.LP_CALENDAR -> openApp(LaunchApp.CALENDAR)
             com.mediaviewer.util.HubLayout.LP_NOTES -> openApp(LaunchApp.NOTES)
@@ -1048,8 +1056,15 @@ private fun AtProtocolPageContent(
                     m = modifier.onGloballyPositioned { if (!lpDrag.active) feedDrag.dmBounds = it.boundsInRoot() }
                         .graphicsLayer { val sc = if (feedDrag.overDm) 1.08f else 1f; scaleX = sc; scaleY = sc }
                 )()
-                com.mediaviewer.util.HubLayout.LP_SAVED -> grid("Saved Posts", Icons.Filled.Bookmark, Color.White)()
-                com.mediaviewer.util.HubLayout.LP_HISTORY -> grid("History", Icons.Default.History)()
+                com.mediaviewer.util.HubLayout.LP_LISTS -> LaunchSplitButton(
+                    listOf(
+                        Icons.Filled.Favorite to "Likes", Icons.Default.Repeat to "Reposts",
+                        Icons.Filled.Bookmark to "Saved Posts", Icons.Default.History to "History"
+                    ),
+                    liquidGlass, modifier, dominantColor, backdrop
+                )
+                // (A placeholder for now.)
+                com.mediaviewer.util.HubLayout.LP_SERVER -> grid("Server", Icons.Default.Dns)()
                 com.mediaviewer.util.HubLayout.LP_FRIENDS -> grid("From Friends", Icons.Default.Send)()
                 com.mediaviewer.util.HubLayout.LP_CALENDAR -> grid("Calendar", Icons.Default.CalendarMonth)()
                 com.mediaviewer.util.HubLayout.LP_NOTES -> grid("Notes", Icons.Default.StickyNote2)()
@@ -1184,7 +1199,13 @@ private fun AtProtocolPageContent(
                                         Modifier.fillMaxSize()
                                             .graphicsLayer { alpha = if (isHeld) 0.25f else 1f }
                                             .pointerInput(id) {
-                                                detectTapGestures(onTap = { lpView.hubHaptic(HapticFeedbackConstants.VIRTUAL_KEY); action() })
+                                                detectTapGestures(onTap = { at ->
+                                                    lpView.hubHaptic(HapticFeedbackConstants.VIRTUAL_KEY)
+                                                    // The lists button: whichever quarter was tapped.
+                                                    if (id == com.mediaviewer.util.HubLayout.LP_LISTS) {
+                                                        listActions[(at.x / size.width.coerceAtLeast(1) * listActions.size).toInt().coerceIn(0, listActions.lastIndex)]()
+                                                    } else action()
+                                                })
                                             }
                                     ) { LaunchButtonFace(id, Modifier.fillMaxWidth()) }
                                 }
@@ -3047,6 +3068,31 @@ internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifie
     }
 }
 
+/** One Launchpad button split into icon-only parts, side by side with
+ *  small cuts between: rounded only at the group's outer ends, so it reads
+ *  as one button. (No tap handling: the Launchpad's slot does that.) */
+@Composable
+private fun LaunchSplitButton(
+    parts: List<Pair<androidx.compose.ui.graphics.vector.ImageVector, String>>,
+    liquidGlass: Boolean,
+    modifier: Modifier,
+    panelTint: Color,
+    backdrop: GlassBackdrop?
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        parts.forEachIndexed { i, (icon, label) ->
+            val shape = RoundedCornerShape(
+                topStart = if (i == 0) 12.dp else 0.dp, bottomStart = if (i == 0) 12.dp else 0.dp,
+                topEnd = if (i == parts.lastIndex) 12.dp else 0.dp, bottomEnd = if (i == parts.lastIndex) 12.dp else 0.dp
+            )
+            SettingsGridButtonBody(
+                label, icon, Color.White, liquidGlass, Modifier.weight(1f), {}, panelTint, backdrop, shape,
+                tappable = false, iconOnly = true
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingsGridButtonBody(
     label: String,
@@ -3059,10 +3105,18 @@ private fun SettingsGridButtonBody(
     backdrop: GlassBackdrop?,
     shape: RoundedCornerShape,
     locked: Boolean = false,
-    tappable: Boolean = true
+    tappable: Boolean = true,
+    /** Just the icon, centred (a part of a split button). */
+    iconOnly: Boolean = false
 ) {
     @Composable
     fun ButtonContent() {
+        if (iconOnly) {
+            Box(Modifier.fillMaxSize().supporterShine(locked), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(16.dp))
+            }
+            return
+        }
         // Item 1: half the previous height, icon and label share one row
         // with the icon on the right instead of stacked icon-over-label.
         Row(

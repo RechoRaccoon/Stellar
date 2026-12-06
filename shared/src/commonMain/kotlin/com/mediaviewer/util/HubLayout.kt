@@ -204,8 +204,13 @@ object HubLayout {
     const val LP_INBOX = "inbox"
     const val LP_PROFILE = "profile"
     const val LP_DMS = "dms"
-    const val LP_SAVED = "saved"
-    const val LP_HISTORY = "history"
+    /** One button split four ways: Likes, Reposts, Saved Posts, History. */
+    const val LP_LISTS = "lists"
+    /** Coming soon: a placeholder for now. */
+    const val LP_SERVER = "server"
+    // (Older saved orders: Saved Posts' place is the lists', History's the Server's.)
+    private const val OLD_SAVED = "saved"
+    private const val OLD_HISTORY = "history"
     const val LP_FRIENDS = "friends"
     const val LP_CALENDAR = "calendar"
     const val LP_NOTES = "notes"
@@ -221,7 +226,7 @@ object HubLayout {
     const val LAUNCHPAD_PER_PAGE = Int.MAX_VALUE
 
     val DEFAULT_LAUNCHPAD: List<List<String>> = listOf(
-        listOf(LP_INBOX, LP_PROFILE, LP_DMS, LP_SAVED, LP_HISTORY, LP_FRIENDS),
+        listOf(LP_INBOX, LP_PROFILE, LP_DMS, LP_LISTS, LP_SERVER, LP_FRIENDS),
         listOf(LP_CALENDAR, LP_NOTES, LP_CALCULATOR, LP_TIMER)
     )
     /** Shown only with Settings → App Functionality → Enable Utilities.
@@ -251,7 +256,9 @@ object HubLayout {
 
     private fun readLaunchpad(p: SharedPreferences, did: String): List<List<String>> {
         val raw = p.getString(launchpadKeyFor(did), null) ?: return DEFAULT_LAUNCHPAD
-        val pages = raw.split('|').map { page -> page.split(',').filter { it in ALL_LAUNCHPAD } }
+        val pages = raw.split('|').map { page ->
+            page.split(',').map { when (it) { OLD_SAVED -> LP_LISTS; OLD_HISTORY -> LP_SERVER; else -> it } }.filter { it in ALL_LAUNCHPAD }
+        }
         return normalizeLaunchpad(pages)
     }
 

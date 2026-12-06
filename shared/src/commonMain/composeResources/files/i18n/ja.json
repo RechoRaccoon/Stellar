@@ -2306,5 +2306,7 @@
 "Enter the Sync Key from your old private data.": "以前のプライベートデータの同期キーを入力してください。",
 "Shooting Star": "流れ星",
 "Press and hold any button to move it.": "ボタンを長押しすると移動できます。",
-"Enable Utilities": "ユーティリティを有効にする"
+"Enable Utilities": "ユーティリティを有効にする",
+"Server": "サーバー",
+"**the four small buttons** have your likes, reposts, saved posts and history": "**4つの小さなボタン**にはいいね、リポスト、保存した投稿、履歴があります"
 }
