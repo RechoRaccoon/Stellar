@@ -625,3 +625,12 @@ Colibri
 Jetstream
 Moji.blue
 OAuth
+(module.HEAPU8 ? module.HEAPU8.length : 0)
+The Raccoon Army
+include:{0}?aud={1} 
+rpc:{0}?aud={1}
+rpc:{0}?aud={1} 
+social.colibri.beta.polyfill.applyWrites#create
+space:{0}?collection=*&manage=create&manage=update 
+{0}#colibri_appview
+{0}#customEmoji
