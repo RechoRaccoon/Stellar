@@ -18,12 +18,13 @@ android {
         applicationId = "rechoraccoon.stellar"
         minSdk = 26
         targetSdk = 34
-        // 2.14.0.0 → 21400 (2.8 → 20800): always higher for a newer release,
-        // so the in-app update installs over the old one. (Every part counts
-        // now, and with room to spare: the 3.0.0.0 alpha, numbered 300 by
-        // the old 2.8 → 208 scheme, must not block 2.14 as a "downgrade".)
+        // A.B.C.D (see CLAUDE.md) → A·1000000 + B·10000 + C·100 + D, e.g.
+        // 2.14.0.1 → 2140001: always higher for a newer release or alpha, so
+        // the in-app update installs over the old one. (The 3.0.0.0 alpha,
+        // numbered 300 by the old 2.8 → 208 scheme, can't block 2.14 as a
+        // "downgrade".)
         versionCode = stellarVersion.split('.').map { it.toIntOrNull() ?: 0 }.let { p ->
-            (p.getOrElse(0) { 1 }) * 10_000 + p.getOrElse(1) { 0 } * 100 + p.getOrElse(2) { 0 }
+            p.getOrElse(0) { 1 } * 1_000_000 + p.getOrElse(1) { 0 } * 10_000 + p.getOrElse(2) { 0 } * 100 + p.getOrElse(3) { 0 }
         }
         versionName = stellarVersion
         // Size: only phone processors. The x86/x86_64 copies of every

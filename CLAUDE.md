@@ -59,6 +59,24 @@ its look; don't invent a new one.
   `LocalOverlayHost` (see `FadingPopupHost`, `PopupSheetSurface`) and count
   toward `LocalOverlays.popupOpen`, which turns the app blur on.
 
+## Version numbers (read before changing AppVersion.kt or tagging a release)
+
+Stellar's version is `A.B.C.D`, set in one place: `AppVersion.NAME`
+(shared/.../AppVersion.kt). Each part means something specific:
+
+- **A: overhaul.** A completely different app. Very rare. It stays `2` for
+  now, so "bump the major version" never means 3.0.
+- **B: update.** Big features and changes. A "major update" bumps B and
+  zeroes the rest, e.g. 2.13.1.0 → 2.14.0.0.
+- **C: fixes.** Bug fixes and optimization, nothing new. 2.14.0.0 → 2.14.1.0.
+- **D: alpha builds only.** Goes up by 1 for each alpha/testing build,
+  for changes too small for the others. 2.14.0.0 → 2.14.0.1.
+
+The release tag always matches the version exactly: `v2.14.0.0`. The
+update check compares the two, so a mismatch keeps offering the update.
+Android's versionCode is computed from all four parts (androidApp/build.gradle.kts),
+so every newer version installs over the older one.
+
 ## Conventions
 
 - User-visible strings are English keys translated from
