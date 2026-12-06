@@ -273,15 +273,18 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
 
     // ── Reading the replies ──
 
-    private fun space(o: JsonObject): ColibriSpace? = ColibriSpace(
-        did = o.str("did") ?: return null,
+    private fun space(o: JsonObject): ColibriSpace? {
+        val did = o.str("did") ?: return null
+        return ColibriSpace(
+        did = did,
         name = o.str("name").orEmpty().ifBlank { "Space" },
         description = o.str("description").orEmpty(),
         picture = o.str("picture"),
         banner = o.str("banner"),
         memberCount = (o["memberCount"] as? JsonPrimitive)?.intOrNull ?: 0,
         isMember = ((o["viewer"] as? JsonObject)?.bool("isMember")) ?: true
-    )
+        )
+    }
 
     private fun author(o: JsonObject?): ColibriAuthor {
         val did = o?.str("did").orEmpty()
