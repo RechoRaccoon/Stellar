@@ -382,6 +382,15 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)
     ) {
+        // The space's banner above its name, at Colibri's 2:1, in the
+        // channels' own edges and corners.
+        if (!space?.banner.isNullOrBlank()) item(key = "banner") {
+            AsyncImage(
+                model = space!!.banner, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(2f)
+                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+            )
+        }
         if (space != null) item(key = "name") {
             Text(
                 space.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
