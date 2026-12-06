@@ -1484,6 +1484,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         ShatterOverlay(controller = pixelController.shatter, modifier = Modifier.fillMaxSize().zIndex(13f))
         // Space: the old page fading into a drifting starfield + logo.
         com.mediaviewer.ui.SpaceOverlay(controller = pixelController.space, modifier = Modifier.fillMaxSize().zIndex(13f))
+        // Shooting Star: a star's trail covering the page, then dissolving into the next.
+        com.mediaviewer.ui.ShootingStarOverlay(controller = pixelController.shootingStar, modifier = Modifier.fillMaxSize().zIndex(13f))
 
     } // the blurred app content
 

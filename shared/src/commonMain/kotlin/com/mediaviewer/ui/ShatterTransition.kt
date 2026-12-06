@@ -318,13 +318,15 @@ fun ShatterOverlay(controller: ShatterTransitionController, modifier: Modifier =
 class LoadingTransition(
     val pixels: PixelTransitionController,
     val shatter: ShatterTransitionController,
-    val space: SpaceTransitionController
+    val space: SpaceTransitionController,
+    val shootingStar: ShootingStarController
 ) {
     private var active by mutableStateOf(UiToggles.LoadingAnimation.PIXELS)
 
     val phase: PixelPhase get() = when (active) {
         UiToggles.LoadingAnimation.SHATTER -> shatter.phase
         UiToggles.LoadingAnimation.SPACE -> space.phase
+        UiToggles.LoadingAnimation.SHOOTING_STAR -> shootingStar.phase
         else -> pixels.phase
     }
 
@@ -340,6 +342,7 @@ class LoadingTransition(
         when (active) {
             UiToggles.LoadingAnimation.SHATTER -> shatter.start(baseColor)
             UiToggles.LoadingAnimation.SPACE -> space.start(fromBlack)
+            UiToggles.LoadingAnimation.SHOOTING_STAR -> shootingStar.start(fromBlack)
             else -> pixels.start(baseColor)
         }
     }
@@ -347,7 +350,7 @@ class LoadingTransition(
     suspend fun updateColor(target: Color) {
         when (active) {
             UiToggles.LoadingAnimation.SHATTER -> shatter.updateColor(target)
-            UiToggles.LoadingAnimation.SPACE -> Unit
+            UiToggles.LoadingAnimation.SPACE, UiToggles.LoadingAnimation.SHOOTING_STAR -> Unit
             else -> pixels.updateColor(target)
         }
     }
@@ -359,6 +362,7 @@ class LoadingTransition(
         when (active) {
             UiToggles.LoadingAnimation.SHATTER -> shatter.finish()
             UiToggles.LoadingAnimation.SPACE -> space.finish()
+            UiToggles.LoadingAnimation.SHOOTING_STAR -> shootingStar.finish()
             else -> pixels.finish()
         }
     }
@@ -369,7 +373,8 @@ fun rememberLoadingTransition(): LoadingTransition {
     val pixels = rememberPixelTransitionController()
     val shatter = rememberShatterTransitionController()
     val space = rememberSpaceTransitionController()
-    return remember(pixels, shatter, space) { LoadingTransition(pixels, shatter, space) }
+    val shootingStar = rememberShootingStarController()
+    return remember(pixels, shatter, space, shootingStar) { LoadingTransition(pixels, shatter, space, shootingStar) }
 }
 
 /** Remembers where the user last touched (for Shatter's point of impact),
