@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -102,6 +104,8 @@ fun LoginScreen(
     var handleFocused by remember { mutableStateOf(false) }
     // Suggestions tapped away from stay away until the handle changes.
     var dismissedQuery by remember { mutableStateOf<String?>(null) }
+    // Where the handle field is on the page (the suggestions sit above it).
+    var fieldBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val focusManager = LocalFocusManager.current
     val tap = rememberHapticTap()
     val scope = rememberCoroutineScope()
@@ -187,7 +191,8 @@ fun LoginScreen(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
+    var pageOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(modifier.fillMaxSize().onGloballyPositioned { pageOrigin = it.boundsInRoot().topLeft }) {
         if (drawBackground) SpaceSky(Color.Black, Modifier.matchParentSize())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val logoWidth = (maxWidth * 0.8f).coerceAtMost(380.dp)
@@ -262,9 +267,10 @@ fun LoginScreen(
                 }
                 when (step) {
                     LoginStep.SIGN_IN -> {
-                        var fieldWidth by remember { mutableStateOf(0.dp) }
-                        val density = androidx.compose.ui.platform.LocalDensity.current
-                        Box(Modifier.fillMaxWidth().onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .onGloballyPositioned { fieldBounds = it.boundsInRoot() }
+                        ) {
                             val shown = picked?.takeIf { it.handle.equals(handle.trim().removePrefix("@"), ignoreCase = true) }
                             LoginField(
                                 value = handle, onValueChange = { handle = it.trim(); flow.problem = null },
@@ -274,17 +280,6 @@ fun LoginScreen(
                                 onFocus = { handleFocused = it },
                                 leading = shown?.avatar?.let { url -> { LoginAvatar(url, 22.dp) } }
                             )
-                            if (suggestions.isNotEmpty()) {
-                                LoginSuggestions(suggestions, fieldWidth, onDismiss = {
-                                    dismissedQuery = handle.trim().removePrefix("@")
-                                    suggestions = emptyList()
-                                }) { account ->
-                                    tap()
-                                    picked = account
-                                    handle = account.handle
-                                    suggestions = emptyList()
-                                }
-                            }
                         }
                         Spacer(Modifier.height(16.dp))
                         LoginButton("Continue", enabled = canSubmit, busy = isLoading) { tap(); submit() }
@@ -424,6 +419,22 @@ fun LoginScreen(
                     )
                 }
                 Spacer(Modifier.height(40.dp))
+            }
+        }
+        // The handle suggestions: always just above the field, over the
+        // logo, never over the field itself or under the keyboard. Drawn in
+        // the page (not a popup window), so where it lands never depends on
+        // the window's insets.
+        val bounds = fieldBounds
+        if (step == LoginStep.SIGN_IN && suggestions.isNotEmpty() && bounds != null) {
+            LoginSuggestions(
+                accounts = suggestions, fieldBounds = bounds.translate(-pageOrigin),
+                topLimit = rememberTopCutoutClearance() + 8.dp
+            ) { account ->
+                tap()
+                picked = account
+                handle = account.handle
+                suggestions = emptyList()
             }
         }
         if (onClose != null) {
@@ -679,68 +690,61 @@ private fun LoginAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
 }
 
 /**
- * Accounts matching what's typed, laid over the page just above the handle
- * field (a popup of its own, so nothing on the page clips it or moves for
- * it): picture on the left, name and handle beside it. Below the field
- * instead when there isn't room above. Filled like the language menu.
+ * The handle suggestions, filled like the language menu, placed by the
+ * login page above the field ([fieldBounds], in the page's coordinates):
+ * its bottom a gap above the field's top, as many rows as fit below
+ * [topLimit] (the rest scroll).
  */
 @Composable
 private fun LoginSuggestions(
     accounts: List<com.mediaviewer.util.LoginTypeahead.Account>,
-    width: androidx.compose.ui.unit.Dp,
-    onDismiss: () -> Unit,
+    fieldBounds: androidx.compose.ui.geometry.Rect,
+    topLimit: androidx.compose.ui.unit.Dp,
     onPick: (com.mediaviewer.util.LoginTypeahead.Account) -> Unit
 ) {
-    // (A clear gap above the field, so the list never covers any of it.)
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
-    val position = remember(gap) {
-        object : androidx.compose.ui.window.PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
-                layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize
-            ): androidx.compose.ui.unit.IntOffset {
-                val above = anchorBounds.top - gap - popupContentSize.height
-                val y = if (above >= 0) above else anchorBounds.bottom + gap
-                return androidx.compose.ui.unit.IntOffset(anchorBounds.left, y)
-            }
-        }
-    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val gap = with(density) { 12.dp.toPx() }
+    val top = with(density) { topLimit.toPx() }
     val shape = RoundedCornerShape(20.dp)
-    androidx.compose.ui.window.Popup(
-        popupPositionProvider = position,
-        // (Not focusable: typing carries on in the field underneath. A tap
-        // anywhere else puts the list away.)
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.PopupProperties(focusable = false, dismissOnClickOutside = true)
+    Column(
+        Modifier
+            .layout { measurable, constraints ->
+                val room = (fieldBounds.top - gap - top).toInt().coerceAtLeast(0)
+                val list = measurable.measure(
+                    androidx.compose.ui.unit.Constraints(
+                        minWidth = fieldBounds.width.toInt(), maxWidth = fieldBounds.width.toInt(),
+                        maxHeight = room
+                    )
+                )
+                // (The whole page's size, so the list's place is inside it
+                // and its rows take taps; empty space here takes none.)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    list.place(fieldBounds.left.toInt(), (fieldBounds.top - gap).toInt() - list.height)
+                }
+            }
+            .clip(shape)
+            .background(Color(0xFF16121A))
+            .border(1.dp, LoginPink.copy(alpha = 0.35f), shape)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 6.dp)
     ) {
-        run {
-            Column(
-                Modifier
-                    .width(width)
-                    .clip(shape)
-                    .background(Color(0xFF16121A))
-                    .border(1.dp, LoginPink.copy(alpha = 0.35f), shape)
-                    .padding(vertical = 6.dp)
+        accounts.forEach { account ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onPick(account) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                accounts.forEach { account ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPick(account) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (account.avatar != null) LoginAvatar(account.avatar, 32.dp)
-                        else Box(Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.1f)))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            if (account.name.isNotBlank()) androidx.compose.material3.Text(
-                                account.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
-                            androidx.compose.material3.Text(
-                                "@" + account.handle, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
-                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                if (account.avatar != null) LoginAvatar(account.avatar, 32.dp)
+                else Box(Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.1f)))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    if (account.name.isNotBlank()) androidx.compose.material3.Text(
+                        account.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    androidx.compose.material3.Text(
+                        "@" + account.handle, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
             }
         }
