@@ -594,3 +594,29 @@ No follow to undo
 getFollowers {0}: {1}
 *all*
 manifest.json?t=
+
+# OAuth, DPoP, the desktop sign-in callback page, Spaces and Bluemoji (protocol text and diagnostics)
+&request_uri=
+<!doctype html><meta charset=utf-8><title>Stellar</title>
+<body style="background:#000;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+<p>You can go back to Stellar now.</p><script>setTimeout(()=>window.close(),800)</script>
+?client_id=
+Content-Length: {0}\nConnection: close\n\n
+DPoP
+DPoP {0}
+HTTP/1.1 {0}\nContent-Type: text/html; charset=utf-8\n
+atproto transition:generic transition:chat.bsky 
+dpop+jwt
+space:{0}?collection=*&manage=create&manage=update
+{0}#formats_v0
+Space
+Private file
+Private file: empty
+Private read
+Private read: empty reply
+Private read: no record
+Private write
+Private write: empty reply
+No key
+The private data has no key
+Too many emoji named {0}

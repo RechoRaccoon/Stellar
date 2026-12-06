@@ -39,7 +39,8 @@ it through the account's PDS.
 | `com.rechoraccoon.stellar.profile` | Profile style: icon shape, effect, color, video banner/icon, status | Account (single record, key `self`) |
 | `com.rechoraccoon.stellar.home` | Profile Home tab rows and header style | Row (plus one `settings` record) |
 | `com.rechoraccoon.stellar.folder` | Public bookmark folders | Folder |
-| `com.rechoraccoon.stellar.emoji` | Custom emoji: name, folder, picture | Emoji |
+| `blue.moji.collection.item` | Custom emoji (Bluemoji, from Stellar 3.0): alias, picture, plus Stellar's `hash`/`folder` | Emoji (key: its alias) |
+| `com.rechoraccoon.stellar.emoji` | Custom emoji from before 3.0: still read and shown, converted to Bluemoji on request | Emoji |
 | `com.rechoraccoon.stellar.emojiLayout` | Emoji library arrangement: All order, folder order, per-folder order | Account (single record, key `self`) |
 
 ---
@@ -318,6 +319,18 @@ Written to: `at://<did>/com.rechoraccoon.stellar.folder/<folder id>`
 
 ## 4. Custom emoji — `com.rechoraccoon.stellar.emoji`
 
+> **From Stellar 3.0, new emoji are Bluemoji** (`blue.moji.collection.item`,
+> the format Moji.blue uses), so other AT Protocol apps can show them.
+> Record key: the alias (lowercase; punycode with `xn--` when it isn't
+> ASCII). `name` is `":alias:"`, the picture is under
+> `formats` (`png_128` / `gif_128` / `webp_128`, and `original`), and
+> Stellar adds `hash` (the picture's FNV-1a hash, as below) and an
+> optional `folder`. In posts and messages an emoji is its `:alias:`
+> text with a `blue.moji.richtext.facet` over it. The records below are
+> the older format: Stellar still reads and shows them (and the old
+> facet), and the emoji menu offers once a session to convert them, which
+> writes the Bluemoji record and then deletes the old one.
+
 One record per emoji in the account's library, on the owner's PDS.
 The library is public: anyone can read it, and the emoji work on
 every device. Records are not encrypted.
@@ -494,7 +507,7 @@ To render Stellar customization for an account:
 
 ## 6. Writing these records (for agents)
 
-1. Authenticate as the account (an app password session works) and
+1. Authenticate as the account (an OAuth session with `transition:generic`, or any full session) and
    use its PDS's XRPC endpoints.
 2. **Blobs first.** Upload any video or picture with
    `POST /xrpc/com.atproto.repo.uploadBlob`, then put the returned

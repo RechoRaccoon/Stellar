@@ -11,5 +11,5 @@ package com.mediaviewer
  * keeps offering the update it already is.
  */
 object AppVersion {
-    const val NAME = "2.13.0.5"
+    const val NAME = "3.0.0.0"
 }
