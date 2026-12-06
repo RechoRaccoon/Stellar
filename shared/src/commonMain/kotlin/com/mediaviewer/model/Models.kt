@@ -222,7 +222,7 @@ data class MediaItem(
 /** The app's own pseudo-feeds that ride on AuthorFeedSavedState like a
  *  profile does (named, no avatar): they get a title instead of a feed
  *  selector, and never appear in it. */
-val SPECIAL_FEED_NAMES = setOf("Saved Posts", "From Friends", "History")
+val SPECIAL_FEED_NAMES = setOf("Saved Posts", "From Friends", "History", "Likes", "Reposts")
 /** A Hub list row's posts opened as a feed ride on the same mechanism,
  *  marked by this prefix on the pseudo-author's handle. */
 const val HUB_LIST_FEED_HANDLE_PREFIX = "hublist:"
