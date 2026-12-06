@@ -2291,7 +2291,7 @@
 "You signed in to a different account than the one typed": "入力したものとは別のアカウントでサインインしました",
 "Your Encryption Key": "暗号化キー",
 "Your PDS doesn't offer private spaces yet": "お使いのPDSはまだプライベートスペースに対応していません",
-"Your emoji will work in other AT Protocol apps too.": "絵文字が他のAT Protocolアプリでも使えるようになります。",
+"Moji.blue is a standard that enables your emoji to be used across other platforms in the ATmosphere.": "Moji.blueは、絵文字をATmosphereの他のプラットフォームでも使えるようにする規格です。",
 "Your key was changed on another device.": "キーが別のデバイスで変更されました。",
 "Your private data changed meanwhile": "プライベートデータがその間に変更されました",
 "Your private data is gone; reload Stellar to start syncing again": "プライベートデータがありません。Stellarを再読み込みして同期をやり直してください",

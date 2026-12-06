@@ -93,9 +93,24 @@ object LiveDirectory {
      *  Bluesky's link-preview service) when the link's title is just the
      *  channel's name. */
     suspend fun enrich(s: BlueskyLiveNowStream): BlueskyLiveNowStream {
-        val thumb = s.thumbUrl ?: previewFor(s.uri, s.platform)
         val title = if (looksGeneric(s)) pageTitle(s) ?: s.title else s.title
+        // A Twitch Go Live's own picture is the channel's square profile
+        // picture (Twitch's link preview), not the stream: the live preview
+        // goes first and that picture is only the fallback.
+        if (s.platform == LiveNowPlatform.TWITCH) {
+            val preview = previewFor(s.uri, s.platform)
+            if (preview != null) return s.copy(thumbUrl = preview, fallbackThumbUrl = s.thumbUrl, title = title)
+        }
+        val thumb = s.thumbUrl ?: previewFor(s.uri, s.platform)
         return if (thumb == s.thumbUrl && title == s.title) s else s.copy(thumbUrl = thumb, title = title)
+    }
+
+    /** Just [enrich]'s picture, without the page-title read: for the
+     *  small Livestreams rows of built feeds. */
+    fun withPreview(s: BlueskyLiveNowStream): BlueskyLiveNowStream {
+        if (s.platform != LiveNowPlatform.TWITCH) return if (s.thumbUrl != null) s else s.copy(thumbUrl = previewFor(s.uri, s.platform))
+        val preview = previewFor(s.uri, s.platform) ?: return s
+        return s.copy(thumbUrl = preview, fallbackThumbUrl = s.thumbUrl)
     }
 
     private fun twitchLogin(uri: String): String? =
@@ -106,7 +121,13 @@ object LiveDirectory {
         Regex("""(?:youtube\.com/(?:watch\?(?:.*&)?v=|live/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})""").find(uri)?.groupValues?.get(1)
 
     private fun previewFor(uri: String, platform: LiveNowPlatform): String? = when (platform) {
-        LiveNowPlatform.TWITCH -> twitchLogin(uri)?.let { "https://static-cdn.jtvnw.net/previews-ttv/live_user_$it-640x360.jpg" }
+        // (Twitch's preview is one address that's redrawn every few minutes,
+        // and the picture cache keeps what it's given: the time, to five
+        // minutes, makes each new frame its own address.)
+        LiveNowPlatform.TWITCH -> twitchLogin(uri)?.let {
+            val bucket = com.mediaviewer.platform.currentTimeMillis() / 300_000L
+            "https://static-cdn.jtvnw.net/previews-ttv/live_user_$it-640x360.jpg?t=$bucket"
+        }
         LiveNowPlatform.YOUTUBE -> youtubeId(uri)?.let { "https://i.ytimg.com/vi/$it/hqdefault_live.jpg" }
         LiveNowPlatform.OTHER -> null
     }
