@@ -2344,5 +2344,17 @@
 "Invite not found": "Convite não encontrado",
 "Sign In Again": "Entre novamente",
 "Your private data and Hub sync once you do.": "Seus dados privados e o Hub serão sincronizados quando você fizer isso.",
-"Quotes": "Citações"
+"Quotes": "Citações",
+"Your emoji will work in other AT Protocol apps too.": "Seus emojis também vão funcionar em outros apps do AT Protocol.",
+"Editing message": "Editando mensagem",
+"Couldn't change that reaction": "Não foi possível alterar essa reação",
+"Couldn't edit that message": "Não foi possível editar essa mensagem",
+"Couldn't delete that message": "Não foi possível excluir essa mensagem",
+"Couldn't convert your emoji": "Não foi possível converter seus emoji",
+"No emoji to convert": "Nenhum emoji para converter",
+"Convert Legacy Stellar Emoji to Moji.blue": "Converter emoji antigos do Stellar para Moji.blue",
+"Something went wrong": "Algo deu errado",
+"Converted {0} emoji": "{0} emoji convertidos",
+"Join the Raccoon Army?": "Entrar na The Raccoon Army?",
+"Join Space": "Entrar no espaço"
 }

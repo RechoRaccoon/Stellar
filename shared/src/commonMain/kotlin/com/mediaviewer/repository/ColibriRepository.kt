@@ -33,6 +33,7 @@ object Colibri {
     const val PROXY = "$APPVIEW_DID#colibri_appview"
     private const val NS = "social.colibri.beta"
     const val MESSAGE = "$NS.message"
+    const val REACTION = "$NS.reaction"
     const val PROFILE = "$NS.actor.profile"
     const val APPVIEW_RECORD = "$NS.actor.appview"
     const val CUSTOM_EMOJI = "$NS.richtext.facet#customEmoji"
@@ -254,15 +255,35 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
                 put("parentUri", replyTo.uri)
             }
         }
-        suspend fun toPds() = call(token, did, "POST", "com.atproto.space.createRecord", proxy = null, body = mapOf(
-            "space" to channel, "repo" to did, "collection" to Colibri.MESSAGE, "rkey" to rkey, "record" to record
-        ))
+        write(token, did, channel, "create", Colibri.MESSAGE, rkey, record)
+        return rkey
+    }
+
+    /**
+     * One write of your own record in a channel's space: to your PDS when
+     * it holds space records, otherwise to Colibri's server (its polyfill),
+     * asking again which applies if the first place turns it away.
+     * [kind] is create, update or delete ([record] unused for delete).
+     */
+    private suspend fun write(
+        token: String, did: String, channel: String, kind: String,
+        collection: String, rkey: String, record: Map<String, Any?>?
+    ) {
+        suspend fun toPds() {
+            if (kind == "delete") call(token, did, "POST", "com.atproto.space.deleteRecord", proxy = null, body = mapOf(
+                "space" to channel, "repo" to did, "collection" to collection, "rkey" to rkey
+            ))
+            else call(token, did, "POST", if (kind == "create") "com.atproto.space.createRecord" else "com.atproto.space.putRecord", proxy = null, body = mapOf(
+                "space" to channel, "repo" to did, "collection" to collection, "rkey" to rkey, "record" to record
+            ))
+        }
         suspend fun toColibri() = call(token, did, "POST", "social.colibri.beta.polyfill.applyWrites", body = mapOf(
             "space" to channel,
-            "writes" to listOf(mapOf(
-                "\$type" to "social.colibri.beta.polyfill.applyWrites#create",
-                "collection" to Colibri.MESSAGE, "rkey" to rkey, "value" to record
-            ))
+            "writes" to listOf(buildMap<String, Any?> {
+                put("\$type", "social.colibri.beta.polyfill.applyWrites#$kind")
+                put("collection", collection); put("rkey", rkey)
+                if (kind != "delete") put("value", record)
+            })
         ))
         suspend fun once(pds: Boolean) { if (pds) toPds() else toColibri() }
         val pds = writesToPds(token, did)
@@ -274,7 +295,95 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
             val now = writesToPds(token, did, fresh = true)
             once(if (now != pds) now else !pds)
         }
+    }
+
+    /** Your own message as stored, when your PDS holds it (null otherwise:
+     *  Colibri's server only lets Colibri read it back). */
+    private suspend fun ownRecord(token: String, did: String, channel: String, rkey: String): JsonObject? {
+        if (!writesToPds(token, did)) return null
+        return runCatching {
+            call(token, did, "GET", "com.atproto.space.getRecord", proxy = null, query = listOf(
+                "space" to channel, "repo" to did, "collection" to Colibri.MESSAGE, "rkey" to rkey
+            ))["value"] as? JsonObject
+        }.getOrNull()
+    }
+
+    /**
+     * Rewrites your own message with new [text] and [facets], keeping the
+     * rest of it (reply, attachments, when it was sent). False when the rest
+     * can't be kept: attachments on a message only Colibri's server holds.
+     */
+    suspend fun editMessage(
+        token: String, did: String, channel: String, message: ColibriMessage,
+        text: String, facets: List<Map<String, Any?>>
+    ): Boolean {
+        val stored = ownRecord(token, did, channel, message.rkey)
+        if (stored == null && message.attachments.isNotEmpty()) return false
+        val kept: Map<String, Any?> = stored?.filterKeys { it != "facets" && it != "text" && it != "updatedAt" }
+            ?.mapValues { (_, v) -> com.mediaviewer.json.kxJsonToAny(v) }
+            ?: buildMap {
+                put("createdAt", message.createdAt)
+                message.replyTo?.let { r ->
+                    put("parent", mapOf("did" to r.author.did, "rkey" to r.rkey))
+                    if (r.uri.isNotBlank()) put("parentUri", r.uri)
+                }
+            }
+        val record = kept + buildMap<String, Any?> {
+            put("\$type", Colibri.MESSAGE)
+            put("text", text)
+            if (facets.isNotEmpty()) put("facets", facets)
+            put("updatedAt", com.mediaviewer.platform.nowIsoString())
+        }
+        write(token, did, channel, "update", Colibri.MESSAGE, message.rkey, record)
+        return true
+    }
+
+    suspend fun deleteMessage(token: String, did: String, channel: String, rkey: String) =
+        write(token, did, channel, "delete", Colibri.MESSAGE, rkey, null)
+
+    /** Reacts to [message] with [emoji]; the reaction's record key. */
+    suspend fun addReaction(token: String, did: String, channel: String, message: ColibriMessage, emoji: String): String {
+        val rkey = newTid()
+        write(token, did, channel, "create", Colibri.REACTION, rkey, buildMap {
+            put("\$type", Colibri.REACTION)
+            put("emoji", emoji)
+            put("target", mapOf("did" to message.author.did, "rkey" to message.rkey))
+            if (message.uri.isNotBlank()) put("uri", message.uri)
+        })
         return rkey
+    }
+
+    /**
+     * Takes back your [emoji] reaction to [message]. [known] is its record
+     * key when this device made it; otherwise it's looked up on your PDS
+     * (where Colibri's server holds it instead, it can't be found: false).
+     */
+    suspend fun removeReaction(token: String, did: String, channel: String, message: ColibriMessage, emoji: String, known: String?): Boolean {
+        val rkey = known ?: findReaction(token, did, channel, message, emoji) ?: return false
+        write(token, did, channel, "delete", Colibri.REACTION, rkey, null)
+        return true
+    }
+
+    private suspend fun findReaction(token: String, did: String, channel: String, message: ColibriMessage, emoji: String): String? {
+        if (!writesToPds(token, did)) return null
+        var cursor: String? = null
+        repeat(10) {
+            val page = call(token, did, "GET", "com.atproto.space.listRecords", proxy = null, query = listOfNotNull(
+                "space" to channel, "repo" to did, "collection" to Colibri.REACTION, "limit" to 100,
+                cursor?.let { "cursor" to it }
+            ))
+            page.arr("records").forEach { e ->
+                val r = e as? JsonObject ?: return@forEach
+                val v = r["value"] as? JsonObject ?: return@forEach
+                if (v.str("emoji") != emoji) return@forEach
+                val target = v["target"] as? JsonObject
+                val hit = (v.str("uri") != null && v.str("uri") == message.uri && message.uri.isNotBlank()) ||
+                    (target?.str("did") == message.author.did && target?.str("rkey") == message.rkey)
+                if (hit) return r.str("rkey") ?: r.str("uri")?.substringAfterLast('/')
+            }
+            cursor = page.str("cursor") ?: return null
+        }
+        return null
     }
 
     // ── Reading the replies ──

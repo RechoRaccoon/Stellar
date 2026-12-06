@@ -634,3 +634,6 @@ social.colibri.beta.polyfill.applyWrites#create
 space:{0}?collection=*&manage=create&manage=update 
 {0}#colibri_appview
 {0}#customEmoji
+reaction not found
+can't keep attachments
+social.colibri.beta.polyfill.applyWrites#{0}

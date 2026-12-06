@@ -40,6 +40,8 @@ class ConfirmRequest(
      *  Remove popup). Null keeps the fixed [title] / [confirmLabel]. */
     val titleForText: ((String) -> String)? = null,
     val labelForText: ((String) -> String)? = null,
+    /** Optional, while it runs: a progress bar (0–1) and the line under it. */
+    val progress: (() -> Pair<Float, String?>?)? = null,
     val onConfirm: suspend () -> Unit
 ) {
     var busy by mutableStateOf(false)

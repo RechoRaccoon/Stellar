@@ -81,8 +81,12 @@ class CommunitiesController(
         private set
     var replyTo by mutableStateOf<ColibriMessage?>(null)
 
-    /** The invite link field is showing (the + in the spaces rail). */
-    var inviteFieldOpen by mutableStateOf(false)
+    /** Your own message being edited in the field (swipe it further than
+     *  a reply); Send then saves the change instead of sending. */
+    var editing by mutableStateOf<ColibriMessage?>(null)
+    /** Reactions made on this device: (message, emoji) to their record
+     *  key, so taking one back needn't look for it. */
+    private val reactionKeys = HashMap<String, String>()
 
     /** Joining from an invite link (the + in the spaces rail). */
     var joining by mutableStateOf(false)
@@ -116,7 +120,7 @@ class CommunitiesController(
         close()
         spaces = emptyList(); loaded = false; needsSignIn = false; problem = null
         selectedSpace = null; categories = emptyList(); channels = emptyList()
-        channel = null; messages = emptyList(); replyTo = null
+        channel = null; messages = emptyList(); replyTo = null; editing = null
         accountReadyFor = null
     }
 
@@ -157,11 +161,15 @@ class CommunitiesController(
                         return@launch reload()
                     }
                 } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
-                spaces = list
+                // The Raccoon Army always comes first, joined or not (not
+                // joined: a stand-in from its invite, offering to join).
+                val shown = (list.filter { it.did == army }.ifEmpty { listOfNotNull(armyStandIn()) } + list.filter { it.did != army })
+                spaces = shown
                 needsSignIn = false
                 loaded = true
-                val keep = selectedSpace?.takeIf { s -> list.any { it.did == s } }
-                val pick = keep ?: list.firstOrNull()?.did
+                val keep = selectedSpace?.takeIf { s -> shown.any { it.did == s } }
+                // (Opens on a space you're in, when there is one.)
+                val pick = keep ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
                 if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
                 else if (channel != null) startPolling()
             } catch (e: Throwable) {
@@ -172,6 +180,32 @@ class CommunitiesController(
         }
     }
 
+    /** The selected space is The Raccoon Army and you're not in it yet. */
+    val joinArmyShowing: Boolean
+        get() = spaces.firstOrNull { it.did == selectedSpace }?.isMember == false
+
+    private var armyCache: ColibriSpace? = null
+
+    /** The Raccoon Army as its invite describes it (null if that can't be read). */
+    private suspend fun armyStandIn(): ColibriSpace? {
+        armyCache?.let { return it }
+        val (hint, code) = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) ?: return null
+        val invite = runCatching { authed { t, d -> repo.getInvite(t, d, code, hint) } }.getOrNull()
+        val did = invite?.space?.did ?: hint ?: return null
+        return (invite?.space ?: ColibriSpace(did, com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_NAME))
+            .copy(isMember = false).also { armyCache = it }
+    }
+
+    /**
+     * Whether you're in The Raccoon Army, asked of Colibri itself (you may
+     * have joined from Colibri or another app). Null when it can't tell
+     * (no Colibri permission yet, or no connection).
+     */
+    suspend fun inRaccoonArmy(): Boolean? = runCatching {
+        val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first ?: return null
+        authed { t, d -> repo.listSpaces(t, d) }.any { it.did == army }
+    }.getOrNull()
+
     fun selectSpace(space: String) {
         if (space != selectedSpace) {
             selectedSpace = space
@@ -179,6 +213,8 @@ class CommunitiesController(
             channel = null; messages = emptyList(); replyTo = null
             poll?.cancel()
         }
+        // (Not joined yet: nothing to list, the page offers to join.)
+        if (spaces.firstOrNull { it.did == space }?.isMember == false) return
         scope.launch(ioDispatcher) {
             channelsLoading = true
             try {
@@ -280,17 +316,7 @@ class CommunitiesController(
             try {
                 val me = did()
                 val prepared = EmojiCloud.prepareMessage(store, me, text.trim())
-                val facets = prepared.facets.mapIndexedNotNull { i, f ->
-                    val key = prepared.mojiKeys.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
-                    mapOf(
-                        "\$type" to "social.colibri.beta.richtext.facet",
-                        "index" to f["index"],
-                        "features" to listOf(mapOf(
-                            "\$type" to Colibri.CUSTOM_EMOJI,
-                            "uri" to "at://$me/${EmojiCloud.MOJI_COLLECTION}/$key"
-                        ))
-                    )
-                }
+                val facets = colibriFacets(prepared, me)
                 ensureAccount()
                 val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, prepared.text, facets, reply) }
                 val echo = ColibriMessage(
@@ -311,6 +337,145 @@ class CommunitiesController(
                 else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't send that message") }
             } finally {
                 sending = false
+            }
+        }
+    }
+
+    /**
+     * Saves [text] as the new wording of the message being [editing]. Custom
+     * emoji it already had (":alias:" with their facet) keep their facets;
+     * new ones from the emoji menu are added the way [send] adds them.
+     */
+    fun saveEdit(text: String, store: EmojiStore, onSaved: () -> Unit) {
+        val c = channel ?: return
+        val m = editing ?: return
+        if (text.isBlank() || sending) return
+        if (text.trim() == m.text) { editing = null; onSaved(); return }
+        sending = true
+        scope.launch(ioDispatcher) {
+            try {
+                val me = did()
+                val prepared = EmojiCloud.prepareMessage(store, me, text.trim())
+                val facets = colibriFacets(prepared, me) + keptFacets(m, prepared.text)
+                val ok = authed { t, d -> repo.editMessage(t, d, c.space, m, prepared.text, facets) }
+                if (!ok) throw IllegalStateException("can't keep attachments")
+                messages = messages.map {
+                    if (it.rkey == m.rkey && it.author.did == m.author.did)
+                        it.copy(text = prepared.text, edited = true, facets = facets.map { f -> com.mediaviewer.json.anyToKxJson(f) })
+                    else it
+                }
+                editing = null
+                withContext(kotlinx.coroutines.Dispatchers.Main) { onSaved() }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) needsSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't edit that message") }
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    /** Colibri's custom-emoji facets for the emoji [prepared] turned into ":alias:". */
+    private fun colibriFacets(prepared: EmojiCloud.Prepared, me: String): List<Map<String, Any?>> =
+        prepared.facets.mapIndexedNotNull { i, f ->
+            val key = prepared.mojiKeys.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+            mapOf(
+                "\$type" to "social.colibri.beta.richtext.facet",
+                "index" to f["index"],
+                "features" to listOf(mapOf(
+                    "\$type" to Colibri.CUSTOM_EMOJI,
+                    "uri" to "at://$me/${EmojiCloud.MOJI_COLLECTION}/$key"
+                ))
+            )
+        }
+
+    /** [m]'s custom-emoji facets, moved to where their ":alias:" now sits
+     *  in [text] (in order; one no longer there is dropped). */
+    private fun keptFacets(m: ColibriMessage, text: String): List<Map<String, Any?>> {
+        val oldBytes = m.text.encodeToByteArray()
+        val newBytes = text.encodeToByteArray()
+        var from = 0
+        return m.facets.mapNotNull { f ->
+            val o = f as? JsonObject ?: return@mapNotNull null
+            val emoji = (o["features"] as? JsonArray)?.any {
+                ((it as? JsonObject)?.get("\$type") as? JsonPrimitive)?.content == Colibri.CUSTOM_EMOJI
+            } ?: false
+            if (!emoji) return@mapNotNull null
+            val index = o["index"] as? JsonObject ?: return@mapNotNull null
+            val start = (index["byteStart"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            val end = (index["byteEnd"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+            if (start < 0 || end > oldBytes.size || start >= end) return@mapNotNull null
+            val token = oldBytes.copyOfRange(start, end)
+            val at = indexOf(newBytes, token, from).takeIf { it >= 0 } ?: return@mapNotNull null
+            from = at + token.size
+            @Suppress("UNCHECKED_CAST")
+            val whole = com.mediaviewer.json.kxJsonToAny(o) as Map<String, Any?>
+            whole + ("index" to mapOf("byteStart" to at, "byteEnd" to at + token.size))
+        }
+    }
+
+    private fun indexOf(hay: ByteArray, needle: ByteArray, from: Int): Int {
+        if (needle.isEmpty()) return -1
+        for (i in from..(hay.size - needle.size)) {
+            var j = 0
+            while (j < needle.size && hay[i + j] == needle[j]) j++
+            if (j == needle.size) return i
+        }
+        return -1
+    }
+
+    /** Deletes your own message [m] (gone from the list straight away). */
+    fun delete(m: ColibriMessage) {
+        val c = channel ?: return
+        val before = messages
+        messages = messages.filterNot { it.rkey == m.rkey && it.author.did == m.author.did }
+        if (replyTo?.rkey == m.rkey) replyTo = null
+        if (editing?.rkey == m.rkey) editing = null
+        scope.launch(ioDispatcher) {
+            try {
+                authed { t, d -> repo.deleteMessage(t, d, c.space, m.rkey) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (channel?.space == c.space) messages = before
+                if (e is ColibriException && e.needsPermission) needsSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't delete that message") }
+            }
+        }
+    }
+
+    /** Adds your [emoji] reaction to [m], or takes it back if it's there. */
+    fun toggleReaction(m: ColibriMessage, emoji: String) {
+        val c = channel ?: return
+        if (m.pending) return
+        val had = m.reactions.any { it.emoji == emoji && it.mine }
+        val key = c.space + "\n" + m.author.did + "/" + m.rkey + "\n" + emoji
+        fun withReaction(add: Boolean) {
+            messages = messages.map { x ->
+                if (x.rkey != m.rkey || x.author.did != m.author.did) return@map x
+                val rest = x.reactions.filterNot { it.emoji == emoji }
+                val cur = x.reactions.firstOrNull { it.emoji == emoji }
+                val count = (cur?.count ?: 0) + if (add) 1 else -1
+                val next = if (count > 0) (cur ?: com.mediaviewer.repository.ColibriReaction(emoji, 0, false)).copy(count = count, mine = add) else null
+                // (Stays where it was in the row; a new one goes last.)
+                x.copy(reactions = if (cur != null) x.reactions.mapNotNull { if (it.emoji == emoji) next else it } else rest + listOfNotNull(next))
+            }
+        }
+        withReaction(!had)
+        scope.launch(ioDispatcher) {
+            try {
+                if (had) {
+                    val ok = authed { t, d -> repo.removeReaction(t, d, c.space, m, emoji, reactionKeys[key]) }
+                    if (!ok) throw IllegalStateException("reaction not found")
+                    reactionKeys.remove(key)
+                } else {
+                    reactionKeys[key] = authed { t, d -> repo.addReaction(t, d, c.space, m, emoji) }
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (channel?.space == c.space) withReaction(had)
+                if (e is ColibriException && e.needsPermission) needsSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't change that reaction") }
             }
         }
     }
@@ -352,6 +517,8 @@ class CommunitiesController(
      */
     suspend fun joinRaccoonArmy(openIfNeeded: Boolean) {
         val me = did()
+        // (Already in it, from any app: nothing to do.)
+        if (inRaccoonArmy() == true) { com.mediaviewer.util.Onboarding.setArmyJoinPending(me, false); return }
         com.mediaviewer.util.Onboarding.setArmyJoinPending(me, true)
         val problem = joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)
         when {

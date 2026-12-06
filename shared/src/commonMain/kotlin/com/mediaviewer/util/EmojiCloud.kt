@@ -112,11 +112,11 @@ object EmojiCloud {
                 animated = mime == "image/gif" || mime == "image/webp", legacy = true, mime = mime)
         }
         val formats = value["formats"] as? JsonObject ?: return null
-        val key = listOf("png_128", "webp_128", "gif_128", "original").firstOrNull { cidOf(formats[it]) != null } ?: return null
+        val key = listOf("png_128", "webp_128", "gif_128", "apng_128", "original").firstOrNull { cidOf(formats[it]) != null } ?: return null
         val mime = mimeOf(formats[key])
         return RemoteEmoji(
             rkey, text("name").orEmpty().trim(':').ifBlank { "emoji" }, cidOf(formats[key])!!, text("hash").orEmpty(), text("folder"),
-            animated = key == "gif_128" || mime == "image/gif" || mime == "image/webp", mime = mime
+            animated = key == "gif_128" || key == "apng_128" || mime == "image/gif" || mime == "image/webp", mime = mime
         )
     }
 
@@ -177,6 +177,17 @@ object EmojiCloud {
 
     private fun saveKnown(did: String, hashes: Set<String>) {
         prefs?.edit()?.putString("known_$did", StellarJson.default.encodeToString(ListSerializer(String.serializer()), hashes.toList()))?.apply()
+    }
+
+    /** Picture hashes of records that don't carry one (made by Colibri or
+     *  Moji.blue, not Stellar), by blob cid: worked out once, not every sync. */
+    private fun cidHashes(did: String): MutableMap<String, String> =
+        prefs?.getString("cidhash_$did", null)?.let { raw ->
+            runCatching { StellarJson.default.decodeFromString(MapSerializer(String.serializer(), String.serializer()), raw) }.getOrNull()
+        }?.toMutableMap() ?: mutableMapOf()
+
+    private fun saveCidHashes(did: String, map: Map<String, String>) {
+        prefs?.edit()?.putString("cidhash_$did", StellarJson.default.encodeToString(MapSerializer(String.serializer(), String.serializer()), map))?.apply()
     }
 
     private fun lastLayout(did: String): Layout? =
@@ -261,7 +272,23 @@ object EmojiCloud {
         // Oldest first (record keys are times): emoji brought in from another
         // device arrive in the order they were added there, not reversed (the
         // PDS lists newest first).
-        val records = r.list(did).sortedBy { it.rkey }
+        // Bluemoji records made by Colibri or Moji.blue itself carry no
+        // hash: theirs is worked out from the picture (fetched once, then
+        // remembered by its cid), so they come in like Stellar's own.
+        val listed = r.list(did).sortedBy { it.rkey }
+        val cidHash = cidHashes(did)
+        val fetched = HashMap<String, ByteArray>()
+        val worked = HashSet<String>()
+        val records = listed.map { rec ->
+            if (rec.hash.isNotBlank() || rec.legacy) return@map rec
+            val h = cidHash[rec.cid] ?: runCatching { r.fetch(did, rec.cid) }.getOrNull()?.let { png ->
+                fetched[rec.cid] = png
+                hashOf(png).also { cidHash[rec.cid] = it }
+            } ?: return@map rec
+            worked += rec.rkey
+            rec.copy(hash = h)
+        }
+        saveCidHashes(did, cidHash.filterKeys { cid -> listed.any { it.cid == cid } })
         val byHash = records.filter { it.hash.isNotBlank() }.groupBy { it.hash }
         val localByHash = LinkedHashMap<String, EmojiEntry>()
         for (e in store.state.index.emojis) hashFor(store, e)?.let { h -> if (h !in localByHash) localByHash[h] = e }
@@ -295,8 +322,10 @@ object EmojiCloud {
                 recs.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
                 up.remove(hash)
             } else {
-                val rec = recs.first()
-                val png = runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: continue
+                // (Only Bluemoji ones: emoji from before Bluemoji show up
+                // once converted, see [convertToMoji].)
+                val rec = recs.firstOrNull { !it.legacy } ?: continue
+                val png = fetched[rec.cid] ?: runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: continue
                 // (With a saved arrangement, it decides the folders; the
                 // record's own folder name is only for libraries without one.)
                 val added = store.addPng(rec.name, png, if (remoteLayout != null) null else rec.folder) ?: continue
@@ -304,17 +333,21 @@ object EmojiCloud {
                 up[hash] = rec.uploaded()
             }
         }
-        // Duplicate records of one picture: one is kept.
+        // Duplicate records of one picture: one is kept, a Bluemoji one
+        // before an old one. (Records Stellar didn't make are never deleted
+        // for being a duplicate: Colibri messages may point at them.)
         for ((hash, recs) in byHash) {
-            // (A Bluemoji one before an old one.)
-            val keep = up[hash]?.rkey?.takeIf { k -> recs.any { it.rkey == k } } ?: recs.sortedBy { it.legacy }.first().rkey
-            recs.filter { it.rkey != keep }.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
-            if (hash in localByHash && up[hash] == null) recs.firstOrNull { it.rkey == keep }?.let { up[hash] = it.uploaded() }
+            val keep = recs.firstOrNull { !it.legacy && it.rkey == up[hash]?.rkey }
+                ?: recs.firstOrNull { !it.legacy }
+                ?: recs.firstOrNull { it.rkey == up[hash]?.rkey }
+                ?: recs.first()
+            recs.filter { it.rkey != keep.rkey && it.rkey !in worked }.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
+            if (hash in localByHash && up[hash]?.rkey != keep.rkey) up[hash] = keep.uploaded()
         }
-        // Here but not on the PDS: uploaded.
+        // Here but with no Bluemoji record: uploaded as one.
         val folders = store.state.index.folders
         for ((hash, entry) in localByHash) {
-            if (byHash.containsKey(hash) && up[hash] != null) continue
+            if (byHash[hash]?.any { !it.legacy } == true && up[hash] != null) continue
             val png = store.pngBytes(entry) ?: continue
             val folder = folders.firstOrNull { entry.id in it.emojiIds }?.name
             val (rkey, cid, alias) = runCatching { r.create(did, entry.name, png, hash, folder) }.getOrNull() ?: continue
@@ -368,32 +401,69 @@ object EmojiCloud {
 
     private fun RemoteEmoji.uploaded() = Uploaded(rkey, cid, moji = !legacy, alias = if (legacy) "" else name)
 
+    /** A running [convertToMoji]: (converted so far, how many in all). */
+    var convertProgress by androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
     /**
-     * The emoji menu's "Convert to Moji.blue?": every old Stellar emoji
-     * record of [did]'s becomes a Bluemoji record (same picture, same
-     * name), and the old record is deleted. How many were converted.
+     * "Convert legacy Stellar emoji to Moji.blue" (Settings, and the emoji
+     * menu's question): every old Stellar emoji record of [did]'s becomes a
+     * Bluemoji record (same picture, same name), and the old record is
+     * deleted. Four at a time, with the picture taken from this device when
+     * it has it, and [convertProgress] counting up. How many were converted.
      */
-    suspend fun convertToMoji(store: EmojiStore, did: String): Int = mutex.withLock {
+    suspend fun convertToMoji(store: EmojiStore, did: String): Int {
+        // (Shown as "starting" while a sync still holds the library.)
+        convertProgress = 0 to 0
+        return try { convertLocked(store, did) } finally { convertProgress = null }
+    }
+
+    private suspend fun convertLocked(store: EmojiStore, did: String): Int = mutex.withLock {
         val r = remote ?: return@withLock 0
-        val records = r.list(did)
-        val mojiHashes = records.filter { !it.legacy && it.hash.isNotBlank() }.map { it.hash }.toHashSet()
-        val up = uploaded(did)
-        var n = 0
-        for (rec in records.filter { it.legacy }.sortedBy { it.rkey }) {
-            val png = runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: continue
-            val hash = rec.hash.ifBlank { hashOf(png) }
-            if (hash !in mojiHashes) {
-                val (rkey, cid, alias) = runCatching { r.create(did, rec.name, png, hash, rec.folder) }.getOrNull() ?: continue
-                mojiHashes += hash
-                up[hash] = Uploaded(rkey, cid, moji = true, alias = alias)
+        run {
+            val records = r.list(did)
+            val legacy = records.filter { it.legacy }.sortedBy { it.rkey }
+            convertProgress = 0 to legacy.size
+            val mojiHashes = records.filter { !it.legacy && it.hash.isNotBlank() }.map { it.hash }.toHashSet()
+            val localByHash = HashMap<String, EmojiEntry>()
+            for (e in store.state.index.emojis) hashFor(store, e)?.let { h -> if (h !in localByHash) localByHash[h] = e }
+            val up = uploaded(did)
+            val lock = Mutex()
+            val gate = kotlinx.coroutines.sync.Semaphore(4)
+            var done = 0
+            kotlinx.coroutines.coroutineScope {
+                // (Emoji that would share a name go one after another, so
+                // two never claim the same record key at once.)
+                legacy.groupBy { aliasOf(it.name) }.values.forEach { group ->
+                    launch { for (rec in group) {
+                        gate.acquire()
+                        try {
+                            val png = (rec.hash.takeIf { it.isNotBlank() }?.let { localByHash[it] }?.let { store.pngBytes(it) })
+                                ?: runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: continue
+                            val hash = rec.hash.ifBlank { hashOf(png) }
+                            val have = lock.withLock { hash in mojiHashes }
+                            if (!have) {
+                                val (rkey, cid, alias) = runCatching { r.create(did, rec.name, png, hash, rec.folder) }.getOrNull() ?: continue
+                                lock.withLock { mojiHashes += hash; up[hash] = Uploaded(rkey, cid, moji = true, alias = alias) }
+                            }
+                            // (The old record goes only once its Bluemoji copy is saved.)
+                            if (runCatching { r.delete(did, rec.rkey, legacy = true) }.isSuccess) lock.withLock {
+                                done++
+                                convertProgress = done to legacy.size
+                            }
+                        } finally {
+                            gate.release()
+                        }
+                    } }
+                }
             }
-            // (The old record goes only once its Bluemoji copy is saved.)
-            if (runCatching { r.delete(did, rec.rkey, legacy = true) }.isSuccess) n++
+            saveUploaded(did, up)
+            if (done == legacy.size) legacyFound = null
+            com.mediaviewer.platform.synchronizedCompat(others) { others.remove(did) }
+            // (Brings the converted ones into this device's menu.)
+            requestSync(store, did, force = true)
+            done
         }
-        saveUploaded(did, up)
-        if (n == records.count { it.legacy }) legacyFound = null
-        com.mediaviewer.platform.synchronizedCompat(others) { others.remove(did) }
-        n
     }
 
     /** A message ready to send: [text] with [facets]; [fallback] is the
