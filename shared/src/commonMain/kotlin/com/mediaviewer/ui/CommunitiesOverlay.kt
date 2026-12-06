@@ -23,6 +23,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.filled.Edit
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -273,6 +283,26 @@ private fun InviteField(c: CommunitiesController, liquidGlass: Boolean, tint: Co
     }
 }
 
+/**
+ * The + in the spaces rail: Stellar's own centred popup, with one field
+ * for the invite link. Something wrong with it reopens the popup with the
+ * link still in it, so it can be fixed instead of pasted again.
+ */
+private fun askForInvite(c: CommunitiesController, tint: Color, link: String = "") {
+    LocalOverlays.confirm = ConfirmRequest(
+        "Join a space", "", "Join", tint, destructive = false,
+        input = link, inputPlaceholder = "Invite link"
+    ) {
+        val typed = LocalOverlays.confirm?.text.orEmpty()
+        if (typed.isBlank()) return@ConfirmRequest
+        val problem = kotlinx.coroutines.withContext(com.mediaviewer.platform.ioDispatcher) { c.joinInvite(typed) }
+        if (problem != null) {
+            com.mediaviewer.ui.compat.showPlatformToast(problem)
+            if (problem != "Your request to join was sent") askForInvite(c, tint, typed)
+        }
+    }
+}
+
 /** Your spaces, top to bottom, then + (join with an invite link). */
 @Composable
 private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
@@ -298,10 +328,10 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
         item(key = "join") {
             val shape = CircleShape
             Box(
-                Modifier.size(46.dp).glassPanel(liquidGlass, tint, shape).clip(shape).clickable { tap(); c.inviteFieldOpen = !c.inviteFieldOpen },
+                Modifier.size(46.dp).glassPanel(liquidGlass, tint, shape).clip(shape).clickable { tap(); askForInvite(c, tint) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(if (c.inviteFieldOpen) Icons.Default.Close else Icons.Default.Add, contentDescription = "Join a space", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Add, contentDescription = "Join a space", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -334,9 +364,6 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)
     ) {
-        if (c.inviteFieldOpen) item(key = "invite") {
-            Box(Modifier.padding(bottom = 10.dp)) { InviteField(c, liquidGlass, tint) { c.inviteFieldOpen = false } }
-        }
         if (space != null) item(key = "name") {
             Text(
                 space.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
@@ -397,7 +424,15 @@ private fun ChannelPane(
 ) {
     val ch = c.channel ?: return
     val tap = rememberHapticTap()
-    Column(Modifier.fillMaxSize()) {
+    val view = com.mediaviewer.ui.compat.rememberPlatformView()
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // The long-pressed message and where it is (its menu pops from there).
+    var picker by remember { mutableStateOf<Pair<ColibriMessage, androidx.compose.ui.geometry.Rect>?>(null) }
+    val listBlur by androidx.compose.animation.core.animateDpAsState(if (picker != null) 8.dp else 0.dp, label = "communitiesBlur")
+    fun startReply(m: ColibriMessage) { tap(); c.editing = null; c.replyTo = m }
+    fun startEdit(m: ColibriMessage) { tap(); c.replyTo = null; c.editing = m }
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().then(if (listBlur > 0.dp) Modifier.blur(listBlur) else Modifier)) {
         if (showName) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
@@ -426,13 +461,41 @@ private fun ChannelPane(
                     val head = older == null || older.author.did != m.author.did || m.replyTo != null || gapMinutes(older.createdAt, m.createdAt) > 5
                     MessageRow(
                         m, head, c, selfAvatarUrl, selfDid,
-                        onReply = { tap(); c.replyTo = m },
+                        onReply = { startReply(m) },
+                        onEdit = { startEdit(m) },
+                        onLongPress = { bounds -> picker = m to bounds },
                         onOpenProfile = onOpenProfile
                     )
                 }
             }
         }
         Composer(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid)
+    }
+    // Long press: the DMs' own menu (quick reactions, Reply, Copy), plus
+    // Edit and Delete on your own messages, as Colibri's has.
+    picker?.let { (m, bounds) ->
+        val mine = m.author.did == selfDid
+        ReactionPickerOverlay(
+            anchor = bounds,
+            alignEnd = false,
+            myReactions = m.reactions.filter { it.mine }.map { it.emoji }.toSet(),
+            tint = tint,
+            liquidGlass = liquidGlass, backdrop = backdrop,
+            onPick = { emoji ->
+                view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CONFIRM)
+                picker = null
+                c.toggleReaction(m, emoji)
+            },
+            onReply = { picker = null; startReply(m) },
+            onCopy = if (m.text.isNotBlank()) ({
+                tap(); picker = null
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(com.mediaviewer.util.EmojiCloud.readableText(m.text, m.facets)))
+            }) else null,
+            onEdit = if (mine && !m.pending) ({ picker = null; startEdit(m) }) else null,
+            onDelete = if (mine && !m.pending) ({ tap(); picker = null; c.delete(m) }) else null,
+            onDismiss = { picker = null }
+        )
+    }
     }
 }
 
@@ -445,16 +508,87 @@ private fun gapMinutes(a: String, b: String): Long = runCatching {
 private fun MessageRow(
     m: ColibriMessage, head: Boolean, c: CommunitiesController,
     selfAvatarUrl: String?, selfDid: String,
-    onReply: () -> Unit, onOpenProfile: (String) -> Unit
+    onReply: () -> Unit, onEdit: () -> Unit,
+    onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit,
+    onOpenProfile: (String) -> Unit
 ) {
     val mine = m.author.did == selfDid
     val avatar = m.author.avatar ?: if (mine) selfAvatarUrl else null
     val nameTint = rememberAuthorProfileTint(m.author.did, avatar)
     val name = m.author.displayName.ifBlank { m.author.handle }.ifBlank { if (mine) "You" else "" }
     val facets by produceState(m.facets.takeIf { m.pending }, m, c.emojiVersion) { value = c.displayFacets(m) }
+    // Swipe right to left: past the first mark, letting go replies (as in
+    // Colibri); on your own messages, pulling on past a second mark edits
+    // instead (as in Discord). The row follows the finger, the icon for
+    // what letting go will do grows in on the right, and each mark ticks.
+    val view = com.mediaviewer.ui.compat.rememberPlatformView()
+    val scope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dragX = remember { androidx.compose.animation.core.Animatable(0f) }
+    val replyPx = with(density) { 64.dp.toPx() }
+    val editPx = with(density) { 150.dp.toPx() }
+    val canEdit = mine && !m.pending
+    val maxPx = with(density) { (if (canEdit) 190.dp else 96.dp).toPx() }
+    // 0 = nothing yet, 1 = reply, 2 = edit.
+    var armed by remember { mutableStateOf(0) }
+    val latestReply by androidx.compose.runtime.rememberUpdatedState(onReply)
+    val latestEdit by androidx.compose.runtime.rememberUpdatedState(onEdit)
+    val bounds = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
+    Box(
+        Modifier.fillMaxWidth()
+            .onGloballyPositioned { bounds[0] = it.boundsInRoot() }
+            .pointerInput(m.rkey, canEdit) {
+                var raw = 0f
+                fun settle() = scope.launch {
+                    dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = { raw = 0f },
+                    onDragEnd = {
+                        when (armed) { 1 -> latestReply(); 2 -> latestEdit() }
+                        armed = 0
+                        settle()
+                    },
+                    onDragCancel = { armed = 0; settle() }
+                ) { change, amount ->
+                    raw = (raw - amount).coerceAtLeast(0f)
+                    if (raw > 0f) change.consume()
+                    // Follows 1:1 up to the last mark, then stiffens.
+                    val last = if (canEdit) editPx else replyPx
+                    val shown = if (raw <= last) raw else last + (raw - last) * 0.35f
+                    scope.launch { dragX.snapTo(-shown.coerceAtMost(maxPx)) }
+                    val now = when {
+                        canEdit && raw >= editPx -> 2
+                        raw >= replyPx -> 1
+                        else -> 0
+                    }
+                    if (now != armed) {
+                        if (now > armed) view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CONTEXT_CLICK)
+                        armed = now
+                    }
+                }
+            }
+    ) {
+        val progress = (-dragX.value / replyPx).coerceIn(0f, 1f)
+        if (progress > 0f) Box(
+            Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(30.dp)
+                .graphicsLayer { alpha = progress; scaleX = 0.5f + 0.5f * progress; scaleY = 0.5f + 0.5f * progress }
+                .clip(CircleShape).background(nameTint.copy(alpha = if (armed > 0) 0.65f else 0.3f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (armed == 2) Icons.Default.Edit else Icons.AutoMirrored.Filled.Reply, contentDescription = null,
+                tint = Color.White, modifier = Modifier.size(17.dp))
+        }
     Row(
         Modifier.fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = onReply)
+            .offset { androidx.compose.ui.unit.IntOffset(dragX.value.toInt(), 0) }
+            .combinedClickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                // (combinedClickable gives the long-press haptic itself.)
+                onLongClick = { bounds[0]?.let(onLongPress) }
+            )
             .padding(start = 12.dp, end = 12.dp, top = if (head) 10.dp else 1.dp, bottom = 1.dp)
     ) {
         Box(Modifier.width(38.dp)) {
@@ -506,6 +640,7 @@ private fun MessageRow(
                     val shape = RoundedCornerShape(12.dp)
                     Row(
                         Modifier.clip(shape).background(if (r.mine) nameTint.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
+                            .clickable(enabled = !m.pending) { c.toggleReaction(m, r.emoji) }
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -516,6 +651,7 @@ private fun MessageRow(
                 }
             }
         }
+    }
     }
 }
 
@@ -543,6 +679,7 @@ private fun Composer(
         it != com.mediaviewer.platform.PlatformKind.ANDROID && it != com.mediaviewer.platform.PlatformKind.IOS
     }
     com.mediaviewer.ui.compat.BackHandler(enabled = emojiOpen) { emojiOpen = false; emojiEditing = false }
+    com.mediaviewer.ui.compat.BackHandler(enabled = !emojiOpen && c.editing != null) { c.editing = null }
     LaunchedEffect(emojiOpen) {
         if (emojiOpen) com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid)
         else com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid, force = true)
@@ -550,7 +687,23 @@ private fun Composer(
     fun send() {
         val text = field.text
         if (text.isBlank() || c.sending) return
-        c.send(text, emojiStore) { field = TextFieldValue("") }
+        if (c.editing != null) c.saveEdit(text, emojiStore) { field = TextFieldValue("") }
+        else c.send(text, emojiStore) { field = TextFieldValue("") }
+    }
+    // Editing one of your messages: its words go in the field, ready to
+    // change; leaving the edit empties the field again.
+    val editing = c.editing
+    var wasEditing by remember { mutableStateOf(false) }
+    LaunchedEffect(editing) {
+        if (editing != null) {
+            field = TextFieldValue(editing.text, androidx.compose.ui.text.TextRange(editing.text.length))
+            wasEditing = true
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        } else if (wasEditing) {
+            wasEditing = false
+            field = TextFieldValue("")
+        }
     }
     fun insertEmoji(entry: com.mediaviewer.util.EmojiEntry) {
         val t = field
@@ -560,7 +713,22 @@ private fun Composer(
         field = TextFieldValue(t.text.substring(0, start) + token + t.text.substring(end), androidx.compose.ui.text.TextRange(start + token.length))
     }
 
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navBarSpace)) {
+    // The keyboard pushes the field (and the messages above it) up: the
+    // larger of the keyboard and the nav bar, as the DMs do. (With the
+    // emoji menu open, the menu sits in the keyboard's place instead.)
+    Column(
+        Modifier.fillMaxWidth().windowInsetsPadding(
+            if (emojiOpen) WindowInsets.navBarSpace else WindowInsets.ime.union(WindowInsets.navBarSpace)
+        )
+    ) {
+        if (editing != null) Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Editing message", color = DimGray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Icon(Icons.Default.Close, contentDescription = "Cancel", tint = DimGray,
+                modifier = Modifier.size(18.dp).clickable { tap(); c.editing = null })
+        }
         c.replyTo?.let { r ->
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp),

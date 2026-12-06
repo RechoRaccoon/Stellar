@@ -2341,5 +2341,9 @@
 "Allow Communities": "コミュニティを許可",
 "Allow Communities first": "先にコミュニティを許可してください",
 "Join The Raccoon Army Colibri space? (18+)": "Colibri スペース「The Raccoon Army」に参加しますか？(18+)",
-"Invite not found": "招待が見つかりません"
+"Invite not found": "招待が見つかりません",
+"Editing message": "メッセージを編集中",
+"Couldn't change that reaction": "リアクションを変更できませんでした",
+"Couldn't edit that message": "メッセージを編集できませんでした",
+"Couldn't delete that message": "メッセージを削除できませんでした"
 }

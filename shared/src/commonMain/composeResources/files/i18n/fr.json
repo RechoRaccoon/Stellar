@@ -2341,5 +2341,9 @@
 "Allow Communities": "Autoriser les Communautés",
 "Allow Communities first": "Autorise d'abord les Communautés",
 "Join The Raccoon Army Colibri space? (18+)": "Rejoindre l'espace Colibri The Raccoon Army ? (18+)",
-"Invite not found": "Invitation introuvable"
+"Invite not found": "Invitation introuvable",
+"Editing message": "Modification du message",
+"Couldn't change that reaction": "Impossible de modifier cette réaction",
+"Couldn't edit that message": "Impossible de modifier ce message",
+"Couldn't delete that message": "Impossible de supprimer ce message"
 }

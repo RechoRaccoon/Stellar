@@ -2341,5 +2341,9 @@
 "Allow Communities": "커뮤니티 허용",
 "Allow Communities first": "먼저 커뮤니티를 허용하세요",
 "Join The Raccoon Army Colibri space? (18+)": "Colibri 스페이스 The Raccoon Army에 참여할까요? (18+)",
-"Invite not found": "초대를 찾을 수 없습니다"
+"Invite not found": "초대를 찾을 수 없습니다",
+"Editing message": "메시지 편집 중",
+"Couldn't change that reaction": "반응을 변경할 수 없습니다",
+"Couldn't edit that message": "메시지를 편집할 수 없습니다",
+"Couldn't delete that message": "메시지를 삭제할 수 없습니다"
 }

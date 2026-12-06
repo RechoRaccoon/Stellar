@@ -2341,5 +2341,9 @@
 "Allow Communities": "Разрешить сообщества",
 "Allow Communities first": "Сначала разреши сообщества",
 "Join The Raccoon Army Colibri space? (18+)": "Вступить в пространство Colibri The Raccoon Army? (18+)",
-"Invite not found": "Приглашение не найдено"
+"Invite not found": "Приглашение не найдено",
+"Editing message": "Редактирование сообщения",
+"Couldn't change that reaction": "Не удалось изменить реакцию",
+"Couldn't edit that message": "Не удалось изменить сообщение",
+"Couldn't delete that message": "Не удалось удалить сообщение"
 }
