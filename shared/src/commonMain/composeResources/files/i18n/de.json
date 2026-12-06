@@ -2298,5 +2298,10 @@
 "Your private data is unreadable": "Deine privaten Daten sind nicht lesbar",
 "Your private data isn't ready yet": "Deine privaten Daten sind noch nicht bereit",
 "Your sign-in has expired": "Deine Anmeldung ist abgelaufen",
-"Sign in again to sync your private data": "Melde dich erneut an, um deine privaten Daten zu synchronisieren"
+"Sign in again to sync your private data": "Melde dich erneut an, um deine privaten Daten zu synchronisieren",
+"Moving Your Private Data…": "Private Daten werden verschoben…",
+"Private Data Moved": "Private Daten verschoben",
+"Couldn't Move Your Private Data": "Private Daten konnten nicht verschoben werden",
+"Move Your Old Private Data": "Alte private Daten verschieben",
+"Enter the Sync Key from your old private data.": "Gib den Sync-Schlüssel deiner alten privaten Daten ein."
 }

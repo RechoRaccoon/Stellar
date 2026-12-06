@@ -2298,5 +2298,10 @@
 "Your private data is unreadable": "개인 데이터를 읽을 수 없습니다",
 "Your private data isn't ready yet": "개인 데이터가 아직 준비되지 않았습니다",
 "Your sign-in has expired": "로그인이 만료되었습니다",
-"Sign in again to sync your private data": "개인 데이터를 동기화하려면 다시 로그인하세요"
+"Sign in again to sync your private data": "개인 데이터를 동기화하려면 다시 로그인하세요",
+"Moving Your Private Data…": "비공개 데이터를 옮기는 중…",
+"Private Data Moved": "비공개 데이터를 옮겼습니다",
+"Couldn't Move Your Private Data": "비공개 데이터를 옮기지 못했습니다",
+"Move Your Old Private Data": "이전 비공개 데이터 옮기기",
+"Enter the Sync Key from your old private data.": "이전 비공개 데이터의 동기화 키를 입력하세요."
 }

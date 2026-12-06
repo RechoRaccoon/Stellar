@@ -174,6 +174,14 @@ object PrivateSync {
     /** The old public vault is still there and this device can't open it. */
     var legacyWaiting by mutableStateOf(false)
         private set
+    /** Moving the old public vault into the space, as the person sees it:
+     *  null when there's nothing to tell. */
+    enum class Move { MOVING, MOVED, FAILED }
+    var legacyMove by mutableStateOf<Move?>(null)
+    var legacyMoveError by mutableStateOf<String?>(null)
+        private set
+    /** After one failed try this run, later retries stay quiet until one works. */
+    private var legacyMoveFailed = false
     /** 0–1 while the space is being sealed or unsealed (below 0: starting). */
     var progress by mutableStateOf(-1f)
         private set
@@ -272,6 +280,8 @@ object PrivateSync {
         dek = null
         keyChangedElsewhere = false
         legacyWaiting = false
+        legacyMove = null
+        legacyMoveFailed = false
         encrypted = false
         state = State.OFF
         did = ""
@@ -454,6 +464,7 @@ object PrivateSync {
                     // changed the same thing — the vault is the older copy).
                     val legacy = legacyBundle(account)
                     if (legacy != null) {
+                        if (!legacyMoveFailed) legacyMove = Move.MOVING
                         local = mergeInto(local, sectionsOf(legacy.second))
                         legacySecret()?.let { fetchMissingFiles(ctx, legacy.second) { cid, i, n, set -> legacyOpen(account, it, cid, i, n, set) } }
                     }
@@ -473,6 +484,7 @@ object PrivateSync {
                     }
                     if (!WriteBudget.take(2)) {
                         lastError = "Waiting to stay within your PDS's limits"
+                        if (legacyMove == Move.MOVING) { legacyMoveError = lastError; legacyMove = Move.FAILED; legacyMoveFailed = true }
                         return
                     }
                     // (No compare-and-swap in a space: check nobody wrote
@@ -483,13 +495,20 @@ object PrivateSync {
                     prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), cid)?.commit()
                     lastPush = currentTimeMillis()
                     markSynced()
-                    if (legacy != null) retireLegacy(account, legacy.first)
+                    if (legacy != null) {
+                        // (It's in the space now, whether or not the old
+                        // copy could be removed yet.)
+                        retireLegacy(account, legacy.first)
+                        legacyMoveError = null
+                        legacyMove = Move.MOVED
+                    }
                     StatusHistory.retirePublic(account)
                     return
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 lastError = e.message
+                if (legacyMove == Move.MOVING) { legacyMoveError = e.message; legacyMove = Move.FAILED; legacyMoveFailed = true }
             } finally {
                 syncing = false
             }

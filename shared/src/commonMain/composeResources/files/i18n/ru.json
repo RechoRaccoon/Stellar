@@ -2298,5 +2298,10 @@
 "Your private data is unreadable": "Ваши личные данные не читаются",
 "Your private data isn't ready yet": "Ваши личные данные ещё не готовы",
 "Your sign-in has expired": "Срок вашего входа истёк",
-"Sign in again to sync your private data": "Войдите снова, чтобы синхронизировать личные данные"
+"Sign in again to sync your private data": "Войдите снова, чтобы синхронизировать личные данные",
+"Moving Your Private Data…": "Перенос личных данных…",
+"Private Data Moved": "Личные данные перенесены",
+"Couldn't Move Your Private Data": "Не удалось перенести личные данные",
+"Move Your Old Private Data": "Перенести старые личные данные",
+"Enter the Sync Key from your old private data.": "Введите ключ синхронизации старых личных данных."
 }

@@ -2298,5 +2298,10 @@
 "Your private data is unreadable": "プライベートデータを読み取れません",
 "Your private data isn't ready yet": "プライベートデータの準備がまだできていません",
 "Your sign-in has expired": "サインインの有効期限が切れました",
-"Sign in again to sync your private data": "プライベートデータを同期するには、もう一度サインインしてください"
+"Sign in again to sync your private data": "プライベートデータを同期するには、もう一度サインインしてください",
+"Moving Your Private Data…": "プライベートデータを移動中…",
+"Private Data Moved": "プライベートデータを移動しました",
+"Couldn't Move Your Private Data": "プライベートデータを移動できませんでした",
+"Move Your Old Private Data": "以前のプライベートデータを移動",
+"Enter the Sync Key from your old private data.": "以前のプライベートデータの同期キーを入力してください。"
 }

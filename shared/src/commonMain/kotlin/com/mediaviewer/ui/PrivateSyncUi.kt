@@ -37,9 +37,18 @@ object PrivateDataPopups {
     /** NEEDS_KEY's "Lost it?" prompt. */
     var startingOver by mutableStateOf(false)
 
+    /** The old vault's key prompt was put off ("Not Now") for this run;
+     *  Data and Privacy still offers it. */
+    var legacyPutOff by mutableStateOf(false)
+
+    private val askLegacy: Boolean
+        get() = PrivateSync.state == PrivateSync.State.READY && PrivateSync.legacyWaiting &&
+            !legacyPutOff && PrivateSync.legacyMove == null
+
     val open: Boolean
         get() = step != null || startingOver ||
-            PrivateSync.state == PrivateSync.State.NEEDS_KEY
+            PrivateSync.state == PrivateSync.State.NEEDS_KEY ||
+            PrivateSync.legacyMove != null || askLegacy
 
     /** Settings → Enable Private Data Encryption. */
     fun toggle(on: Boolean) {
@@ -131,9 +140,62 @@ object PrivateDataPopups {
                 )
             } else if (PrivateSync.state == PrivateSync.State.NEEDS_KEY) {
                 UnlockPopup(liquidGlass, tint, backdrop)
+            } else when (PrivateSync.legacyMove) {
+                PrivateSync.Move.MOVING -> ConfirmPopup(
+                    title = "Moving Your Private Data…",
+                    message = "",
+                    confirmLabel = "",
+                    liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                    destructive = false, busy = true, showCancel = false, dismissOnOutsideTap = false,
+                    onConfirm = {}, onDismiss = {}
+                )
+                PrivateSync.Move.MOVED, PrivateSync.Move.FAILED -> {
+                    val ok = PrivateSync.legacyMove == PrivateSync.Move.MOVED
+                    ConfirmPopup(
+                        title = if (ok) "Private Data Moved" else "Couldn't Move Your Private Data",
+                        message = if (ok) "" else PrivateSync.legacyMoveError.orEmpty(),
+                        confirmLabel = "Got It",
+                        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                        destructive = false, showCancel = false, dismissOnOutsideTap = false,
+                        onConfirm = { PrivateSync.legacyMove = null }, onDismiss = { PrivateSync.legacyMove = null }
+                    )
+                }
+                null -> if (askLegacy) LegacyKeyPopup(liquidGlass, tint, backdrop)
             }
         }
     }
+}
+
+/** The old (before spaces) private data is still on the PDS and this
+ *  device doesn't have its key: asks for it, to move it into the space. */
+@Composable
+private fun LegacyKeyPopup(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
+    val scope = rememberCoroutineScope()
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    ConfirmPopup(
+        title = "Move Your Old Private Data",
+        // (Without this line it isn't clear which key is meant.)
+        message = error ?: "Enter the Sync Key from your old private data.",
+        confirmLabel = "Move",
+        cancelLabel = "Not Now",
+        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+        destructive = false, busy = busy, dismissOnOutsideTap = false,
+        confirmEnabled = typed.count { it.isLetterOrDigit() } >= 32,
+        input = typed, onInputChange = { typed = it.uppercase().take(48); error = null },
+        inputPlaceholder = "XXXX-XXXX-XXXX-…",
+        onConfirm = {
+            busy = true; error = null
+            scope.launch {
+                error = PrivateSync.importLegacy(typed)
+                busy = false
+                // (The move itself shows next, as its own popup.)
+                if (error == null) PrivateDataPopups.legacyPutOff = true
+            }
+        },
+        onDismiss = { PrivateDataPopups.legacyPutOff = true }
+    )
 }
 
 /** Encryption is on and this device doesn't have the key: asks for it
