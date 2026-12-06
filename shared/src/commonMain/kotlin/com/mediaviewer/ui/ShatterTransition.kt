@@ -334,7 +334,7 @@ class LoadingTransition(
         // Don't switch animations mid-transition (a second start while one
         // is still covering the screen continues that same one).
         if (phase == PixelPhase.HIDDEN) {
-            active = UiToggles.loadingAnimation.takeIf { it != UiToggles.LoadingAnimation.NONE && it != UiToggles.LoadingAnimation.DYNAMIC }
+            active = UiToggles.loadingAnimation.takeIf { it != UiToggles.LoadingAnimation.NONE }
                 ?: UiToggles.LoadingAnimation.SPACE
         }
         when (active) {
