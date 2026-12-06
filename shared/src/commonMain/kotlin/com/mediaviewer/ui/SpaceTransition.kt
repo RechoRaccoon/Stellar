@@ -160,35 +160,15 @@ fun rememberSpaceTransitionController(): SpaceTransitionController {
 
 // ── Parallax starfield ─────────────────────────────────────────────────────
 
-private class ParallaxLayer(
-    val x: FloatArray, val y: FloatArray,
-    /** dp per second, to the right. */
-    val speedDp: Float,
-    val radiusDp: Float,
-    val alpha: FloatArray,
-    /** Motion-streak length in dp (0 = plain dot). */
-    val streakDp: Float
-)
-
-private fun buildParallax(): List<ParallaxLayer> {
-    val rnd = Random(0x57A2L)
-    fun layer(n: Int, speed: Float, radius: Float, aMin: Float, aMax: Float, streak: Float) = ParallaxLayer(
-        x = FloatArray(n) { rnd.nextFloat() }, y = FloatArray(n) { rnd.nextFloat() },
-        speedDp = speed, radiusDp = radius,
-        alpha = FloatArray(n) { aMin + (aMax - aMin) * rnd.nextFloat() },
-        streakDp = streak
-    )
-    return listOf(
-        layer(150, 14f, 0.55f, 0.25f, 0.6f, 0f),   // far
-        layer(70, 38f, 0.95f, 0.45f, 0.85f, 0f),   // middle
-        layer(28, 95f, 1.45f, 0.7f, 1f, 7f)        // near (slight streak)
-    )
-}
+/** The loading animation's drift per layer, dp per second (far, middle,
+ *  near): quick enough to feel like travel, every star a clean point
+ *  (no motion smear). */
+private val TRAVEL_DP = floatArrayOf(14f, 38f, 95f)
+private const val TRAVEL_SEED = 0x57A2L
 
 @Composable
 fun SpaceOverlay(controller: SpaceTransitionController, modifier: Modifier = Modifier) {
     if (!controller.visible) return
-    val layers = remember { buildParallax() }
     val time = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
@@ -225,29 +205,10 @@ fun SpaceOverlay(controller: SpaceTransitionController, modifier: Modifier = Mod
             // state read in the draw phase only.
             Box(
                 Modifier.fillMaxSize().graphicsLayer { }.drawWithCache {
+                    val stars = StarField.build(size, density, TRAVEL_SEED, perDp2 = 1300f)
                     onDrawBehind {
                         drawRect(Color.Black)
-                        val t = time.floatValue
-                        val w = size.width; val h = size.height
-                        for (l in layers) {
-                            val shift = l.speedDp * density * t
-                            val r = l.radiusDp * density
-                            val streak = l.streakDp * density
-                            val span = w + streak + r * 2f
-                            for (i in l.x.indices) {
-                                // Wrap around so the field never runs out.
-                                val px = ((l.x[i] * span + shift) % span) - streak - r
-                                val py = l.y[i] * h
-                                val c = Color.White.copy(alpha = l.alpha[i])
-                                if (streak > 0f) {
-                                    drawLine(
-                                        c.copy(alpha = l.alpha[i] * 0.35f), Offset(px - streak, py), Offset(px, py),
-                                        strokeWidth = r * 1.2f, cap = StrokeCap.Round
-                                    )
-                                }
-                                drawCircle(c, radius = r, center = Offset(px, py))
-                            }
-                        }
+                        drawStarField(stars, time.floatValue, TRAVEL_DP)
                     }
                 }
             )
@@ -297,7 +258,6 @@ fun SpaceOverlay(controller: SpaceTransitionController, modifier: Modifier = Mod
  */
 @Composable
 fun StellarSceneCard(text: String, modifier: Modifier = Modifier) {
-    val layers = remember { buildParallax() }
     val time = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameNanos { it }
@@ -307,28 +267,10 @@ fun StellarSceneCard(text: String, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { }.drawWithCache {
+                val stars = StarField.build(size, density, TRAVEL_SEED, perDp2 = 1300f)
                 onDrawBehind {
                     drawRect(Color.Black)
-                    val t = time.floatValue
-                    val w = size.width; val h = size.height
-                    for (l in layers) {
-                        val shift = l.speedDp * density * t
-                        val r = l.radiusDp * density
-                        val streak = l.streakDp * density
-                        val span = w + streak + r * 2f
-                        for (i in l.x.indices) {
-                            val px = ((l.x[i] * span + shift) % span) - streak - r
-                            val py = l.y[i] * h
-                            val c = Color.White.copy(alpha = l.alpha[i])
-                            if (streak > 0f) {
-                                drawLine(
-                                    c.copy(alpha = l.alpha[i] * 0.35f), Offset(px - streak, py), Offset(px, py),
-                                    strokeWidth = r * 1.2f, cap = StrokeCap.Round
-                                )
-                            }
-                            drawCircle(c, radius = r, center = Offset(px, py))
-                        }
-                    }
+                    drawStarField(stars, time.floatValue, TRAVEL_DP)
                 }
             }
         )

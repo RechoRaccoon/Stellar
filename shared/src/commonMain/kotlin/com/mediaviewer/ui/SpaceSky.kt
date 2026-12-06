@@ -36,12 +36,14 @@ import kotlin.random.Random
 /**
  * The app-wide page background: a flat, dimmed version of the page's own
  * color (the profile color on the Hub, profiles, DMs, the composer…) with a
- * field of tiny, realistic, fixed-place stars over it — some twinkling —
- * and the occasional shooting star.
+ * field of tiny, realistic stars over it (see [StarField]: three layers
+ * drifting at different speeds, a few with diffraction spikes, some
+ * twinkling) and the occasional shooting star.
  *
  * Performance notes (this sits behind almost every page):
  *  - It's a leaf with its own graphics layer, so the per-tick redraw only
- *    re-records this one small display list (a rect + ~150 dots), never the
+ *    re-records this one small display list (a rect, dots and a few
+ *    star sprites), never the
  *    page on top of it. Pages that record their background into a
  *    [GlassBackdrop] just reference this layer, so the glass above blurs
  *    the stars without the page itself being re-recorded.
@@ -69,43 +71,11 @@ fun dimSpaceColor(c: Color, dim: Float = SPACE_BACKGROUND_DIM): Color =
 // looking at one continuous night sky rather than a new random one.
 private const val SKY_SEED = 0x5747_11A3L
 
-private class StarLayout(
-    val x: FloatArray, val y: FloatArray, val r: FloatArray,
-    val alpha: FloatArray, val color: IntArray,
-    /** 0 = steady; otherwise twinkle depth (0..1). */
-    val twinkleDepth: FloatArray, val twinkleSpeed: FloatArray, val twinklePhase: FloatArray
-) {
-    val count get() = x.size
-}
-
-private val STAR_COLORS = intArrayOf(
-    0xFFFFFFFF.toInt(),  // white
-    0xFFD9E6FF.toInt(),  // blue-white
-    0xFFFFEFD6.toInt()   // warm
-)
-
-private fun buildStars(size: Size, density: Float): StarLayout {
-    val rnd = Random(SKY_SEED)
-    val areaDp = (size.width / density) * (size.height / density)
-    val n = (areaDp / 1900f).toInt().coerceIn(30, 700)
-    val x = FloatArray(n); val y = FloatArray(n); val r = FloatArray(n); val a = FloatArray(n)
-    val col = IntArray(n); val td = FloatArray(n); val ts = FloatArray(n); val tp = FloatArray(n)
-    for (i in 0 until n) {
-        x[i] = rnd.nextFloat() * size.width
-        y[i] = rnd.nextFloat() * size.height
-        // Mostly pin-pricks, a few brighter ones — like a real sky.
-        val s = rnd.nextFloat()
-        r[i] = (0.28f + 0.95f * s * s * s) * density
-        a[i] = 0.22f + 0.73f * rnd.nextFloat().pow(1.7f)
-        val c = rnd.nextFloat()
-        col[i] = when { c < 0.70f -> STAR_COLORS[0]; c < 0.88f -> STAR_COLORS[1]; else -> STAR_COLORS[2] }
-        if (rnd.nextFloat() < 0.3f) {
-            td[i] = 0.35f + 0.55f * rnd.nextFloat()
-            ts[i] = (0.25f + 0.9f * rnd.nextFloat()) * 2f * PI.toFloat()
-            tp[i] = rnd.nextFloat() * 2f * PI.toFloat()
-        }
-    }
-    return StarLayout(x, y, r, a, col, td, ts, tp)
+/** One clock for every sky, so the drifting layers stand in the same
+ *  place on every page (one continuous night sky). */
+internal object SkyClock {
+    private val t0 = com.mediaviewer.platform.nanoTime()
+    fun now(): Float = ((com.mediaviewer.platform.nanoTime() - t0) / 1_000_000L).toFloat() / 1000f
 }
 
 /** One surface's shooting-star schedule. Positions are normalised (0..1)
@@ -169,6 +139,7 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
     }
     val shooting = remember { ShootingStars(com.mediaviewer.platform.nanoTime()) }
     val time = remember { mutableFloatStateOf(0f) }
+    val sky = remember { mutableFloatStateOf(SkyClock.now()) }
     // (Web: the stars hold still — a sky that ticks makes the browser
     // redraw the whole app many times a second. See LiteGlass.)
     if (LiteGlass.LIVE) LaunchedEffect(shooting) {
@@ -177,6 +148,7 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
             if (SpaceSkyControl.paused) { delay(400); continue }
             val t = (com.mediaviewer.platform.nanoTime() - t0) / 1_000_000_000f
             shooting.advance(t)
+            sky.floatValue = SkyClock.now()
             // Settings → Starry Background → Frame Rate Cap. At 120 a
             // passing shooting star follows the display every frame;
             // otherwise the sky redraws on a fixed timer so an idle screen
@@ -194,37 +166,17 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
             // Own layer: see the performance notes above.
             .graphicsLayer { }
             .drawWithCache {
-                val stars = buildStars(size, density)
+                val stars = StarField.build(size, density, SKY_SEED)
                 val fill = baseBottom?.let { Brush.verticalGradient(listOf(base, it)) }
                 onDrawBehind {
                     if (fill != null) drawRect(fill) else drawRect(base)
-                    drawStars(stars, time.floatValue)
+                    // (Web: still — no drift, no twinkle. See LiteGlass.)
+                    if (LiteGlass.LIVE) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP)
+                    else drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false)
                     drawShootingStar(shooting, time.floatValue, Offset(origin[0], origin[1]))
                 }
             }
     )
-}
-
-private fun DrawScope.drawStars(s: StarLayout, t: Float) {
-    for (i in 0 until s.count) {
-        var a = s.alpha[i]
-        val depth = s.twinkleDepth[i]
-        if (depth > 0f) {
-            // Two slightly detuned waves read as atmospheric scintillation
-            // rather than a mechanical blink.
-            val w = 0.5f + 0.35f * sin(t * s.twinkleSpeed[i] + s.twinklePhase[i]) +
-                0.15f * sin(t * s.twinkleSpeed[i] * 2.3f + s.twinklePhase[i] * 1.7f)
-            a *= (1f - depth * w).coerceIn(0.05f, 1f)
-        }
-        val c = Color(s.color[i])
-        val center = Offset(s.x[i], s.y[i])
-        val r = s.r[i]
-        if (r > 0.95f * density) {
-            // The brighter stars get a faint halo.
-            drawCircle(c.copy(alpha = a * 0.13f), radius = r * 3.4f, center = center)
-        }
-        drawCircle(c.copy(alpha = a), radius = r, center = center)
-    }
 }
 
 private fun DrawScope.drawShootingStar(s: ShootingStars, t: Float, origin: Offset) {
