@@ -264,6 +264,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         com.mediaviewer.ui.SelfProfileColors.did = selfProfile?.author?.did ?: bskyDid.takeIf { it.isNotBlank() }
         com.mediaviewer.ui.SelfProfileColors.loaded = selfProfile != null
     }
+    // Private data's "Sign In Again" popup signs in the same way Settings does.
+    LaunchedEffect(Unit) { PrivateDataPopups.signInAgain = { viewModel.loginBluesky(viewModel.bskyHandle) } }
     // Lets profile colors look up an account's banner when only its DID
     // and avatar are known (blog/review cards) — see ProfileColorStore.
     LaunchedEffect(Unit) {
@@ -1661,6 +1663,13 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 com.mediaviewer.util.Onboarding.needsArmyPrompt(bskyDid)
             ) {
                 kotlinx.coroutines.delay(1200)
+                // Already in it (joined here, in Colibri, or anywhere else):
+                // never asked. Can't tell yet: asked another time.
+                val member = viewModel.communities.inRaccoonArmy()
+                if (member != false) {
+                    if (member == true) com.mediaviewer.util.Onboarding.markArmyAsked(bskyDid)
+                    return@LaunchedEffect
+                }
                 com.mediaviewer.util.Onboarding.markArmyAsked(bskyDid)
                 com.mediaviewer.ui.LocalOverlays.confirm = com.mediaviewer.ui.ConfirmRequest(
                     "Join The Raccoon Army Colibri space? (18+)", "", "Join", selfProfileTint, destructive = false

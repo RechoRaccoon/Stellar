@@ -34,7 +34,7 @@ import kotlinx.serialization.json.longOrNull
  * and stellar-sync://media/… so they mean the same file on every device.
  *
  * Left out on purpose: every app setting (each device keeps its own; the
- * Hub's layout, Add To's order and Add To after a follow are the
+ * Hub's layout and row names, Add To's order and Add To after a follow are the
  * exceptions), sign-ins and tokens, caches, where you last were in the app
  * and viewing history (Search's recents, asked for, being the exception). The tag database itself
  * (tagged posts, datasets) is a separate on-device database that's never
@@ -99,6 +99,9 @@ internal object Sections {
         "holidays_major", "holidays_minor", "search_engine"
     )
 
+    /** The Hub's row-name settings in UiToggles' file. */
+    private val HUB_LOOK = setOf("hub_left_titles", "hub_header_align", "hub_divider_headers", "hub_header_lines")
+
     private class Prefs(val section: String, val file: String, private val rule: (key: String, did: String) -> Boolean) {
         fun keep(key: String, did: String) = rule(key, did) &&
             (section == "status" || section == "recentSearches" || (!isViewingData(key) && !deviceOnly(key)))
@@ -107,6 +110,9 @@ internal object Sections {
     private val PREFS = listOf(
         // The Hub's layout is kept per account; only this one's travels.
         Prefs("hub", "hub_layout") { key, did -> key != "active_did" && key != "legacy_claimed" && (!key.contains('@') || key.contains("@$did")) },
+        // Asked to travel with the layout: how the Hub's row names look.
+        // (Its size stays: it's set for each screen.)
+        Prefs("hubLook", "ui_toggles") { key, _ -> key in HUB_LOOK },
         // The supporter file's account data is kept per account on the
         // device too (see LocalData.setAccount): a key naming an account
         // travels only for that account, and the file's own note of whose
@@ -226,6 +232,7 @@ internal object Sections {
             edit.commit()
             when (p.section) {
                 "hub" -> HubLayout.reload(ctx)
+                "hubLook" -> UiToggles.reload(ctx)
                 "local" -> LocalData.reload(ctx)
                 "status" -> StatusHistory.reload(did)
                 "emojiAccounts" -> EmojiAccounts.reload()

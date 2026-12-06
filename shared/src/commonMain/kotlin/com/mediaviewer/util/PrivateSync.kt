@@ -186,6 +186,16 @@ object PrivateSync {
         private set
     /** After one failed try this run, later retries stay quiet until one works. */
     private var legacyMoveFailed = false
+    /** The move was told once this run: a leftover old copy (its removal
+     *  waits on the write budget) is merged again quietly. */
+    private var legacyMoveTold = false
+    /** Private spaces can't be used from this sign-in while the old vault
+     *  is still on the PDS: nothing moves, and the person is told why. */
+    var legacyBlocked by mutableStateOf(false)
+        private set
+    /** 0–1 while the old vault is moving (its files down, then up). */
+    var moveProgress by mutableStateOf(0f)
+        private set
     /** 0–1 while the space is being sealed or unsealed (below 0: starting). */
     var progress by mutableStateOf(-1f)
         private set
@@ -286,6 +296,8 @@ object PrivateSync {
         legacyWaiting = false
         legacyMove = null
         legacyMoveFailed = false
+        legacyMoveTold = false
+        legacyBlocked = false
         encrypted = false
         state = State.OFF
         did = ""
@@ -308,9 +320,14 @@ object PrivateSync {
             r.spaceGet(space, account, COLLECTION, RKEY)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
+            // (Without a space nothing syncs and the old vault can't move:
+            // that's said, instead of the move just never happening.)
+            if (e is SpacesUnavailable && did == account)
+                legacyBlocked = runCatching { r.get(account, COLLECTION, RKEY) }.getOrNull() != null
             failed(account, e); return
         }
         if (did != account) return
+        legacyBlocked = false
         if (rec == null) {
             // A first sync into the space: this device's data (and the old
             // vault's, if this device can open it) goes in, unsealed.
@@ -468,9 +485,11 @@ object PrivateSync {
                     // changed the same thing — the vault is the older copy).
                     val legacy = legacyBundle(account)
                     if (legacy != null) {
-                        if (!legacyMoveFailed) legacyMove = Move.MOVING
+                        if (!legacyMoveFailed && !legacyMoveTold) { moveProgress = 0.05f; legacyMove = Move.MOVING }
                         local = mergeInto(local, sectionsOf(legacy.second))
-                        legacySecret()?.let { fetchMissingFiles(ctx, legacy.second) { cid, i, n, set -> legacyOpen(account, it, cid, i, n, set) } }
+                        legacySecret()?.let {
+                            fetchMissingFiles(ctx, legacy.second, onProgress = { done, n -> moveProgress = 0.05f + 0.45f * done / n.coerceAtLeast(1) }) { cid, i, n, set -> legacyOpen(account, it, cid, i, n, set) }
+                        }
                     }
                     val merged = merge(base, local, remoteBundle)
                     // This device takes in what changed elsewhere.
@@ -479,7 +498,8 @@ object PrivateSync {
                         if (did == account) Sections.apply(ctx, account, changedHere)
                     }
                     fetchMissingFiles(ctx, merged) { cid, i, n, set -> unpack(key, r.spaceBlob(space, account, cid), "stellar-sync-file|v1|$set|$i|$n") }
-                    val final = withFiles(ctx, key, sectionsOf(merged), merged["files"] as? JsonObject)
+                    val final = withFiles(ctx, key, sectionsOf(merged), merged["files"] as? JsonObject,
+                        onProgress = { done, n -> if (legacy != null) moveProgress = 0.5f + 0.45f * done / n.coerceAtLeast(1) })
                     val unchanged = remoteBundle != null && final == remoteBundle
                     if (unchanged && legacy == null) {
                         prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), rec!!.cid)?.commit()
@@ -488,7 +508,10 @@ object PrivateSync {
                     }
                     if (!WriteBudget.take(2)) {
                         lastError = "Waiting to stay within your PDS's limits"
-                        // (Not a failure: the move carries on with the next sync.)
+                        // (Not a failure: the move carries on with the next
+                        // sync. Its popup goes meanwhile, instead of
+                        // spinning until then.)
+                        if (legacyMove == Move.MOVING) legacyMove = null
                         return
                     }
                     // (No compare-and-swap in a space: check nobody wrote
@@ -504,7 +527,7 @@ object PrivateSync {
                         // copy could be removed yet.)
                         retireLegacy(account, legacy.first)
                         legacyMoveError = null
-                        legacyMove = Move.MOVED
+                        if (!legacyMoveTold) { legacyMove = Move.MOVED; legacyMoveTold = true }
                     }
                     StatusHistory.retirePublic(account)
                     return
@@ -824,9 +847,14 @@ object PrivateSync {
 
     /** Brings to this device the files [bundle] lists that it doesn't
      *  have; [read] gives one piece's plain bytes. */
-    private suspend fun fetchMissingFiles(ctx: PlatformContext, bundle: JsonObject, read: suspend (cid: String, i: Int, n: Int, set: String) -> ByteArray) {
+    private suspend fun fetchMissingFiles(
+        ctx: PlatformContext, bundle: JsonObject, onProgress: (Int, Int) -> Unit = { _, _ -> },
+        read: suspend (cid: String, i: Int, n: Int, set: String) -> ByteArray
+    ) {
         val files = bundle["files"] as? JsonObject ?: return
+        var done = 0
         for ((token, entry) in files) {
+            onProgress(done++, files.size)
             val uri = localUri(ctx, token) ?: continue
             if (PrivateFiles.ownSize(ctx, uri) >= 0L) continue
             val set = ((entry as? JsonObject)?.get("set") as? JsonPrimitive)?.contentOrNull ?: continue

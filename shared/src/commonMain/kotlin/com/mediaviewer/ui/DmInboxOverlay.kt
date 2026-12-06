@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1505,11 +1507,13 @@ private val ALL_REACTIONS = listOf(
     "✅", "❌", "❓", "❗", "‼️", "⁉️", "⚠️", "🚫", "💤", "🆗", "🆒", "🆕", "🔝", "♻️", "➕", "➖"
 ).distinct()
 
-/** Long-press menu for a DM: a row of quick emoji reactions (a "+" opens
- *  every emoji), plus Reply and Copy. Glass in the message's own color,
- *  popping in from the pressed bubble over the softly blurred thread. */
+/** Long-press menu for a DM (and a Communities message): a row of quick
+ *  emoji reactions (a "+" opens every emoji), plus Reply and Copy — and,
+ *  on your own Communities messages, Edit and a two-tap Delete. Glass in
+ *  the message's own color, popping in from the pressed bubble over the
+ *  softly blurred thread. */
 @Composable
-private fun ReactionPickerOverlay(
+internal fun ReactionPickerOverlay(
     anchor: androidx.compose.ui.geometry.Rect,
     alignEnd: Boolean,
     myReactions: Set<String>,
@@ -1520,6 +1524,8 @@ private fun ReactionPickerOverlay(
     onReply: () -> Unit,
     onCopy: (() -> Unit)?,
     onSave: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     com.mediaviewer.ui.compat.BackHandler(onBack = onDismiss)
@@ -1609,6 +1615,13 @@ private fun ReactionPickerOverlay(
                         PickerAction("Reply", Icons.AutoMirrored.Filled.Reply, onReply)
                         if (onCopy != null) PickerAction("Copy", Icons.Default.ContentCopy, onCopy)
                         if (onSave != null) PickerAction("Save", Icons.Default.Star, onSave)
+                        if (onEdit != null) PickerAction("Edit", Icons.Default.Edit, onEdit)
+                        if (onDelete != null) {
+                            // Two taps, like every delete: the second says "Really?".
+                            val key = remember { Any() }
+                            val armed = ReallyPrompt.isArmed(key)
+                            PickerAction(if (armed) "Really?" else "Delete", Icons.Default.Delete, { ReallyPrompt.tap(key, onDelete) }, Modifier.reallyTarget(key))
+                        }
                     }
                 }
             }
@@ -1642,9 +1655,9 @@ private fun ReactionEmojiCell(emoji: String, selected: Boolean, tint: Color, siz
 }
 
 @Composable
-private fun PickerAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun PickerAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.1f))
+        modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(0.1f))
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

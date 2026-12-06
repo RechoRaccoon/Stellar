@@ -146,6 +146,8 @@ fun SideListButton(
     locked: Boolean = false,
     /** Drawn at the button's right end, its full height (choices of its own). */
     trailing: (@Composable () -> Unit)? = null,
+    /** As wide as its text instead of the whole list (Back beside a title). */
+    fitWidth: Boolean = false,
     onClick: () -> Unit
 ) {
     val tap = rememberHapticTap()
@@ -153,7 +155,7 @@ fun SideListButton(
     // (The same size as the portrait buttons — the Launchpad's, Timeline /
     // Explore's — so a page reads the same either way round.)
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (small) 36.dp else 40.dp)
+        modifier.then(if (fitWidth) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 36.dp else 40.dp)
             .then(if (trailing != null) Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = if (selected) tint else tint.copy(alpha = 0.4f), shape = shape)
@@ -177,7 +179,7 @@ fun SideListButton(
             label, color = if (selected || locked) Color.White else DimGray,
             fontSize = if (small) 13.sp else 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).supporterShine(locked)
+            modifier = (if (fitWidth) Modifier else Modifier.weight(1f)).supporterShine(locked)
         )
         if (trailing != null) trailing()
     }
@@ -202,6 +204,8 @@ fun LandscapeSideList(
     tint: Color, liquidGlass: Boolean,
     backLabel: String, onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The page's name: in the Back button's row, Back only as wide as its text. */
+    title: String? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -210,7 +214,13 @@ fun LandscapeSideList(
             .padding(start = 12.dp, end = 12.dp, top = rememberTopCutoutClearance(), bottom = 12.dp)
     ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
+            if (title != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, fitWidth = true, onClick = onBack)
+                Text(
+                    title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                )
+            } else SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
             Spacer(Modifier.height(4.dp))
             CompositionLocalProvider(LocalSideList provides true) { content() }
         }

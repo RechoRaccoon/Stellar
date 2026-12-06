@@ -158,6 +158,22 @@ private sealed interface EmojiAsk {
  * keyboard's place.
  */
 @OptIn(ExperimentalFoundationApi::class)
+/** The bar under "Convert to Moji.blue?" while it runs: how many of how
+ *  many (below 0 while it's still starting). */
+internal fun convertProgressLine(): Pair<Float, String?>? {
+    val (done, total) = com.mediaviewer.util.EmojiCloud.convertProgress ?: return null
+    if (total == 0) return -1f to null
+    return done.toFloat() / total to "$done of $total"
+}
+
+/** Converts [did]'s emoji from before Bluemoji, then says how it went. */
+internal suspend fun convertLegacyEmoji(store: com.mediaviewer.util.EmojiStore, did: String) {
+    val n = kotlinx.coroutines.withContext(com.mediaviewer.platform.ioDispatcher) {
+        com.mediaviewer.util.EmojiCloud.convertToMoji(store, did)
+    }
+    showPlatformToast(if (n > 0) "Converted $n emoji" else "No emoji to convert")
+}
+
 @Composable
 internal fun EmojiPanel(
     store: EmojiStore,
@@ -194,9 +210,10 @@ internal fun EmojiPanel(
         LocalOverlays.confirm = ConfirmRequest(
             "Convert to Moji.blue?",
             "Moji.blue is a standard that enables your emoji to be used across other platforms in the ATmosphere.",
-            "Convert", tint, destructive = false
+            "Convert", tint, destructive = false,
+            progress = { convertProgressLine() }
         ) {
-            com.mediaviewer.util.EmojiCloud.convertToMoji(store, did)
+            convertLegacyEmoji(store, did)
         }
     }
 

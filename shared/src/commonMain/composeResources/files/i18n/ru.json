@@ -2341,5 +2341,20 @@
 "Allow Communities": "Разрешить сообщества",
 "Allow Communities first": "Сначала разреши сообщества",
 "Join The Raccoon Army Colibri space? (18+)": "Вступить в пространство Colibri The Raccoon Army? (18+)",
-"Invite not found": "Приглашение не найдено"
+"Invite not found": "Приглашение не найдено",
+"Sign In Again": "Войдите снова",
+"Your private data and Hub sync once you do.": "Ваши личные данные и Hub синхронизируются, как только вы это сделаете.",
+"Quotes": "Цитаты",
+"Your emoji will work in other AT Protocol apps too.": "Ваши эмодзи будут работать и в других приложениях AT Protocol.",
+"Editing message": "Редактирование сообщения",
+"Couldn't change that reaction": "Не удалось изменить реакцию",
+"Couldn't edit that message": "Не удалось изменить сообщение",
+"Couldn't delete that message": "Не удалось удалить сообщение",
+"Couldn't convert your emoji": "Не удалось преобразовать эмодзи",
+"No emoji to convert": "Нет эмодзи для преобразования",
+"Convert Legacy Stellar Emoji to Moji.blue": "Преобразовать старые эмодзи Stellar в Moji.blue",
+"Something went wrong": "Что-то пошло не так",
+"Converted {0} emoji": "Преобразовано эмодзи: {0}",
+"Join the Raccoon Army?": "Вступить в The Raccoon Army?",
+"Join Space": "Вступить в пространство"
 }

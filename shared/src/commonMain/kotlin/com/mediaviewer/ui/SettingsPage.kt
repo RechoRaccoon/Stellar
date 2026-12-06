@@ -1485,6 +1485,23 @@ internal fun SettingsPageContent(
                         liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                         enabled = emojiZipStatus != "Packing your emoji…"
                     )
+                    // Emoji from before Bluemoji only show in Stellar once
+                    // they're Moji.blue records, like Colibri's.
+                    val converting = com.mediaviewer.util.EmojiCloud.convertProgress
+                    ActionBubble(
+                        label = "Convert Legacy Stellar Emoji to Moji.blue",
+                        sub = convertProgressLine()?.second,
+                        buttonLabel = if (converting != null) "…" else "Convert",
+                        onClick = {
+                            val did = SelfProfileColors.did
+                            if (!did.isNullOrBlank()) emojiScope.launch {
+                                runCatching { convertLegacyEmoji(com.mediaviewer.util.EmojiStore.get(emojiContext), did) }
+                                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; com.mediaviewer.ui.compat.showPlatformToast("Couldn't convert your emoji") }
+                            }
+                        },
+                        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                        enabled = converting == null
+                    )
                 }
                 if (e621LoggedIn) {
                     val prog = downloadProgress.takeIf { extras.downloadIsE621 }

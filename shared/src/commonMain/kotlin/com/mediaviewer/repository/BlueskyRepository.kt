@@ -37,6 +37,19 @@ class BlueskyRepository {
     private var api: BlueskyApi = NetworkClient.buildBlueskyApi()
     private var baseUrl: String = "https://bsky.social/"
 
+    /** Clients for other accounts' own servers, by address. */
+    private val pdsApis = com.mediaviewer.platform.ConcurrentHashMap<String, BlueskyApi>()
+
+    /** Someone's public records ([did]'s repo), read from the server their
+     *  repo lives on. The signed-in server only holds the repos it hosts:
+     *  bsky.social (how app-password sign-ins connected) passes the rest
+     *  on, but the server an OAuth sign-in talks to directly doesn't, so
+     *  Blogs, Reviews and the like came back empty from it. */
+    private suspend fun publicListRecords(did: String, collection: String, limit: Int, cursor: String?) =
+        runCatching { com.mediaviewer.worker.BlueskyBlobResolver.pdsEndpoint(did) }.getOrNull()
+            ?.let { pds -> pdsApis[pds] ?: NetworkClient.buildBlueskyApi("$pds/").also { pdsApis[pds] = it } }
+            .let { (it ?: api).listRecords(null, did, collection, limit, cursor) }
+
     fun updateServiceUrl(url: String) {
         if (url == baseUrl) return
         baseUrl = url
@@ -911,7 +924,7 @@ class BlueskyRepository {
         val merged = coroutineScope {
             LEAFLET_COLLECTIONS.map { c ->
                 async {
-                    val resp = runCatching { api.listRecords(null, did, c, 50, null) }.getOrNull()
+                    val resp = runCatching { publicListRecords(did, c, 50, null) }.getOrNull()
                     val body = resp?.takeIf { it.isSuccessful }?.body() ?: return@async emptyList<LeafletBlog>()
                     body.records.mapNotNull { rec ->
                         val obj = rec.value?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
@@ -935,7 +948,7 @@ class BlueskyRepository {
         // Rate limiting is the whole reason this matters now: see
         // getSubscribedReviews/getSubscribedBlogs's doc comment on pacing.
         knownLeafletCollection?.let { known ->
-            val resp = runCatching { api.listRecords(null, did, known, 50, null) }.getOrNull()
+            val resp = runCatching { publicListRecords(did, known, 50, null) }.getOrNull()
             val body = resp?.takeIf { it.isSuccessful }?.body()
             if (body != null && body.records.isNotEmpty()) {
                 val blogs = body.records.mapNotNull { rec ->
@@ -946,7 +959,7 @@ class BlueskyRepository {
             }
         }
         suspend fun tryCollection(collection: String): List<LeafletBlog>? {
-            val resp = runCatching { api.listRecords(null, did, collection, 50, null) }.getOrNull()
+            val resp = runCatching { publicListRecords(did, collection, 50, null) }.getOrNull()
             val body = resp?.takeIf { it.isSuccessful }?.body() ?: return null
             if (body.records.isEmpty()) return null
             val blogs = body.records.mapNotNull { rec ->
@@ -1254,7 +1267,7 @@ class BlueskyRepository {
     // bulk, many-accounts-at-once path below must keep this false.
     suspend fun getPopfeedReviews(did: String, probeConcurrently: Boolean = false): List<PopfeedReview> {
         suspend fun tryCollection(collection: String): List<PopfeedReview>? {
-            val resp = runCatching { api.listRecords(null, did, collection, 50, null) }.getOrNull()
+            val resp = runCatching { publicListRecords(did, collection, 50, null) }.getOrNull()
             val body = resp?.takeIf { it.isSuccessful }?.body() ?: return null
             if (body.records.isEmpty()) return null
             val reviews = body.records.mapNotNull { rec ->
@@ -1818,7 +1831,7 @@ class BlueskyRepository {
      *  custom user list (e.g. one named "Watchlist") that never set `status`
      *  at all. */
     suspend fun getPopfeedBacklog(did: String): List<PopfeedBacklogItem> {
-        val resp = runCatching { api.listRecords(null, did, "social.popfeed.feed.listItem", 100, null) }.getOrNull()
+        val resp = runCatching { publicListRecords(did, "social.popfeed.feed.listItem", 100, null) }.getOrNull()
         val body = resp?.takeIf { it.isSuccessful }?.body() ?: return emptyList()
 
         // Kept as a fallback only now (see this function's doc comment) for
@@ -2186,7 +2199,7 @@ class BlueskyRepository {
         var pages = 0
         do {
             val c = cursor
-            val body = runCatching { api.listRecords(null, did, collection, 100, c) }.getOrNull()
+            val body = runCatching { publicListRecords(did, collection, 100, c) }.getOrNull()
                 ?.takeIf { it.isSuccessful }?.body() ?: break
             out += body.records
             cursor = body.cursor
@@ -2434,7 +2447,7 @@ class BlueskyRepository {
     /** My own like record on [subjectUri], if any — its rkey is needed to
      *  unlike (delete) later. Null if I haven't liked it. */
     private suspend fun myPopfeedLike(did: String, subjectUri: String): BskyRecordRef? {
-        val resp = runCatching { api.listRecords(null, did, "social.popfeed.feed.like", 100, null) }.getOrNull()
+        val resp = runCatching { publicListRecords(did, "social.popfeed.feed.like", 100, null) }.getOrNull()
         val body = resp?.takeIf { it.isSuccessful }?.body() ?: return null
         for (rec in body.records) {
             val obj = rec.value?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
@@ -2487,7 +2500,7 @@ class BlueskyRepository {
             async {
                 gate.withPermit {
                     val author = authors[d] ?: return@withPermit emptyList<PopfeedCommentRecord>()
-                    val resp = runCatching { api.listRecords(null, d, "social.popfeed.feed.comment", 100, null) }.getOrNull()
+                    val resp = runCatching { publicListRecords(d, "social.popfeed.feed.comment", 100, null) }.getOrNull()
                     val body = resp?.takeIf { it.isSuccessful }?.body() ?: return@withPermit emptyList<PopfeedCommentRecord>()
                     body.records.mapNotNull { rec ->
                         val obj = rec.value?.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
@@ -3824,13 +3837,14 @@ class BlueskyRepository {
      *  replies). Two AppView calls for the posts + one per 100 members. */
     data class HubListContent(val name: String?, val members: List<AuthorInfo>, val posts: List<MediaItem>, val postsCursor: String? = null)
 
-    private fun hubListOriginalPosts(feed: List<BskyFeedItem>): List<MediaItem> = feed
+    private fun hubListOriginalPosts(feed: List<BskyFeedItem>, includeQuotes: Boolean = false): List<MediaItem> = feed
         .filter { it.reason == null && it.reply == null && it.post.record.reply == null }
         // A plain quote post is shown as the post it quotes, under the
         // quoted person's name — someone who usually isn't on the list. Only
         // keep tiles that are the member's own post (a quote with the
         // member's own photo/video attached still counts).
-        .flatMap { item -> parseFeedItemSafe(item).filter { it.author.did == item.post.author.did && it.quoted == null } }
+        // (Feed Builder's Quotes keeps the member's quote posts, as quotes.)
+        .flatMap { item -> parseFeedItemSafe(item).filter { it.author.did == item.post.author.did && (it.quoted == null || includeQuotes) } }
         .distinctBy { it.postUri }
 
     /** The posts [feed]'s accounts reposted (plain reposts only: a quote is
@@ -3889,7 +3903,9 @@ class BlueskyRepository {
         token: String, myDid: String, memberDid: String, cursor: String?, limit: Int = 15,
         /** Also what the member reposted (Feed Builder's Reposts), marked
          *  as such and timed by the repost. */
-        includeReposts: Boolean = false
+        includeReposts: Boolean = false,
+        /** Also their quote posts (Feed Builder's Quotes). */
+        includeQuotes: Boolean = false
     ): Result<Pair<List<Pair<Long, MediaItem>>, String?>> = runCatching {
         val resp = viaAppView(token, myDid, "app.bsky.feed.getAuthorFeed") { a, auth ->
             a.getAuthorFeed(auth, memberDid, limit, cursor, "posts_no_replies")
@@ -3913,7 +3929,7 @@ class BlueskyRepository {
             if (item.reason != null || item.reply != null || item.post.record.reply != null) continue
             if (item.post.author.did != memberDid) continue
             // Same rule as hubListOriginalPosts: no tiles under someone else's name.
-            val media = parseFeedItemSafe(item).firstOrNull { it.author.did == memberDid && it.quoted == null } ?: continue
+            val media = parseFeedItemSafe(item).firstOrNull { it.author.did == memberDid && (it.quoted == null || includeQuotes) } ?: continue
             if (!seen.add(media.postUri)) continue
             val t = item.post.record.createdAt?.let { raw ->
                 runCatching { com.mediaviewer.platform.parseIsoInstantMillis(raw) }.getOrNull()
@@ -4022,7 +4038,7 @@ class BlueskyRepository {
      * comes in). A raw page can be mostly reposts/replies, so this keeps
      * reading (up to 5 pages) until there's a useful batch to show.
      */
-    suspend fun getListFeedOriginals(token: String, myDid: String, listUri: String, cursor: String? = null, includeReposts: Boolean = false)
+    suspend fun getListFeedOriginals(token: String, myDid: String, listUri: String, cursor: String? = null, includeReposts: Boolean = false, includeQuotes: Boolean = false)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
         var c = cursor
         val out = ArrayList<MediaItem>()
@@ -4032,7 +4048,7 @@ class BlueskyRepository {
             val resp = viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, 100, cur) }
             if (!resp.isSuccessful) error("ListFeed ${resp.code()}: ${errorBodyText(resp)}")
             val body = resp.body() ?: error("ListFeed ${resp.code()}")
-            out += hubListOriginalPosts(body.feed).withoutRecho(listUri)
+            out += hubListOriginalPosts(body.feed, includeQuotes).withoutRecho(listUri)
             // (A list's feed carries its members' reposts too: kept, marked, when asked for.)
             if (includeReposts) out += hubListRepostedPosts(body.feed).withoutRecho(listUri)
             pages++
@@ -4920,7 +4936,7 @@ class BlueskyRepository {
         // of other accounts already load through successfully.
         val direct = runCatching { getProfileStyleFromPds(did) }
         if (direct.isSuccess) return@withContext direct.getOrNull()
-        val resp = api.listRecords(null, did, com.mediaviewer.util.ProfileStyles.COLLECTION, 10, null)
+        val resp = publicListRecords(did, com.mediaviewer.util.ProfileStyles.COLLECTION, 10, null)
         if (!resp.isSuccessful) {
             val text = errorBodyText(resp)
             if (resp.code() == 404 || text.contains("RecordNotFound")) return@withContext null
@@ -5245,7 +5261,7 @@ class BlueskyRepository {
         var cursor: String? = null
         var pages = 0
         do {
-            val resp = api.listRecords(token?.let { "Bearer $it" }, did, collection, 100, cursor)
+            val resp = if (token == null) publicListRecords(did, collection, 100, cursor) else api.listRecords("Bearer $token", did, collection, 100, cursor)
             if (!resp.isSuccessful) error("$collection ${resp.code()}: ${errorBodyText(resp).take(120)}")
             val body = resp.body() ?: break
             for (rec in body.records) {

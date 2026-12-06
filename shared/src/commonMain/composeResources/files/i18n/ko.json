@@ -2341,5 +2341,20 @@
 "Allow Communities": "커뮤니티 허용",
 "Allow Communities first": "먼저 커뮤니티를 허용하세요",
 "Join The Raccoon Army Colibri space? (18+)": "Colibri 스페이스 The Raccoon Army에 참여할까요? (18+)",
-"Invite not found": "초대를 찾을 수 없습니다"
+"Invite not found": "초대를 찾을 수 없습니다",
+"Sign In Again": "다시 로그인",
+"Your private data and Hub sync once you do.": "로그인하면 비공개 데이터와 Hub가 동기화됩니다.",
+"Quotes": "인용",
+"Your emoji will work in other AT Protocol apps too.": "다른 AT Protocol 앱에서도 이모지를 쓸 수 있습니다.",
+"Editing message": "메시지 편집 중",
+"Couldn't change that reaction": "반응을 변경할 수 없습니다",
+"Couldn't edit that message": "메시지를 편집할 수 없습니다",
+"Couldn't delete that message": "메시지를 삭제할 수 없습니다",
+"Couldn't convert your emoji": "이모지를 변환할 수 없습니다",
+"No emoji to convert": "변환할 이모지가 없습니다",
+"Convert Legacy Stellar Emoji to Moji.blue": "이전 Stellar 이모지를 Moji.blue로 변환",
+"Something went wrong": "문제가 발생했습니다",
+"Converted {0} emoji": "이모지 {0}개를 변환했습니다",
+"Join the Raccoon Army?": "The Raccoon Army에 참여할까요?",
+"Join Space": "스페이스 참여"
 }

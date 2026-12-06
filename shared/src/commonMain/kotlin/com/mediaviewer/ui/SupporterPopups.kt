@@ -537,6 +537,7 @@ fun FeedBuilderPopup(
     var blogs by remember { mutableStateOf(initial.blogs) }
     var reviews by remember { mutableStateOf(initial.reviews) }
     var reposts by remember { mutableStateOf(initial.reposts) }
+    var quotes by remember { mutableStateOf(initial.quotes) }
     var livestreams by remember { mutableStateOf(initial.livestreams) }
     var hideWhenEmpty by remember { mutableStateOf(initial.hideWhenEmpty) }
     // Which "add" panel is open.
@@ -714,6 +715,7 @@ fun FeedBuilderPopup(
                     LocalChip("Vertical Videos", vVideos, tint, { vVideos = !vVideos })
                     LocalChip("Polls", polls, tint, { polls = !polls })
                     LocalChip("Reposts", reposts, tint, { reposts = !reposts })
+                    LocalChip("Quotes", quotes, tint, { quotes = !quotes })
                     LocalChip("Blogs", blogs, tint, { blogs = !blogs })
                     LocalChip("Reviews", reviews, tint, { reviews = !reviews })
                     LocalChip("Livestreams", livestreams, tint, { livestreams = !livestreams })
@@ -758,7 +760,7 @@ fun FeedBuilderPopup(
                         name = name.ifBlank { "My Feed" }, sources = sources,
                         textPosts = textPosts, images = images, horizontalVideos = hVideos, verticalVideos = vVideos,
                         polls = polls, sort = sort, style = style, rows = rowCount,
-                        blogs = blogs, reviews = reviews, reposts = reposts, livestreams = livestreams,
+                        blogs = blogs, reviews = reviews, reposts = reposts, quotes = quotes, livestreams = livestreams,
                         hideWhenEmpty = hideWhenEmpty
                     )
                     val saved = if (onSave != null) onSave(feed) else LocalData.saveLocalFeed(feed)
@@ -766,7 +768,7 @@ fun FeedBuilderPopup(
                     onClose()
                 },
                 Modifier.weight(1f),
-                enabled = sources.isNotEmpty() && (textPosts || images || hVideos || vVideos || polls || reposts || blogs || reviews || livestreams)
+                enabled = sources.isNotEmpty() && (textPosts || images || hVideos || vVideos || polls || reposts || quotes || blogs || reviews || livestreams)
             )
         }
     }

@@ -2341,5 +2341,20 @@
 "Allow Communities": "Consenti Community",
 "Allow Communities first": "Prima consenti le Community",
 "Join The Raccoon Army Colibri space? (18+)": "Unirti allo spazio Colibri The Raccoon Army? (18+)",
-"Invite not found": "Invito non trovato"
+"Invite not found": "Invito non trovato",
+"Sign In Again": "Accedi di nuovo",
+"Your private data and Hub sync once you do.": "I tuoi dati privati e l'Hub si sincronizzeranno quando lo farai.",
+"Quotes": "Citazioni",
+"Your emoji will work in other AT Protocol apps too.": "Le tue emoji funzioneranno anche in altre app AT Protocol.",
+"Editing message": "Modifica del messaggio",
+"Couldn't change that reaction": "Impossibile cambiare questa reazione",
+"Couldn't edit that message": "Impossibile modificare questo messaggio",
+"Couldn't delete that message": "Impossibile eliminare questo messaggio",
+"Couldn't convert your emoji": "Impossibile convertire le tue emoji",
+"No emoji to convert": "Nessuna emoji da convertire",
+"Convert Legacy Stellar Emoji to Moji.blue": "Converti le vecchie emoji di Stellar in Moji.blue",
+"Something went wrong": "Qualcosa è andato storto",
+"Converted {0} emoji": "{0} emoji convertite",
+"Join the Raccoon Army?": "Unirti a The Raccoon Army?",
+"Join Space": "Unisciti allo spazio"
 }

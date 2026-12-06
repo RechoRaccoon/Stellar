@@ -386,8 +386,9 @@ fun GridScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                } else {
-                    if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                } else if (!LocalSideList.current) {
+                    // (In the side list it's beside Back instead.)
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                     Text(
                         specialFeed.displayName,
                         color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
@@ -487,6 +488,7 @@ fun GridScreen(
         if (sideways) {
             LandscapeSideList(
                 tint = tint, liquidGlass = liquidGlass, backLabel = "Back", onBack = onSwipeDown,
+                title = authorFeedState?.author?.takeIf { appMode == AppMode.BLUESKY && it.isSpecialFeed() }?.displayName,
                 footer = { GridSizeSlider(tint) }
             ) { HeaderRows() }
             SideListEdge(tint)

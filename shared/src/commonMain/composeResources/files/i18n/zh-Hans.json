@@ -2341,5 +2341,20 @@
 "Allow Communities": "允许社区",
 "Allow Communities first": "请先允许社区",
 "Join The Raccoon Army Colibri space? (18+)": "加入 Colibri 空间 The Raccoon Army？（18+）",
-"Invite not found": "未找到邀请"
+"Invite not found": "未找到邀请",
+"Sign In Again": "重新登录",
+"Your private data and Hub sync once you do.": "登录后，你的私人数据和 Hub 将会同步。",
+"Quotes": "引用",
+"Your emoji will work in other AT Protocol apps too.": "你的表情也能在其他 AT Protocol 应用中使用。",
+"Editing message": "正在编辑消息",
+"Couldn't change that reaction": "无法更改该回应",
+"Couldn't edit that message": "无法编辑该消息",
+"Couldn't delete that message": "无法删除该消息",
+"Couldn't convert your emoji": "无法转换你的表情",
+"No emoji to convert": "没有需要转换的表情",
+"Convert Legacy Stellar Emoji to Moji.blue": "将旧版 Stellar 表情转换为 Moji.blue",
+"Something went wrong": "出了点问题",
+"Converted {0} emoji": "已转换 {0} 个表情",
+"Join the Raccoon Army?": "加入 The Raccoon Army？",
+"Join Space": "加入空间"
 }

@@ -41,6 +41,22 @@ object PrivateDataPopups {
      *  Data and Privacy still offers it. */
     var legacyPutOff by mutableStateOf(false)
 
+    /** The move's progress popup was hidden ("Hide"): it carries on. */
+    var moveHidden by mutableStateOf(false)
+    /** "Not Now" on Sign In Again / the blocked move, for this run. */
+    var blockedPutOff by mutableStateOf(false)
+    /** Signs in again (OAuth); set by the app. */
+    var signInAgain: (() -> Unit)? = null
+
+    /** Signed in from before OAuth (an app password): private spaces need
+     *  the new sign-in, so nothing syncs (or moves) until then. */
+    private val oldSession: Boolean
+        get() = PrivateSync.account.isNotBlank() && !com.mediaviewer.util.oauth.OAuthSessions.isOAuth(PrivateSync.account) &&
+            PrivateSync.state != PrivateSync.State.READY && PrivateSync.state != PrivateSync.State.CHECKING &&
+            PrivateSync.state != PrivateSync.State.OFF && signInAgain != null
+    private val blocked: Boolean
+        get() = !blockedPutOff && (oldSession || PrivateSync.legacyBlocked && PrivateSync.state == PrivateSync.State.UNAVAILABLE)
+
     private val askLegacy: Boolean
         get() = PrivateSync.state == PrivateSync.State.READY && PrivateSync.legacyWaiting &&
             !legacyPutOff && PrivateSync.legacyMove == null
@@ -48,7 +64,8 @@ object PrivateDataPopups {
     val open: Boolean
         get() = step != null || startingOver ||
             PrivateSync.state == PrivateSync.State.NEEDS_KEY ||
-            (PrivateSync.legacyMove != null && PrivateSync.legacyMove != PrivateSync.Move.MOVING) || askLegacy
+            (PrivateSync.legacyMove != null && (PrivateSync.legacyMove != PrivateSync.Move.MOVING || !moveHidden)) ||
+            askLegacy || blocked
 
     /** Settings → Enable Private Data Encryption. */
     fun toggle(on: Boolean) {
@@ -141,8 +158,17 @@ object PrivateDataPopups {
             } else if (PrivateSync.state == PrivateSync.State.NEEDS_KEY) {
                 UnlockPopup(liquidGlass, tint, backdrop)
             } else when (PrivateSync.legacyMove) {
-                // (The move itself is quick and quiet; only its result shows.)
-                PrivateSync.Move.MOVING -> Unit
+                // (It can take a while with many files: it shows, and can
+                // be hidden while it carries on.)
+                PrivateSync.Move.MOVING -> if (!moveHidden) ConfirmPopup(
+                    title = "Moving Your Private Data…",
+                    message = "",
+                    confirmLabel = "Hide",
+                    liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                    destructive = false, showCancel = false, dismissOnOutsideTap = false,
+                    progress = PrivateSync.moveProgress,
+                    onConfirm = { moveHidden = true }, onDismiss = { moveHidden = true }
+                )
                 PrivateSync.Move.MOVED, PrivateSync.Move.FAILED -> {
                     val ok = PrivateSync.legacyMove == PrivateSync.Move.MOVED
                     ConfirmPopup(
@@ -157,7 +183,26 @@ object PrivateDataPopups {
                         onConfirm = { PrivateSync.legacyMove = null }, onDismiss = { PrivateSync.legacyMove = null }
                     )
                 }
-                null -> if (askLegacy) LegacyKeyPopup(liquidGlass, tint, backdrop)
+                null -> if (blocked) {
+                    if (oldSession) ConfirmPopup(
+                        title = "Sign In Again",
+                        // (Says what waits on it: nothing else would.)
+                        message = "Your private data and Hub sync once you do.",
+                        confirmLabel = "Sign In",
+                        cancelLabel = "Not Now",
+                        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                        destructive = false, dismissOnOutsideTap = false,
+                        onConfirm = { blockedPutOff = true; signInAgain?.invoke() },
+                        onDismiss = { blockedPutOff = true }
+                    ) else ConfirmPopup(
+                        title = "Couldn't Move Your Private Data",
+                        message = "Your PDS doesn't offer private spaces yet",
+                        confirmLabel = "Got It",
+                        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                        destructive = false, showCancel = false, dismissOnOutsideTap = false,
+                        onConfirm = { blockedPutOff = true }, onDismiss = { blockedPutOff = true }
+                    )
+                } else if (askLegacy) LegacyKeyPopup(liquidGlass, tint, backdrop)
             }
         }
     }

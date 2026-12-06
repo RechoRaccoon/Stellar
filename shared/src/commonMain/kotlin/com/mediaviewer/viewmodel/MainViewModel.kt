@@ -10679,6 +10679,12 @@ class MainViewModel(
             launch { setImage(welcomeFollowStellar, bskyRepo.getProfileBasics(bskyToken, official.STELLAR_DID).getOrNull()?.avatarUrl) }
             launch { setImage(welcomeFollowRecho, bskyRepo.getProfileBasics(bskyToken, official.RECHO_HANDLE).getOrNull()?.avatarUrl) }
             launch {
+                // Already in it (from any app): no switch for joining it.
+                if (communities.inRaccoonArmy() == true) {
+                    _welcome.value?.let { cur -> _welcome.value = cur.copy(spaces = cur.spaces.filter { it.key != welcomeJoinRaccoonArmy }) }
+                }
+            }
+            launch {
                 // The space's picture, from its invite (needs this sign-in's
                 // Colibri permission; the row shows its initial without).
                 val (space, code) = com.mediaviewer.repository.Colibri.parseInvite(official.RACCOON_ARMY_INVITE) ?: return@launch
@@ -10889,8 +10895,8 @@ class MainViewModel(
                             return block().getOrNull()
                         }
                         val page: Pair<List<MediaItem>, String?>? = when (src.kind) {
-                            "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts) }
-                            "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, 30, includeReposts = feed.reposts) }
+                            "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
+                            "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
                                 ?.let { (posts, next) -> posts.map { it.second } to next }
                             "hashtag" -> twice { bskyRepo.searchPostsDirect(bskyToken, me, "#" + src.value.removePrefix("#"), c) }
                             // Posts known by their links (a tag's matches, a

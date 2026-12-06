@@ -1402,7 +1402,8 @@ private fun AtProtocolPageContent(
         // card shape in one merged, combined row so they read as one
         // section rather than two.
         // Item (this session): every section below only renders at all when
-        // it actually has something to show — no skeleton placeholders, no
+        // it actually has something to show (Livestreams, nearly always
+        // busy, has placeholders while it loads) — no skeleton placeholders, no
         // invisible empty-slot spacers reserving a row's worth of height for
         // nothing. A quiet Hub (no subscriptions yet, or subscribed
         // accounts with nothing new) just has fewer sections, not blank/
@@ -1411,7 +1412,10 @@ private fun AtProtocolPageContent(
         // a spinner or shimmer first.
         @Composable
         fun LiveSectionContent() {
-            if (combinedLive.isEmpty()) return
+            // While it loads, placeholders the size of the cards hold its
+            // place, so it doesn't pop in and push the rows below down.
+            val placeholders = combinedLive.isEmpty() && blueskyLiveNowLoading
+            if (combinedLive.isEmpty() && !placeholders) return
             // Bug fix (per feedback — too much space above whichever
             // section lands right under Mutuals): tightened from 14dp to
             // 6dp, matching the compact spacing used elsewhere between
@@ -1440,7 +1444,8 @@ private fun AtProtocolPageContent(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(combinedLive.size) { i -> LiveCard(combinedLive[i], liquidGlass, onOpenLivePlayer, onOpenProfile) }
+                if (placeholders) items(3) { LiveCardPlaceholder() }
+                else items(combinedLive.size) { i -> LiveCard(combinedLive[i], liquidGlass, onOpenLivePlayer, onOpenProfile) }
             }
         }
 
@@ -2368,11 +2373,45 @@ internal fun LiveCard(
             AvatarBubble(accountAvatarUrl, bubbleTint, liquidGlass, onClick = { onOpenProfile(author) }, size = 32.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    title.ifBlank { "Live now" }, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp,
+                    title.ifBlank { "Live now" }, color = Color.White, fontSize = LIVE_TITLE_SIZE, lineHeight = LIVE_TITLE_LINE,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(3.dp))
-                Text(accountName, color = DimGray, fontSize = 12.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(accountName, color = DimGray, fontSize = 12.sp, lineHeight = LIVE_NAME_LINE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private val LIVE_TITLE_SIZE = 13.sp
+private val LIVE_TITLE_LINE = 16.sp
+private val LIVE_NAME_LINE = 12.sp
+
+/** [LiveCard] while the row loads: the same picture, icon and two title
+ *  lines and name line, at exactly their sizes and places (the text
+ *  lines' bars sit inside boxes as tall as those lines). */
+@Composable
+internal fun LiveCardPlaceholder(width: Dp = LIVE_CARD_WIDTH) {
+    val thumbShape = RoundedCornerShape(12.dp)
+    val bar = RoundedCornerShape(3.dp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val titleLine = with(density) { LIVE_TITLE_LINE.toDp() }
+    val nameLine = with(density) { LIVE_NAME_LINE.toDp() }
+    Column(Modifier.width(width)) {
+        ShimmerBox(thumbShape, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ShimmerBox(AvatarShape, Modifier.size(32.dp))
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(titleLine), contentAlignment = Alignment.CenterStart) {
+                    ShimmerBox(bar, Modifier.fillMaxWidth(0.95f).height(titleLine * 0.62f))
+                }
+                Box(Modifier.fillMaxWidth().height(titleLine), contentAlignment = Alignment.CenterStart) {
+                    ShimmerBox(bar, Modifier.fillMaxWidth(0.6f).height(titleLine * 0.62f))
+                }
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.fillMaxWidth().height(nameLine), contentAlignment = Alignment.CenterStart) {
+                    ShimmerBox(bar, Modifier.fillMaxWidth(0.4f).height(nameLine * 0.7f))
+                }
             }
         }
     }
