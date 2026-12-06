@@ -2297,5 +2297,6 @@
 "Your private data is incomplete": "개인 데이터가 불완전합니다",
 "Your private data is unreadable": "개인 데이터를 읽을 수 없습니다",
 "Your private data isn't ready yet": "개인 데이터가 아직 준비되지 않았습니다",
-"Your sign-in has expired": "로그인이 만료되었습니다"
+"Your sign-in has expired": "로그인이 만료되었습니다",
+"Sign in again to sync your private data": "개인 데이터를 동기화하려면 다시 로그인하세요"
 }

@@ -2297,5 +2297,6 @@
 "Your private data is incomplete": "Tes données privées sont incomplètes",
 "Your private data is unreadable": "Tes données privées sont illisibles",
 "Your private data isn't ready yet": "Tes données privées ne sont pas encore prêtes",
-"Your sign-in has expired": "Ta connexion a expiré"
+"Your sign-in has expired": "Ta connexion a expiré",
+"Sign in again to sync your private data": "Reconnecte-toi pour synchroniser tes données privées"
 }

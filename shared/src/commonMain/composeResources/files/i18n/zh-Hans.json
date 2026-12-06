@@ -2297,5 +2297,6 @@
 "Your private data is incomplete": "你的私密数据不完整",
 "Your private data is unreadable": "无法读取你的私密数据",
 "Your private data isn't ready yet": "你的私密数据尚未就绪",
-"Your sign-in has expired": "你的登录已过期"
+"Your sign-in has expired": "你的登录已过期",
+"Sign in again to sync your private data": "请重新登录以同步你的私密数据"
 }

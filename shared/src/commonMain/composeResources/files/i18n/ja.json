@@ -2297,5 +2297,6 @@
 "Your private data is incomplete": "プライベートデータが不完全です",
 "Your private data is unreadable": "プライベートデータを読み取れません",
 "Your private data isn't ready yet": "プライベートデータの準備がまだできていません",
-"Your sign-in has expired": "サインインの有効期限が切れました"
+"Your sign-in has expired": "サインインの有効期限が切れました",
+"Sign in again to sync your private data": "プライベートデータを同期するには、もう一度サインインしてください"
 }
