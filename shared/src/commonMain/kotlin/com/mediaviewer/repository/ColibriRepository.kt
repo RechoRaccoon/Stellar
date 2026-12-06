@@ -37,10 +37,16 @@ object Colibri {
     const val APPVIEW_RECORD = "$NS.actor.appview"
     const val CUSTOM_EMOJI = "$NS.richtext.facet#customEmoji"
 
-    /** What Stellar asks for at sign-in to use Colibri: messages and
-     *  membership, and the account part (your list of spaces, and where
-     *  your messages are kept). */
-    const val SCOPE = "include:$NS.permissionMessaging?aud=$PROXY include:$NS.permissionAccount?aud=$PROXY"
+    /** What Stellar asks for at sign-in to use Colibri, and no more:
+     *  Colibri's "messages and membership" set (read and post in spaces
+     *  you're in, join and leave), plus the three account methods
+     *  Communities calls — your list of spaces, and where your messages
+     *  are kept and written. Not Colibri's whole account set (which can
+     *  also change settings or delete the Colibri account). */
+    const val SCOPE = "include:$NS.permissionMessaging?aud=$PROXY " +
+        "rpc:$NS.actor.listCommunities?aud=$PROXY " +
+        "rpc:$NS.polyfill.getStatus?aud=$PROXY " +
+        "rpc:$NS.polyfill.applyWrites?aud=$PROXY"
 
     /** An invite link: https://colibri.social/invite/<code> or
      *  …/invite/<space did>/<code>. (space, code), or null. */
