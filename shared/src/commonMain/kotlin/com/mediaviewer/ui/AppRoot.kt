@@ -730,6 +730,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onLoadLiveFriends         = viewModel::loadLiveFriendsIfNeeded,
             blueskyLiveNow            = blueskyLiveNow,
             blueskyLiveNowLoading     = blueskyLiveNowLoading,
+            onLoadMoreLive            = viewModel::loadMoreLiveNow,
             onLoadBlueskyLiveNow      = viewModel::loadBlueskyLiveNowIfNeeded,
             onOpenLivePlayer          = viewModel::openLivePlayer,
             onEnsureFriends           = viewModel::ensureDmConversationsLoaded,

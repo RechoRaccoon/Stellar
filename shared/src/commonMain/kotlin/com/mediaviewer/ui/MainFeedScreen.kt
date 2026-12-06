@@ -218,6 +218,7 @@ fun MainFeedScreen(
     onLoadLiveFriends: () -> Unit = {},
     blueskyLiveNow: List<com.mediaviewer.model.BlueskyLiveNowStream> = emptyList(),
     blueskyLiveNowLoading: Boolean = false,
+    onLoadMoreLive: () -> Unit = {},
     onLoadBlueskyLiveNow: () -> Unit = {},
     // Item (this session): generic over both Live sources now — see
     // MainViewModel.PlayingLiveStream.
@@ -779,6 +780,7 @@ fun MainFeedScreen(
                     onLoadLiveFriends         = onLoadLiveFriends,
                     blueskyLiveNow            = blueskyLiveNow,
                     blueskyLiveNowLoading     = blueskyLiveNowLoading,
+                    onLoadMoreLive            = onLoadMoreLive,
                     onLoadBlueskyLiveNow      = onLoadBlueskyLiveNow,
                     onOpenLivePlayer          = onOpenLivePlayer,
                     onEnsureFriends           = onEnsureFriends,

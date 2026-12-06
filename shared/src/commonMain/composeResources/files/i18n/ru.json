@@ -2317,6 +2317,8 @@
 "signing in without app passwords": "вход без паролей приложений",
 "private data, synced only to you": "личные данные, синхронизируемые только для вас",
 "Private Spaces": "Приватные пространства",
+"Your old private data is safe where it was. Stellar will try again later.": "Ваши старые личные данные в сохранности там, где были. Stellar попробует снова позже.",
+"Your PDS asked Stellar to slow down": "Ваш PDS попросил Stellar замедлиться",
 "Communities": "Сообщества",
 "Join The Raccoon Army": "Вступить в The Raccoon Army",
 "Invite link": "Ссылка-приглашение",

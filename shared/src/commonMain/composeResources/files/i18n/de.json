@@ -2317,6 +2317,8 @@
 "signing in without app passwords": "Anmelden ohne App-Passwörter",
 "private data, synced only to you": "private Daten, nur für dich synchronisiert",
 "Private Spaces": "Private Bereiche",
+"Your old private data is safe where it was. Stellar will try again later.": "Deine alten privaten Daten sind sicher, wo sie waren. Stellar versucht es später erneut.",
+"Your PDS asked Stellar to slow down": "Dein PDS hat Stellar gebeten, langsamer zu machen",
 "Communities": "Communitys",
 "Join The Raccoon Army": "The Raccoon Army beitreten",
 "Invite link": "Einladungslink",

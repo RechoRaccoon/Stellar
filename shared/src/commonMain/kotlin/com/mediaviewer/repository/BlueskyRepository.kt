@@ -1554,6 +1554,19 @@ class BlueskyRepository {
      *  Wrapped per-batch and per-item in runCatching, per this file's
      *  established defensive-parsing pattern, so one bad batch/account can't
      *  take the others down with it. */
+    /** [dids]' current profile pictures and names (25 a request, in
+     *  parallel); accounts that can't be read are left out. */
+    suspend fun getAuthorInfos(token: String, dids: List<String>): Map<String, AuthorInfo> = coroutineScope {
+        dids.distinct().chunked(25).map { batch ->
+            async {
+                val resp = runCatching { retryOnce { api.getProfiles("Bearer $token", batch) } }.getOrNull()
+                resp?.takeIf { it.isSuccessful }?.body()?.profiles.orEmpty().map {
+                    it.did to AuthorInfo(did = it.did, handle = it.handle, displayName = it.displayName?.takeIf { n -> n.isNotBlank() } ?: it.handle, avatarUrl = it.avatar)
+                }
+            }
+        }.awaitAll().flatten().toMap()
+    }
+
     suspend fun getLiveNowStreams(token: String, dids: List<String>): Result<List<BlueskyLiveNowStream>> = runCatching {
         coroutineScope {
             dids.distinct().chunked(25).map { batch ->
@@ -5085,7 +5098,20 @@ class BlueskyRepository {
     /** Uploads already-encrypted bytes; the blob, as a record holds it. */
     suspend fun syncUploadBlob(token: String, bytes: ByteArray): Map<String, Any> = withContext(ioDispatcher) {
         val mime = "application/octet-stream"
-        val up = api.uploadBlob("Bearer $token", mime, bytes.toRequestBody(mime.toMediaType()))
+        // Too many uploads too fast (429): wait as long as the PDS asks (or
+        // a growing while) and try again, a few times, before giving up.
+        var up = api.uploadBlob("Bearer $token", mime, bytes.toRequestBody(mime.toMediaType()))
+        var tries = 0
+        while (up.code() == 429 && tries < 4) {
+            tries++
+            val now = com.mediaviewer.platform.currentTimeMillis()
+            val reset = up.headers()["ratelimit-reset"]?.toLongOrNull()?.let { it * 1000L - now }
+            val after = up.headers()["retry-after"]?.toLongOrNull()?.let { it * 1000L }
+            val wait = (after ?: reset ?: (2_000L shl tries)).coerceIn(1_000L, 60_000L)
+            delay(wait)
+            up = api.uploadBlob("Bearer $token", mime, bytes.toRequestBody(mime.toMediaType()))
+        }
+        if (up.code() == 429) throw com.mediaviewer.util.PrivateSync.RateLimited()
         val blob = up.body()?.blob ?: error("Sync upload ${up.code()}: ${errorBodyText(up).take(120)}")
         mapOf(
             "\$type" to "blob",

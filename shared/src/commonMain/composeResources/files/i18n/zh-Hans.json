@@ -2317,6 +2317,8 @@
 "signing in without app passwords": "无需应用密码即可登录",
 "private data, synced only to you": "仅同步给你的私人数据",
 "Private Spaces": "私人空间",
+"Your old private data is safe where it was. Stellar will try again later.": "你的旧私人数据仍安全地保存在原处。Stellar 稍后会再试。",
+"Your PDS asked Stellar to slow down": "你的 PDS 要求 Stellar 放慢速度",
 "Communities": "社区",
 "Join The Raccoon Army": "加入 The Raccoon Army",
 "Invite link": "邀请链接",

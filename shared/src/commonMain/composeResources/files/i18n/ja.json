@@ -2317,6 +2317,8 @@
 "signing in without app passwords": "アプリパスワードなしでのサインイン",
 "private data, synced only to you": "あなただけに同期されるプライベートデータ",
 "Private Spaces": "プライベートスペース",
+"Your old private data is safe where it was. Stellar will try again later.": "以前のプライベートデータは元の場所に安全に残っています。Stellar があとで再試行します。",
+"Your PDS asked Stellar to slow down": "PDS から Stellar に速度を落とすよう求められました",
 "Communities": "コミュニティ",
 "Join The Raccoon Army": "The Raccoon Army に参加",
 "Invite link": "招待リンク",
