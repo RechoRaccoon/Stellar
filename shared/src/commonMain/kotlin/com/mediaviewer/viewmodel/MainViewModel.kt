@@ -3911,14 +3911,10 @@ class MainViewModel(
             if (!e621User.isNullOrBlank() && !e621Key.isNullOrBlank()) {
                 e621Username = e621User; e621ApiKey = e621Key; _e621LoggedIn.value = true
             }
-            if (!accessJwt.isNullOrBlank() && did != null && handle != null && !com.mediaviewer.util.oauth.OAuthSessions.isOAuth(did)) {
-                // Signed in with an app password or the old password sign-in:
-                // those can't reach Spaces (private data), so this version
-                // asks once to sign in again, the new way. Nothing on the
-                // device is lost; the login page has the handle filled in.
-                prefs.clearBskySession()
-                com.mediaviewer.util.LoginFlow.prefillHandle = handle
-            } else if (!accessJwt.isNullOrBlank() && did != null && handle != null) {
+            // (A session from before OAuth, an app password's, keeps working
+            // for everything but private spaces: Data and Privacy offers to
+            // sign in again for those. Nobody is signed out by the update.)
+            if (!accessJwt.isNullOrBlank() && did != null && handle != null) {
                 // (An account on its own PDS talks to that server.)
                 bskyRepo.updateServiceUrl(com.mediaviewer.util.BskyServices.urlFor(did))
                 bskyToken = accessJwt; bskyRefreshToken = refreshJwt ?: ""
@@ -4234,12 +4230,6 @@ class MainViewModel(
 
     private fun switchBskyAccountInternal(target: StoredBskyAccount, keepOutgoing: Boolean) {
         if (_accountSwitching.value) return
-        // An account still on an old password session signs in again first
-        // (its own server's page); it's switched to when that's done.
-        if (!com.mediaviewer.util.oauth.OAuthSessions.isOAuth(target.did)) {
-            loginBluesky(target.handle)
-            return
-        }
         _accountSwitching.value = true
         viewModelScope.launch {
             // Refresh the target's session first: its access token has been

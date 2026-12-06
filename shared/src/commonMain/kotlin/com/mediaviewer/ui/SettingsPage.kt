@@ -1393,7 +1393,7 @@ internal fun SettingsPageContent(
             // check for updates (the web), a bubble naming the version.
             if (com.mediaviewer.util.PlatformUpdater.checks) UpdatesBubble(liquidGlass, tint, backdrop)
             else VersionBubble(liquidGlass, tint, backdrop)
-            if (bskyLoggedIn) PrivateSyncBubble(liquidGlass, tint, backdrop)
+            if (bskyLoggedIn) PrivateSyncBubble(liquidGlass, tint, backdrop, onSignInAgain = { onLoginBluesky(bskyHandle, "") })
             if (bskyLoggedIn) {
                 ActionBubble(
                     label = "Blocked Accounts",
@@ -2928,7 +2928,7 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
  *  sessions can read it); this seals it with a key of your own on top.
  *  The key popups and the wait are PrivateDataPopups'. */
 @Composable
-private fun PrivateSyncBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
+private fun PrivateSyncBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onSignInAgain: () -> Unit) {
     val sync = com.mediaviewer.util.PrivateSync
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     var reveal by remember { mutableStateOf(false) }
@@ -2943,9 +2943,19 @@ private fun PrivateSyncBubble(liquidGlass: Boolean, tint: Color, backdrop: Glass
         com.mediaviewer.util.PrivateSync.State.NEEDS_KEY -> "Waiting for your encryption key"
         com.mediaviewer.util.PrivateSync.State.OFF -> null
     }
+    // Signed in from before OAuth (an app password): private spaces need
+    // the new sign-in, once.
+    val oldSession = sync.account.isNotBlank() && !com.mediaviewer.util.oauth.OAuthSessions.isOAuth(sync.account)
     SettingsBubble(liquidGlass, tint, backdrop) {
+        if (oldSession) {
+            BubbleRow {
+                RowLabel("Private Data Sync", Modifier.weight(1f), sub = "Sign in again to sync your private data")
+                PillButton("Sign In", onSignInAgain)
+            }
+            BubbleDivider()
+        }
         BubbleRow {
-            RowLabel("Enable Private Data Encryption", Modifier.weight(1f), sub = status)
+            RowLabel("Enable Private Data Encryption", Modifier.weight(1f), sub = status.takeIf { !oldSession })
             CompactSwitch(sync.encrypted, ready && !sync.syncing && PrivateDataPopups.step == null) { PrivateDataPopups.toggle(it) }
         }
         if (ready && sync.encrypted) {

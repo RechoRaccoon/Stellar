@@ -183,6 +183,8 @@ object PrivateSync {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Mutex()
     private var did = ""
+    /** The account being synced ("" when none). */
+    val account: String get() = did
     /** The data key while the space is sealed (null = plain). */
     private var dek: ByteArray? = null
     private var loop: Job? = null

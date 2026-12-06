@@ -100,6 +100,8 @@ fun LoginScreen(
     var picked by remember { mutableStateOf<com.mediaviewer.util.LoginTypeahead.Account?>(null) }
     var suggestions by remember { mutableStateOf<List<com.mediaviewer.util.LoginTypeahead.Account>>(emptyList()) }
     var handleFocused by remember { mutableStateOf(false) }
+    // Suggestions tapped away from stay away until the handle changes.
+    var dismissedQuery by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
     val tap = rememberHapticTap()
     val scope = rememberCoroutineScope()
@@ -130,7 +132,7 @@ fun LoginScreen(
     // Matching accounts while a handle is being typed.
     LaunchedEffect(handle, handleFocused) {
         val q = handle.trim().removePrefix("@")
-        if (!handleFocused || q.length < 2 || picked?.handle.equals(q, ignoreCase = true)) { suggestions = emptyList(); return@LaunchedEffect }
+        if (!handleFocused || q.length < 2 || q == dismissedQuery || picked?.handle.equals(q, ignoreCase = true)) { suggestions = emptyList(); return@LaunchedEffect }
         kotlinx.coroutines.delay(160)
         suggestions = com.mediaviewer.util.LoginTypeahead.search(q)
     }
@@ -273,7 +275,10 @@ fun LoginScreen(
                                 leading = shown?.avatar?.let { url -> { LoginAvatar(url, 22.dp) } }
                             )
                             if (suggestions.isNotEmpty()) {
-                                LoginSuggestions(suggestions, fieldWidth) { account ->
+                                LoginSuggestions(suggestions, fieldWidth, onDismiss = {
+                                    dismissedQuery = handle.trim().removePrefix("@")
+                                    suggestions = emptyList()
+                                }) { account ->
                                     tap()
                                     picked = account
                                     handle = account.handle
@@ -683,9 +688,11 @@ private fun LoginAvatar(url: String, size: androidx.compose.ui.unit.Dp) {
 private fun LoginSuggestions(
     accounts: List<com.mediaviewer.util.LoginTypeahead.Account>,
     width: androidx.compose.ui.unit.Dp,
+    onDismiss: () -> Unit,
     onPick: (com.mediaviewer.util.LoginTypeahead.Account) -> Unit
 ) {
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
+    // (A clear gap above the field, so the list never covers any of it.)
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
     val position = remember(gap) {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
@@ -701,8 +708,10 @@ private fun LoginSuggestions(
     val shape = RoundedCornerShape(20.dp)
     androidx.compose.ui.window.Popup(
         popupPositionProvider = position,
-        // (Not focusable: typing carries on in the field underneath.)
-        properties = androidx.compose.ui.window.PopupProperties(focusable = false)
+        // (Not focusable: typing carries on in the field underneath. A tap
+        // anywhere else puts the list away.)
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = false, dismissOnClickOutside = true)
     ) {
         run {
             Column(
