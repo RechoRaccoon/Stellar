@@ -10889,8 +10889,8 @@ class MainViewModel(
                             return block().getOrNull()
                         }
                         val page: Pair<List<MediaItem>, String?>? = when (src.kind) {
-                            "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts) }
-                            "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, 30, includeReposts = feed.reposts) }
+                            "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
+                            "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
                                 ?.let { (posts, next) -> posts.map { it.second } to next }
                             "hashtag" -> twice { bskyRepo.searchPostsDirect(bskyToken, me, "#" + src.value.removePrefix("#"), c) }
                             // Posts known by their links (a tag's matches, a

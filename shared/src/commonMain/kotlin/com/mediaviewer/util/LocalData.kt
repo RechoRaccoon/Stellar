@@ -164,6 +164,9 @@ data class LocalFeed(
     /** Also what the accounts it reads from (its accounts, and its lists'
      *  members) have reposted, in with its posts. */
     val reposts: Boolean = false,
+    /** Also the quote posts its accounts made, shown as quotes (their
+     *  words with the post they quote). */
+    val quotes: Boolean = false,
     /** Also whoever it reads from that is live right now (Streamplace, or a
      *  Twitch/YouTube \"Live Now\" badge) — a row of livestream cards under
      *  its posts. Off unless asked for. */
@@ -178,7 +181,7 @@ data class LocalFeed(
     val uri: String get() = LocalData.LOCAL_FEED_PREFIX + id
 
     /** Any kind of post at all (a feed can be just blogs and reviews). */
-    val showsPosts: Boolean get() = textPosts || images || horizontalVideos || verticalVideos || polls || reposts
+    val showsPosts: Boolean get() = textPosts || images || horizontalVideos || verticalVideos || polls || reposts || quotes
 
     /** Whether [item] is one of the kinds of posts this feed shows. */
     fun keeps(item: com.mediaviewer.model.MediaItem): Boolean {
@@ -188,6 +191,9 @@ data class LocalFeed(
             item.isVideo -> if (item.isHorizontalVideo) horizontalVideos else verticalVideos
             else -> images
         }
+        // (Quotes are only read in when asked for; off, those that come in
+        // another way, a tag's or a folder's, keep following the kinds.)
+        if (item.quoted != null && item.repostedAt == null && quotes) return true
         // A repost follows the kinds that are on too; with none of them on
         // (a feed of just Reposts) every kind of repost is kept.
         if (item.repostedAt != null) return reposts && (kindOn || !(textPosts || images || horizontalVideos || verticalVideos || polls))

@@ -264,6 +264,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         com.mediaviewer.ui.SelfProfileColors.did = selfProfile?.author?.did ?: bskyDid.takeIf { it.isNotBlank() }
         com.mediaviewer.ui.SelfProfileColors.loaded = selfProfile != null
     }
+    // Private data's "Sign In Again" popup signs in the same way Settings does.
+    LaunchedEffect(Unit) { PrivateDataPopups.signInAgain = { viewModel.loginBluesky(viewModel.bskyHandle) } }
     // Lets profile colors look up an account's banner when only its DID
     // and avatar are known (blog/review cards) — see ProfileColorStore.
     LaunchedEffect(Unit) {
