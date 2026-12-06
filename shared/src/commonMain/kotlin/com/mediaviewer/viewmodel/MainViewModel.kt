@@ -710,13 +710,29 @@ class MainViewModel(
     private val _profileOverlay = ProfileOverlayFlow(MutableStateFlow(null))
 
     /** Profiles kept open under the one showing (see openProfile). */
-    private val PROFILE_CHAIN_MAX = 8
+    private val PROFILE_CHAIN_MAX = 20
+    /** How many of those stay exactly as they were; deeper ones are kept
+     *  light (see [lightened]). */
+    private val PROFILE_CHAIN_FULL = 3
 
-    /** This profile with at most [depth] of the profiles under it. */
-    private fun ProfileOverlayState.keepingParents(depth: Int): ProfileOverlayState {
-        val p = parent ?: return this
-        return if (depth <= 0) copy(parent = null) else copy(parent = p.keepingParents(depth - 1))
+    /** This profile with at most [depth] of the profiles under it; those
+     *  past [PROFILE_CHAIN_FULL] levels down are [lightened]. */
+    private fun ProfileOverlayState.keepingParents(depth: Int, level: Int = 0): ProfileOverlayState {
+        val self = if (level > PROFILE_CHAIN_FULL) lightened() else this
+        val p = parent ?: return self
+        return if (depth <= 0) self.copy(parent = null) else self.copy(parent = p.keepingParents(depth - 1, level + 1))
     }
+
+    /** A profile further back in the chain, kept light: the tab you were on
+     *  stays whole (so going back lands exactly where you were), the others
+     *  keep only their first posts and load again when opened (as a tab
+     *  seeded from the cache does). */
+    private fun ProfileOverlayState.lightened(): ProfileOverlayState = copy(
+        tabStates = tabStates.mapValues { (tab, st) ->
+            if (tab == selectedTab || st.items.size <= 30 || st.loading) st
+            else st.copy(items = st.items.take(30), cursor = null, fromCache = true)
+        }
+    )
     val profileOverlay: StateFlow<ProfileOverlayState?> = _profileOverlay
 
     // ── Own profile preview (for the Settings "Profile" button) ────────────────
@@ -1743,6 +1759,8 @@ class MainViewModel(
     }
 
     fun openVrmMode() {
+        // Off unless Dev Tools → Enable Camera/VRM Features is on.
+        if (!com.mediaviewer.util.UiToggles.devCameraVrm) return
         closeAllPagesForCapture(keepComposer = false)
         // Opened from the posting page's notch bubble: VRM mode replaces the
         // posting page rather than stacking on top of it (a capture taken in
@@ -1760,6 +1778,7 @@ class MainViewModel(
     val cameraModeOpen: StateFlow<Boolean> = _cameraModeOpen
     private var cameraOpenedFromComposer = false
     fun openCameraMode() {
+        if (!com.mediaviewer.util.UiToggles.devCameraVrm) return
         cameraOpenedFromComposer = _composePostOpen.value
         closeAllPagesForCapture(keepComposer = cameraOpenedFromComposer)
         _cameraModeOpen.value = true
@@ -2227,12 +2246,9 @@ class MainViewModel(
         } else if (_searchState.value.query.isNotBlank()) runSearch(_searchState.value.query)
     }
 
-    /** Search › All: what's typed, without searching yet (All searches
-     *  every kind at once, so only when the search key is pressed). */
-    fun setSearchQueryText(query: String) {
-        if (query.isBlank()) { runSearch(query); return }
-        _searchState.value = _searchState.value.copy(query = query)
-    }
+    /** Search › All: searches as you type, like the other tabs (see
+     *  runSearch's short pause between keystrokes). */
+    fun setSearchQueryText(query: String) = runSearch(query)
 
     fun runSearch(query: String) {
         searchJob?.cancel()
@@ -2246,6 +2262,12 @@ class MainViewModel(
         }
         val filter = _searchState.value.filter
         searchJob = viewModelScope.launch(ioDispatcher) {
+            // Searches as you type: a moment's pause after each character
+            // first, so a quickly typed word doesn't send a search for
+            // every letter (each new character cancels the one before).
+            // All asks for every kind at once, so it waits a little longer.
+            // The last results stay up meanwhile instead of a spinner.
+            delay(if (filter == SearchFilter.ALL) 250 else 150)
             _searchState.value = _searchState.value.copy(loading = true)
             when (filter) {
                 // Every kind at once, each a few results (they fill the

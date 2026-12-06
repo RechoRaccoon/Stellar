@@ -147,6 +147,10 @@ internal fun headerColorFor(tint: Color): Color {
     return Color(com.mediaviewer.ui.compat.PlatformColor.HSVToColor(hsv))
 }
 
+/** Hands out each Settings section's place in line (see CollapsibleSection). */
+private class SectionStagger { var next = 0 }
+private val LocalSectionStagger = androidx.compose.runtime.staticCompositionLocalOf<SectionStagger?> { null }
+
 /**
  * One settings category: its title, an arrow beside it that folds the
  * whole category away (remembered — see UiToggles.collapsedSettingsSections),
@@ -190,7 +194,18 @@ private fun CollapsibleSection(
                 )
             }
         }
-        AnimatedVisibility(
+        // Opening Settings built every open section at once, in one frame —
+        // the lag on opening it. The first two are built straight away; each
+        // one after that a frame later than the one before (they're below
+        // the fold by then, and filled in before they can be scrolled to).
+        val stagger = LocalSectionStagger.current
+        val order = remember { stagger?.let { it.next++ } ?: 0 }
+        var ready by remember { mutableStateOf(order < 2) }
+        if (!ready) LaunchedEffect(Unit) {
+            repeat(order - 1) { androidx.compose.runtime.withFrameNanos { } }
+            ready = true
+        }
+        if (ready) AnimatedVisibility(
             visible = !collapsed,
             enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
@@ -713,7 +728,8 @@ internal fun SettingsPageContent(
     val tint = dominantColor
     val anyLoggedIn = bskyLoggedIn || e621LoggedIn
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides headerColorFor(tint)) {
+    val sectionStagger = remember { SectionStagger() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides headerColorFor(tint), LocalSectionStagger provides sectionStagger) {
     SettingsColumns(
         // (Landscape: two sections side by side — see SettingsColumns.)
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
@@ -1644,6 +1660,11 @@ internal fun SettingsPageContent(
                 ToggleBubble(
                     "FPS Overlay", com.mediaviewer.util.UiToggles.debugOverlay,
                     { com.mediaviewer.util.UiToggles.updateDebugOverlay(it) }, liquidGlass, tint, backdrop
+                )
+                // The Camera and VRM pages (the button around the camera notch).
+                ToggleBubble(
+                    "Enable Camera/VRM Features", com.mediaviewer.util.UiToggles.devCameraVrm,
+                    { com.mediaviewer.util.UiToggles.updateDevCameraVrm(it) }, liquidGlass, tint, backdrop
                 )
                 // Glass Theme + its Background/Outline dials + the highlight toggle
                 // share one bubble; none of the rows inside draws its own outline.

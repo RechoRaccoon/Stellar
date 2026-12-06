@@ -982,7 +982,10 @@ private fun AtProtocolPageContent(
     // At the very bottom of the Hub, a further swipe up returns to the
     // Timeline/Explore page you came from — but only a swipe that *starts*
     // at the bottom, so scrolling down to the end never overshoots into it.
-    val hubScroll = rememberScrollState()
+    // A lazy list: only the rows on screen are laid out and drawn. It used to
+    // be one tall scrolling column, so every row (and every picture in it)
+    // was built and kept up to date even far off screen — the Hub's lag.
+    val hubScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val latestSwipeBack by rememberUpdatedState(onSwipeBackToFeed)
     val swipeView = rememberPlatformView()
         // Settings → Customize Hub decides which rows show, and in what
@@ -1709,7 +1712,7 @@ private fun AtProtocolPageContent(
         }
     }
     Box(Modifier.weight(1f).fillMaxHeight()) {
-    Column(
+    androidx.compose.foundation.lazy.LazyColumn(
         Modifier
             .fillMaxSize()
             .clipToBounds()
@@ -1737,14 +1740,27 @@ private fun AtProtocolPageContent(
                         }
                     }
                 }
-            }
-            .verticalScroll(hubScroll)
-            .padding(bottom = 16.dp)
+            },
+        state = hubScroll,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)
     ) {
         // Livestreams is its own row in Customize Hub now (it only shows
         // while someone you follow is live).
-        var scanShown = false
-        com.mediaviewer.util.HubLayout.rows.filter { it.enabled }.forEach { row ->
+        val enabledRows = com.mediaviewer.util.HubLayout.rows.filter { it.enabled }
+        // The scan's intro bubble stands in for the first Blogs/Reviews row.
+        val scanRowId = if (showScanIntro) enabledRows.firstOrNull {
+            it.id == com.mediaviewer.util.HubLayout.BLOGS || it.id == com.mediaviewer.util.HubLayout.REVIEWS
+        }?.id else null
+        // Keyed by each row's own id, so a row scrolled off screen and back
+        // keeps its sideways position (saved by the list) even after rows
+        // are turned on or off; a repeated id gets a count so no two rows
+        // ever share a key.
+        val rowKeys = run {
+            val seen = HashMap<String, Int>()
+            enabledRows.map { r -> val n = seen.getOrElse(r.id) { 0 }; seen[r.id] = n + 1; if (n == 0) r.id else "${r.id}#$n" }
+        }
+        items(enabledRows.size, key = { i -> rowKeys[i] }) { i ->
+            val row = enabledRows[i]
             when (row.id) {
                 // (Landscape: these two are in the side list.)
                 com.mediaviewer.util.HubLayout.FEEDS -> if (!hubSidebar) FeedsSection()
@@ -1753,8 +1769,7 @@ private fun AtProtocolPageContent(
                 com.mediaviewer.util.HubLayout.LIVESTREAMS -> LiveSectionContent()
                 com.mediaviewer.util.HubLayout.BLOGS, com.mediaviewer.util.HubLayout.REVIEWS -> {
                     if (showScanIntro) {
-                        if (!scanShown) {
-                            scanShown = true
+                        if (row.id == scanRowId) {
                             ReviewsBlogsScanIntroBubble(
                                 followerScanState, liquidGlass, dominantColor, backdrop, onStartFollowerScan,
                                 followsCount = selfProfile?.followsCount ?: 0,
@@ -1818,7 +1833,7 @@ private fun AtProtocolPageContent(
         //
         // Gated behind FeatureFlags.LIVE_LINK_ENABLED — hidden for now,
         // left in place to pick back up later.
-        if (com.mediaviewer.util.FeatureFlags.LIVE_LINK_ENABLED) {
+        if (com.mediaviewer.util.FeatureFlags.LIVE_LINK_ENABLED) item(key = "live_link") {
         val hasTwitchLink = !liveTwitchUrl.isNullOrBlank()
         val hasYoutubeLink = !liveYoutubeUrl.isNullOrBlank()
         if (hasTwitchLink || hasYoutubeLink) {
@@ -1869,8 +1884,10 @@ private fun AtProtocolPageContent(
             }
         }
         }
-        Spacer(Modifier.height(8.dp))
-        CustomizeHubButton()
+        item(key = "customize_hub") {
+            Spacer(Modifier.height(8.dp))
+            CustomizeHubButton()
+        }
     }
     } // Box (the rows, or Customize Hub)
     } // Row (landscape side list + the rows)

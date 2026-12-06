@@ -115,6 +115,27 @@ private val SWIPE_ANIM = tween<IntOffset>(200, easing = FastOutSlowInEasing)
 private const val VIDEO_UI_ZOOM_EPSILON = 1.001f
 private val FADE_ANIM  = tween<Float>(150)
 
+/**
+ * The fade of a swipe between posts (or pictures), drawn the cheap way.
+ * AnimatedContent's own fadeIn/fadeOut drew each whole full-screen post into
+ * an off-screen copy first, every frame, for both posts — the main cost of a
+ * swipe. Here the same fade is applied to each thing as it's drawn
+ * (ModulateAlpha), with no copies. Off ([enabled] false) when the swipe
+ * itself doesn't animate.
+ */
+@OptIn(ExperimentalAnimationApi::class)
+@Composable
+private fun androidx.compose.animation.AnimatedVisibilityScope.swipeFade(enabled: Boolean): Modifier {
+    if (!enabled) return Modifier
+    val alpha by transition.animateFloat(transitionSpec = { FADE_ANIM }, label = "swipeFade") {
+        if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f
+    }
+    return Modifier.graphicsLayer {
+        this.alpha = alpha
+        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+    }
+}
+
 private enum class QuickAction { TOP, TOP_RIGHT, RIGHT, BOTTOM_RIGHT, BOTTOM, BOTTOM_LEFT, LEFT, TOP_LEFT }
 
 private fun getHoveredAction(pos: Offset, center: Offset): QuickAction? {
@@ -968,16 +989,17 @@ private fun LandscapeMediaView(
                     if (reducedAnimations || navDirection == 0) EnterTransition.None togetherWith ExitTransition.None
                     else {
                         val dir = if (targetState > initialState) 1 else -1
-                        (slideInHorizontally(SWIPE_ANIM) { it * dir } + fadeIn(FADE_ANIM)) togetherWith
-                        (slideOutHorizontally(SWIPE_ANIM) { -it * dir } + fadeOut(FADE_ANIM))
+                        slideInHorizontally(SWIPE_ANIM) { it * dir } togetherWith
+                        slideOutHorizontally(SWIPE_ANIM) { -it * dir }
                     }
                 },
                 label = "landscape"
             ) { idx ->
                 val item = mediaItems.getOrNull(idx) ?: return@AnimatedContent
                 var dx by remember { mutableFloatStateOf(0f) }
+                val fade = swipeFade(!reducedAnimations && navDirection != 0)
                 Box(
-                    Modifier.fillMaxSize()
+                    Modifier.fillMaxSize().then(fade)
                         .pointerInput(idx) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
@@ -1128,6 +1150,12 @@ private fun FeedView(
             .filter { it.isVideo && !it.isBlocked }
             .mapNotNull { it.videoPlaylistUrl }
         FeedVideos.preload(context, videoWindow)
+        // The rest waits until the swipe's slide has finished: decoding
+        // pictures and working out colours right as it starts competed with
+        // the animation for the same frames (on the web, the same and only
+        // thread), which is what made swipes stutter. Swiping on again
+        // before then cancels it — that post's work is simply skipped.
+        delay(260)
         // Images: this post and the next few — every image of a multi-image
         // post (grid thumbnails and the full-size versions the viewer
         // opens), not just the first.
@@ -1138,7 +1166,10 @@ private fun FeedView(
             val item = mediaItems.getOrNull(currentIndex + ahead) ?: return@forEach
             val urls = buildList {
                 if (item.mediaGroup.size > 1) item.mediaGroup.forEach { g -> add(g.thumbUrl); if (ahead <= 1) add(g.mediaUrl) }
-                else { if (!item.isVideo) add(item.mediaUrl); add(item.thumbUrl) }
+                // (A picture's thumbnail isn't needed once its full version
+                // is in memory — see PostContent; a video's is its poster.)
+                else if (item.isVideo || item.mediaUrl.isBlank()) add(item.thumbUrl)
+                else add(item.mediaUrl)
             }
             urls.filter { it.isNotBlank() }.distinct().forEach { url ->
                 imageLoader.enqueue(ImageRequest.Builder(context.coilContext).data(url).build())
@@ -1172,8 +1203,10 @@ private fun FeedView(
     DisposableEffect(Unit) { onDispose { FeedVideos.releaseIdle() } }
 
     Box(
-        Modifier.fillMaxSize().background(OledBlack)
-
+        Modifier.fillMaxSize()
+            // Not drawn while a full-screen page covers it (see PageCover).
+            .drawWithContent { if (!PageCover.covered) drawContent() }
+            .background(OledBlack)
     ) {
         if (isLoading && currentItem == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 1.5.dp)
@@ -1184,13 +1217,14 @@ private fun FeedView(
                     if (reducedAnimations || navDirection == 0) EnterTransition.None togetherWith ExitTransition.None
                     else {
                         val dir = if (targetState > initialState) 1 else -1
-                        (slideInHorizontally(SWIPE_ANIM) { it * dir } + fadeIn(FADE_ANIM)) togetherWith
-                        (slideOutHorizontally(SWIPE_ANIM) { -it * dir } + fadeOut(FADE_ANIM))
+                        slideInHorizontally(SWIPE_ANIM) { it * dir } togetherWith
+                        slideOutHorizontally(SWIPE_ANIM) { -it * dir }
                     }
                 },
                 label = "post"
             ) { idx ->
                 val item = (mediaItems.getOrNull(idx) ?: return@AnimatedContent).forTimeline()
+                Box(swipeFade(!reducedAnimations && navDirection != 0)) {
                 PostContent(
                     item             = item,
                     isCurrent        = idx == currentIndex,
@@ -1247,6 +1281,7 @@ private fun FeedView(
                     externallyPaused       = externallyPaused,
                     hateFunBlurNsfw        = hateFunBlurNsfw
                 )
+                }
             }
         }
     }
@@ -1967,8 +2002,8 @@ private fun PostContent(
                         if (reducedAnimations) EnterTransition.None togetherWith ExitTransition.None
                         else {
                             val dir = if (targetState > initialState) 1 else -1
-                            (slideInHorizontally(SWIPE_ANIM) { it * dir } + fadeIn(FADE_ANIM)) togetherWith
-                            (slideOutHorizontally(SWIPE_ANIM) { -it * dir } + fadeOut(FADE_ANIM))
+                            slideInHorizontally(SWIPE_ANIM) { it * dir } togetherWith
+                            slideOutHorizontally(SWIPE_ANIM) { -it * dir }
                         }
                     },
                     label = "subImage"
@@ -1977,18 +2012,39 @@ private fun PostContent(
                     val displayThumb = currentImage?.thumbUrl ?: item.thumbUrl
                     val displayFull  = currentImage?.mediaUrl ?: item.mediaUrl
                     val displayAlt   = currentImage?.altText ?: item.altText
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        AsyncImage(model = displayThumb.ifBlank { displayFull }, contentDescription = null,
-                            contentScale = ContentScale.Fit, modifier = mediaModifier)
+                    Box(Modifier.fillMaxSize().then(swipeFade(!reducedAnimations)), contentAlignment = Alignment.Center) {
+                        val isGif = displayFull.substringBefore('?').endsWith(".gif", ignoreCase = true)
+                        val hasFull = !isGif && displayFull != displayThumb && displayFull.isNotBlank()
+                        // The thumbnail only stands in until the full picture
+                        // is there: not at all when the full one is already in
+                        // memory (preloaded), and gone once it has faded in.
+                        // Both used to be decoded and drawn, every frame, for
+                        // as long as the post was open.
+                        val coilContext = coil3.compose.LocalPlatformContext.current
+                        val fullInMemory = remember(displayFull) {
+                            hasFull && runCatching {
+                                coil3.SingletonImageLoader.get(coilContext).memoryCache?.keys?.any { it.key == displayFull } == true
+                            }.getOrDefault(false)
+                        }
+                        var fullShown by remember(displayFull) { mutableStateOf(fullInMemory) }
+                        var fullLoaded by remember(displayFull) { mutableStateOf(false) }
+                        LaunchedEffect(fullLoaded) {
+                            if (fullLoaded) { kotlinx.coroutines.delay(450); fullShown = true }
+                        }
+                        if (!hasFull || !fullShown) {
+                            AsyncImage(model = displayThumb.ifBlank { displayFull }, contentDescription = null,
+                                contentScale = ContentScale.Fit, modifier = mediaModifier)
+                        }
                         // A GIF (a GIF link no video service has an MP4 of)
                         // moves, looping, over its still.
-                        if (displayFull.substringBefore('?').endsWith(".gif", ignoreCase = true)) {
+                        if (isGif) {
                             AnimatedGifImage(displayFull, displayAlt.ifBlank { null }, mediaModifier, ContentScale.Fit)
-                        } else if (displayFull != displayThumb && displayFull.isNotBlank()) {
+                        } else if (hasFull) {
                             AsyncImage(
-                                model = ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(displayFull).crossfade(true).build(),
+                                model = ImageRequest.Builder(coilContext).data(displayFull).crossfade(true).build(),
                                 contentDescription = displayAlt.ifBlank { null },
-                                contentScale = ContentScale.Fit, modifier = mediaModifier
+                                contentScale = ContentScale.Fit, modifier = mediaModifier,
+                                onSuccess = { fullLoaded = true }
                             )
                         }
                     }
@@ -2444,9 +2500,9 @@ private fun PostContent(
                 anchorSize = repostButtonSize,
                 containerRootOrigin = postBoxRootOrigin,
                 actions = listOf(
-                    BubbleAction("Quote Repost", icon = Icons.Default.FormatQuote, iconTint = if (item.isQuoteReposted) vividAccent(dominantColor) else null) { onQuoteRepost() },
                     BubbleAction(if (item.isReposted) "Undo Repost" else "Repost", icon = Icons.Default.Repeat,
-                        iconTint = if (item.isReposted) vividAccent(dominantColor) else null) { onToggleRepost() }
+                        iconTint = if (item.isReposted) vividAccent(dominantColor) else null) { onToggleRepost() },
+                    BubbleAction("Quote Repost", icon = Icons.Default.FormatQuote, iconTint = if (item.isQuoteReposted) vividAccent(dominantColor) else null) { onQuoteRepost() }
                 ),
                 liquidGlass = liquidGlass, tint = dominantColor, backdrop = glassBackdrop,
                 onDismissRequest = { repostMenuExpanded = false },

@@ -491,7 +491,9 @@ fun GridScreen(
             ) { HeaderRows() }
             SideListEdge(tint)
         }
-        LazyVerticalStaggeredGrid(
+        // Covered by a full-screen page: the tiles (and their pictures) go,
+        // the scroll state stays — see PageCover.
+        if (!PageCover.covered) LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(spec.lanes),
             state = gridState,
             contentPadding = PaddingValues(start = spec.horizontalPadding, end = spec.horizontalPadding, top = 0.dp, bottom = 96.dp),
