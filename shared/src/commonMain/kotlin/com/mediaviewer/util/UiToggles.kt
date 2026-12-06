@@ -71,10 +71,6 @@ object UiToggles {
          *  logo, which then fades away to reveal the loaded page. First in
          *  the list (and the default). */
         SPACE("Stellar"),
-        /** A rounded pink star shoots across from a random edge; its
-         *  trail opens up to cover the screen, then dissolves into the
-         *  loaded page. */
-        SHOOTING_STAR("Shooting Star"),
         /** The retro pixel-matrix wipe. */
         PIXELS("Pixels"),
         /** The screen shatters like glass from where you tapped. */

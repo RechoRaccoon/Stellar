@@ -208,7 +208,8 @@ object HubLayout {
     const val LP_LISTS = "lists"
     /** Coming soon: a placeholder for now. */
     const val LP_SERVER = "server"
-    // (Older saved orders: Saved Posts' place is the lists', History's the Server's.)
+    // (Older saved orders: Saved Posts' place is the Server's, History's the
+    // lists' — so the old default order becomes the new default.)
     private const val OLD_SAVED = "saved"
     private const val OLD_HISTORY = "history"
     const val LP_FRIENDS = "friends"
@@ -226,7 +227,7 @@ object HubLayout {
     const val LAUNCHPAD_PER_PAGE = Int.MAX_VALUE
 
     val DEFAULT_LAUNCHPAD: List<List<String>> = listOf(
-        listOf(LP_INBOX, LP_PROFILE, LP_DMS, LP_LISTS, LP_SERVER, LP_FRIENDS),
+        listOf(LP_INBOX, LP_PROFILE, LP_DMS, LP_SERVER, LP_LISTS, LP_FRIENDS),
         listOf(LP_CALENDAR, LP_NOTES, LP_CALCULATOR, LP_TIMER)
     )
     /** Shown only with Settings → App Functionality → Enable Utilities.
@@ -257,7 +258,7 @@ object HubLayout {
     private fun readLaunchpad(p: SharedPreferences, did: String): List<List<String>> {
         val raw = p.getString(launchpadKeyFor(did), null) ?: return DEFAULT_LAUNCHPAD
         val pages = raw.split('|').map { page ->
-            page.split(',').map { when (it) { OLD_SAVED -> LP_LISTS; OLD_HISTORY -> LP_SERVER; else -> it } }.filter { it in ALL_LAUNCHPAD }
+            page.split(',').map { when (it) { OLD_SAVED -> LP_SERVER; OLD_HISTORY -> LP_LISTS; else -> it } }.filter { it in ALL_LAUNCHPAD }
         }
         return normalizeLaunchpad(pages)
     }
