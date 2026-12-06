@@ -66,9 +66,12 @@ object UiToggles {
 
     /** Settings → UI Customization → "Loading Animation". */
     enum class LoadingAnimation(val label: String) {
+        /** Pages open at once (like None) and each part fades in as it
+         *  arrives, in a fixed order — on a profile: icon and banner, its
+         *  colors, the bio, then the tabs and posts. The default. */
+        DYNAMIC("Dynamic"),
         /** The old page fades into a drifting starfield with the Stellar
-         *  logo, which then fades away to reveal the loaded page. First in
-         *  the list (and the default). */
+         *  logo, which then fades away to reveal the loaded page. */
         SPACE("Stellar"),
         /** The retro pixel-matrix wipe. */
         PIXELS("Pixels"),
@@ -175,7 +178,7 @@ object UiToggles {
     }
 
     /** Which loading transition plays (default: Space). */
-    var loadingAnimation by mutableStateOf(if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) LoadingAnimation.NONE else LoadingAnimation.SPACE)
+    var loadingAnimation by mutableStateOf(LoadingAnimation.DYNAMIC)
         private set
 
     /** Settings → UI Customization → "Audio Visualizer": bars above the
@@ -464,7 +467,15 @@ object UiToggles {
     }
 
     /** Whether any loading transition/screen plays at all. */
-    val loadingScreens: Boolean get() = loadingAnimation != LoadingAnimation.NONE
+    val loadingScreens: Boolean get() = loadingAnimation != LoadingAnimation.NONE && loadingAnimation != LoadingAnimation.DYNAMIC
+
+    /** Loading Animation → Dynamic: things fade in, in order, as they load. */
+    val dynamicLoading: Boolean get() = loadingAnimation == LoadingAnimation.DYNAMIC
+
+    /** The Loading Animation menu (the web has no loading screens). */
+    val loadingAnimationChoices: List<LoadingAnimation>
+        get() = if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB)
+            listOf(LoadingAnimation.DYNAMIC, LoadingAnimation.NONE) else LoadingAnimation.entries
 
     /** Reads everything again from storage. For the one time the saved
      *  file changes underneath the app while it's running: a backup being
@@ -491,10 +502,11 @@ object UiToggles {
         profileLayout = p.getInt(KEY_PROFILE_LAYOUT, DEFAULT_PROFILE_LAYOUT).coerceIn(1, PROFILE_LAYOUTS)
         statusPosition = p.getInt(KEY_STATUS_POSITION, 4).coerceIn(1, STATUS_POSITIONS)
         showTranslationStatus = p.getBoolean(KEY_SHOW_TRANSLATION_STATUS, true)
-        // (The web never has loading screens: it loads straight into the page.)
-        loadingAnimation = if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) LoadingAnimation.NONE
-            else p.getString(KEY_LOADING_ANIMATION, null)?.let { name -> LoadingAnimation.entries.firstOrNull { it.name == name } }
-                ?: LoadingAnimation.SPACE
+        // (The web never has loading screens: it loads straight into the
+        // page, Dynamic or None.)
+        loadingAnimation = p.getString(KEY_LOADING_ANIMATION, null)?.let { name -> LoadingAnimation.entries.firstOrNull { it.name == name } }
+            ?.takeIf { it in loadingAnimationChoices }
+            ?: LoadingAnimation.DYNAMIC
         // (Off by default on the web; a choice saved in Settings always wins.)
         audioVisualizer = p.getBoolean(KEY_AUDIO_VISUALIZER, com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB)
         starryBackground = p.getBoolean(KEY_STARRY_BACKGROUND, true)
@@ -668,7 +680,7 @@ object UiToggles {
     }
 
     fun updateLoadingAnimation(value: LoadingAnimation) {
-        if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) return
+        if (value !in loadingAnimationChoices) return
         loadingAnimation = value
         prefs?.edit()?.putString(KEY_LOADING_ANIMATION, value.name)?.apply()
     }

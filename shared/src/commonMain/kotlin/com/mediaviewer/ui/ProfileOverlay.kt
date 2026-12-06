@@ -565,6 +565,14 @@ fun ProfileOverlay(
     val bannerColor = profileColors.banner
     val avatarColor = profileColors.avatar
     val blended = profileColors.blended
+    // Loading Animation → Dynamic: the parts fade in, in order (see ProfileReveal).
+    val reveal = rememberProfileReveal(
+        did = author.did,
+        profileLoaded = profile != null || !state.loadingProfile,
+        postsLoaded = !state.loadingProfile && state.tabStates[state.selectedTab]?.loading != true
+    )
+    // Where the header ends, in the list (what's below it fades in last).
+    val headerBottom = remember(author.did) { floatArrayOf(0f, 0f) }
     // Their icon shape / colors / effect: the record is read the first time
     // this profile is opened each session, and reused after that.
     LaunchedEffect(author.did) { com.mediaviewer.util.ProfileStyles.refresh(author.did) }
@@ -858,7 +866,7 @@ fun ProfileOverlay(
         ) {
         // Dim profile color + stars, recorded with the page so the glass
         // blurs them.
-        SpaceSky(blended, Modifier.matchParentSize())
+        RevealSky(blended, reveal, Modifier.matchParentSize())
         // Landscape: the grids below get more columns as the window widens,
         // and the tabs and filters are a list down the left (see SideList).
         val wideDp = rememberLandscapeWidthDp()
@@ -1070,8 +1078,12 @@ fun ProfileOverlay(
                 bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + 16.dp + 76.dp
             ),
             modifier = Modifier.weight(1f).fillMaxHeight()
+                .onGloballyPositioned { headerBottom[1] = it.positionInRoot().y }
+                .revealBelow(reveal) { if (listState.firstVisibleItemIndex > 0) 0f else headerBottom[0] - headerBottom[1] }
         ) {
             item(key = "profile_header") {
+                Box(Modifier.revealMedia(reveal).onGloballyPositioned { headerBottom[0] = it.positionInRoot().y + it.size.height }) {
+                CompositionLocalProvider(LocalProfileReveal provides reveal) {
                 ProfileHeaderSection(
                     author = author,
                     profile = profile,
@@ -1097,6 +1109,8 @@ fun ProfileOverlay(
                     onShowLinkPreview = { linkPreview = it },
                     layout = com.mediaviewer.util.UiToggles.profileLayout
                 )
+                }
+                }
             }
 
             // (Landscape: these are in the side list instead.)
@@ -2145,7 +2159,7 @@ private fun ProfileHeaderSection(
         if (bio.isNotBlank()) {
             LinkableBioText(
                 text = bio, linkColor = linkColor, onOpenMention = onOpenMention, onResolveActor = onResolveActor,
-                modifier = Modifier.fillMaxWidth().then(
+                modifier = Modifier.fillMaxWidth().revealTopDown(LocalProfileReveal.current).then(
                     // (Straight under a "Listening to" line there's no gap at all.)
                     if (layout == 4) Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (nowPlaying != null) 0.dp else 10.dp, bottom = 4.dp)
                     else Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (nowPlaying != null) 0.dp else 12.dp, bottom = 12.dp)

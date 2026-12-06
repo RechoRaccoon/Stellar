@@ -1111,24 +1111,22 @@ internal fun SettingsPageContent(
                     }
                 }
             }
-            // Which transition plays while a page loads: None (pages open
-            // instantly and fill in as their data arrives), Pixels, Shatter or
-            // Space (the default).
+            // Which transition plays while a page loads: Dynamic (the
+            // default: pages open instantly and fade in, part by part, as
+            // their data arrives), Stellar, Pixels, Shatter or None.
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var animMenuExpanded by remember { mutableStateOf(false) }
                 val currentAnim = com.mediaviewer.util.UiToggles.loadingAnimation
-                // (The web has no loading screens: always None there.)
-                val onWeb = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB
                 BubbleRow {
                     RowLabel("Loading Animation", Modifier.weight(1f))
                     Box {
                         Text(
                             currentAnim.label,
-                            color = if (onWeb) DimGray else LocalSettingsAccent.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(enabled = !onWeb) { animMenuExpanded = true }
+                            color = LocalSettingsAccent.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { animMenuExpanded = true }
                         )
                         DropdownMenu(expanded = animMenuExpanded, onDismissRequest = { animMenuExpanded = false }) {
-                            com.mediaviewer.util.UiToggles.LoadingAnimation.entries.forEach { option ->
+                            com.mediaviewer.util.UiToggles.loadingAnimationChoices.forEach { option ->
                                 DropdownMenuItem(
                                     text = { Text(option.label, fontWeight = if (option == currentAnim) FontWeight.SemiBold else FontWeight.Normal) },
                                     onClick = { com.mediaviewer.util.UiToggles.updateLoadingAnimation(option); animMenuExpanded = false }
