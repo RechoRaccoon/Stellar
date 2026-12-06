@@ -2318,7 +2318,6 @@
 "private data, synced only to you": "datos privados, sincronizados solo para ti",
 "Private Spaces": "Espacios privados",
 "Communities": "Comunidades",
-"Sign in again to use Communities": "Vuelve a iniciar sesión para usar Comunidades",
 "Join The Raccoon Army": "Unirse a The Raccoon Army",
 "Invite link": "Enlace de invitación",
 "Join": "Unirse",
@@ -2335,5 +2334,7 @@
 "Would you like to join The Raccoon Army Colibri space?": "¿Quieres unirte al espacio de Colibri The Raccoon Army?",
 "The greatest Army in the Atmosphere!!": "¡¡El mejor ejército de la Atmosphere!!",
 "Colibri": "Colibri",
-"({0})": "({0})"
+"({0})": "({0})",
+"Allow Communities": "Permitir Comunidades",
+"Allow Communities first": "Primero permite Comunidades"
 }

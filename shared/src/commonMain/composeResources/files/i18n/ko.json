@@ -2318,7 +2318,6 @@
 "private data, synced only to you": "나에게만 동기화되는 비공개 데이터",
 "Private Spaces": "비공개 공간",
 "Communities": "커뮤니티",
-"Sign in again to use Communities": "커뮤니티를 사용하려면 다시 로그인하세요",
 "Join The Raccoon Army": "The Raccoon Army 참여하기",
 "Invite link": "초대 링크",
 "Join": "참여",
@@ -2335,5 +2334,7 @@
 "Would you like to join The Raccoon Army Colibri space?": "Colibri 스페이스 The Raccoon Army에 참여할까요?",
 "The greatest Army in the Atmosphere!!": "Atmosphere 최고의 군단!!",
 "Colibri": "Colibri",
-"({0})": "({0})"
+"({0})": "({0})",
+"Allow Communities": "커뮤니티 허용",
+"Allow Communities first": "먼저 커뮤니티를 허용하세요"
 }

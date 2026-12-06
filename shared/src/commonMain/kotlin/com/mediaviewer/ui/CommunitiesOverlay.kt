@@ -161,7 +161,9 @@ fun CommunitiesOverlay(
             HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
 
             when {
-                c.needsSignIn -> CenterNote("Sign in again to use Communities", "Sign In", liquidGlass, tint, onSignInAgain)
+                // Once per account: the same account's sign-in page, now
+                // also listing Colibri's permissions (no new account).
+                c.needsSignIn -> CenterNote(null, "Allow Communities", liquidGlass, tint, onSignInAgain)
                 !c.loaded && c.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(26.dp), color = Color.White, strokeWidth = 2.dp)
                 }
@@ -197,10 +199,11 @@ fun CommunitiesOverlay(
 
 /** A line and one button, in the middle of the page. */
 @Composable
-private fun CenterNote(text: String, button: String, liquidGlass: Boolean, tint: Color, onClick: () -> Unit) {
+private fun CenterNote(text: String?, button: String, liquidGlass: Boolean, tint: Color, onClick: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+            if (text != null) Text(text, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+            else Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
             Spacer(Modifier.height(14.dp))
             GlassPill(button, liquidGlass, tint, onClick = onClick)
         }

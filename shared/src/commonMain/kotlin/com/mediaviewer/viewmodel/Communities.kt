@@ -326,7 +326,7 @@ class CommunitiesController(
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             when {
-                e is ColibriException && e.needsPermission -> { needsSignIn = true; "Sign in again to use Communities" }
+                e is ColibriException && e.needsPermission -> { needsSignIn = true; "Allow Communities first" }
                 e is ColibriException && e.error == "InvitationNotFound" -> "That invite link isn't valid"
                 e is ColibriException && e.error == "Banned" -> "You can't join this space"
                 else -> "Couldn't join that space"

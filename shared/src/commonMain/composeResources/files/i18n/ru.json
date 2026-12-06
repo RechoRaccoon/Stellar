@@ -2318,7 +2318,6 @@
 "private data, synced only to you": "личные данные, синхронизируемые только для вас",
 "Private Spaces": "Приватные пространства",
 "Communities": "Сообщества",
-"Sign in again to use Communities": "Войди снова, чтобы пользоваться сообществами",
 "Join The Raccoon Army": "Вступить в The Raccoon Army",
 "Invite link": "Ссылка-приглашение",
 "Join": "Вступить",
@@ -2335,5 +2334,7 @@
 "Would you like to join The Raccoon Army Colibri space?": "Хочешь вступить в пространство Colibri The Raccoon Army?",
 "The greatest Army in the Atmosphere!!": "Величайшая армия в Atmosphere!!",
 "Colibri": "Colibri",
-"({0})": "({0})"
+"({0})": "({0})",
+"Allow Communities": "Разрешить сообщества",
+"Allow Communities first": "Сначала разреши сообщества"
 }

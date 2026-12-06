@@ -2318,7 +2318,6 @@
 "private data, synced only to you": "仅同步给你的私人数据",
 "Private Spaces": "私人空间",
 "Communities": "社区",
-"Sign in again to use Communities": "重新登录以使用社区",
 "Join The Raccoon Army": "加入 The Raccoon Army",
 "Invite link": "邀请链接",
 "Join": "加入",
@@ -2335,5 +2334,7 @@
 "Would you like to join The Raccoon Army Colibri space?": "要加入 Colibri 空间 The Raccoon Army 吗？",
 "The greatest Army in the Atmosphere!!": "Atmosphere 最强大军！！",
 "Colibri": "Colibri",
-"({0})": "({0})"
+"({0})": "({0})",
+"Allow Communities": "允许社区",
+"Allow Communities first": "请先允许社区"
 }

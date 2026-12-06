@@ -2318,7 +2318,6 @@
 "private data, synced only to you": "あなただけに同期されるプライベートデータ",
 "Private Spaces": "プライベートスペース",
 "Communities": "コミュニティ",
-"Sign in again to use Communities": "コミュニティを使うにはもう一度サインインしてください",
 "Join The Raccoon Army": "The Raccoon Army に参加",
 "Invite link": "招待リンク",
 "Join": "参加",
@@ -2335,5 +2334,7 @@
 "Would you like to join The Raccoon Army Colibri space?": "Colibri スペース「The Raccoon Army」に参加しますか？",
 "The greatest Army in the Atmosphere!!": "Atmosphere 最強の軍団!!",
 "Colibri": "Colibri",
-"({0})": "({0})"
+"({0})": "({0})",
+"Allow Communities": "コミュニティを許可",
+"Allow Communities first": "先にコミュニティを許可してください"
 }
