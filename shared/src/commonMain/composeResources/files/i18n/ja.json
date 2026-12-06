@@ -2345,5 +2345,10 @@
 "Editing message": "メッセージを編集中",
 "Couldn't change that reaction": "リアクションを変更できませんでした",
 "Couldn't edit that message": "メッセージを編集できませんでした",
-"Couldn't delete that message": "メッセージを削除できませんでした"
+"Couldn't delete that message": "メッセージを削除できませんでした",
+"Couldn't convert your emoji": "絵文字を変換できませんでした",
+"No emoji to convert": "変換する絵文字はありません",
+"Convert Legacy Stellar Emoji to Moji.blue": "以前のStellar絵文字をMoji.blueに変換",
+"Something went wrong": "問題が発生しました",
+"Converted {0} emoji": "{0}個の絵文字を変換しました"
 }

@@ -2345,5 +2345,10 @@
 "Editing message": "Редактирование сообщения",
 "Couldn't change that reaction": "Не удалось изменить реакцию",
 "Couldn't edit that message": "Не удалось изменить сообщение",
-"Couldn't delete that message": "Не удалось удалить сообщение"
+"Couldn't delete that message": "Не удалось удалить сообщение",
+"Couldn't convert your emoji": "Не удалось преобразовать эмодзи",
+"No emoji to convert": "Нет эмодзи для преобразования",
+"Convert Legacy Stellar Emoji to Moji.blue": "Преобразовать старые эмодзи Stellar в Moji.blue",
+"Something went wrong": "Что-то пошло не так",
+"Converted {0} emoji": "Преобразовано эмодзи: {0}"
 }

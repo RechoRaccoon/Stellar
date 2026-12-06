@@ -2345,5 +2345,10 @@
 "Editing message": "Modification du message",
 "Couldn't change that reaction": "Impossible de modifier cette réaction",
 "Couldn't edit that message": "Impossible de modifier ce message",
-"Couldn't delete that message": "Impossible de supprimer ce message"
+"Couldn't delete that message": "Impossible de supprimer ce message",
+"Couldn't convert your emoji": "Impossible de convertir tes emoji",
+"No emoji to convert": "Aucun emoji à convertir",
+"Convert Legacy Stellar Emoji to Moji.blue": "Convertir les anciens emoji Stellar en Moji.blue",
+"Something went wrong": "Un problème est survenu",
+"Converted {0} emoji": "{0} emoji convertis"
 }

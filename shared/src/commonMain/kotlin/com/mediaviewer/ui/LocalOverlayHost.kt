@@ -338,10 +338,15 @@ fun LocalOverlayHost(
                 liquidGlass = liquidGlass, tint = req.tint, backdrop = backdrop,
                 destructive = req.destructive, busy = req.busy,
                 input = req.input?.let { req.text }, onInputChange = { req.text = it }, inputPlaceholder = req.inputPlaceholder,
+                progress = req.progress?.invoke()?.first, progressLabel = req.progress?.invoke()?.second,
                 onConfirm = {
                     req.busy = true
                     confirmScope.launch {
-                        try { req.onConfirm() } finally {
+                        // (A failure is a toast, never a crash of the whole app.)
+                        try { req.onConfirm() } catch (e: Throwable) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            com.mediaviewer.ui.compat.showPlatformToast("Something went wrong")
+                        } finally {
                             req.busy = false
                             if (LocalOverlays.confirm === req) LocalOverlays.confirm = null
                         }
