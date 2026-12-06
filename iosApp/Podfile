@@ -6,5 +6,8 @@ project 'iosApp.xcodeproj'
 use_frameworks! :linkage => :static
 
 target 'iosApp' do
-  pod 'onnxruntime-objc', '~> 1.19'
+  # (Held at 1.20.0: the newer releases' archives are served from
+  # download.onnxruntime.ai, whose certificate doesn't match its name, so
+  # every download failed; this one's archive is on Microsoft's blob store.)
+  pod 'onnxruntime-objc', '1.20.0'
 end
