@@ -76,11 +76,25 @@ jobs:
           cd iosApp && xcodegen generate
 
       # ONNX Runtime for AI Tagging (see iosApp/Podfile). Makes
-      # iosApp.xcworkspace, which is what gets built below. Done before the
-      # hour-long Kotlin build, so a failed download shows up in minutes.
+      # iosApp.xcworkspace, which is what gets built below. When the
+      # download fails (Microsoft's download.onnxruntime.ai has been serving
+      # a certificate for another name since late Nov 2026), the app is
+      # built without it instead: StellarTagger compiles its ONNX parts only
+      # when the library is there, and AI Tagging is then off on iOS. It
+      # comes back by itself once the download works again.
       - name: Install CocoaPods dependencies
         run: |
-          cd iosApp && pod install
+          cd iosApp
+          if pod install; then
+            echo "IOS_BUILD_FLAG=-workspace" >> "$GITHUB_ENV"
+            echo "IOS_BUILD_TARGET=iosApp/iosApp.xcworkspace" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ONNX Runtime couldn't be downloaded: building without AI Tagging"
+            rm -rf Pods Podfile.lock iosApp.xcworkspace
+            xcodegen generate
+            echo "IOS_BUILD_FLAG=-project" >> "$GITHUB_ENV"
+            echo "IOS_BUILD_TARGET=iosApp/iosApp.xcodeproj" >> "$GITHUB_ENV"
+          fi
 
       # The release link needs a big heap: 10 GB of the Intel Mac's 14
       # (6 GB, the gradle.properties default, on a 7 GB macos-15).
@@ -91,7 +105,7 @@ jobs:
 
       - name: Build unsigned device app (.ipa)
         run: |
-          xcodebuild -workspace iosApp/iosApp.xcworkspace -scheme iosApp \
+          xcodebuild "$IOS_BUILD_FLAG" "$IOS_BUILD_TARGET" -scheme iosApp \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
