@@ -1,0 +1,428 @@
+package com.mediaviewer.viewmodel
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.mediaviewer.platform.ioDispatcher
+import com.mediaviewer.repository.Colibri
+import com.mediaviewer.repository.ColibriCategory
+import com.mediaviewer.repository.ColibriChannel
+import com.mediaviewer.repository.ColibriException
+import com.mediaviewer.repository.ColibriMessage
+import com.mediaviewer.repository.ColibriRepository
+import com.mediaviewer.repository.ColibriSpace
+import com.mediaviewer.util.EmojiCloud
+import com.mediaviewer.util.EmojiStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+/**
+ * The Communities page (the Launchpad's Communities button): Colibri spaces,
+ * their channels and messages, read and written from inside Stellar (see
+ * [Colibri]). Plain Compose state, read straight by the page.
+ *
+ * New messages arrive by asking every few seconds while a channel is open
+ * (Colibri's live socket is a later step).
+ */
+class CommunitiesController(
+    private val repo: ColibriRepository,
+    private val scope: CoroutineScope,
+    private val token: () -> String,
+    private val did: () -> String,
+    /** Renews the sign-in; false when it couldn't. */
+    private val refresh: suspend () -> Boolean
+) {
+    var open by mutableStateOf(false)
+        private set
+    var spaces by mutableStateOf<List<ColibriSpace>>(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    /** Loaded once, so an empty list means "none" rather than "not yet". */
+    var loaded by mutableStateOf(false)
+        private set
+    /** This sign-in can't use Colibri yet: signing in again asks for it. */
+    var needsSignIn by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<String?>(null)
+        private set
+
+    var selectedSpace by mutableStateOf<String?>(null)
+        private set
+    var categories by mutableStateOf<List<ColibriCategory>>(emptyList())
+        private set
+    var channels by mutableStateOf<List<ColibriChannel>>(emptyList())
+        private set
+    var channelsLoading by mutableStateOf(false)
+        private set
+
+    var channel by mutableStateOf<ColibriChannel?>(null)
+        private set
+    /** Newest first. */
+    var messages by mutableStateOf<List<ColibriMessage>>(emptyList())
+        private set
+    var messagesLoading by mutableStateOf(false)
+        private set
+    private var olderCursor: String? = null
+    private var loadingOlder = false
+    var sending by mutableStateOf(false)
+        private set
+    var replyTo by mutableStateOf<ColibriMessage?>(null)
+
+    /** The invite link field is showing (the + in the spaces rail). */
+    var inviteFieldOpen by mutableStateOf(false)
+
+    /** Joining from an invite link (the + in the spaces rail). */
+    var joining by mutableStateOf(false)
+        private set
+
+    /** Goes up whenever someone's emoji library arrives, so messages
+     *  using their emoji are drawn again with the pictures. */
+    var emojiVersion by mutableStateOf(0)
+        private set
+
+    private var accountReadyFor: String? = null
+    private var poll: Job? = null
+
+    private var lastDid: String? = null
+
+    fun openPage() {
+        // (Another account since last time: nothing of the last one stays.)
+        if (lastDid != null && lastDid != did()) reset()
+        lastDid = did()
+        open = true
+        reload()
+    }
+
+    fun close() {
+        open = false
+        poll?.cancel()
+    }
+
+    /** Signed out, or another account: nothing of the last one stays. */
+    fun reset() {
+        close()
+        spaces = emptyList(); loaded = false; needsSignIn = false; problem = null
+        selectedSpace = null; categories = emptyList(); channels = emptyList()
+        channel = null; messages = emptyList(); replyTo = null
+        accountReadyFor = null
+    }
+
+    private suspend fun <T> authed(block: suspend (String, String) -> T): T = try {
+        block(token(), did())
+    } catch (e: ColibriException) {
+        val expired = e.status == 401 || e.error == "ExpiredToken" || e.error == "InvalidToken"
+        if (expired && refresh()) block(token(), did()) else throw e
+    }
+
+    private fun failed(e: Throwable) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        if (e is ColibriException && e.needsPermission) { needsSignIn = true; return }
+        problem = "Couldn't reach Colibri"
+    }
+
+    /** A Colibri profile and server record the first time (see
+     *  [ColibriRepository.ensureAccount]); once per account and session. */
+    private suspend fun ensureAccount() {
+        val me = did()
+        if (accountReadyFor == me) return
+        authed { t, d -> repo.ensureAccount(t, d) }
+        accountReadyFor = me
+    }
+
+    fun reload() {
+        if (did().isBlank()) return
+        scope.launch(ioDispatcher) {
+            loading = true; problem = null
+            try {
+                runCatching { ensureAccount() }.onFailure { if (it is ColibriException && it.needsPermission) throw it }
+                val list = authed { t, d -> repo.listSpaces(t, d) }
+                // A Raccoon Army yes from before Communities was allowed.
+                val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first
+                if (com.mediaviewer.util.Onboarding.armyJoinPending(did()) && list.none { it.did == army }) {
+                    if (joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) == null) {
+                        com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
+                        return@launch reload()
+                    }
+                } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
+                spaces = list
+                needsSignIn = false
+                loaded = true
+                val keep = selectedSpace?.takeIf { s -> list.any { it.did == s } }
+                val pick = keep ?: list.firstOrNull()?.did
+                if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
+                else if (channel != null) startPolling()
+            } catch (e: Throwable) {
+                failed(e)
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun selectSpace(space: String) {
+        if (space != selectedSpace) {
+            selectedSpace = space
+            channels = emptyList(); categories = emptyList()
+            channel = null; messages = emptyList(); replyTo = null
+            poll?.cancel()
+        }
+        scope.launch(ioDispatcher) {
+            channelsLoading = true
+            try {
+                val (cats, chans) = authed { t, d -> repo.listChannels(t, d, space) }
+                if (selectedSpace != space) return@launch
+                categories = cats; channels = chans
+            } catch (e: Throwable) {
+                failed(e)
+            } finally {
+                channelsLoading = false
+            }
+        }
+    }
+
+    fun selectChannel(c: ColibriChannel) {
+        if (c.voice) return
+        if (channel?.space != c.space) {
+            channel = c
+            messages = emptyList(); olderCursor = null; replyTo = null
+        }
+        startPolling()
+    }
+
+    /** Back from a channel to the channel list (phones). */
+    fun closeChannel() {
+        poll?.cancel()
+        channel = null
+        messages = emptyList()
+        replyTo = null
+    }
+
+    private fun startPolling() {
+        poll?.cancel()
+        val c = channel ?: return
+        poll = scope.launch(ioDispatcher) {
+            messagesLoading = messages.isEmpty()
+            var first = true
+            while (isActive && open && channel?.space == c.space) {
+                try {
+                    val page = authed { t, d -> repo.listMessages(t, d, c.space, limit = if (first) 50 else 30) }
+                    if (channel?.space != c.space) break
+                    merge(page.messages)
+                    if (first) olderCursor = page.cursor
+                    first = false
+                    problem = null
+                } catch (e: Throwable) {
+                    failed(e)
+                } finally {
+                    messagesLoading = false
+                }
+                delay(if (problem != null) 15_000 else 4_000)
+            }
+        }
+    }
+
+    /** Puts fetched messages in (newest first), replacing what they
+     *  confirm: a sent message waiting for its echo, or an older copy. */
+    private fun merge(fetched: List<ColibriMessage>) {
+        if (fetched.isEmpty()) return
+        val byKey = LinkedHashMap<String, ColibriMessage>()
+        for (m in messages) byKey[m.author.did + "/" + m.rkey] = m
+        for (m in fetched) byKey[m.author.did + "/" + m.rkey] = m
+        messages = byKey.values.sortedWith(compareByDescending<ColibriMessage> { it.createdAt }.thenByDescending { it.rkey })
+        loadEmoji(fetched)
+    }
+
+    fun loadOlder() {
+        val c = channel ?: return
+        val cursor = olderCursor ?: return
+        if (loadingOlder) return
+        loadingOlder = true
+        scope.launch(ioDispatcher) {
+            try {
+                val page = authed { t, d -> repo.listMessages(t, d, c.space, cursor = cursor) }
+                if (channel?.space != c.space) return@launch
+                olderCursor = page.cursor?.takeIf { page.messages.isNotEmpty() }
+                merge(page.messages)
+            } catch (e: Throwable) {
+                failed(e)
+            } finally {
+                loadingOlder = false
+            }
+        }
+    }
+
+    /**
+     * Sends [text] from the message field: custom emoji (one private-use
+     * character each) go as ":alias:" with a Colibri custom-emoji facet
+     * naming the sender's Bluemoji record — the same emoji Colibri itself
+     * uses. The message shows straight away and is confirmed by the next
+     * fetch.
+     */
+    fun send(text: String, store: EmojiStore, onSent: () -> Unit) {
+        val c = channel ?: return
+        if (text.isBlank() || sending) return
+        val reply = replyTo
+        sending = true
+        scope.launch(ioDispatcher) {
+            try {
+                val me = did()
+                val prepared = EmojiCloud.prepareMessage(store, me, text.trim())
+                val facets = prepared.facets.mapIndexedNotNull { i, f ->
+                    val key = prepared.mojiKeys.getOrNull(i)?.takeIf { it.isNotBlank() } ?: return@mapIndexedNotNull null
+                    mapOf(
+                        "\$type" to "social.colibri.beta.richtext.facet",
+                        "index" to f["index"],
+                        "features" to listOf(mapOf(
+                            "\$type" to Colibri.CUSTOM_EMOJI,
+                            "uri" to "at://$me/${EmojiCloud.MOJI_COLLECTION}/$key"
+                        ))
+                    )
+                }
+                ensureAccount()
+                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, prepared.text, facets, reply) }
+                val echo = ColibriMessage(
+                    rkey = rkey, uri = "", pending = true,
+                    author = messages.firstOrNull { it.author.did == me && !it.pending }?.author
+                        ?: com.mediaviewer.repository.ColibriAuthor(me, "", "", null),
+                    text = prepared.text,
+                    // (Shown with Stellar's own emoji facets until the real one arrives.)
+                    facets = prepared.facets.map { com.mediaviewer.json.anyToKxJson(it) },
+                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply
+                )
+                if (channel?.space == c.space) messages = listOf(echo) + messages
+                replyTo = null
+                withContext(kotlinx.coroutines.Dispatchers.Main) { onSent() }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) needsSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't send that message") }
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    /**
+     * Joins the space behind an invite link (from the + in the rail, or the
+     * welcome popup). Null when it worked, otherwise what went wrong.
+     */
+    suspend fun joinInvite(link: String): String? {
+        val (spaceHint, code) = Colibri.parseInvite(link) ?: return "That isn't an invite link"
+        joining = true
+        return try {
+            ensureAccount()
+            val invite = authed { t, d -> repo.getInvite(t, d, code, spaceHint) }
+            if (!invite.active) return "That invite link has expired"
+            val status = authed { t, d -> repo.join(t, d, invite.space.did, code) }
+            selectedSpace = invite.space.did
+            channels = emptyList()
+            if (open) reload()
+            if (status == "pending") "Your request to join was sent" else null
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            when {
+                e is ColibriException && e.needsPermission -> { needsSignIn = true; "Allow Communities first" }
+                e is ColibriException && e.error == "InvitationNotFound" -> "That invite link isn't valid"
+                e is ColibriException && e.error == "Banned" -> "You can't join this space"
+                else -> "Couldn't join that space"
+            }
+        } finally {
+            joining = false
+        }
+    }
+
+    /**
+     * Joins The Raccoon Army (the welcome popup, or the one-time prompt).
+     * Before this sign-in has Colibri's permission, the yes is remembered
+     * and carried out once Communities is allowed; [openIfNeeded] then
+     * opens Communities, where that's one tap.
+     */
+    suspend fun joinRaccoonArmy(openIfNeeded: Boolean) {
+        val me = did()
+        com.mediaviewer.util.Onboarding.setArmyJoinPending(me, true)
+        val problem = joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)
+        when {
+            problem == null || problem == "Your request to join was sent" ->
+                com.mediaviewer.util.Onboarding.setArmyJoinPending(me, false)
+            needsSignIn && openIfNeeded -> withContext(kotlinx.coroutines.Dispatchers.Main) { openPage() }
+        }
+    }
+
+    fun joinFromField(link: String, onDone: (String?) -> Unit) {
+        scope.launch(ioDispatcher) {
+            val result = joinInvite(link)
+            withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(result) }
+        }
+    }
+
+    // ── Custom emoji in messages ──
+
+    private val emojiAsked = HashSet<String>()
+
+    /** Reads the emoji library of everyone whose emoji appear in [list]
+     *  (once a session each), then redraws. */
+    private fun loadEmoji(list: List<ColibriMessage>) {
+        val owners = list.flatMap { m -> (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } }
+            .filter { com.mediaviewer.platform.synchronizedCompat(emojiAsked) { emojiAsked.add(it) } }
+            .distinct()
+        if (owners.isEmpty()) return
+        scope.launch(ioDispatcher) {
+            owners.forEach { runCatching { EmojiCloud.libraryOf(it) } }
+            emojiVersion++
+        }
+    }
+
+    /** (owner, record key) of a Colibri custom-emoji facet pointing at a
+     *  Bluemoji record; null for anything else. */
+    private fun emojiRef(facet: JsonElement): Pair<String, String>? {
+        val features = (facet as? JsonObject)?.get("features") as? JsonArray ?: return null
+        val f = features.firstOrNull { ((it as? JsonObject)?.get("\$type") as? JsonPrimitive)?.content == Colibri.CUSTOM_EMOJI } as? JsonObject
+            ?: return null
+        val uri = (f["uri"] as? JsonPrimitive)?.content ?: return null
+        val parts = uri.removePrefix("at://").split('/')
+        if (parts.size != 3 || parts[1] != EmojiCloud.MOJI_COLLECTION) return null
+        return parts[0] to parts[2]
+    }
+
+    /**
+     * [m]'s facets as Stellar draws them: each Colibri custom emoji whose
+     * picture is known becomes Stellar's own emoji facet (see
+     * [EmojiCloud.emojiSpans]); the rest are left out, so they read as
+     * their ":name:" text.
+     */
+    suspend fun displayFacets(m: ColibriMessage): List<JsonElement> = withContext(ioDispatcher) {
+        if (m.pending) return@withContext m.facets
+        m.facets.mapNotNull { f ->
+            val (owner, key) = emojiRef(f) ?: return@mapNotNull null
+            val lib = EmojiCloud.libraryOf(owner) ?: return@mapNotNull null
+            val e = lib.firstOrNull { it.rkey == key } ?: return@mapNotNull null
+            val index = (f as JsonObject)["index"] as? JsonObject ?: return@mapNotNull null
+            buildJsonObject {
+                put("index", buildJsonObject {
+                    put("byteStart", (index["byteStart"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null)
+                    put("byteEnd", (index["byteEnd"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null)
+                })
+                put("features", buildJsonArray {
+                    add(buildJsonObject {
+                        put("\$type", EmojiCloud.FACET_TYPE)
+                        put("did", owner); put("cid", e.cid); put("name", e.name)
+                        put("animated", if (e.animated) "true" else "false")
+                    })
+                })
+            }
+        }
+    }
+}

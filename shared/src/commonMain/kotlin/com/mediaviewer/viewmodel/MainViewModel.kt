@@ -54,6 +54,13 @@ class MainViewModel(
 ) : ViewModel() {
 
     private val bskyRepo  = BlueskyRepository()
+    /** The Communities page (Colibri): see CommunitiesController. */
+    val communities by lazy {
+        CommunitiesController(
+            com.mediaviewer.repository.ColibriRepository(bskyRepo), viewModelScope,
+            token = { bskyToken }, did = { _bskyDid.value }, refresh = { refreshBskyTokenIfPossible() }
+        )
+    }
     private val e621Repo  = E621Repository()
     private val platform: AppPlatform = platformFactory(bskyRepo, e621Repo)
     private val prefs     = PreferencesManager(platform.context)
@@ -10569,11 +10576,15 @@ class MainViewModel(
         val description: String,
         val imageUrl: String? = null,
         /** Accounts are round; feed/list covers are rounded squares. */
-        val round: Boolean = false
+        val round: Boolean = false,
+        /** A small gray note after the name ("18+"). */
+        val badge: String? = null
     )
     data class WelcomeState(
         val feeds: List<WelcomeEntry>,
         val accounts: List<WelcomeEntry>,
+        /** Colibri spaces to join (the Raccoon Army). */
+        val spaces: List<WelcomeEntry> = emptyList(),
         /** "Continue" was pressed: adding/following in progress. */
         val applying: Boolean = false
     )
@@ -10593,6 +10604,7 @@ class MainViewModel(
     private val welcomeFeedSupporters = "feed:supporters"
     private val welcomeFollowStellar = "follow:stellar"
     private val welcomeFollowRecho = "follow:recho"
+    private val welcomeJoinRaccoonArmy = "space:raccoon-army"
 
     /** Opens the welcome popup (once per account — see Onboarding; Dev
      *  Tools can show it again). Covers and avatars are filled in as they
@@ -10621,6 +10633,13 @@ class MainViewModel(
                     welcomeFollowRecho, "Recho Raccoon", "@" + official.RECHO_HANDLE,
                     "The developer of Stellar!!", round = true
                 )
+            ),
+            // (Colibri's own rule is 18+: shown, not checked.)
+            spaces = listOf(
+                WelcomeEntry(
+                    welcomeJoinRaccoonArmy, official.RACCOON_ARMY_NAME, "Colibri",
+                    "The greatest Army in the Atmosphere!!", badge = "18+"
+                )
             )
         )
         fun setImage(key: String, url: String?) {
@@ -10628,7 +10647,8 @@ class MainViewModel(
             val cur = _welcome.value ?: return
             _welcome.value = cur.copy(
                 feeds = cur.feeds.map { if (it.key == key) it.copy(imageUrl = url) else it },
-                accounts = cur.accounts.map { if (it.key == key) it.copy(imageUrl = url) else it }
+                accounts = cur.accounts.map { if (it.key == key) it.copy(imageUrl = url) else it },
+                spaces = cur.spaces.map { if (it.key == key) it.copy(imageUrl = url) else it }
             )
         }
         viewModelScope.launch(ioDispatcher) {
@@ -10636,6 +10656,13 @@ class MainViewModel(
             if (com.mediaviewer.util.FeatureFlags.SUPPORTERS_FEED_ENABLED) launch { setImage(welcomeFeedSupporters, bskyRepo.getListInfo(bskyToken, official.SUPPORTERS_LIST_URI).getOrNull()?.avatarUrl) }
             launch { setImage(welcomeFollowStellar, bskyRepo.getProfileBasics(bskyToken, official.STELLAR_DID).getOrNull()?.avatarUrl) }
             launch { setImage(welcomeFollowRecho, bskyRepo.getProfileBasics(bskyToken, official.RECHO_HANDLE).getOrNull()?.avatarUrl) }
+            launch {
+                // The space's picture, from its invite (needs this sign-in's
+                // Colibri permission; the row shows its initial without).
+                val (space, code) = com.mediaviewer.repository.Colibri.parseInvite(official.RACCOON_ARMY_INVITE) ?: return@launch
+                runCatching { com.mediaviewer.repository.ColibriRepository(bskyRepo).getInvite(bskyToken, _bskyDid.value, code, space) }
+                    .getOrNull()?.space?.picture?.let { setImage(welcomeJoinRaccoonArmy, it) }
+            }
         }
     }
 
@@ -10674,6 +10701,7 @@ class MainViewModel(
                 }
                 if (welcomeFollowStellar in selected) follow(official.STELLAR_DID)
                 if (welcomeFollowRecho in selected) follow(official.RECHO_HANDLE)
+                if (welcomeJoinRaccoonArmy in selected) communities.joinRaccoonArmy(openIfNeeded = false)
                 if (feedsChanged) loadAvailableFeeds()
             }
             withContext(Dispatchers.Main) {

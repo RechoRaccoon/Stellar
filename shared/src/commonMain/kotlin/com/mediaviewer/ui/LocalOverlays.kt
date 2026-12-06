@@ -88,6 +88,8 @@ object LocalOverlays {
     var feedBuilderForHome by mutableStateOf(false)
     /** Opens someone's profile (a Home tab row's picture). */
     var openProfile: ((AuthorInfo) -> Unit)? = null
+    /** Opens the Communities page (the Launchpad's Communities button). */
+    var openCommunities: (() -> Unit)? = null
     /** Back out of the Timeline / Explore (what the system Back does there). */
     var backFromFeed: (() -> Unit)? = null
     /** An opened feed's Add button: (feed uri, name) → your feeds. */

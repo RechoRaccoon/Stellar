@@ -38,6 +38,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
@@ -1033,6 +1034,7 @@ private fun AtProtocolPageContent(
             com.mediaviewer.util.HubLayout.LP_PROFILE -> onOpenOwnProfile
             com.mediaviewer.util.HubLayout.LP_DMS -> onOpenDmInbox
             com.mediaviewer.util.HubLayout.LP_LISTS -> onShowSaves
+            com.mediaviewer.util.HubLayout.LP_SERVER -> ({ LocalOverlays.openCommunities?.invoke() })
             com.mediaviewer.util.HubLayout.LP_FRIENDS -> onShowFriends
             com.mediaviewer.util.HubLayout.LP_CALENDAR -> openApp(LaunchApp.CALENDAR)
             com.mediaviewer.util.HubLayout.LP_NOTES -> openApp(LaunchApp.NOTES)
@@ -1065,8 +1067,8 @@ private fun AtProtocolPageContent(
                     ),
                     liquidGlass, modifier, dominantColor, backdrop
                 )
-                // (A placeholder for now.)
-                com.mediaviewer.util.HubLayout.LP_SERVER -> grid("Server", Icons.Default.Dns)()
+                // Colibri spaces (see CommunitiesOverlay).
+                com.mediaviewer.util.HubLayout.LP_SERVER -> grid("Communities", Icons.Default.Groups)()
                 com.mediaviewer.util.HubLayout.LP_FRIENDS -> grid("From Friends", Icons.Default.Send)()
                 com.mediaviewer.util.HubLayout.LP_CALENDAR -> grid("Calendar", Icons.Default.CalendarMonth)()
                 com.mediaviewer.util.HubLayout.LP_NOTES -> grid("Notes", Icons.Default.StickyNote2)()

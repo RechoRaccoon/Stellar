@@ -262,6 +262,22 @@ class BlueskyApi(baseUrl: String = "https://bsky.social/", profile: HttpProfile 
         headers = listOf("Authorization" to token),
         body = jsonBody(jsonText)
     )
+    // Any method on the account's PDS, optionally passed on to another
+    // service (the atproto-proxy header): Colibri's server, for one.
+    suspend fun xrpcVia(
+        token: String,
+        method: String,
+        nsid: String,
+        proxy: String?,
+        query: List<Pair<String, Any?>> = emptyList(),
+        jsonText: String? = null
+    ): Response<ResponseBody> = call(
+        method,
+        "xrpc/$nsid",
+        headers = listOf("Authorization" to token, "atproto-proxy" to proxy),
+        query = query,
+        body = jsonText?.let { jsonBody(it) }
+    )
     // Profile editing: changing your handle.
     suspend fun updateHandle(
         token: String,

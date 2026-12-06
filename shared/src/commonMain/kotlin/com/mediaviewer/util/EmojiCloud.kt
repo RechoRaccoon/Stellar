@@ -403,7 +403,10 @@ object EmojiCloud {
         val text: String, val facets: List<Map<String, Any>>, val fallback: String,
         /** Each emoji swapped in: (UTF-8 byte start in the text given, bytes
          *  there, bytes now), for moving other facets along ([shift]). */
-        val edits: List<Triple<Int, Int, Int>> = emptyList()
+        val edits: List<Triple<Int, Int, Int>> = emptyList(),
+        /** Each facet's Bluemoji record key (same order as [facets]), so
+         *  apps that point at the record (Colibri) can name it. */
+        val mojiKeys: List<String> = emptyList()
     ) {
         /** A byte offset in the text given → the same place in [text]. */
         fun shift(byte: Int): Int = byte + edits.sumOf { (at, was, now) -> if (at < byte) now - was else 0 }
@@ -419,6 +422,7 @@ object EmojiCloud {
         if (!store.containsEmoji(text)) return Prepared(text, emptyList(), text)
         val out = StringBuilder()
         val facets = ArrayList<Map<String, Any>>()
+        val mojiKeys = ArrayList<String>()
         val edits = ArrayList<Triple<Int, Int, Int>>()
         var bytes = 0
         var oldBytes = 0
@@ -465,9 +469,10 @@ object EmojiCloud {
                 "index" to mapOf("byteStart" to start, "byteEnd" to bytes),
                 "features" to listOf(feature)
             )
+            mojiKeys += if (up.moji) up.rkey else ""
         }
         flush()
-        return Prepared(out.toString(), facets, store.toShortcodes(text), edits)
+        return Prepared(out.toString(), facets, store.toShortcodes(text), edits, mojiKeys)
     }
 
     // ── Statuses ──

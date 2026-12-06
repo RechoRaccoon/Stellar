@@ -1234,6 +1234,20 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             )
         }
 
+        // Communities: Colibri spaces, channels and messages.
+        val communities = viewModel.communities
+        androidx.compose.runtime.SideEffect { LocalOverlays.openCommunities = { communities.openPage() } }
+        if (communities.open) {
+            com.mediaviewer.ui.CommunitiesOverlay(
+                c = communities,
+                liquidGlass = liquidGlass,
+                selfAvatarUrl = selfProfile?.author?.avatarUrl,
+                selfDid = bskyDid,
+                onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
+                onOpenProfile = { did -> communities.close(); viewModel.openProfileFromLink(did) }
+            )
+        }
+
         // The Hub's Inbox: Bluesky notifications (likes, follows, replies…).
         if (inboxOpen) {
             val inboxItems by viewModel.inboxItems.collectAsState()
@@ -1627,6 +1641,20 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 // A beat, so the Hub is seen arriving first.
                 if (!devWelcome) kotlinx.coroutines.delay(600)
                 viewModel.openWelcome()
+            }
+        }
+        // Accounts welcomed before the Raccoon Army was in the welcome popup:
+        // asked once, on its own.
+        LaunchedEffect(hubShowing, bskyDid, welcomeState != null, tutorialOpen) {
+            if (hubShowing && welcomeState == null && !tutorialOpen &&
+                !com.mediaviewer.util.Onboarding.needsWelcome(bskyDid) &&
+                com.mediaviewer.util.Onboarding.needsArmyPrompt(bskyDid)
+            ) {
+                kotlinx.coroutines.delay(1200)
+                com.mediaviewer.util.Onboarding.markArmyAsked(bskyDid)
+                com.mediaviewer.ui.LocalOverlays.confirm = com.mediaviewer.ui.ConfirmRequest(
+                    "Join The Raccoon Army Colibri space? (18+)", "", "Join", selfProfileTint, destructive = false
+                ) { viewModel.communities.joinRaccoonArmy(openIfNeeded = true) }
             }
         }
         // The Support popup: on the tenth open, once the Hub is up and the
