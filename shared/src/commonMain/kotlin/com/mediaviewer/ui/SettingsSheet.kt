@@ -1371,10 +1371,18 @@ private fun AtProtocolPageContent(
         // of its own recency, per feedback. When nobody's live, Live
         // doesn't really have a "most recent post" of its own to sort by,
         // so it just falls to the back rather than claiming one.
+        // Everyone live (Streamplace, and Go Live links anywhere on the
+        // network), the people followed first. A Streamplace streamer's own
+        // Go Live link would be the same stream twice: only its Streamplace
+        // card shows.
         val combinedLive: List<LiveCardSource> = remember(liveFriends, blueskyLiveNow) {
-            liveFriends.map { LiveCardSource.Streamplace(it) } + blueskyLiveNow.map { LiveCardSource.BlueskyLive(it) }
+            val onStreamplace = liveFriends.map { it.authorDid }.toSet()
+            val all = liveFriends.map { LiveCardSource.Streamplace(it) to it.followed } +
+                blueskyLiveNow.filter { it.author.did !in onStreamplace }.map { LiveCardSource.BlueskyLive(it) to it.followed }
+            all.sortedByDescending { it.second }.map { it.first }
         }
-        val hasCurrentLive = combinedLive.isNotEmpty()
+        // (Only someone followed being live moves the row to the front.)
+        val hasCurrentLive = liveFriends.any { it.followed } || blueskyLiveNow.any { it.followed }
         val reviewsRecency = friendsReviews.firstOrNull { it.author.did != selfDid }?.review?.createdAt ?: ""
         val blogsRecency = friendsBlogs.firstOrNull { it.author.did != selfDid }?.blog?.createdAt ?: ""
 

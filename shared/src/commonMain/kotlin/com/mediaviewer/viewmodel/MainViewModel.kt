@@ -3583,8 +3583,11 @@ class MainViewModel(
                 }
                 if (follows.isSuccess) {
                     val dids = follows.getOrThrow().follows.map { it.did }.toSet()
+                    // Everyone live on Streamplace, the people followed first.
                     // (A failed Streamplace read just means none shown, as before.)
-                    _liveFriends.value = allLive.getOrDefault(emptyList()).filter { it.authorDid in dids }
+                    _liveFriends.value = allLive.getOrDefault(emptyList())
+                        .map { it.copy(followed = it.authorDid in dids) }
+                        .sortedByDescending { it.followed }
                     liveFriendsLoaded = true
                 }
             } finally {
@@ -3630,14 +3633,36 @@ class MainViewModel(
                 // (see BlueskyRepository.getFollowsSnapshot).
                 val snap = liveFollowsSnapshot()
                 if (snap.isSuccess) {
-                    _blueskyLiveNow.value = snap.getOrThrow().liveNow
+                    val s = snap.getOrThrow()
+                    val followed = s.follows.map { it.did }.toSet()
+                    // The people followed straight away (their statuses came
+                    // with the follows list)…
+                    val mine = enrichLive(s.liveNow.map { it.copy(followed = true) })
+                    _blueskyLiveNow.value = mine
                     blueskyLiveNowLoaded = true
+                    // …then everyone else live across the network (see
+                    // LiveDirectory), after them.
+                    val others = runCatching { com.mediaviewer.util.LiveDirectory.candidates() }.getOrDefault(emptyList())
+                        .filter { it !in followed && mine.none { m -> m.author.did == it } }
+                    if (others.isNotEmpty()) {
+                        val found = bskyRepo.getLiveNowStreams(bskyToken, others).getOrDefault(emptyList())
+                        val order = others.withIndex().associate { it.value to it.index }
+                        val more = enrichLive(found.sortedBy { order[it.author.did] ?: Int.MAX_VALUE })
+                        if (more.isNotEmpty()) _blueskyLiveNow.value = mine + more
+                    }
                 }
             } finally {
                 _blueskyLiveNowLoading.value = false
             }
         }
     }
+    /** Each stream's own picture and title where they can be found
+     *  (LiveDirectory.enrich), a few at a time. */
+    private suspend fun enrichLive(list: List<BlueskyLiveNowStream>): List<BlueskyLiveNowStream> = coroutineScope {
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        list.map { s -> async { gate.withPermit { runCatching { com.mediaviewer.util.LiveDirectory.enrich(s) }.getOrDefault(s) } } }.awaitAll()
+    }
+
     fun refreshBlueskyLiveNow() { invalidateLiveSnapshot(); blueskyLiveNowLoaded = false; loadBlueskyLiveNowIfNeeded() }
 
     /** A live stream currently expanded into the inline WebView player

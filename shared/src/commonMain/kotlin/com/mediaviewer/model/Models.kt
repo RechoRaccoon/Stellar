@@ -1517,7 +1517,9 @@ data class StreamplaceLiveStream(
     val authorAvatarUrl: String? = null,
     val title: String = "",
     val thumbUrl: String? = null,
-    val viewerCount: Int = 0
+    val viewerCount: Int = 0,
+    /** Someone the signed-in account follows (shown first). */
+    val followed: Boolean = false
 )
 
 /** Feature (this session): Bluesky's native "Live Now" badge — a mutual's
@@ -1533,7 +1535,9 @@ data class BlueskyLiveNowStream(
     val title: String,
     val uri: String,
     val thumbUrl: String?,
-    val platform: LiveNowPlatform
+    val platform: LiveNowPlatform,
+    /** Someone the signed-in account follows (shown first). */
+    val followed: Boolean = false
 )
 
 enum class LiveNowPlatform { TWITCH, YOUTUBE, OTHER }
