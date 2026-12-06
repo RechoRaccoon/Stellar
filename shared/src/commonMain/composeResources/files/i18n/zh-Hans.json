@@ -2308,5 +2308,6 @@
 "Press and hold any button to move it.": "长按任意按钮即可移动它。",
 "Enable Utilities": "启用实用工具",
 "Server": "服务器",
-"**the four small buttons** have your likes, reposts, saved posts and history": "**四个小按钮**里有你的喜欢、转发、收藏的帖子和历史记录"
+"**the four small buttons** have your likes, reposts, saved posts and history": "**四个小按钮**里有你的喜欢、转发、收藏的帖子和历史记录",
+"Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings.": "你的私人数据现在位于你的 AT Protocol 私人空间中，只有你能看到。如需额外保护，请在设置中开启加密。"
 }

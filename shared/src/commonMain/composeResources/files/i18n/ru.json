@@ -2308,5 +2308,6 @@
 "Press and hold any button to move it.": "Нажмите и удерживайте кнопку, чтобы переместить её.",
 "Enable Utilities": "Включить утилиты",
 "Server": "Сервер",
-"**the four small buttons** have your likes, reposts, saved posts and history": "**четыре маленькие кнопки** — ваши лайки, репосты, сохранённые посты и история"
+"**the four small buttons** have your likes, reposts, saved posts and history": "**четыре маленькие кнопки** — ваши лайки, репосты, сохранённые посты и история",
+"Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings.": "Ваши личные данные теперь в вашем приватном пространстве AT Protocol, которое видите только вы. Для дополнительной защиты включите шифрование в настройках."
 }

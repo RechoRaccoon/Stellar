@@ -2308,5 +2308,6 @@
 "Press and hold any button to move it.": "Halte eine Schaltfläche gedrückt, um sie zu verschieben.",
 "Enable Utilities": "Dienstprogramme aktivieren",
 "Server": "Server",
-"**the four small buttons** have your likes, reposts, saved posts and history": "**die vier kleinen Schaltflächen** enthalten deine Likes, Reposts, gespeicherten Beiträge und deinen Verlauf"
+"**the four small buttons** have your likes, reposts, saved posts and history": "**die vier kleinen Schaltflächen** enthalten deine Likes, Reposts, gespeicherten Beiträge und deinen Verlauf",
+"Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings.": "Deine privaten Daten liegen jetzt in deinem privaten AT-Protocol-Bereich, den nur du sehen kannst. Für zusätzlichen Schutz aktiviere die Verschlüsselung in den Einstellungen."
 }

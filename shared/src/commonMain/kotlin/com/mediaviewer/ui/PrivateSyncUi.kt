@@ -48,7 +48,7 @@ object PrivateDataPopups {
     val open: Boolean
         get() = step != null || startingOver ||
             PrivateSync.state == PrivateSync.State.NEEDS_KEY ||
-            PrivateSync.legacyMove != null || askLegacy
+            (PrivateSync.legacyMove != null && PrivateSync.legacyMove != PrivateSync.Move.MOVING) || askLegacy
 
     /** Settings → Enable Private Data Encryption. */
     fun toggle(on: Boolean) {
@@ -141,19 +141,16 @@ object PrivateDataPopups {
             } else if (PrivateSync.state == PrivateSync.State.NEEDS_KEY) {
                 UnlockPopup(liquidGlass, tint, backdrop)
             } else when (PrivateSync.legacyMove) {
-                PrivateSync.Move.MOVING -> ConfirmPopup(
-                    title = "Moving Your Private Data…",
-                    message = "",
-                    confirmLabel = "",
-                    liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
-                    destructive = false, busy = true, showCancel = false, dismissOnOutsideTap = false,
-                    onConfirm = {}, onDismiss = {}
-                )
+                // (The move itself is quick and quiet; only its result shows.)
+                PrivateSync.Move.MOVING -> Unit
                 PrivateSync.Move.MOVED, PrivateSync.Move.FAILED -> {
                     val ok = PrivateSync.legacyMove == PrivateSync.Move.MOVED
                     ConfirmPopup(
                         title = if (ok) "Private Data Moved" else "Couldn't Move Your Private Data",
-                        message = if (ok) "" else PrivateSync.legacyMoveError.orEmpty(),
+                        // (Says where it went and that encryption is now a
+                        // choice: it was turned off by the move.)
+                        message = if (ok) "Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings."
+                            else PrivateSync.legacyMoveError.orEmpty(),
                         confirmLabel = "Got It",
                         liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                         destructive = false, showCancel = false, dismissOnOutsideTap = false,

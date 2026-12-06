@@ -2308,5 +2308,6 @@
 "Press and hold any button to move it.": "ボタンを長押しすると移動できます。",
 "Enable Utilities": "ユーティリティを有効にする",
 "Server": "サーバー",
-"**the four small buttons** have your likes, reposts, saved posts and history": "**4つの小さなボタン**にはいいね、リポスト、保存した投稿、履歴があります"
+"**the four small buttons** have your likes, reposts, saved posts and history": "**4つの小さなボタン**にはいいね、リポスト、保存した投稿、履歴があります",
+"Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings.": "プライベートデータは、あなただけが見られる AT Protocol のプライベートスペースに移りました。さらに保護したい場合は、設定で暗号化をオンにしてください。"
 }
