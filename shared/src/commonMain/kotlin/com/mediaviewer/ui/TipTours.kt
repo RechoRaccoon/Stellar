@@ -86,7 +86,6 @@ object TipTours {
         com.mediaviewer.util.HubLayout.LP_SAVED to "**Saved Posts** has the posts you've saved",
         com.mediaviewer.util.HubLayout.LP_HISTORY to "**History** has the posts you've viewed",
         com.mediaviewer.util.HubLayout.LP_FRIENDS to "**From Friends** has the posts friends have sent you",
-        com.mediaviewer.util.HubLayout.LP_ARCHIVED to "**Archived** has the posts you've archived",
         com.mediaviewer.util.HubLayout.LP_CALENDAR to "**Calendar** has your events",
         com.mediaviewer.util.HubLayout.LP_NOTES to "**Notes** has your notes",
         com.mediaviewer.util.HubLayout.LP_CALCULATOR to "**Calculator** opens a calculator",
@@ -102,7 +101,8 @@ object TipTours {
             else -> items.dropLast(1).joinToString(", ") + ", and " + items.last() + ". "
         }
         return "This is the Launchpad!! $list" +
-            "Swipe it sideways for more, and press and hold any button to move it."
+            if (com.mediaviewer.util.HubLayout.launchpad.size > 1) "Swipe it sideways for more, and press and hold any button to move it."
+            else "Press and hold any button to move it."
     }
 
     private fun hub() = TipTour(HUB, listOf(

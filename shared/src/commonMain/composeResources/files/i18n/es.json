@@ -2304,5 +2304,7 @@
 "Couldn't Move Your Private Data": "No se pudieron mover tus datos privados",
 "Move Your Old Private Data": "Mover tus datos privados antiguos",
 "Enter the Sync Key from your old private data.": "Introduce la clave de sincronización de tus datos privados antiguos.",
-"Shooting Star": "Estrella fugaz"
+"Shooting Star": "Estrella fugaz",
+"Press and hold any button to move it.": "Mantén pulsado cualquier botón para moverlo.",
+"Enable Utilities": "Activar utilidades"
 }

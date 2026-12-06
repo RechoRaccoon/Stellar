@@ -2304,5 +2304,7 @@
 "Couldn't Move Your Private Data": "无法移动你的私人数据",
 "Move Your Old Private Data": "移动你的旧私人数据",
 "Enter the Sync Key from your old private data.": "输入你旧私人数据的同步密钥。",
-"Shooting Star": "流星"
+"Shooting Star": "流星",
+"Press and hold any button to move it.": "长按任意按钮即可移动它。",
+"Enable Utilities": "启用实用工具"
 }

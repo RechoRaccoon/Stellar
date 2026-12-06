@@ -780,6 +780,8 @@ internal fun SettingsPageContent(
 
             // Every vibration the app makes (on by default).
             ToggleBubble("Haptics", com.mediaviewer.util.UiToggles.hapticsEnabled, { com.mediaviewer.util.UiToggles.updateHapticsEnabled(it) }, liquidGlass, tint, backdrop)
+            // Calendar, Notes, Calculator and Timer on the Launchpad (off by default).
+            ToggleBubble("Enable Utilities", com.mediaviewer.util.UiToggles.utilitiesEnabled, { com.mediaviewer.util.UiToggles.updateUtilitiesEnabled(it) }, liquidGlass, tint, backdrop)
 
             if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE) NotificationsBubble(liquidGlass, tint, backdrop)
             // Translate Post Text + Translate To share one bubble.

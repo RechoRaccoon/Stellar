@@ -32,6 +32,7 @@ object UiToggles {
     private const val KEY_VISUALIZER_CALL_MODE = "audio_visualizer_call_mode"
     private const val KEY_VISUALIZER_PERMISSION_ASKED = "audio_visualizer_permission_asked"
     private const val KEY_STARRY_BACKGROUND = "starry_background"
+    private const val KEY_UTILITIES = "utilities_enabled"
     private const val KEY_STAR_FRAME_RATE = "starry_background_fps"
     private const val KEY_LANDSCAPE_BAR_SCALE = "landscape_bar_scale"
     private const val KEY_LANDSCAPE_COLUMNS = "landscape_columns"
@@ -191,6 +192,11 @@ object UiToggles {
     /** Settings → UI Customization → "Starry Background": the twinkling
      *  stars / shooting stars behind every page (on by default). */
     var starryBackground by mutableStateOf(true)
+        private set
+
+    /** Settings → App Functionality → "Enable Utilities": Calendar, Notes,
+     *  Calculator and Timer on the Hub's Launchpad (off by default). */
+    var utilitiesEnabled by mutableStateOf(false)
         private set
 
     /** Settings → Starry Background → "Frame Rate Cap": how often the stars
@@ -502,6 +508,7 @@ object UiToggles {
         // (Off by default on the web; a choice saved in Settings always wins.)
         audioVisualizer = p.getBoolean(KEY_AUDIO_VISUALIZER, com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB)
         starryBackground = p.getBoolean(KEY_STARRY_BACKGROUND, true)
+        utilitiesEnabled = p.getBoolean(KEY_UTILITIES, false)
         starFrameRate = p.getInt(KEY_STAR_FRAME_RATE, 30).coerceIn(15, 120)
         landscapeBarScale = p.getFloat(KEY_LANDSCAPE_BAR_SCALE, 1f).coerceIn(LANDSCAPE_BAR_MIN_SCALE, LANDSCAPE_BAR_MAX_SCALE)
         landscapeColumns = p.getInt(KEY_LANDSCAPE_COLUMNS, LANDSCAPE_DEFAULT_COLUMNS).coerceIn(LANDSCAPE_MIN_COLUMNS, LANDSCAPE_MAX_COLUMNS)
@@ -615,6 +622,11 @@ object UiToggles {
     fun updateStarFrameRate(fps: Int) {
         starFrameRate = fps.coerceIn(15, 120)
         prefs?.edit()?.putInt(KEY_STAR_FRAME_RATE, starFrameRate)?.apply()
+    }
+
+    fun updateUtilitiesEnabled(enabled: Boolean) {
+        utilitiesEnabled = enabled
+        prefs?.edit()?.putBoolean(KEY_UTILITIES, enabled)?.apply()
     }
 
     fun updateStarryBackground(enabled: Boolean) {

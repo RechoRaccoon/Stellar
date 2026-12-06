@@ -192,7 +192,7 @@ object HubLayout {
         accountDid = p.getString(KEY_ACTIVE_DID, null) ?: ""
         separateOrientations = p.getBoolean(separateKeyFor(accountDid), false)
         loadRows(p, accountDid)
-        launchpad = readLaunchpad(p, accountDid)
+        stored = readLaunchpad(p, accountDid)
     }
 
     // ── Launchpad order ──────────────────────────────────────────────────
@@ -207,26 +207,47 @@ object HubLayout {
     const val LP_SAVED = "saved"
     const val LP_HISTORY = "history"
     const val LP_FRIENDS = "friends"
-    const val LP_ARCHIVED = "archived"
     const val LP_CALENDAR = "calendar"
     const val LP_NOTES = "notes"
     const val LP_CALCULATOR = "calculator"
     const val LP_TIMER = "timer"
     const val LAUNCHPAD_PAGES = 2
+    /** Off for now: the Launchpad is one page (its saved second page shows
+     *  after the first). Turning this on brings the second page, and its
+     *  dots, back. */
+    const val LAUNCHPAD_SECOND_PAGE = false
     const val LAUNCHPAD_PER_ROW = 3
     /** No limit: a page grows a row whenever it needs one. */
     const val LAUNCHPAD_PER_PAGE = Int.MAX_VALUE
 
     val DEFAULT_LAUNCHPAD: List<List<String>> = listOf(
         listOf(LP_INBOX, LP_PROFILE, LP_DMS, LP_SAVED, LP_HISTORY, LP_FRIENDS),
-        listOf(LP_ARCHIVED, LP_CALENDAR, LP_NOTES, LP_CALCULATOR, LP_TIMER)
+        listOf(LP_CALENDAR, LP_NOTES, LP_CALCULATOR, LP_TIMER)
     )
+    /** Shown only with Settings → App Functionality → Enable Utilities.
+     *  (Archived is gone: the profile has it.) */
+    val UTILITIES = setOf(LP_CALENDAR, LP_NOTES, LP_CALCULATOR, LP_TIMER)
     private val ALL_LAUNCHPAD = DEFAULT_LAUNCHPAD.flatten()
     private fun launchpadKeyFor(did: String) = "launchpad@" + did.ifBlank { "signed_out" }
 
-    /** The Launchpad's pages, each a list of button ids in order. */
-    var launchpad by mutableStateOf(DEFAULT_LAUNCHPAD)
-        private set
+    /** Every button's saved place, the hidden ones included. */
+    private var stored by mutableStateOf(DEFAULT_LAUNCHPAD)
+
+    private fun hidden(): Set<String> = if (UiToggles.utilitiesEnabled) emptySet() else UTILITIES
+
+    /** The saved pages that have something to show (at least one page). */
+    private fun shownPages(): List<Int> =
+        if (!LAUNCHPAD_SECOND_PAGE) listOf(0)
+        else stored.indices.filter { i -> stored[i].any { it !in hidden() } }.ifEmpty { listOf(0) }
+
+    /** The Launchpad as shown: its pages, each a list of button ids in
+     *  order, without the hidden buttons or a page left empty by them. */
+    val launchpad: List<List<String>>
+        get() {
+            val hide = hidden()
+            if (!LAUNCHPAD_SECOND_PAGE) return listOf(stored.flatten().filter { it !in hide })
+            return shownPages().map { i -> stored[i].filter { it !in hide } }
+        }
 
     private fun readLaunchpad(p: SharedPreferences, did: String): List<List<String>> {
         val raw = p.getString(launchpadKeyFor(did), null) ?: return DEFAULT_LAUNCHPAD
@@ -255,24 +276,34 @@ object HubLayout {
         return pages.map { it.toList() }
     }
 
-    /** Moves button [id] to [page] at [index] (clamped to that page). */
+    /** Moves button [id] to shown page [page] at [index] (clamped to that
+     *  page). Hidden buttons keep their pages, at the end. */
     fun moveLaunchpadButton(id: String, page: Int, index: Int) {
-        if (page !in 0 until LAUNCHPAD_PAGES) return
+        val shown = shownPages()
         val pages = launchpad.map { it.toMutableList() }
+        if (page !in pages.indices) return
         val fromPage = pages.indexOfFirst { id in it }
         if (fromPage < 0) return
         if (fromPage != page && pages[page].size >= LAUNCHPAD_PER_PAGE) return
         pages[fromPage].remove(id)
         pages[page].add(index.coerceIn(0, pages[page].size), id)
-        val next = normalizeLaunchpad(pages)
-        if (next == launchpad) return
-        launchpad = next
+        val hide = hidden()
+        val full = if (!LAUNCHPAD_SECOND_PAGE) {
+            // (One page: everything is kept on the first, hidden ones last.)
+            listOf(pages[0] + stored.flatten().filter { it in hide }) + List(LAUNCHPAD_PAGES - 1) { emptyList<String>() }
+        } else stored.indices.map { i ->
+            val at = shown.indexOf(i)
+            (if (at >= 0) pages[at] else emptyList<String>()) + stored[i].filter { it in hide }
+        }
+        val next = normalizeLaunchpad(full)
+        if (next == stored) return
+        stored = next
         prefs?.edit()?.putString(launchpadKeyFor(accountDid), next.joinToString("|") { it.joinToString(",") })?.apply()
     }
 
     /** Back to the default arrangement. */
     fun resetLaunchpad() {
-        launchpad = DEFAULT_LAUNCHPAD
+        stored = DEFAULT_LAUNCHPAD
         prefs?.edit()?.remove(launchpadKeyFor(accountDid))?.apply()
     }
 
@@ -284,7 +315,7 @@ object HubLayout {
         p.edit().putString(KEY_ACTIVE_DID, did).commit()
         separateOrientations = p.getBoolean(separateKeyFor(did), false)
         loadRows(p, did)
-        launchpad = readLaunchpad(p, did)
+        stored = readLaunchpad(p, did)
     }
 
 
@@ -428,7 +459,7 @@ object HubLayout {
         val p = prefs ?: return
         separateOrientations = p.getBoolean(separateKeyFor(accountDid), false)
         loadRows(p, accountDid)
-        launchpad = readLaunchpad(p, accountDid)
+        stored = readLaunchpad(p, accountDid)
     }
 
     private fun update(newRows: List<Row>) {

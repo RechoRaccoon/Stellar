@@ -1002,7 +1002,7 @@ private fun AtProtocolPageContent(
         // page (hold it at the side of the pad to turn the page), or into a
         // new row under a page's full ones (no limit on rows). The order is kept per
         // account on this device (HubLayout.launchpad).
-        val launchPager = androidx.compose.foundation.pager.rememberPagerState { com.mediaviewer.util.HubLayout.LAUNCHPAD_PAGES }
+        val launchPager = androidx.compose.foundation.pager.rememberPagerState { com.mediaviewer.util.HubLayout.launchpad.size }
         // Landscape: both pages side by side, each in full (no swiping).
         val lpSideBySide = rememberLandscape() && !hubSidebar
         val launchpad = com.mediaviewer.util.HubLayout.launchpad
@@ -1014,9 +1014,6 @@ private fun AtProtocolPageContent(
         var lpBounds by remember { mutableStateOf<Rect?>(null) }
         val latestLaunchpad by rememberUpdatedState(launchpad)
         val supporter = com.mediaviewer.util.Supporter.active
-        val openArchived: () -> Unit = {
-            if (supporter) LocalOverlays.openArchive?.invoke() else com.mediaviewer.util.Supporter.openPage()
-        }
         fun openApp(app: LaunchApp): () -> Unit = {
             if (supporter) LocalOverlays.launchApp = app else com.mediaviewer.util.Supporter.openPage()
         }
@@ -1027,7 +1024,6 @@ private fun AtProtocolPageContent(
             com.mediaviewer.util.HubLayout.LP_SAVED -> onShowSaves
             com.mediaviewer.util.HubLayout.LP_HISTORY -> onShowHistory
             com.mediaviewer.util.HubLayout.LP_FRIENDS -> onShowFriends
-            com.mediaviewer.util.HubLayout.LP_ARCHIVED -> openArchived
             com.mediaviewer.util.HubLayout.LP_CALENDAR -> openApp(LaunchApp.CALENDAR)
             com.mediaviewer.util.HubLayout.LP_NOTES -> openApp(LaunchApp.NOTES)
             com.mediaviewer.util.HubLayout.LP_CALCULATOR -> openApp(LaunchApp.CALCULATOR)
@@ -1037,10 +1033,7 @@ private fun AtProtocolPageContent(
         /** One Launchpad button's face (no tap handling: the slot does that). */
         @Composable
         fun LaunchButtonFace(id: String, modifier: Modifier) {
-            val locked = !supporter && id in setOf(
-                com.mediaviewer.util.HubLayout.LP_ARCHIVED, com.mediaviewer.util.HubLayout.LP_CALENDAR, com.mediaviewer.util.HubLayout.LP_NOTES,
-                com.mediaviewer.util.HubLayout.LP_CALCULATOR, com.mediaviewer.util.HubLayout.LP_TIMER
-            )
+            val locked = !supporter && id in com.mediaviewer.util.HubLayout.UTILITIES
             fun grid(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, iconTint: Color = Color.White, badge: Int = 0,
                      tint: Color = dominantColor, m: Modifier = modifier): @Composable () -> Unit = {
                 SettingsGridButton(label, icon, iconTint, liquidGlass, m, {}, panelTint = tint, backdrop = backdrop, badge = badge, locked = locked, tappable = false)
@@ -1058,7 +1051,6 @@ private fun AtProtocolPageContent(
                 com.mediaviewer.util.HubLayout.LP_SAVED -> grid("Saved Posts", Icons.Filled.Bookmark, Color.White)()
                 com.mediaviewer.util.HubLayout.LP_HISTORY -> grid("History", Icons.Default.History)()
                 com.mediaviewer.util.HubLayout.LP_FRIENDS -> grid("From Friends", Icons.Default.Send)()
-                com.mediaviewer.util.HubLayout.LP_ARCHIVED -> grid("Archived", Icons.Default.Inventory2)()
                 com.mediaviewer.util.HubLayout.LP_CALENDAR -> grid("Calendar", Icons.Default.CalendarMonth)()
                 com.mediaviewer.util.HubLayout.LP_NOTES -> grid("Notes", Icons.Default.StickyNote2)()
                 com.mediaviewer.util.HubLayout.LP_CALCULATOR -> grid("Calculator", Icons.Default.Calculate)()
@@ -1251,7 +1243,7 @@ private fun AtProtocolPageContent(
         // Two little dots for the Launchpad's page — drawn over the gap
         // below it (a zero-height anchor), so they add no space of their own.
         // (Not side by side: both pages already show.)
-        if (!lpSideBySide) Box(Modifier.fillMaxWidth().height(0.dp).zIndex(1f), contentAlignment = Alignment.TopCenter) {
+        if (!lpSideBySide && launchPager.pageCount > 1) Box(Modifier.fillMaxWidth().height(0.dp).zIndex(1f), contentAlignment = Alignment.TopCenter) {
             Row(
                 Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true).padding(top = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)

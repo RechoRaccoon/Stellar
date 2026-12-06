@@ -2304,5 +2304,7 @@
 "Couldn't Move Your Private Data": "プライベートデータを移動できませんでした",
 "Move Your Old Private Data": "以前のプライベートデータを移動",
 "Enter the Sync Key from your old private data.": "以前のプライベートデータの同期キーを入力してください。",
-"Shooting Star": "流れ星"
+"Shooting Star": "流れ星",
+"Press and hold any button to move it.": "ボタンを長押しすると移動できます。",
+"Enable Utilities": "ユーティリティを有効にする"
 }
