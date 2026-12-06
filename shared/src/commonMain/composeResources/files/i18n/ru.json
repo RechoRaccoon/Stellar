@@ -2309,5 +2309,12 @@
 "Enable Utilities": "Включить утилиты",
 "Server": "Сервер",
 "**the four small buttons** have your likes, reposts, saved posts and history": "**четыре маленькие кнопки** — ваши лайки, репосты, сохранённые посты и история",
-"Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings.": "Ваши личные данные теперь в вашем приватном пространстве AT Protocol, которое видите только вы. Для дополнительной защиты включите шифрование в настройках."
+"Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings.": "Ваши личные данные теперь в вашем приватном пространстве AT Protocol, которое видите только вы. Для дополнительной защиты включите шифрование в настройках.",
+"who's live on Twitch, YouTube and more": "кто в эфире на Twitch, YouTube и не только",
+"communities": "сообщества",
+"live statuses from across the network": "статусы эфиров со всей сети",
+"custom emoji (Bluemoji)": "свои эмодзи (Bluemoji)",
+"signing in without app passwords": "вход без паролей приложений",
+"private data, synced only to you": "личные данные, синхронизируемые только для вас",
+"Private Spaces": "Приватные пространства"
 }

@@ -2371,8 +2371,14 @@ internal fun AboutPageContent() {
 
             Header("AT Protocol")
             Line("Bluesky", "accounts, posts and feeds")
+            Line("Bluesky Go Live", "who's live on Twitch, YouTube and more")
+            Line("Colibri", "communities")
+            Line("Jetstream", "live statuses from across the network")
             Line("Leaflet / Standard.site", "long-form blogs")
+            Line("Moji.blue", "custom emoji (Bluemoji)")
+            Line("OAuth", "signing in without app passwords")
             Line("Popfeed", "title reviews, backlog and covers")
+            Line("Private Spaces", "private data, synced only to you")
             Line("Rocksky", "music listening history, yearly top stats, and the scrobbler's design")
             Line("Streamplace", "livestreams")
 
