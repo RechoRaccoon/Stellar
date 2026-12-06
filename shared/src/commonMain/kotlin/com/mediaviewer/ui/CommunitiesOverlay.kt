@@ -309,7 +309,8 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
 
 @Composable
 private fun SpaceIcon(s: ColibriSpace, size: androidx.compose.ui.unit.Dp, tint: Color, selected: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(if (selected) 14.dp else 23.dp)
+    // Colibri keeps every space icon at the same 10px corner (its rounded-control), selected or not.
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier.size(size).clip(shape)
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), lerp(tint, Color.Black, 0.4f))))
