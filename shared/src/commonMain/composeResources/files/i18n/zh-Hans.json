@@ -2361,5 +2361,8 @@
 "Couldn't update how your data is handled": "无法更新数据的处理方式",
 "Edit Message": "编辑消息",
 "Copy Text": "复制文本",
-"Delete Message": "删除消息"
+"Delete Message": "删除消息",
+"{0} of {1} files": "{0}/{1} 个文件",
+"Waiting for your PDS": "正在等待你的 PDS",
+"Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "有些文件还未能移动。你的旧私人数据仍安全地留在原处，Stellar 会在下次打开时再试。"
 }

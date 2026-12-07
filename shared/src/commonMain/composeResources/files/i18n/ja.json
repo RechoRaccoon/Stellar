@@ -2361,5 +2361,8 @@
 "Couldn't update how your data is handled": "データの扱い方を更新できませんでした",
 "Edit Message": "メッセージを編集",
 "Copy Text": "テキストをコピー",
-"Delete Message": "メッセージを削除"
+"Delete Message": "メッセージを削除",
+"{0} of {1} files": "{1} 件中 {0} 件のファイル",
+"Waiting for your PDS": "PDS を待っています",
+"Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "まだ移動できていないファイルがあります。以前のプライベートデータは元の場所に安全に残っており、次に Stellar を開いたときに再試行します。"
 }

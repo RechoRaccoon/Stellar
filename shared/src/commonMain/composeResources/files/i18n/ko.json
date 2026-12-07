@@ -2361,5 +2361,8 @@
 "Couldn't update how your data is handled": "데이터 처리 방식을 업데이트할 수 없습니다",
 "Edit Message": "메시지 편집",
 "Copy Text": "텍스트 복사",
-"Delete Message": "메시지 삭제"
+"Delete Message": "메시지 삭제",
+"{0} of {1} files": "파일 {1}개 중 {0}개",
+"Waiting for your PDS": "PDS를 기다리는 중",
+"Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "아직 옮기지 못한 파일이 있습니다. 이전 개인 데이터는 원래 위치에 안전하게 남아 있으며, 다음에 Stellar를 열 때 다시 시도합니다."
 }

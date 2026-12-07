@@ -108,8 +108,14 @@ object PrivateSync {
     private const val CHECK_MS = 20_000L
     private const val PULL_MS = 5 * 60_000L
     private const val MIN_PUSH_GAP_MS = 15_000L
-    /** New files uploaded per sync; the rest go on the next one. */
-    private const val FILES_PER_SYNC = 40
+    /** First wait after the PDS slowed a sync down or couldn't be reached
+     *  (doubling each time, up to [PULL_MS]). */
+    private const val RETRY_MS = 30_000L
+    /** About how much of the files one sync uploads before the record is
+     *  written (at least one file, however big): what's up is then kept,
+     *  so a big move goes in steps that survive closing the app, instead
+     *  of one write at the very end. */
+    private const val BATCH_BYTES = 40L * 1024 * 1024
     /** Blobs the record may list (about 2.8 GB of files). */
     private const val MAX_RECORD_BLOBS = 700
 
@@ -193,9 +199,21 @@ object PrivateSync {
      *  is still on the PDS: nothing moves, and the person is told why. */
     var legacyBlocked by mutableStateOf(false)
         private set
-    /** 0–1 while the old vault is moving (its files down, then up). */
-    var moveProgress by mutableStateOf(0f)
+    /** 0–1 while the old vault is moving: the bytes of its files brought
+     *  down and sent up so far, out of all that have to. */
+    var moveProgress by mutableStateOf(-1f)
         private set
+    /** Files in the space so far, out of all that go, while moving (null
+     *  until that's counted). */
+    var moveFiles by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+    /** The move is waiting on the PDS (it asked to slow down, or couldn't
+     *  be reached) and goes on by itself. */
+    var moveWaiting by mutableStateOf(false)
+        private set
+    /** Files that failed to upload this run: left out until the next one,
+     *  so one bad file can't hold everything else up. */
+    private val failedFiles = mutableSetOf<String>()
     /** 0–1 while the space is being sealed or unsealed (below 0: starting). */
     var progress by mutableStateOf(-1f)
         private set
@@ -298,6 +316,11 @@ object PrivateSync {
         legacyMoveFailed = false
         legacyMoveTold = false
         legacyBlocked = false
+        legacyCache = null
+        failedFiles.clear()
+        moveWaiting = false
+        moveFiles = null
+        moveProgress = -1f
         encrypted = false
         state = State.OFF
         did = ""
@@ -396,7 +419,7 @@ object PrivateSync {
         return lock.withLock {
             try {
                 prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.remove(k("space_secret"))?.commit()
-                val bundle = withFiles(ctx, null, Sections.collect(ctx, account), null)
+                val bundle = withFiles(ctx, null, Sections.collect(ctx, account), null).bundle
                 if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
                 val cid = writeSpace(account, null, null, bundle)
                 prefs?.edit()?.putString(k("base"), bundle.toString())?.putString(k("cid"), cid)?.commit()
@@ -416,19 +439,27 @@ object PrivateSync {
     fun syncNow() {
         if (state == State.OFFLINE || state == State.UNAVAILABLE) { state = State.CHECKING; scope.launch { open() }; return }
         if (state != State.READY) return
-        scope.launch { sync(force = true) }
+        scope.launch { sync() }
     }
 
     private fun runLoop() {
         loop?.cancel()
         val account = did
         loop = scope.launch {
-            sync(force = true)
+            var pass = sync()
+            var backoff = RETRY_MS
             while (isActive && did == account && state == State.READY) {
-                delay(CHECK_MS)
+                delay(when (pass) {
+                    // (The move goes straight on to its next step; other
+                    // files left over keep the usual gap between writes.)
+                    Pass.MORE -> if (legacyMove == Move.MOVING) 0L else MIN_PUSH_GAP_MS
+                    Pass.RETRY -> backoff.also { backoff = (backoff * 2).coerceAtMost(PULL_MS) }
+                    Pass.DONE -> CHECK_MS
+                })
                 val now = currentTimeMillis()
                 val due = now - lastPull > PULL_MS
-                if (due || (now - lastPush > MIN_PUSH_GAP_MS && changedLocally())) sync(force = due)
+                pass = if (pass != Pass.DONE || due || (now - lastPush > MIN_PUSH_GAP_MS && changedLocally())) sync() else Pass.DONE
+                if (pass != Pass.RETRY) backoff = RETRY_MS
             }
         }
     }
@@ -449,12 +480,61 @@ object PrivateSync {
 
     // ── One sync ───────────────────────────────────────────────────────
 
-    private suspend fun sync(force: Boolean) {
+    /** How a sync ended: all done, more files to send, or stopped by the
+     *  PDS (slowed down, unreachable) to try again in a while. */
+    private enum class Pass { DONE, MORE, RETRY }
+
+    /** Passing trouble (slowed down, offline, a server hiccup): it fixes
+     *  itself, so it's tried again rather than reported. */
+    private fun isPassing(e: Exception) =
+        e is RateLimited || e is SwapFailed || e is com.mediaviewer.platform.IOException ||
+            e.message.orEmpty().let { it.contains("429") || it.contains("RateLimit") || Regex("""\b5\d\d\b""").containsMatchIn(it) }
+
+    // The move's counts. Kept on the device, so closing the app mid-move
+    // carries on from "120 of 340" rather than starting again at 0.
+    private fun moveCount(name: String) = prefs?.getLong(k("move_$name"), 0L) ?: 0L
+    private fun setMoveCount(name: String, v: Long) { prefs?.edit()?.putLong(k("move_$name"), v)?.apply() }
+
+    /** A step of the move is starting with [bytes] still to bring down and
+     *  send up and [files] still to send: the totals grow to fit. */
+    private fun moveStep(bytes: Long, files: Int) {
+        val doneBytes = moveCount("done_bytes")
+        val doneFiles = moveCount("done_files")
+        setMoveCount("total_bytes", maxOf(moveCount("total_bytes"), doneBytes + bytes))
+        setMoveCount("total_files", maxOf(moveCount("total_files"), doneFiles + files))
+        showMove()
+    }
+
+    private fun moveBytes(n: Long) {
+        setMoveCount("done_bytes", moveCount("done_bytes") + n)
+        moveWaiting = false
+        showMove()
+    }
+
+    private fun moveFile() {
+        setMoveCount("done_files", moveCount("done_files") + 1)
+        showMove()
+    }
+
+    private fun showMove() {
+        val total = moveCount("total_bytes")
+        moveProgress = if (total <= 0L) -1f else (moveCount("done_bytes").toFloat() / total).coerceIn(0f, 1f)
+        val files = moveCount("total_files").toInt()
+        moveFiles = if (files > 0) minOf(moveCount("done_files").toInt(), files) to files else null
+    }
+
+    private fun moveFinished() {
+        prefs?.edit()?.apply { listOf("done_bytes", "done_files", "total_bytes", "total_files").forEach { remove(k("move_$it")) } }?.apply()
+        moveProgress = 1f
+        moveWaiting = false
+    }
+
+    private suspend fun sync(): Pass {
         val account = did
-        val r = remote ?: return
-        val ctx = context ?: return
-        lock.withLock {
-            if (did != account || state != State.READY) return
+        val r = remote ?: return Pass.DONE
+        val ctx = context ?: return Pass.DONE
+        return lock.withLock {
+            if (did != account || state != State.READY) return@withLock Pass.DONE
             syncing = true
             try {
                 repeat(3) { attempt ->
@@ -474,45 +554,69 @@ object PrivateSync {
                                 withContext(Dispatchers.Main) { loop?.cancel(); state = State.CHECKING }
                                 prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
                                 scope.launch { open() }
-                                return
+                                return@withLock Pass.DONE
                             }
                             readSpace(account, key, rec)
                         }
                     }
-                    var local = Sections.collect(ctx, account)
+                    val collected = Sections.collect(ctx, account)
                     // The old public vault, when this device can open it:
                     // its data joins this device's (which wins where both
                     // changed the same thing — the vault is the older copy).
                     val legacy = legacyBundle(account)
-                    if (legacy != null) {
-                        if (!legacyMoveFailed && !legacyMoveTold) { moveProgress = 0.05f; legacyMove = Move.MOVING }
-                        local = mergeInto(local, sectionsOf(legacy.second))
-                        legacySecret()?.let {
-                            fetchMissingFiles(ctx, legacy.second, onProgress = { done, n -> moveProgress = 0.05f + 0.45f * done / n.coerceAtLeast(1) }) { cid, i, n, set -> legacyOpen(account, it, cid, i, n, set) }
-                        }
-                    }
+                    val moving = legacy != null && !legacyMoveFailed && !legacyMoveTold
+                    if (moving) legacyMove = Move.MOVING
+                    val local = if (legacy != null) mergeInto(collected, sectionsOf(legacy.second)) else collected
                     val merged = merge(base, local, remoteBundle)
-                    // This device takes in what changed elsewhere.
-                    val changedHere = sectionsOf(merged).filter { (name, v) -> local[name] != v }
+                    // This device takes in what changed elsewhere, and what
+                    // only the old vault had (measured against what this
+                    // device really has: otherwise the next sync would read
+                    // the vault's items as deleted here, once it's gone).
+                    val changedHere = sectionsOf(merged).filter { (name, v) -> collected[name] != v }
                     if (changedHere.isNotEmpty()) withContext(Dispatchers.Main) {
                         if (did == account) Sections.apply(ctx, account, changedHere)
                     }
-                    fetchMissingFiles(ctx, merged) { cid, i, n, set -> unpack(key, r.spaceBlob(space, account, cid), "stellar-sync-file|v1|$set|$i|$n") }
-                    val final = withFiles(ctx, key, sectionsOf(merged), merged["files"] as? JsonObject,
-                        onProgress = { done, n -> if (legacy != null) moveProgress = 0.5f + 0.45f * done / n.coerceAtLeast(1) })
+                    val known = merged["files"] as? JsonObject
+                    val oldVaultKey = legacyKey
+                    if (moving) {
+                        // What's really left: every byte still to come down,
+                        // and every file (and its bytes) still to go up.
+                        val down = missingFiles(ctx, legacy?.second, XChaCha20Poly1305.NONCE_BYTES + XChaCha20Poly1305.TAG_BYTES) +
+                            missingFiles(ctx, merged, if (key != null) XChaCha20Poly1305.NONCE_BYTES + XChaCha20Poly1305.TAG_BYTES else 0)
+                        val hints = (legacy?.second?.get("files") as? JsonObject).orEmpty().mapValues { (_, e) -> entryBlobs(e).sumOf { it.second } }
+                        val refs = referencedFiles(sectionsOf(merged))
+                        val up = uploadPlan(ctx, refs, keptFiles(refs, known), hints)
+                        moveStep(down.values.sum() + up.values.sum(), up.size)
+                    }
+                    val onBytes: (Long) -> Unit = { if (moving) moveBytes(it) }
+                    var legacyMissing = 0
+                    if (legacy == null && moveCount("total_files") > 0L) moveFinished()
+                    if (legacy != null && oldVaultKey != null) {
+                        legacyMissing = fetchMissingFiles(ctx, legacy.second, onBytes) { cid, i, n, set ->
+                            unpack(oldVaultKey, r.blob(account, cid), "stellar-sync-file|v1|$set|$i|$n")
+                        }
+                    }
+                    fetchMissingFiles(ctx, merged, onBytes) { cid, i, n, set -> unpack(key, r.spaceBlob(space, account, cid), "stellar-sync-file|v1|$set|$i|$n") }
+                    val packed = withFiles(ctx, key, sectionsOf(merged), known,
+                        onBytes = onBytes, onFile = { if (moving) moveFile() })
+                    val final = packed.bundle
+                    val next = when {
+                        packed.slowed -> Pass.RETRY
+                        packed.pending > 0 -> Pass.MORE
+                        else -> Pass.DONE
+                    }
                     val unchanged = remoteBundle != null && final == remoteBundle
                     if (unchanged && legacy == null) {
                         prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), rec!!.cid)?.commit()
                         markSynced()
-                        return
+                        return@withLock next
                     }
                     if (!WriteBudget.take(2)) {
                         lastError = "Waiting to stay within your PDS's limits"
-                        // (Not a failure: the move carries on with the next
-                        // sync. Its popup goes meanwhile, instead of
-                        // spinning until then.)
-                        if (legacyMove == Move.MOVING) legacyMove = null
-                        return
+                        // (Not a failure: the move carries on once there's
+                        // room, and says it's waiting meanwhile.)
+                        if (moving) moveWaiting = true
+                        return@withLock Pass.RETRY
                     }
                     // (No compare-and-swap in a space: check nobody wrote
                     // since this sync read it.)
@@ -522,28 +626,41 @@ object PrivateSync {
                     prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), cid)?.commit()
                     lastPush = currentTimeMillis()
                     markSynced()
-                    if (legacy != null) {
-                        // (It's in the space now, whether or not the old
-                        // copy could be removed yet.)
-                        retireLegacy(account, legacy.first)
-                        legacyMoveError = null
-                        if (!legacyMoveTold) { legacyMove = Move.MOVED; legacyMoveTold = true }
-                    }
                     StatusHistory.retirePublic(account)
-                    return
+                    if (legacy != null && next == Pass.DONE) {
+                        // Every file is in the space now (or stays only here
+                        // because it's too big): the old copy can go. Not
+                        // before: until then it's the one other copy.
+                        val stuck = packed.failed + failedFiles.size + legacyMissing
+                        if (stuck > 0) {
+                            if (moving) {
+                                legacyMoveError = "Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens."
+                                legacyMove = Move.FAILED
+                                legacyMoveFailed = true
+                            }
+                        } else {
+                            retireLegacy(account, legacy.first)
+                            legacyMoveError = null
+                            if (!legacyMoveTold) { legacyMove = Move.MOVED; legacyMoveTold = true }
+                            moveFinished()
+                        }
+                    } else if (moving && next == Pass.RETRY) moveWaiting = true
+                    return@withLock next
                 }
+                Pass.DONE
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 lastError = e.message
                 // Slowed down or offline: the old data stays where it is and
-                // the move carries on with a later sync, quietly. Only
-                // something that won't fix itself is told.
-                val passing = e is RateLimited || e is SwapFailed || e is com.mediaviewer.platform.IOException ||
-                    e.message.orEmpty().let { it.contains("429") || it.contains("RateLimit") || Regex("""\b5\d\d\b""").containsMatchIn(it) }
+                // the move carries on by itself a little later (its popup
+                // says it's waiting). Only something that won't fix itself
+                // is told.
+                val passing = isPassing(e)
                 if (legacyMove == Move.MOVING) {
-                    if (passing) legacyMove = null
+                    if (passing) moveWaiting = true
                     else { legacyMoveError = "Your old private data is safe where it was. Stellar will try again later."; legacyMove = Move.FAILED; legacyMoveFailed = true }
                 }
+                if (passing) Pass.RETRY else Pass.DONE
             } finally {
                 syncing = false
             }
@@ -587,9 +704,9 @@ object PrivateSync {
                 if (did != account) return@withLock null
                 val key = if (newSecret != null) secureRandomBytes(32) else null
                 // (known = null: every file is uploaded again in the new form.)
-                val bundle = withFiles(ctx, key, sectionsOf(merged), null, everything = true) { done, total ->
+                val bundle = withFiles(ctx, key, sectionsOf(merged), null, batchBytes = Long.MAX_VALUE, onProgress = { done, total ->
                     progress = 0.3f + 0.6f * (if (total == 0) 1f else done.toFloat() / total)
-                }
+                }).bundle
                 if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
                 val cid = writeSpace(account, key, null, bundle, kek = newSecret?.let { kek(it, account) })
                 prefs?.edit()?.apply {
@@ -711,21 +828,18 @@ object PrivateSync {
         val key = secret?.let { unwrap(rec.value, it, account) }
         if (key == null) { legacyWaiting = true; return null }
         legacyKey = key
+        // (A big move takes many syncs: the same old copy is read once.)
+        legacyCache?.let { if (it.first == rec.cid) return it }
         val set = rec.value["set"]?.jsonPrimitive?.contentOrNull ?: return null
         val cids = blobCids(rec.value)
         var out = ByteArray(0)
         cids.forEachIndexed { i, cid -> out += unpack(key, r.blob(account, cid), "stellar-sync-data|v1|$account|$set|$i|${cids.size}") }
         val bundle = Json.parseToJsonElement(out.decodeToString()) as? JsonObject ?: return null
-        return rec.cid to bundle
+        return (rec.cid to bundle).also { legacyCache = it }
     }
 
     private var legacyKey: ByteArray? = null
-
-    private suspend fun legacyOpen(account: String, secret: ByteArray, cid: String, i: Int, n: Int, set: String): ByteArray {
-        val r = remote ?: error("Not signed in")
-        val key = legacyKey ?: error("No key")
-        return unpack(key, r.blob(account, cid), "stellar-sync-file|v1|$set|$i|$n")
-    }
+    private var legacyCache: Pair<String, JsonObject>? = null
 
     /** Everything the old vault had is in the space now: the public record
      *  goes (its pieces with it), and so does its key on this device. */
@@ -738,6 +852,7 @@ object PrivateSync {
         runCatching { r.delete(account, COLLECTION, RKEY) }.onSuccess {
             prefs?.edit()?.remove(k("secret"))?.commit()
             legacyKey = null
+            legacyCache = null
             legacyWaiting = false
         }
     }
@@ -805,85 +920,154 @@ object PrivateSync {
             }
         }
 
-    /** The bundle for [sections]: files they point at that the space
-     *  doesn't hold yet are uploaded (a few per sync, while the record has
-     *  room — or all of them when [everything]), and ones nothing points at
-     *  anymore leave the list. */
-    private suspend fun withFiles(
-        ctx: PlatformContext, key: ByteArray?, sections: JsonObject, known: JsonObject?,
-        everything: Boolean = false, onProgress: (Int, Int) -> Unit = { _, _ -> }
-    ): JsonObject {
-        val r = remote ?: error("Not signed in")
-        val refs = referencedFiles(sections)
+    /** The entries of [known] that [refs] still use (what the space
+     *  already holds), in order. */
+    private fun keptFiles(refs: Set<String>, known: JsonObject?): LinkedHashMap<String, JsonElement> {
         val files = linkedMapOf<String, JsonElement>()
         known?.forEach { (token, entry) -> if (token in refs && entryBlobs(entry).isNotEmpty()) files[token] = entry }
-        var blobCount = files.values.sumOf { entryBlobs(it).size }
-        var budget = if (everything) Int.MAX_VALUE else FILES_PER_SYNC
-        var done = 0
+        return files
+    }
+
+    /** Which of [refs] go up, with their sizes: not in the space yet
+     *  ([kept]), on this device ([hints]: the size of one still coming
+     *  down), not too big, not failed this run, and with room left in the
+     *  record. The same list decides what's uploaded and what the move
+     *  counts, so its bar can't promise what never comes. */
+    private fun uploadPlan(
+        ctx: PlatformContext, refs: Set<String>, kept: Map<String, JsonElement>, hints: Map<String, Long> = emptyMap()
+    ): LinkedHashMap<String, Long> {
+        var blobCount = kept.values.sumOf { entryBlobs(it).size }
+        val out = linkedMapOf<String, Long>()
         for (token in refs) {
-            onProgress(done++, refs.size)
-            if (token in files || budget <= 0) continue
+            if (token in kept || token in failedFiles) continue
             val uri = localUri(ctx, token) ?: continue
-            val size = PrivateFiles.ownSize(ctx, uri)
+            val size = PrivateFiles.ownSize(ctx, uri).takeIf { it > 0L } ?: hints[token] ?: continue
             if (size <= 0L || size > MAX_FILE) continue
             val n = ((size + CHUNK - 1) / CHUNK).toInt()
             if (blobCount + n > MAX_RECORD_BLOBS) continue
-            budget--
+            blobCount += n
+            out[token] = size
+        }
+        return out
+    }
+
+    /** A bundle with its files: how many could still go up ([pending]),
+     *  how many failed, and whether the PDS asked to slow down. */
+    private class Packed(val bundle: JsonObject, val pending: Int, val failed: Int, val slowed: Boolean)
+
+    /** The bundle for [sections]: files they point at that the space
+     *  doesn't hold yet are uploaded, about [batchBytes] at a time (the
+     *  rest go on the next sync), and ones nothing points at anymore
+     *  leave the list. [onBytes] hears each piece sent, [onFile] each
+     *  file finished. */
+    private suspend fun withFiles(
+        ctx: PlatformContext, key: ByteArray?, sections: JsonObject, known: JsonObject?,
+        batchBytes: Long = BATCH_BYTES, onProgress: (Int, Int) -> Unit = { _, _ -> },
+        onBytes: (Long) -> Unit = {}, onFile: () -> Unit = {}
+    ): Packed {
+        val r = remote ?: error("Not signed in")
+        val refs = referencedFiles(sections)
+        val files = keptFiles(refs, known)
+        val plan = uploadPlan(ctx, refs, files)
+        var sent = 0L
+        var done = 0
+        var failed = 0
+        var slowed = false
+        for ((token, size) in plan) {
+            onProgress(done, plan.size)
+            if (sent > 0L && sent + size > batchBytes) break
+            val uri = localUri(ctx, token) ?: continue
+            val n = ((size + CHUNK - 1) / CHUNK).toInt()
             val set = b64(secureRandomBytes(12))
             val blobs = mutableListOf<JsonElement>()
             var ok = true
-            for (i in 0 until n) {
-                val part = PrivateFiles.readRange(ctx, uri, i.toLong() * CHUNK, CHUNK)
-                if (part == null || (part.size != CHUNK && i < n - 1)) { ok = false; break }
-                val up = try {
-                    r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
-                } catch (e: RateLimited) {
-                    // Slowed down: the files done so far are kept, the
-                    // rest wait for the next sync.
-                    budget = 0; ok = false; break
+            try {
+                for (i in 0 until n) {
+                    val part = PrivateFiles.readRange(ctx, uri, i.toLong() * CHUNK, CHUNK)
+                    if (part == null || (part.size != CHUNK && i < n - 1)) { ok = false; break }
+                    val up = r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
+                    val cid = ((up["ref"] as? Map<*, *>)?.get("\$link") as? String) ?: run { ok = false; null } ?: break
+                    blobs += buildJsonObject {
+                        put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L)
+                        (up["mimeType"] as? String)?.let { put("m", it) }
+                    }
+                    sent += part.size
+                    onBytes(part.size.toLong())
                 }
-                val cid = ((up["ref"] as? Map<*, *>)?.get("\$link") as? String) ?: run { ok = false; null } ?: break
-                blobs += buildJsonObject {
-                    put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L)
-                    (up["mimeType"] as? String)?.let { put("m", it) }
-                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // Slowed down or a passing hiccup: what's up so far is
+                // kept and the rest goes on a later sync. Anything else is
+                // this one file's trouble: it waits for the next run, and
+                // the others carry on.
+                if (isPassing(e)) { slowed = true; break }
+                ok = false
             }
-            if (!ok) continue
+            if (!ok) { failedFiles += token; failed++; continue }
             files[token] = buildJsonObject { put("set", set); put("blobs", JsonArray(blobs)) }
-            blobCount += n
+            done++
+            onFile()
         }
-        onProgress(refs.size, refs.size)
-        return buildJsonObject {
-            put("v", VERSION)
-            put("s", sections)
-            put("files", JsonObject(files))
-        }
+        onProgress(plan.size, plan.size)
+        return Packed(
+            buildJsonObject {
+                put("v", VERSION)
+                put("s", sections)
+                put("files", JsonObject(files))
+            },
+            pending = uploadPlan(ctx, refs, files).size, failed = failed, slowed = slowed
+        )
+    }
+
+    /** The files [bundle] lists that this device doesn't have, with the
+     *  bytes to bring down (stored pieces, [overhead] each beyond the plain
+     *  bytes when sealed: what was saved before counts). */
+    private fun missingFiles(ctx: PlatformContext, bundle: JsonObject?, overhead: Int): Map<String, Long> {
+        val files = bundle?.get("files") as? JsonObject ?: return emptyMap()
+        val partial = prefs?.getString(k("downloading"), null)
+        return files.mapNotNull { (token, entry) ->
+            val uri = localUri(ctx, token) ?: return@mapNotNull null
+            if (token != partial && PrivateFiles.ownSize(ctx, uri) >= 0L) return@mapNotNull null
+            val blobs = entryBlobs(entry).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            token to blobs.sumOf { (it.second - overhead).coerceAtLeast(0L) }
+        }.toMap()
     }
 
     /** Brings to this device the files [bundle] lists that it doesn't
-     *  have; [read] gives one piece's plain bytes. */
+     *  have; [read] gives one piece's plain bytes, [onBytes] hears each.
+     *  How many couldn't be brought. */
     private suspend fun fetchMissingFiles(
-        ctx: PlatformContext, bundle: JsonObject, onProgress: (Int, Int) -> Unit = { _, _ -> },
+        ctx: PlatformContext, bundle: JsonObject, onBytes: (Long) -> Unit = {},
         read: suspend (cid: String, i: Int, n: Int, set: String) -> ByteArray
-    ) {
-        val files = bundle["files"] as? JsonObject ?: return
-        var done = 0
+    ): Int {
+        val files = bundle["files"] as? JsonObject ?: return 0
+        var missing = 0
         for ((token, entry) in files) {
-            onProgress(done++, files.size)
             val uri = localUri(ctx, token) ?: continue
-            if (PrivateFiles.ownSize(ctx, uri) >= 0L) continue
+            // (A file cut short when the app closed mid-way is fetched again.)
+            val partial = prefs?.getString(k("downloading"), null) == token
+            if (!partial && PrivateFiles.ownSize(ctx, uri) >= 0L) continue
             val set = ((entry as? JsonObject)?.get("set") as? JsonPrimitive)?.contentOrNull ?: continue
             val blobs = entryBlobs(entry)
             if (blobs.isEmpty()) continue
-            runCatching {
+            prefs?.edit()?.putString(k("downloading"), token)?.commit()
+            try {
                 var ok = true
                 blobs.forEachIndexed { i, (cid, _) ->
                     val part = read(cid, i, blobs.size, set)
                     if (!PrivateFiles.appendBytes(ctx, uri, part, restart = i == 0)) ok = false
+                    onBytes(part.size.toLong())
                 }
-                if (!ok) PrivateFiles.delete(ctx, uri)
-            }.onFailure { runCatching { PrivateFiles.delete(ctx, uri) } }
+                if (!ok) { PrivateFiles.delete(ctx, uri); missing++ }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                runCatching { PrivateFiles.delete(ctx, uri) }
+                missing++
+            } finally {
+                prefs?.edit()?.remove(k("downloading"))?.commit()
+            }
         }
+        return missing
     }
 
     // ── Merging ────────────────────────────────────────────────────────

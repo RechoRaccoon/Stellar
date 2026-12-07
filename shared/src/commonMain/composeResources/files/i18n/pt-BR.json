@@ -2361,5 +2361,8 @@
 "Couldn't update how your data is handled": "Não foi possível atualizar como seus dados são tratados",
 "Edit Message": "Editar mensagem",
 "Copy Text": "Copiar texto",
-"Delete Message": "Excluir mensagem"
+"Delete Message": "Excluir mensagem",
+"{0} of {1} files": "{0} de {1} arquivos",
+"Waiting for your PDS": "Aguardando seu PDS",
+"Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "Alguns arquivos ainda não puderam ser movidos. Seus dados privados antigos estão seguros onde estavam, e o Stellar tentará de novo na próxima vez que abrir."
 }

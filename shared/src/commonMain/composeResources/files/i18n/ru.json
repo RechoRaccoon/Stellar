@@ -2361,5 +2361,8 @@
 "Couldn't update how your data is handled": "Не удалось обновить обработку ваших данных",
 "Edit Message": "Изменить сообщение",
 "Copy Text": "Копировать текст",
-"Delete Message": "Удалить сообщение"
+"Delete Message": "Удалить сообщение",
+"{0} of {1} files": "{0} из {1} файлов",
+"Waiting for your PDS": "Ожидание вашего PDS",
+"Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "Некоторые файлы пока не удалось перенести. Ваши старые личные данные в безопасности там, где были, и Stellar попробует снова при следующем запуске."
 }
