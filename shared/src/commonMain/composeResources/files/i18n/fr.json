@@ -2356,5 +2356,10 @@
 "Something went wrong": "Un problème est survenu",
 "Converted {0} emoji": "{0} emoji convertis",
 "Join the Raccoon Army?": "Rejoindre The Raccoon Army ?",
-"Join Space": "Rejoindre l’espace"
+"Join Space": "Rejoindre l’espace",
+"Updating how your data is handled": "Mise à jour de la gestion de tes données",
+"Couldn't update how your data is handled": "Impossible de mettre à jour la gestion de tes données",
+"Edit Message": "Modifier le message",
+"Copy Text": "Copier le texte",
+"Delete Message": "Supprimer le message"
 }

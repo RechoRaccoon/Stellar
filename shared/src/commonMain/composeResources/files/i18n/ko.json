@@ -2356,5 +2356,10 @@
 "Something went wrong": "문제가 발생했습니다",
 "Converted {0} emoji": "이모지 {0}개를 변환했습니다",
 "Join the Raccoon Army?": "The Raccoon Army에 참여할까요?",
-"Join Space": "스페이스 참여"
+"Join Space": "스페이스 참여",
+"Updating how your data is handled": "데이터 처리 방식을 업데이트하는 중",
+"Couldn't update how your data is handled": "데이터 처리 방식을 업데이트할 수 없습니다",
+"Edit Message": "메시지 편집",
+"Copy Text": "텍스트 복사",
+"Delete Message": "메시지 삭제"
 }

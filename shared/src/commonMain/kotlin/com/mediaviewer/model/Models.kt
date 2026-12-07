@@ -1517,6 +1517,8 @@ data class StreamplaceLiveStream(
     val authorAvatarUrl: String? = null,
     val title: String = "",
     val thumbUrl: String? = null,
+    /** The picture the stream's record carries, if [thumbUrl] won't load. */
+    val fallbackThumbUrl: String? = null,
     val viewerCount: Int = 0,
     /** Someone the signed-in account follows (shown first). */
     val followed: Boolean = false

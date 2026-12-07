@@ -49,6 +49,11 @@ object EmojiCloud {
     /** Bluemoji (moji.blue): one record per emoji, keyed by its alias. */
     const val MOJI_COLLECTION = "blue.moji.collection.item"
     const val MOJI_FACET = "blue.moji.richtext.facet"
+    /** Bluemoji folders, as Moji.blue and Colibri keep them: a pack record
+     *  (its name) and one pack item per emoji in it (the emoji's record
+     *  and the pack's, as AT URIs). An emoji can be in any number. */
+    const val MOJI_PACK = "blue.moji.packs.pack"
+    const val MOJI_PACK_ITEM = "blue.moji.packs.packitem"
 
     /** The alias an emoji goes by in Bluemoji: lowercase, spaces as "_",
      *  only letters, digits, "_" and "-". */
@@ -96,7 +101,9 @@ object EmojiCloud {
      *  [legacy]: a Stellar record from before Bluemoji. */
     data class RemoteEmoji(
         val rkey: String, val name: String, val cid: String, val hash: String, val folder: String?,
-        val animated: Boolean = false, val legacy: Boolean = false, val mime: String = ""
+        val animated: Boolean = false, val legacy: Boolean = false, val mime: String = "",
+        /** Every folder (Bluemoji pack) it's in, by name. */
+        val folders: List<String> = listOfNotNull(folder?.takeIf { it.isNotBlank() })
     )
 
     /** A record's value as a [RemoteEmoji] (either kind); null if it isn't one. */
@@ -133,6 +140,10 @@ object EmojiCloud {
         /** The saved [Layout] (as JSON text), or null when there isn't one yet. */
         suspend fun getLayout(did: String): String?
         suspend fun putLayout(did: String, json: String)
+        /** Every record of [collection] in your own repository: (key, value). */
+        suspend fun records(did: String, collection: String): List<Pair<String, JsonObject>>
+        suspend fun putRecord(did: String, collection: String, rkey: String, record: Map<String, Any>)
+        suspend fun deleteRecord(did: String, collection: String, rkey: String)
     }
     var remote: Remote? = null
 
@@ -381,6 +392,151 @@ object EmojiCloud {
             }
             saveLastLayout(did, layoutOf(store.state.index, hashesById(store)))
         }
+
+        // The folders themselves, as Moji.blue and Colibri keep them.
+        runCatching { syncPacks(store, did, r, records) }
+    }
+
+    // ── Folders as Bluemoji packs ──
+
+    private fun lastPacks(did: String): List<LayoutFolder>? =
+        prefs?.getString("packs_$did", null)?.let { raw ->
+            runCatching { StellarJson.default.decodeFromString(ListSerializer(LayoutFolder.serializer()), raw) }.getOrNull()
+        }
+
+    private fun saveLastPacks(did: String, packs: List<LayoutFolder>) {
+        prefs?.edit()?.putString("packs_$did", StellarJson.default.encodeToString(ListSerializer(LayoutFolder.serializer()), packs))?.apply()
+    }
+
+    /** A record key in the TID form createRecord would pick (packs and pack
+     *  items are keyed by time, as Colibri makes them). */
+    private fun newTid(): String {
+        val chars = "234567abcdefghijklmnopqrstuvwxyz"
+        val micros = com.mediaviewer.platform.currentTimeMillis() * 1000 + (com.mediaviewer.platform.nanoTime() / 1000) % 1000
+        var v = (micros shl 10) or kotlin.random.Random.nextLong(0, 1024)
+        val out = CharArray(13)
+        for (i in 12 downTo 0) { out[i] = chars[(v and 31).toInt()]; v = v ushr 5 }
+        return out.concatToString()
+    }
+
+    /**
+     * This device's folders and [did]'s Bluemoji packs brought together, so
+     * a folder made (or filled, or deleted) in Stellar shows in Moji.blue
+     * and Colibri, and one made there shows here. Three ways, by picture
+     * hash, against how they were after the last sync: what either side
+     * added stays, what either side took away goes. Folders match by name.
+     */
+    private suspend fun syncPacks(store: EmojiStore, did: String, r: Remote, records: List<RemoteEmoji>) {
+        val packRecs = r.records(did, MOJI_PACK)
+        val itemRecs = r.records(did, MOJI_PACK_ITEM)
+        val packs = packsFrom(did, packRecs, itemRecs)
+        val moji = records.filter { !it.legacy }
+        val hashOfKey = moji.filter { it.hash.isNotBlank() }.associate { it.rkey to it.hash }
+        val up = uploaded(did)
+        val keyOfHash = HashMap<String, String>()
+        moji.forEach { if (it.hash.isNotBlank() && it.hash !in keyOfHash) keyOfHash[it.hash] = it.rkey }
+        up.forEach { (hash, u) -> if (u.moji) keyOfHash[hash] = u.rkey }
+
+        // (Several packs with one name read as one folder.)
+        val remoteByName = LinkedHashMap<String, MutableList<String>>()
+        for (p in packs) {
+            val list = remoteByName.getOrPut(p.name) { mutableListOf() }
+            p.members.mapNotNull { hashOfKey[it.second] }.forEach { if (it !in list) list += it }
+        }
+        val hashOfId = hashesById(store)
+        val localFolders = store.state.index.folders
+        val localByName = LinkedHashMap<String, List<String>>()
+        for (f in localFolders) if (f.name !in localByName) localByName[f.name] = f.emojiIds.mapNotNull { hashOfId[it] }.distinct()
+        val last = lastPacks(did)?.associate { it.name to it.emoji }
+        val lastNames = last?.keys ?: emptySet()
+
+        // Which folders there are: both sides have it, or one side added it.
+        val names = (localByName.keys + remoteByName.keys).distinct().filter { n ->
+            val l = n in localByName; val rr = n in remoteByName
+            (l && rr) || ((l || rr) && n !in lastNames)
+        }
+        // (An emoji one side can't know about yet, not here yet or not
+        // uploaded yet, counts as where the other side has it: it isn't
+        // taken out of a folder for that.)
+        val here = hashOfId.values.toSet()
+        val result = names.map { n ->
+            val l0 = localByName[n].orEmpty(); val r0 = remoteByName[n].orEmpty(); val was = last?.get(n).orEmpty().toSet()
+            val l = l0 + r0.filter { it !in here && it !in l0 }
+            val rr = r0 + l0.filter { it !in keyOfHash && it !in r0 }
+            val keep = l.filter { it in rr || it !in was } + rr.filter { it !in l && it !in was }
+            LayoutFolder(n, keep.distinct())
+        }
+
+        // This device: folders made, filled and emptied to match (in their
+        // own order; new ones at the end).
+        if (result.map { it.name to it.emoji } != localByName.map { (n, e) -> n to e }) {
+            val wanted = result.associateBy { it.name }
+            localFolders.filter { it.name !in wanted }.forEach { store.deleteFolder(it.id) }
+            val have = store.state.index.folders.map { it.name }.toSet()
+            result.filter { it.name !in have }.forEach { store.createFolder(it.name) }
+            val index = store.state.index
+            val idByHash = LinkedHashMap<String, Int>()
+            for (e in index.emojis) hashFor(store, e)?.let { h -> if (h !in idByHash) idByHash[h] = e.id }
+            store.setIndex(index.copy(folders = index.folders.map { f ->
+                val w = wanted[f.name] ?: return@map f
+                f.copy(emojiIds = w.emoji.mapNotNull { idByHash[it] }.distinct())
+            }))
+        }
+
+        // The PDS: packs made and deleted, and pack items added and removed.
+        val now = com.mediaviewer.platform.nowIsoString()
+        val wantedNames = result.map { it.name }.toSet()
+        for (p in packs) if (p.name !in wantedNames) {
+            p.members.forEach { (key, _) -> runCatching { r.deleteRecord(did, MOJI_PACK_ITEM, key) } }
+            runCatching { r.deleteRecord(did, MOJI_PACK, p.rkey) }
+        }
+        for (f in result) {
+            val pack = packs.firstOrNull { it.name == f.name } ?: run {
+                val key = newTid()
+                val ok = runCatching {
+                    r.putRecord(did, MOJI_PACK, key, mapOf("\$type" to MOJI_PACK, "name" to f.name, "createdAt" to now))
+                }.isSuccess
+                if (!ok) null else Pack(key, f.name, emptyList())
+            } ?: continue
+            val packUri = "at://$did/$MOJI_PACK/${pack.rkey}"
+            // (Across every pack of this name: an emoji in any of them is in.)
+            val inPacks = packs.filter { it.name == f.name }.flatMap { it.members }
+            val present = inPacks.mapNotNull { hashOfKey[it.second] }.toSet()
+            for (hash in f.emoji) {
+                if (hash in present) continue
+                val emojiKey = keyOfHash[hash] ?: continue
+                runCatching {
+                    r.putRecord(did, MOJI_PACK_ITEM, newTid(), mapOf(
+                        "\$type" to MOJI_PACK_ITEM,
+                        "subject" to "at://$did/$MOJI_COLLECTION/$emojiKey",
+                        "pack" to packUri, "createdAt" to now
+                    ))
+                }
+            }
+            val wantedHashes = f.emoji.toSet()
+            // Taken out of the folder, or pointing at an emoji that's gone.
+            for ((key, emojiKey) in inPacks) {
+                val hash = hashOfKey[emojiKey]
+                if (hash == null && moji.isNotEmpty() && moji.none { it.rkey == emojiKey }) runCatching { r.deleteRecord(did, MOJI_PACK_ITEM, key) }
+                else if (hash != null && hash !in wantedHashes) runCatching { r.deleteRecord(did, MOJI_PACK_ITEM, key) }
+            }
+        }
+        saveLastPacks(did, result)
+    }
+
+    /** Puts [emojiKey] (one of [did]'s Bluemoji records) into the pack named
+     *  [folder], making the pack if there isn't one: an old emoji converted
+     *  keeps its folder. */
+    private suspend fun addToPack(r: Remote, did: String, folder: String, emojiKey: String) {
+        val now = com.mediaviewer.platform.nowIsoString()
+        val pack = packsFrom(did, r.records(did, MOJI_PACK), emptyList()).firstOrNull { it.name == folder }?.rkey ?: newTid().also { key ->
+            r.putRecord(did, MOJI_PACK, key, mapOf("\$type" to MOJI_PACK, "name" to folder, "createdAt" to now))
+        }
+        r.putRecord(did, MOJI_PACK_ITEM, newTid(), mapOf(
+            "\$type" to MOJI_PACK_ITEM,
+            "subject" to "at://$did/$MOJI_COLLECTION/$emojiKey",
+            "pack" to "at://$did/$MOJI_PACK/$pack", "createdAt" to now
+        ))
     }
 
     /** [entry]'s record on [did]'s PDS, uploaded now if it isn't yet. */
@@ -429,6 +585,8 @@ object EmojiCloud {
             for (e in store.state.index.emojis) hashFor(store, e)?.let { h -> if (h !in localByHash) localByHash[h] = e }
             val up = uploaded(did)
             val lock = Mutex()
+            // (One pack per folder name, even with four converting at once.)
+            val packLock = Mutex()
             val gate = kotlinx.coroutines.sync.Semaphore(4)
             var done = 0
             kotlinx.coroutines.coroutineScope {
@@ -445,6 +603,8 @@ object EmojiCloud {
                             if (!have) {
                                 val (rkey, cid, alias) = runCatching { r.create(did, rec.name, png, hash, rec.folder) }.getOrNull() ?: continue
                                 lock.withLock { mojiHashes += hash; up[hash] = Uploaded(rkey, cid, moji = true, alias = alias) }
+                                // (Its folder comes along, as a Bluemoji pack.)
+                                rec.folder?.takeIf { it.isNotBlank() }?.let { f -> packLock.withLock { runCatching { addToPack(r, did, f, rkey) } } }
                             }
                             // (The old record goes only once its Bluemoji copy is saved.)
                             if (runCatching { r.delete(did, rec.rkey, legacy = true) }.isSuccess) lock.withLock {
@@ -597,13 +757,16 @@ object EmojiCloud {
      * its own copies, in the menu's order. Each file is the picture exactly
      * as stored (the same bytes that are on the PDS; fetched from there if
      * this device lacks one), numbered so the order survives any file
-     * manager's sorting. Null when there are none.
+     * manager's sorting. Then the legacy (before Moji.blue) Stellar emoji
+     * still on the PDS, which Stellar no longer shows, in a "Legacy" folder
+     * (and their own folders inside it). Null when there are none at all.
      */
     suspend fun exportZip(store: EmojiStore, did: String): ByteArray? {
         store.useAccount(did)
         store.load()
         val index = store.state.index
-        if (index.emojis.isEmpty()) return null
+        val legacy = runCatching { remote?.list(did) }.getOrNull().orEmpty().filter { it.legacy }.sortedBy { it.rkey }
+        if (index.emojis.isEmpty() && legacy.isEmpty()) return null
         val byCid = uploaded(did)
         val r = remote
         val bytesOf = HashMap<Int, ByteArray>()
@@ -631,6 +794,18 @@ object EmojiCloud {
             dirs += dir.lowercase()
             inFolder.forEachIndexed { i, e -> bytes(e)?.let { zip.add("$dir/" + fileName(i, inFolder.size, e, it), it) } }
         }
+        if (legacy.isNotEmpty() && r != null) {
+            // (Named like this so it can't meet a folder of yours called "Legacy".)
+            var top = "Legacy"
+            if (top.lowercase() in dirs) { var n = 2; while ("$top ($n)".lowercase() in dirs) n++; top = "$top ($n)" }
+            val digits = legacy.size.toString().length
+            legacy.forEachIndexed { i, rec ->
+                val data = runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: return@forEachIndexed
+                val ext = if (GifInfo.isGif(data)) "gif" else if (EmojiMedia.isAnimatedWebP(data)) "webp" else "png"
+                val sub = rec.folder?.takeIf { it.isNotBlank() }?.let { safe(it) + "/" }.orEmpty()
+                zip.add("$top/$sub" + (i + 1).toString().padStart(digits, '0') + " " + safe(rec.name) + "." + ext, data)
+            }
+        }
         return zip.finish()
     }
 
@@ -648,24 +823,86 @@ object EmojiCloud {
         // Straight from their PDS; if that fails or finds nothing, the same
         // records read through your own signed-in server (which reaches
         // every PDS) — the route profile styles fall back to as well.
+        // (Only Bluemoji: emoji from before it aren't shown any more, until
+        // their owner converts them.)
         val direct = runCatching { readPublic(did) }.getOrNull()
         val list = direct?.takeIf { it.isNotEmpty() }
-            ?: runCatching { remote?.list(did) }.getOrNull()?.takeIf { it.isNotEmpty() || direct == null }
+            ?: runCatching { remote?.list(did)?.filter { !it.legacy } }.getOrNull()?.takeIf { it.isNotEmpty() || direct == null }
             ?: direct
             ?: return com.mediaviewer.platform.synchronizedCompat(others) { others[did] }
+        // Their folders: their Bluemoji packs (as Moji.blue and Colibri show
+        // them). Only an owner without any packs yet falls back to the
+        // folder Stellar used to write into each emoji's record.
+        val packs = runCatching { readPacks(did) }.getOrNull()
+        val withFolders = if (packs.isNullOrEmpty()) list else list.map { e ->
+            val names = packs.filter { e.rkey in it.second }.map { it.first }
+            e.copy(folder = names.firstOrNull(), folders = names)
+        }
         // Records come back newest first; their keys are times, so sorted
         // they're in the order they were added — the owner's own order
         // (emoji and folders), not the reverse of it.
-        val ordered = list.sortedBy { it.rkey }
+        val ordered = withFolders.sortedBy { it.rkey }
         com.mediaviewer.platform.synchronizedCompat(others) { others[did] = ordered }
         return ordered
-        return list
     }
 
     private suspend fun readPublic(did: String): List<RemoteEmoji> {
         val pds = com.mediaviewer.worker.BlueskyBlobResolver.pdsEndpoint(did)
-        // (Bluemoji first; then any from before it not yet converted.)
-        return readPublic(pds, did, MOJI_COLLECTION, legacy = false) + readPublic(pds, did, COLLECTION, legacy = true)
+        return readPublic(pds, did, MOJI_COLLECTION, legacy = false)
+    }
+
+    /** [did]'s Bluemoji packs, oldest first: (name, its emoji's record keys
+     *  in the order they were put in). Read from their own PDS, or through
+     *  your own server when that's who it is. */
+    private suspend fun readPacks(did: String): List<Pair<String, List<String>>> {
+        val pds = com.mediaviewer.worker.BlueskyBlobResolver.pdsEndpoint(did)
+        val packs = runCatching { readRaw(pds, did, MOJI_PACK) }.getOrNull()
+            ?: remote?.records(did, MOJI_PACK) ?: return emptyList()
+        val items = runCatching { readRaw(pds, did, MOJI_PACK_ITEM) }.getOrNull()
+            ?: remote?.records(did, MOJI_PACK_ITEM) ?: emptyList()
+        return packsFrom(did, packs, items).map { p -> p.name to p.members.map { it.second } }
+    }
+
+    /** A pack as it's stored: its key, name, and its items as (item key,
+     *  emoji record key), in the order they were added. */
+    private data class Pack(val rkey: String, val name: String, val members: List<Pair<String, String>>)
+
+    private fun packsFrom(did: String, packs: List<Pair<String, JsonObject>>, items: List<Pair<String, JsonObject>>): List<Pack> {
+        fun text(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val itemPrefix = "at://$did/$MOJI_COLLECTION/"
+        val packPrefix = "at://$did/$MOJI_PACK/"
+        val byPack = items.sortedBy { it.first }.mapNotNull { (key, v) ->
+            val subject = text(v, "subject")?.takeIf { it.startsWith(itemPrefix) } ?: return@mapNotNull null
+            val pack = text(v, "pack")?.takeIf { it.startsWith(packPrefix) } ?: return@mapNotNull null
+            Triple(pack.removePrefix(packPrefix), key, subject.removePrefix(itemPrefix))
+        }.groupBy { it.first }
+        return packs.sortedBy { it.first }.mapNotNull { (key, v) ->
+            val name = text(v, "name")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Pack(key, name, byPack[key].orEmpty().map { it.second to it.third })
+        }
+    }
+
+    /** Every record of [collection] in [did]'s repository, from [pds]. */
+    private suspend fun readRaw(pds: String, did: String, collection: String): List<Pair<String, JsonObject>> {
+        val out = ArrayList<Pair<String, JsonObject>>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val resp = com.mediaviewer.network.PlainHttp.get(
+                "$pds/xrpc/com.atproto.repo.listRecords",
+                query = listOfNotNull("repo" to did, "collection" to collection, "limit" to "100", cursor?.let { "cursor" to it })
+            )
+            if (resp.code !in 200..299) error("Emoji ${resp.code}")
+            val root = StellarJson.default.parseToJsonElement(resp.body.decodeToString()) as? JsonObject ?: break
+            val records = root["records"] as? JsonArray ?: break
+            for (r in records) {
+                val o = r as? JsonObject ?: continue
+                val value = o["value"] as? JsonObject ?: continue
+                out += (o["uri"] as? JsonPrimitive)?.content.orEmpty().substringAfterLast('/') to value
+            }
+            cursor = (root["cursor"] as? JsonPrimitive)?.content?.takeIf { records.isNotEmpty() }
+        } while (cursor != null && ++pages < 30)
+        return out
     }
 
     private suspend fun readPublic(pds: String, did: String, collection: String, legacy: Boolean): List<RemoteEmoji> {

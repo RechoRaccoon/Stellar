@@ -96,8 +96,9 @@ object LiveDirectory {
         val title = if (looksGeneric(s)) pageTitle(s) ?: s.title else s.title
         // A Twitch Go Live's own picture is the channel's square profile
         // picture (Twitch's link preview), not the stream: the live preview
-        // goes first and that picture is only the fallback.
-        if (s.platform == LiveNowPlatform.TWITCH) {
+        // goes first and that picture is only the fallback. (The same for a
+        // Go Live link to Streamplace.)
+        if (s.platform == LiveNowPlatform.TWITCH || streamplaceUser(s.uri) != null) {
             val preview = previewFor(s.uri, s.platform)
             if (preview != null) return s.copy(thumbUrl = preview, fallbackThumbUrl = s.thumbUrl, title = title)
         }
@@ -108,7 +109,7 @@ object LiveDirectory {
     /** Just [enrich]'s picture, without the page-title read: for the
      *  small Livestreams rows of built feeds. */
     fun withPreview(s: BlueskyLiveNowStream): BlueskyLiveNowStream {
-        if (s.platform != LiveNowPlatform.TWITCH) return if (s.thumbUrl != null) s else s.copy(thumbUrl = previewFor(s.uri, s.platform))
+        if (s.platform != LiveNowPlatform.TWITCH && streamplaceUser(s.uri) == null) return if (s.thumbUrl != null) s else s.copy(thumbUrl = previewFor(s.uri, s.platform))
         val preview = previewFor(s.uri, s.platform) ?: return s
         return s.copy(thumbUrl = preview, fallbackThumbUrl = s.thumbUrl)
     }
@@ -129,7 +130,20 @@ object LiveDirectory {
             "https://static-cdn.jtvnw.net/previews-ttv/live_user_$it-640x360.jpg?t=$bucket"
         }
         LiveNowPlatform.YOUTUBE -> youtubeId(uri)?.let { "https://i.ytimg.com/vi/$it/hqdefault_live.jpg" }
-        LiveNowPlatform.OTHER -> null
+        LiveNowPlatform.OTHER -> streamplaceUser(uri)?.let { streamplaceFrame(it) }
+    }
+
+    /** The handle or DID in a stream.place link. */
+    private fun streamplaceUser(uri: String): String? =
+        Regex("""^https?://(?:www\.)?stream\.place/(?:embed/)?([A-Za-z0-9._:-]{3,253})/?(?:[?#].*)?$""").find(uri)?.groupValues?.get(1)
+            ?.takeIf { it.contains('.') || it.startsWith("did:") }
+
+    /** Streamplace's own still of [user]'s stream (a handle or DID), as it
+     *  is now. Redrawn while they're live, so (like Twitch's) the time to
+     *  five minutes makes each new frame its own address for the cache. */
+    fun streamplaceFrame(user: String): String {
+        val bucket = com.mediaviewer.platform.currentTimeMillis() / 300_000L
+        return "https://stream.place/api/playback/$user/stream.jpg?t=$bucket"
     }
 
     /** A title that only names the channel ("name - Twitch", "Live now",

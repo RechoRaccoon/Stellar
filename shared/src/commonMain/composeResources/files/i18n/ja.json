@@ -2356,5 +2356,10 @@
 "Something went wrong": "問題が発生しました",
 "Converted {0} emoji": "{0}個の絵文字を変換しました",
 "Join the Raccoon Army?": "The Raccoon Armyに参加しますか？",
-"Join Space": "スペースに参加"
+"Join Space": "スペースに参加",
+"Updating how your data is handled": "データの扱い方を更新しています",
+"Couldn't update how your data is handled": "データの扱い方を更新できませんでした",
+"Edit Message": "メッセージを編集",
+"Copy Text": "テキストをコピー",
+"Delete Message": "メッセージを削除"
 }

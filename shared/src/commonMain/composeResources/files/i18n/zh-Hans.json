@@ -2356,5 +2356,10 @@
 "Something went wrong": "出了点问题",
 "Converted {0} emoji": "已转换 {0} 个表情",
 "Join the Raccoon Army?": "加入 The Raccoon Army？",
-"Join Space": "加入空间"
+"Join Space": "加入空间",
+"Updating how your data is handled": "正在更新数据的处理方式",
+"Couldn't update how your data is handled": "无法更新数据的处理方式",
+"Edit Message": "编辑消息",
+"Copy Text": "复制文本",
+"Delete Message": "删除消息"
 }

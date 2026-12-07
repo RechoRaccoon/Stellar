@@ -2356,5 +2356,10 @@
 "Something went wrong": "Что-то пошло не так",
 "Converted {0} emoji": "Преобразовано эмодзи: {0}",
 "Join the Raccoon Army?": "Вступить в The Raccoon Army?",
-"Join Space": "Вступить в пространство"
+"Join Space": "Вступить в пространство",
+"Updating how your data is handled": "Обновляем, как обрабатываются ваши данные",
+"Couldn't update how your data is handled": "Не удалось обновить обработку ваших данных",
+"Edit Message": "Изменить сообщение",
+"Copy Text": "Копировать текст",
+"Delete Message": "Удалить сообщение"
 }
