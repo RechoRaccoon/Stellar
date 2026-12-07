@@ -2361,5 +2361,8 @@
 "Couldn't update how your data is handled": "No se pudo actualizar cómo se gestionan tus datos",
 "Edit Message": "Editar mensaje",
 "Copy Text": "Copiar texto",
-"Delete Message": "Eliminar mensaje"
+"Delete Message": "Eliminar mensaje",
+"{0} of {1} converted": "{0} de {1} convertidos",
+"{0} of {1} converted. Bluesky needs a break: convert the rest in {2} min": "{0} de {1} convertidos. Bluesky necesita un descanso: convierte el resto en {2} min",
+"{0} of {1} converted. Convert again to finish": "{0} de {1} convertidos. Vuelve a convertir para terminar"
 }

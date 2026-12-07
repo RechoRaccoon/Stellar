@@ -5000,15 +5000,11 @@ class BlueskyRepository {
      * "_3"…). Returns (record key, blob cid, alias).
      */
     suspend fun createEmojiRecord(token: String, did: String, name: String, png: ByteArray, hash: String, folder: String?): Triple<String, String, String> = withContext(ioDispatcher) {
-        // (An animated emoji is a GIF or an animated WebP.)
-        val gif = com.mediaviewer.util.GifInfo.isGif(png)
-        val webp = !gif && com.mediaviewer.util.EmojiMedia.isAnimatedWebP(png)
-        val mime = if (gif) "image/gif" else if (webp) "image/webp" else "image/png"
-        val up = api.uploadBlob("Bearer $token", mime, png.toRequestBody(mime.toMediaType()))
-        val blob = up.body()?.blob ?: error("Emoji upload ${up.code()}: ${errorBodyText(up).take(120)}")
         val base = com.mediaviewer.util.EmojiCloud.aliasOf(name)
         var alias = base
         var n = 1
+        // (The name is settled before the picture goes up: one already saved
+        // with this picture needs no upload at all.)
         while (true) {
             val existing = syncGetRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, com.mediaviewer.util.EmojiCloud.mojiKey(alias))
                 ?: break
@@ -5021,26 +5017,37 @@ class BlueskyRepository {
             if (++n > 50) error("Too many emoji named $base")
             alias = "${base}_$n"
         }
-        val formatKey = if (gif) "gif_128" else if (webp) "webp_128" else "png_128"
-        val record = linkedMapOf<String, Any>(
-            "\$type" to com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION,
-            "name" to ":$alias:",
-            "alt" to name,
-            "createdAt" to com.mediaviewer.platform.nowIsoString(),
-            "adultOnly" to false,
-            "formats" to mapOf(
-                "\$type" to "${com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION}#formats_v0",
-                formatKey to blob,
-                "original" to blob
-            ),
-            // (Stellar's own: tells devices' pictures apart, and the folder
-            // for libraries without a saved arrangement. Other apps skip them.)
-            "hash" to hash
-        )
-        if (!folder.isNullOrBlank()) record["folder"] = folder
+        val blob = uploadEmojiBlob(token, png)
         val rkey = com.mediaviewer.util.EmojiCloud.mojiKey(alias)
-        syncPutRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, rkey, record, swap = null)
+        syncPutRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, rkey,
+            com.mediaviewer.util.EmojiCloud.mojiRecord(name, alias, blob, hash, folder), swap = null)
         Triple(rkey, blob.ref.link, alias)
+    }
+
+    /** Uploads one emoji's picture (a GIF or animated WebP stays one). */
+    suspend fun uploadEmojiBlob(token: String, png: ByteArray): BskyBlob = withContext(ioDispatcher) {
+        val gif = com.mediaviewer.util.GifInfo.isGif(png)
+        val webp = !gif && com.mediaviewer.util.EmojiMedia.isAnimatedWebP(png)
+        val mime = if (gif) "image/gif" else if (webp) "image/webp" else "image/png"
+        val up = api.uploadBlob("Bearer $token", mime, png.toRequestBody(mime.toMediaType()))
+        if (up.code() == 429) throw com.mediaviewer.util.EmojiCloud.RateLimited(rateLimitWait(up))
+        up.body()?.blob?.takeIf { up.isSuccessful } ?: error("Emoji upload ${up.code()}: ${errorBodyText(up).take(120)}")
+    }
+
+    /** Several emoji record writes as one commit (applyWrites entries). */
+    suspend fun applyEmojiWrites(token: String, did: String, writes: List<Map<String, Any>>) = withContext(ioDispatcher) {
+        val resp = api.applyWrites("Bearer $token", BskyApplyWritesRequest(did, writes))
+        if (resp.code() == 429) throw com.mediaviewer.util.EmojiCloud.RateLimited(rateLimitWait(resp))
+        if (!resp.isSuccessful) error("Emoji ${resp.code()}: ${errorBodyText(resp).take(120)}")
+    }
+
+    /** How long the server asks to wait after a 429, in milliseconds (its
+     *  reset time, or a minute when it doesn't say). */
+    private fun rateLimitWait(resp: com.mediaviewer.network.Response<*>): Long {
+        val h = resp.headers()
+        h["retry-after"]?.trim()?.toLongOrNull()?.let { return it * 1000 }
+        val reset = h["ratelimit-reset"]?.trim()?.toLongOrNull() ?: return 60_000L
+        return (reset * 1000 - com.mediaviewer.platform.currentTimeMillis()).coerceIn(1_000L, 24 * 3_600_000L)
     }
 
     /** How the emoji library is arranged (EmojiCloud.Layout as JSON text), or null when none is saved. */
