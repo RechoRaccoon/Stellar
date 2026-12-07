@@ -6907,6 +6907,9 @@ class MainViewModel(
             }
             override suspend fun deleteRecord(did: String, collection: String, rkey: String) =
                 signedIn { bskyRepo.syncDeleteRecord(bskyToken, did, collection, rkey) }
+            override suspend fun uploadBlob(did: String, png: ByteArray) = signedIn { bskyRepo.uploadEmojiBlob(bskyToken, png) }
+            override suspend fun applyWrites(did: String, writes: List<Map<String, Any>>) =
+                signedIn { bskyRepo.applyEmojiWrites(bskyToken, did, writes) }
         }
         // The shared tag dataset: downloaded into the tagging service as
         // one more imported dataset (see tagging/SharedTagDataset).
