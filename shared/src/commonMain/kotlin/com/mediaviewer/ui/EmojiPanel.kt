@@ -550,7 +550,7 @@ internal fun EmojiPanel(
             ) {
                 if (others != null) {
                     // Their folders (from their emoji's folder names).
-                    val names = remote.orEmpty().mapNotNull { it.folder?.takeIf { f -> f.isNotBlank() } }.distinct()
+                    val names = remote.orEmpty().flatMap { it.folders }.filter { it.isNotBlank() }.distinct()
                     // (Press and hold one: save it — and its emoji — to your own.
                     // "All": every one of theirs, into your All.)
                     val theirs = remote.orEmpty()
@@ -563,7 +563,7 @@ internal fun EmojiPanel(
                     names.forEach { n ->
                         PanelPill(
                             liquidGlass = liquidGlass, tint = tint, shape = tabShape, onClick = { viewingFolder = n },
-                            onLongClick = { tap(); ask = EmojiAsk.SaveFolder(others.did, n, theirs.filter { it.folder == n }) }
+                            onLongClick = { tap(); ask = EmojiAsk.SaveFolder(others.did, n, theirs.filter { n in it.folders }) }
                         ) {
                             PillLabel(n, selected = viewingFolder == n)
                         }
@@ -661,7 +661,7 @@ internal fun EmojiPanel(
                         Text("No custom emoji yet.", color = DimGray, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                     else -> {
-                        val shown = list.filter { viewingFolder == null || it.folder == viewingFolder }
+                        val shown = list.filter { viewingFolder == null || viewingFolder in it.folders }
                         LazyVerticalGrid(columns = cells, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = gridPadding) {
                             items(shown, key = { it.rkey }) { e ->
                                 Box(

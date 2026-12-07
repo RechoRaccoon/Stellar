@@ -161,7 +161,7 @@ object PrivateDataPopups {
                 // (It can take a while with many files: it shows, and can
                 // be hidden while it carries on.)
                 PrivateSync.Move.MOVING -> if (!moveHidden) ConfirmPopup(
-                    title = "Moving Your Private Data…",
+                    title = "Updating how your data is handled",
                     message = "",
                     confirmLabel = "Hide",
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
@@ -172,7 +172,7 @@ object PrivateDataPopups {
                 PrivateSync.Move.MOVED, PrivateSync.Move.FAILED -> {
                     val ok = PrivateSync.legacyMove == PrivateSync.Move.MOVED
                     ConfirmPopup(
-                        title = if (ok) "Private Data Moved" else "Couldn't Move Your Private Data",
+                        title = if (ok) "Private Data Moved" else "Couldn't update how your data is handled",
                         // (Says where it went and that encryption is now a
                         // choice: it was turned off by the move.)
                         message = if (ok) "Your private data is now in your AT Protocol private space, where only you can see it. For extra protection, turn on encryption in Settings."

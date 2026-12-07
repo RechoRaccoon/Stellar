@@ -382,14 +382,21 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)
     ) {
-        // The space's banner above its name, at Colibri's 2:1, in the
-        // channels' own edges and corners.
+        // The space's banner above its name, at Colibri's 2:1, in a bubble
+        // like the rest of Stellar's (the selected channel's glass), within
+        // the channels' own edges.
         if (!space?.banner.isNullOrBlank()) item(key = "banner") {
-            AsyncImage(
-                model = space!!.banner, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).aspectRatio(2f)
-                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
-            )
+            val bubble = RoundedCornerShape(18.dp)
+            Box(
+                Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                    .glassPanel(liquidGlass, tint, bubble).clip(bubble).padding(4.dp)
+            ) {
+                AsyncImage(
+                    model = space!!.banner, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(2f)
+                        .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+                )
+            }
         }
         if (space != null) item(key = "name") {
             Text(
@@ -498,13 +505,11 @@ private fun ChannelPane(
         }
         Composer(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid)
     }
-    // Long press: the DMs' own menu (quick reactions, Reply, Copy), plus
-    // Edit and Delete on your own messages, as Colibri's has.
-    picker?.let { (m, bounds) ->
+    // Long press: Colibri's message menu (quick reactions, Edit and Reply,
+    // Copy, Delete), from the bottom over the blurred messages.
+    picker?.let { (m, _) ->
         val mine = m.author.did == selfDid
-        ReactionPickerOverlay(
-            anchor = bounds,
-            alignEnd = false,
+        CommunityMessageMenu(
             myReactions = m.reactions.filter { it.mine }.map { it.emoji }.toSet(),
             tint = tint,
             liquidGlass = liquidGlass, backdrop = backdrop,

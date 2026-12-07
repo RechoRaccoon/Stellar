@@ -787,10 +787,22 @@ object PrivateSync {
             cid to (o["z"]?.jsonPrimitive?.longOrNull ?: 0L)
         }
 
-    /** Every file blob the bundle uses, as the record lists them. */
+    /** Every file blob the bundle uses, as the record lists them. Each
+     *  with the type the PDS gave it on upload ("m"): it checks that a
+     *  record names the same type, and an unsealed picture is stored as
+     *  image/jpeg, not application/octet-stream (naming it wrong made the
+     *  whole write fail, so the move from the old vault never finished). */
     private fun fileBlobs(bundle: JsonObject): List<Map<String, Any>> =
-        (bundle["files"] as? JsonObject).orEmpty().values.flatMap { entryBlobs(it) }.map { (cid, size) ->
-            mapOf("\$type" to "blob", "ref" to mapOf("\$link" to cid), "mimeType" to "application/octet-stream", "size" to size)
+        (bundle["files"] as? JsonObject).orEmpty().values.flatMap { entry ->
+            ((entry as? JsonObject)?.get("blobs") as? JsonArray).orEmpty().mapNotNull { b ->
+                val o = b as? JsonObject ?: return@mapNotNull null
+                val cid = o["c"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                mapOf(
+                    "\$type" to "blob", "ref" to mapOf("\$link" to cid),
+                    "mimeType" to (o["m"]?.jsonPrimitive?.contentOrNull ?: "application/octet-stream"),
+                    "size" to (o["z"]?.jsonPrimitive?.longOrNull ?: 0L)
+                )
+            }
         }
 
     /** The bundle for [sections]: files they point at that the space
@@ -831,7 +843,10 @@ object PrivateSync {
                     budget = 0; ok = false; break
                 }
                 val cid = ((up["ref"] as? Map<*, *>)?.get("\$link") as? String) ?: run { ok = false; null } ?: break
-                blobs += buildJsonObject { put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L) }
+                blobs += buildJsonObject {
+                    put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L)
+                    (up["mimeType"] as? String)?.let { put("m", it) }
+                }
             }
             if (!ok) continue
             files[token] = buildJsonObject { put("set", set); put("blobs", JsonArray(blobs)) }

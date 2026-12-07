@@ -57,9 +57,12 @@ class StreamplaceRepository {
             uri = uri, cid = cid, authorDid = author.did, authorHandle = author.handle,
             authorDisplayName = author.displayName, authorAvatarUrl = author.avatar,
             title = title,
-            // (The thumbnail is a blob in the streamer's own repo, which
-            // Bluesky's image CDN serves like any post picture.)
-            thumbUrl = thumbCid?.let { "https://cdn.bsky.app/img/feed_thumbnail/plain/${author.did}/$it@jpeg" },
+            // Streamplace's own picture of the stream right now first: the
+            // record's thumbnail blob is often missing, or an old one the
+            // streamer's PDS has since dropped (so Bluesky's CDN can't serve
+            // it), which left some cards blank. It's only the fallback.
+            thumbUrl = com.mediaviewer.util.LiveDirectory.streamplaceFrame(author.did),
+            fallbackThumbUrl = thumbCid?.let { "https://cdn.bsky.app/img/feed_thumbnail/plain/${author.did}/$it@jpeg" },
             viewerCount = viewerCount?.count ?: 0
         )
     }

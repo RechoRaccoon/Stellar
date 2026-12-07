@@ -6900,6 +6900,13 @@ class MainViewModel(
             override suspend fun fetch(did: String, cid: String) = bskyRepo.fetchBlob(did, cid)
             override suspend fun getLayout(did: String) = signedIn { bskyRepo.getEmojiLayout(bskyToken, did) }
             override suspend fun putLayout(did: String, json: String) = signedIn { bskyRepo.putEmojiLayout(bskyToken, did, json) }
+            override suspend fun records(did: String, collection: String) =
+                signedIn { bskyRepo.syncListRecords(bskyToken, did, collection) }.map { it.rkey to it.value }
+            override suspend fun putRecord(did: String, collection: String, rkey: String, record: Map<String, Any>) {
+                signedIn { bskyRepo.syncPutRecord(bskyToken, did, collection, rkey, record, swap = null) }
+            }
+            override suspend fun deleteRecord(did: String, collection: String, rkey: String) =
+                signedIn { bskyRepo.syncDeleteRecord(bskyToken, did, collection, rkey) }
         }
         // The shared tag dataset: downloaded into the tagging service as
         // one more imported dataset (see tagging/SharedTagDataset).
