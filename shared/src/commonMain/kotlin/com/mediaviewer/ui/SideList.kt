@@ -1,5 +1,6 @@
 package com.mediaviewer.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -119,7 +120,7 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
                     }
                     // A double click (or double tap) puts it back to its usual width.
                     .pointerInput(Unit) {
-                        androidx.compose.foundation.gestures.detectTapGestures(onDoubleTap = {
+                        detectTapGestures(onDoubleTap = {
                             com.mediaviewer.util.UiToggles.updateSideListWidth(com.mediaviewer.util.UiToggles.SIDE_LIST_DEFAULT_DP, save = true)
                         })
                     },
