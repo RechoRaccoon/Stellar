@@ -788,7 +788,9 @@ fun SearchOverlay(
             BrowserInteractionBar(
                 state = BrowserHome.state, liquidGlass = liquidGlass, tint = profileTint, backdrop = searchBackdrop,
                 onPopout = { LocalOverlays.popOut(BrowserHome.state.url) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (rememberLandscape()) rememberSideListWidth() else 0.dp)
+                // (Landscape: at the far right, on the results' own edge.)
+                modifier = if (rememberLandscape()) Modifier.align(Alignment.BottomEnd).padding(end = SEARCH_EDGE)
+                    else Modifier.align(Alignment.BottomCenter)
             )
         } else if (!isE621Filter && !(isLiked && !hasTaggedDataset)) {
             val sortTap = rememberHapticTap()
@@ -800,10 +802,11 @@ fun SearchOverlay(
                 filter = if (isPosts || isLiked) kindForTab else null,
                 gridMode = effectiveGridMode(kindForTab, resultsGridMode(gridScreen, kindForTab), sideways),
                 onGrid = { cycleResultsGridMode(gridScreen, kindForTab, landscape = sideways) },
-                // (Landscape: centred under the results, beside the side list.)
+                // (Landscape: at the far right, on the results' own edge.)
                 // The profile's parent adds a nav-bar inset the search page
                 // lacked, so its bar sat one inset lower; match it.
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (sideways) rememberSideListWidth() else 0.dp).windowInsetsPadding(WindowInsets.navBarSpace),
+                modifier = (if (sideways) Modifier.align(Alignment.BottomEnd).padding(end = SEARCH_EDGE) else Modifier.align(Alignment.BottomCenter))
+                    .windowInsetsPadding(WindowInsets.navBarSpace),
                 // Tagged: Sort, at the right end — its choices pop up off it
                 // like the More button's.
                 trailing = if (!isLiked) null else ({
