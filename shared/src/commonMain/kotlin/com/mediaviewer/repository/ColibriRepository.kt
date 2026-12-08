@@ -42,14 +42,18 @@ object Colibri {
      *  Colibri's "messages and membership" set (read and post in spaces
      *  you're in, join and leave), plus the account methods
      *  Communities calls — your list of spaces, where your messages are
-     *  kept and written, and Colibri's server keeping the pictures you send
-     *  when your PDS can't. Not Colibri's whole account set (which can
+     *  kept and written, Colibri's server keeping the pictures you send
+     *  when your PDS can't, and your Colibri settings (the one record that
+     *  holds your favorite GIFs). Not Colibri's whole account set (which can
      *  also change settings or delete the Colibri account). */
     const val SCOPE = "include:$NS.permissionMessaging?aud=$PROXY " +
         "rpc:$NS.actor.listCommunities?aud=$PROXY " +
         "rpc:$NS.polyfill.getStatus?aud=$PROXY " +
         "rpc:$NS.polyfill.applyWrites?aud=$PROXY " +
-        "rpc:$NS.polyfill.uploadBlob?aud=$PROXY"
+        "rpc:$NS.polyfill.uploadBlob?aud=$PROXY " +
+        "rpc:$NS.actor.getPreferences?aud=$PROXY " +
+        "rpc:$NS.actor.putSettings?aud=$PROXY " +
+        "space:$NS.actor.preferences?collection=$NS.actor.settings"
 
     /** An invite link: https://colibri.social/invite/<code> or
      *  …/invite/<space did>/<code>. (space, code), or null. */
@@ -103,6 +107,19 @@ data class ColibriAttachment(
     val local: com.mediaviewer.platform.PlatformUri? = null
 )
 
+/** A GIF from Colibri's picker (its gifView). [raw] is the whole of it as
+ *  Colibri gave it, so a favorite is saved back exactly. */
+data class ColibriGif(
+    val id: String, val url: String, val previewUrl: String,
+    val width: Int, val height: Int, val title: String,
+    val raw: Map<String, Any?>
+)
+
+data class ColibriGifCategory(val name: String, val previewUrl: String?)
+
+/** A link preview on a message (only what Communities shows: a GIF). */
+data class ColibriEmbed(val uri: String, val imageUrl: String?, val width: Int, val height: Int, val gifvPoster: String?)
+
 /** A picture uploaded for a message: the blob reference, as the server
  *  gave it, and its size in pixels. */
 class ColibriUpload(val blob: Map<String, Any?>, val mimeType: String, val width: Int, val height: Int, val name: String)
@@ -122,6 +139,7 @@ data class ColibriMessage(
     val replyTo: ColibriMessage? = null,
     val attachments: List<ColibriAttachment> = emptyList(),
     val reactions: List<ColibriReaction> = emptyList(),
+    val embeds: List<ColibriEmbed> = emptyList(),
     /** Sent from this device and not yet confirmed by Colibri's server. */
     val pending: Boolean = false
 )
@@ -287,6 +305,68 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
         val blob = uploadPicture(token, did, channel, bytes, mime)
         val ext = mime.substringAfter('/').substringBefore('+').let { if (it == "jpeg") "jpg" else it }
         return ColibriUpload(blob, mime, size.first, size.second, "image.$ext")
+    }
+
+    // ── GIFs (Colibri's picker, and your favorites in your Colibri settings) ──
+
+    private fun gif(o: JsonObject): ColibriGif? {
+        val url = o.str("url") ?: return null
+        @Suppress("UNCHECKED_CAST")
+        val raw = com.mediaviewer.json.kxJsonToAny(o) as Map<String, Any?>
+        return ColibriGif(
+            id = o.str("id") ?: url, url = url, previewUrl = o.str("previewUrl") ?: url,
+            width = (o["width"] as? JsonPrimitive)?.intOrNull ?: 0,
+            height = (o["height"] as? JsonPrimitive)?.intOrNull ?: 0,
+            title = o.str("title").orEmpty(), raw = raw
+        )
+    }
+
+    /** Trending GIFs, or those matching [query]. */
+    suspend fun gifs(token: String, did: String, query: String?): List<ColibriGif> {
+        val o = if (query.isNullOrBlank()) call(token, did, "GET", "social.colibri.beta.embed.trendingGifs")
+            else call(token, did, "GET", "social.colibri.beta.embed.searchGifs", query = listOf("q" to query.trim()))
+        return o.arr("gifs").mapNotNull { (it as? JsonObject)?.let(::gif) }
+    }
+
+    suspend fun gifCategories(token: String, did: String): List<ColibriGifCategory> =
+        call(token, did, "GET", "social.colibri.beta.embed.gifCategories").arr("categories").mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            ColibriGifCategory(o.str("name") ?: return@mapNotNull null, o.str("previewUrl"))
+        }
+
+    /** Your Colibri settings as Colibri's server holds them. */
+    suspend fun settings(token: String, did: String): JsonObject =
+        call(token, did, "GET", "social.colibri.beta.actor.getPreferences")["preferences"] as? JsonObject ?: JsonObject(emptyMap())
+
+    fun gifFavorites(settings: JsonObject): List<ColibriGif> =
+        settings.arr("gifFavorites").mapNotNull { (it as? JsonObject)?.let(::gif) }
+
+    /**
+     * Saves [favorites] as your favorite GIFs, the way Colibri's own app
+     * does: your settings record (in your private Colibri preferences
+     * space, its other settings kept as they are), then Colibri's server
+     * told at once. The record is best effort: the server's copy is what
+     * Colibri reads.
+     */
+    suspend fun saveGifFavorites(token: String, did: String, settings: JsonObject, favorites: List<ColibriGif>) {
+        val list = favorites.map { it.raw }
+        val record = buildMap<String, Any?> {
+            put("\$type", "social.colibri.beta.actor.settings")
+            for (k in listOf("notificationLevel", "communityOrder", "shareActivity", "listeningSource")) {
+                settings[k]?.let { put(k, com.mediaviewer.json.kxJsonToAny(it)) }
+            }
+            put("gifFavorites", list)
+        }
+        val space = "at:space/$did/social.colibri.beta.actor.preferences/self"
+        runCatching {
+            try {
+                write(token, did, space, "update", "social.colibri.beta.actor.settings", "self", record)
+            } catch (e: ColibriException) {
+                if (!e.error.contains("NotFound")) throw e
+                write(token, did, space, "create", "social.colibri.beta.actor.settings", "self", record)
+            }
+        }
+        call(token, did, "POST", "social.colibri.beta.actor.putSettings", body = mapOf("gifFavorites" to list))
     }
 
     /** Sends a message; its record key. [facets] in Colibri's own form;
@@ -486,6 +566,18 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
                     width = (a["width"] as? JsonPrimitive)?.intOrNull ?: 0,
                     height = (a["height"] as? JsonPrimitive)?.intOrNull ?: 0,
                     name = a.str("name").orEmpty()
+                )
+            },
+            embeds = o.arr("embeds").mapNotNull { e ->
+                val x = e as? JsonObject ?: return@mapNotNull null
+                val image = x["image"] as? JsonObject
+                val media = x.arr("media").singleOrNull() as? JsonObject
+                ColibriEmbed(
+                    uri = x.str("uri") ?: return@mapNotNull null,
+                    imageUrl = image?.str("url"),
+                    width = (image?.get("width") as? JsonPrimitive)?.intOrNull ?: (media?.get("width") as? JsonPrimitive)?.intOrNull ?: 0,
+                    height = (image?.get("height") as? JsonPrimitive)?.intOrNull ?: (media?.get("height") as? JsonPrimitive)?.intOrNull ?: 0,
+                    gifvPoster = media?.takeIf { it.str("kind") == "gifv" }?.let { it.str("previewUrl") ?: image?.str("url") }
                 )
             },
             reactions = o.arr("reactions").mapNotNull { e ->

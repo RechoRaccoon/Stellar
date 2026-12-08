@@ -2367,5 +2367,10 @@
 "Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "Некоторые файлы пока не удалось перенести. Ваши старые личные данные в безопасности там, где были, и Stellar попробует снова при следующем запуске.",
 "{0} of {1} converted": "Преобразовано {0} из {1}",
 "{0} of {1} converted. Bluesky needs a break: convert the rest in {2} min": "Преобразовано {0} из {1}. Bluesky нужна пауза: преобразуйте остальные через {2} мин",
-"{0} of {1} converted. Convert again to finish": "Преобразовано {0} из {1}. Запустите преобразование снова, чтобы закончить"
+"{0} of {1} converted. Convert again to finish": "Преобразовано {0} из {1}. Запустите преобразование снова, чтобы закончить",
+"Search GIFs": "Поиск GIF",
+"Trending": "В тренде",
+"Favorites": "Избранное",
+"Categories": "Категории",
+"Favorite": "В избранное"
 }

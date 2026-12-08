@@ -2367,5 +2367,10 @@
 "Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "Alcuni file non sono ancora stati spostati. I tuoi vecchi dati privati sono al sicuro dov'erano e Stellar riproverà alla prossima apertura.",
 "{0} of {1} converted": "{0} di {1} convertite",
 "{0} of {1} converted. Bluesky needs a break: convert the rest in {2} min": "{0} di {1} convertite. Bluesky ha bisogno di una pausa: converti il resto tra {2} min",
-"{0} of {1} converted. Convert again to finish": "{0} di {1} convertite. Converti di nuovo per finire"
+"{0} of {1} converted. Convert again to finish": "{0} di {1} convertite. Converti di nuovo per finire",
+"Search GIFs": "Cerca GIF",
+"Trending": "Di tendenza",
+"Favorites": "Preferiti",
+"Categories": "Categorie",
+"Favorite": "Preferito"
 }

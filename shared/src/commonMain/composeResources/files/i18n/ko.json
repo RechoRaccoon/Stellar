@@ -2367,5 +2367,10 @@
 "Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "아직 옮기지 못한 파일이 있습니다. 이전 개인 데이터는 원래 위치에 안전하게 남아 있으며, 다음에 Stellar를 열 때 다시 시도합니다.",
 "{0} of {1} converted": "{1}개 중 {0}개 변환됨",
 "{0} of {1} converted. Bluesky needs a break: convert the rest in {2} min": "{1}개 중 {0}개 변환됨. Bluesky에 잠시 휴식이 필요해요: {2}분 후에 나머지를 변환하세요",
-"{0} of {1} converted. Convert again to finish": "{1}개 중 {0}개 변환됨. 다시 변환해서 마무리하세요"
+"{0} of {1} converted. Convert again to finish": "{1}개 중 {0}개 변환됨. 다시 변환해서 마무리하세요",
+"Search GIFs": "GIF 검색",
+"Trending": "인기",
+"Favorites": "즐겨찾기",
+"Categories": "카테고리",
+"Favorite": "즐겨찾기"
 }

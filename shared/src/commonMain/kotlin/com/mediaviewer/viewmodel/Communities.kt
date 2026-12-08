@@ -395,6 +395,120 @@ class CommunitiesController(
         }
     }
 
+    // ── GIFs: Colibri's picker, and your favorites from your Colibri settings ──
+
+    /** Trending (blank) or a search's GIFs; null while loading. */
+    var gifs by mutableStateOf<List<com.mediaviewer.repository.ColibriGif>?>(null)
+        private set
+    var gifQuery by mutableStateOf("")
+        private set
+    var gifCategories by mutableStateOf<List<com.mediaviewer.repository.ColibriGifCategory>?>(null)
+        private set
+    /** Null until read (or when they couldn't be). */
+    var gifFavorites by mutableStateOf<List<com.mediaviewer.repository.ColibriGif>?>(null)
+        private set
+    /** This sign-in can't read your favorites yet (sign in again). */
+    var gifFavoritesNeedSignIn by mutableStateOf(false)
+        private set
+    var gifsFailed by mutableStateOf(false)
+        private set
+    private var gifSearch: Job? = null
+    private var settings: JsonObject? = null
+    private var favoritesSave: Job? = null
+
+    /** The picker opened: trending, categories and favorites, once each. */
+    fun openGifs() {
+        if (gifs == null || gifsFailed) searchGifs(gifQuery, debounce = false)
+        if (gifCategories == null) scope.launch(ioDispatcher) {
+            runCatching { authed { t, d -> repo.gifCategories(t, d) } }.onSuccess { gifCategories = it }
+        }
+        if (gifFavorites == null) scope.launch(ioDispatcher) {
+            try {
+                val s = authed { t, d -> repo.settings(t, d) }
+                settings = s
+                gifFavorites = repo.gifFavorites(s)
+                gifFavoritesNeedSignIn = false
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) gifFavoritesNeedSignIn = true
+            }
+        }
+    }
+
+    /** Typing in the GIF search: asks once the typing pauses. */
+    fun searchGifs(query: String, debounce: Boolean = true) {
+        gifQuery = query
+        gifSearch?.cancel()
+        gifSearch = scope.launch(ioDispatcher) {
+            if (debounce) delay(350)
+            gifs = null; gifsFailed = false
+            try {
+                gifs = authed { t, d -> repo.gifs(t, d, query.ifBlank { null }) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                gifsFailed = true
+            }
+        }
+    }
+
+    fun isFavorite(gif: com.mediaviewer.repository.ColibriGif): Boolean = gifFavorites.orEmpty().any { it.url == gif.url }
+
+    /** Stars or unstars [gif] (added at the end, as Colibri does); saved
+     *  once the taps settle. */
+    fun toggleFavorite(gif: com.mediaviewer.repository.ColibriGif) {
+        val current = gifFavorites ?: return
+        gifFavorites = if (current.any { it.url == gif.url }) current.filterNot { it.url == gif.url } else current + gif
+        favoritesSave?.cancel()
+        favoritesSave = scope.launch(ioDispatcher) {
+            delay(800)
+            val list = gifFavorites ?: return@launch
+            try {
+                val s = settings ?: authed { t, d -> repo.settings(t, d) }.also { settings = it }
+                authed { t, d -> repo.saveGifFavorites(t, d, s, list) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) gifFavoritesNeedSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't save") }
+            }
+        }
+    }
+
+    /** Sends [gif] the way Colibri does: its link as the message, which
+     *  Colibri (and Communities) show as the GIF itself. */
+    fun sendGif(gif: com.mediaviewer.repository.ColibriGif) {
+        val c = channel ?: return
+        if (sending) return
+        val reply = replyTo
+        sending = true
+        scope.launch(ioDispatcher) {
+            try {
+                val me = did()
+                val facets = listOf(mapOf<String, Any?>(
+                    "index" to mapOf("byteStart" to 0, "byteEnd" to gif.url.encodeToByteArray().size),
+                    "features" to listOf(mapOf("\$type" to "social.colibri.beta.richtext.facet#link", "uri" to gif.url))
+                ))
+                ensureAccount()
+                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, gif.url, facets, reply) }
+                val echo = ColibriMessage(
+                    rkey = rkey, uri = "", pending = true,
+                    author = messages.firstOrNull { it.author.did == me && !it.pending }?.author
+                        ?: com.mediaviewer.repository.ColibriAuthor(me, "", "", null),
+                    text = gif.url, facets = emptyList(),
+                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply,
+                    embeds = listOf(com.mediaviewer.repository.ColibriEmbed(gif.url, gif.url, gif.width, gif.height, null))
+                )
+                if (channel?.space == c.space) messages = listOf(echo) + messages
+                replyTo = null
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) needsSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't send that message") }
+            } finally {
+                sending = false
+            }
+        }
+    }
+
     /**
      * Saves [text] as the new wording of the message being [editing]. Custom
      * emoji it already had (":alias:" with their facet) keep their facets;

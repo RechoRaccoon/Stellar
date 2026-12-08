@@ -639,3 +639,5 @@ can't keep attachments
 social.colibri.beta.polyfill.applyWrites#{0}
 Rate limited
 uploadBlob: no blob
+social.colibri.beta.richtext.facet#link
+space:{0}?collection={1}

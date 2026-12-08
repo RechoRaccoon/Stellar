@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -196,7 +197,7 @@ fun CommunitiesOverlay(
                         SideListEdge(tint)
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
-                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onOpenProfile = onOpenProfile)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
                             }
@@ -204,7 +205,7 @@ fun CommunitiesOverlay(
                     } else {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
-                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onOpenProfile = onOpenProfile)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
                             else ChannelList(c, liquidGlass, tint)
                         }
                     }
@@ -459,6 +460,7 @@ private fun ChannelPane(
     selfAvatarUrl: String?,
     selfDid: String,
     showName: Boolean,
+    onSignInAgain: () -> Unit,
     onOpenProfile: (String) -> Unit
 ) {
     val ch = c.channel ?: return
@@ -514,17 +516,25 @@ private fun ChannelPane(
                 }
             }
         }
-        Composer(c, composer, emojiFloating, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid)
+        Composer(c, composer, emojiFloating, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, onSignInAgain)
     }
-    if (composer.emojiOpen && emojiFloating) {
-        val composerHeight = with(density) { composer.heightPx.toDp() }
+    val composerHeight = with(density) { composer.heightPx.toDp() }
+    if ((composer.emojiOpen || composer.gifOpen) && emojiFloating) {
         // A tap on the messages closes it, as in Discord.
         Box(
             Modifier.fillMaxSize().padding(bottom = composerHeight)
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                    composer.emojiOpen = false; composer.emojiEditing = false
+                    composer.emojiOpen = false; composer.emojiEditing = false; composer.gifOpen = false
                 }
         )
+    }
+    // The GIF popup sits at the right, above the field's GIF button.
+    if (composer.gifOpen && emojiFloating) CommunityGifPanel(
+        c, height = 420.dp, tint = tint, floating = true,
+        onPick = { composer.gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = composerHeight + 4.dp)
+    )
+    if (composer.emojiOpen && emojiFloating) {
         EmojiPanel(
             store = composer.store, height = 380.dp, compact = false,
             liquidGlass = liquidGlass, tint = tint,
@@ -681,7 +691,9 @@ private fun MessageRow(
                 Spacer(Modifier.width(8.dp))
                 Text(com.mediaviewer.util.formatRelativeTime(m.createdAt), color = DimGray, fontSize = 11.sp, maxLines = 1)
             }
-            if (m.text.isNotBlank()) DmMessageText(
+            val gif = remember(m) { gifOf(m) }
+            if (gif != null) MessageGif(gif)
+            else if (m.text.isNotBlank()) DmMessageText(
                 m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
                 fontSize = 14.sp, lineHeight = 20.sp
             )
@@ -767,12 +779,47 @@ private fun MessagePictures(pictures: List<com.mediaviewer.repository.ColibriAtt
     }
 }
 
+/** Where GIFs come from, as Colibri counts them. */
+private val GIF_HOSTS = listOf("tenor.com", "giphy.com", "klipy.com")
+
+/** A message that is only a GIF's link (how Colibri sends one): the GIF to
+ *  show instead of the link (its picture, width, height), or null. */
+private fun gifOf(m: ColibriMessage): Triple<String, Int, Int>? {
+    val t = m.text.trim()
+    if (!t.startsWith("http") || t.any { it.isWhitespace() }) return null
+    val rest = t.substringAfter("://")
+    val host = rest.substringBefore('/').substringBefore('?').lowercase()
+    val path = rest.substringAfter('/', "").substringBefore('?').substringBefore('#').lowercase()
+    val gifHost = GIF_HOSTS.any { host == it || host.endsWith(".$it") }
+    val animated = path.endsWith(".gif") || path.endsWith(".webp")
+    val e = m.embeds.firstOrNull { it.uri == t } ?: m.embeds.singleOrNull()
+    if (e != null) {
+        if ((gifHost || animated) && e.imageUrl != null) return Triple(e.imageUrl, e.width, e.height)
+        if (e.gifvPoster != null) return Triple(e.gifvPoster, e.width, e.height)
+    }
+    return if (animated) Triple(t, 0, 0) else null
+}
+
+/** A GIF message: the GIF on its own, sized as a single picture is. */
+@Composable
+private fun MessageGif(gif: Triple<String, Int, Int>) {
+    val (url, w, h) = gif
+    val aspect = (if (w > 0 && h > 0) w.toFloat() / h else 4f / 3f).coerceIn(0.5f, 2.5f)
+    Box(
+        Modifier.padding(top = 2.dp).widthIn(max = minOf(416f, 320f * aspect).dp).fillMaxWidth()
+            .aspectRatio(aspect).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+    ) {
+        AnimatedGifImage(url, null, Modifier.fillMaxSize(), ContentScale.Crop)
+    }
+}
+
 /** What's being written in a channel: kept by the channel pane, so the
  *  landscape emoji popup (drawn over the messages) can type into it. */
 private class ComposerState(val store: com.mediaviewer.util.EmojiStore) {
     var field by mutableStateOf(TextFieldValue(""))
     var emojiOpen by mutableStateOf(false)
     var emojiEditing by mutableStateOf(false)
+    var gifOpen by mutableStateOf(false)
     /** Pictures picked to go with the next message. */
     var pictures by mutableStateOf(listOf<com.mediaviewer.platform.PlatformUri>())
     /** The field's whole height (the popup sits just above it). */
@@ -793,7 +840,7 @@ private class ComposerState(val store: com.mediaviewer.util.EmojiStore) {
 private fun Composer(
     c: CommunitiesController, state: ComposerState, emojiFloating: Boolean,
     liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
-    selfAvatarUrl: String?, selfDid: String
+    selfAvatarUrl: String?, selfDid: String, onSignInAgain: () -> Unit
 ) {
     val tap = rememberHapticTap()
     val context = com.mediaviewer.ui.compat.LocalContext.current
@@ -816,8 +863,10 @@ private fun Composer(
     ) { uris ->
         if (uris.isNotEmpty()) state.pictures = (state.pictures + uris.filterNot { it in state.pictures }).take(PICTURES_MAX)
     }
+    var gifOpen by state::gifOpen
     com.mediaviewer.ui.compat.BackHandler(enabled = emojiOpen) { emojiOpen = false; emojiEditing = false }
-    com.mediaviewer.ui.compat.BackHandler(enabled = !emojiOpen && c.editing != null) { c.editing = null }
+    com.mediaviewer.ui.compat.BackHandler(enabled = gifOpen) { gifOpen = false }
+    com.mediaviewer.ui.compat.BackHandler(enabled = !emojiOpen && !gifOpen && c.editing != null) { c.editing = null }
     LaunchedEffect(emojiOpen) {
         if (emojiOpen) com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid)
         else com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid, force = true)
@@ -853,7 +902,7 @@ private fun Composer(
         Modifier.fillMaxWidth()
             .onSizeChanged { state.heightPx = it.height }
             .windowInsetsPadding(
-                if (emojiOpen && !emojiFloating) WindowInsets.navBarSpace else WindowInsets.ime.union(WindowInsets.navBarSpace)
+                if ((emojiOpen || gifOpen) && !emojiFloating) WindowInsets.navBarSpace else WindowInsets.ime.union(WindowInsets.navBarSpace)
             )
     ) {
         if (editing != null) Row(
@@ -921,6 +970,7 @@ private fun Composer(
                             keyboard?.show()
                         } else {
                             emojiOpen = true
+                            gifOpen = false
                             // (The popup leaves the field typing, as Discord's
                             // does, where there's no on-screen keyboard to hide.)
                             if (!emojiFloating || !enterSends) {
@@ -935,10 +985,11 @@ private fun Composer(
                 val fieldShape = RoundedCornerShape(24.dp)
                 @Composable
                 fun FieldContent() {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = 46.dp, max = 132.dp)
+                        Modifier.weight(1f).heightIn(min = 46.dp, max = 132.dp)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                            .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
@@ -964,7 +1015,31 @@ private fun Composer(
                             )
                             EmojiFieldOverlay(field.text, layout, emojiStore)
                         }
-                        if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1)
+                        if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                    // GIFs, at the field's right end (as Colibri has it).
+                    Box(
+                        Modifier.padding(end = 10.dp, bottom = 11.dp).height(24.dp).clip(RoundedCornerShape(7.dp))
+                            .background(Color.White.copy(alpha = if (gifOpen) 0.28f else 0.12f))
+                            .clickable(enabled = editing == null && !c.sending) {
+                                tap()
+                                if (gifOpen) gifOpen = false
+                                else {
+                                    gifOpen = true
+                                    emojiOpen = false; emojiEditing = false
+                                    if (!emojiFloating || !enterSends) {
+                                        focusManager.clearFocus()
+                                        keyboard?.hide()
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Text("GIF", color = Color.White.copy(alpha = if (editing == null) 0.9f else 0.4f),
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                     }
                 }
                 if (liquidGlass) LiquidGlassSurface(Modifier.weight(1f).heightIn(min = 46.dp), shape = fieldShape, tint = tint, backdrop = backdrop) { FieldContent() }
@@ -981,6 +1056,16 @@ private fun Composer(
                 if (liquidGlass) LiquidGlassSurface(sendModifier, shape = CircleShape, tint = tint, backdrop = backdrop) { SendContent() }
                 else Box(sendModifier.clip(CircleShape).background(Color.White.copy(0.14f))) { SendContent() }
             }
+        }
+        // Portrait: the GIF picker where the keyboard was (above the
+        // keyboard while its search is being typed in).
+        if (gifOpen && !emojiFloating) {
+            val height = with(density) { if (imePx > 0) 280.dp else 340.dp }
+            CommunityGifPanel(
+                c, height = height, tint = tint, floating = false,
+                onPick = { gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navBarSpace))
+            )
         }
         // Portrait: the emoji menu where the keyboard was. (Landscape's
         // popup is drawn by the channel pane, over the messages.)
