@@ -91,7 +91,7 @@ val SIDE_LIST_LAYOUT_WIDTH: Dp = 280.dp
  * sideways — every split page's side list follows. While it's held, a line
  * in the page's [tint] runs the whole height of the edge (like resizing
  * split windows). Takes no room in its row: place it right after the side
- * list.
+ * list. A double click puts it back to its usual width.
  */
 @Composable
 fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
@@ -116,6 +116,12 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
                             dragDp += dx / density.density
                             com.mediaviewer.util.UiToggles.updateSideListWidth(dragDp.toInt(), save = false)
                         }
+                    }
+                    // A double click (or double tap) puts it back to its usual width.
+                    .pointerInput(Unit) {
+                        androidx.compose.foundation.gestures.detectTapGestures(onDoubleTap = {
+                            com.mediaviewer.util.UiToggles.updateSideListWidth(com.mediaviewer.util.UiToggles.SIDE_LIST_DEFAULT_DP, save = true)
+                        })
                     },
                 contentAlignment = Alignment.Center
             ) {
