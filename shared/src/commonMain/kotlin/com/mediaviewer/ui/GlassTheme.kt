@@ -253,6 +253,30 @@ object ProfileColorStore {
         prefs?.edit()?.putInt("c:$did", colors.blended.toArgb())?.apply()
     }
 
+    /** The stored color, when it was worked out from this same [avatarUrl]
+     *  within the last day: no need to look up the banner and sample both
+     *  pictures again. (Every launch used to redo that for every avatar on
+     *  screen: a profile read and a full-size banner download each.) */
+    fun fresh(did: String, avatarUrl: String?): ProfileColors? {
+        if (did.isBlank()) return null
+        val p = prefs ?: return null
+        val checked = p.getString("v:$did", null) ?: return null
+        val at = checked.substringAfterLast('|').toLongOrNull() ?: return null
+        if (checked.substringBeforeLast('|') != avatarUrl.orEmpty()) return null
+        val now = com.mediaviewer.platform.currentTimeMillis() / 1000
+        if (now - at > FRESH_SECONDS || now < at) return null
+        return get(did)
+    }
+
+    /** Notes that [did]'s stored color was just worked out from [avatarUrl]. */
+    fun checked(did: String, avatarUrl: String?) {
+        if (did.isBlank()) return
+        val now = com.mediaviewer.platform.currentTimeMillis() / 1000
+        prefs?.edit()?.putString("v:$did", avatarUrl.orEmpty() + "|" + now)?.apply()
+    }
+
+    private const val FRESH_SECONDS = 24L * 60 * 60
+
     fun noteBanner(did: String, bannerUrl: String?) {
         if (did.isNotBlank()) com.mediaviewer.platform.synchronizedCompat(banners) { banners[did] = bannerUrl }
     }
@@ -296,6 +320,7 @@ suspend fun fetchProfileColors(
         ProfileColorStore.put(did, picked)
         return picked
     }
+    if (!bannerKnown) ProfileColorStore.fresh(did, avatarUrl)?.let { return it }
     var banner = bannerUrl
     var known = bannerKnown
     if (known) ProfileColorStore.noteBanner(did, bannerUrl)
@@ -303,7 +328,9 @@ suspend fun fetchProfileColors(
         runCatching { ProfileColorStore.banner(did) }.onSuccess { banner = it; known = true }
     }
     if (!known) return ProfileColorStore.get(did) ?: ProfileColors(fetchProfileColor(context, avatarUrl, null))
-    return ProfileColors(fetchProfileColor(context, avatarUrl, banner)).also { ProfileColorStore.put(did, it) }
+    val c = fetchProfileColor(context, avatarUrl, banner)
+    // (Grey means neither picture could be read: not worth keeping as checked.)
+    return ProfileColors(c).also { ProfileColorStore.put(did, it); if (c != PlaceholderGrey) ProfileColorStore.checked(did, avatarUrl) }
 }
 
 /** One color per (avatar, banner) pair, worked out once a session. */
