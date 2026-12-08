@@ -127,6 +127,8 @@ fun CommunitiesOverlay(
     val tint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     val wide = rememberLandscapeWidthDp() >= 760
     val channelOpen = c.channel != null
+    // Turned sideways (or the channels just arrived): the first channel opens.
+    LaunchedEffect(wide, c.channels, c.selectedSpace) { c.openFirstChannelIfWide() }
     com.mediaviewer.ui.compat.BackHandler { if (channelOpen && !wide) c.closeChannel() else c.close() }
 
     // The page's own sky, recorded so the glass on it can show it through.

@@ -1248,7 +1248,29 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // Communities: Colibri spaces, channels and messages.
         val communities = viewModel.communities
         androidx.compose.runtime.SideEffect { LocalOverlays.openCommunities = { communities.openPage() } }
-        if (communities.open) {
+        // Known before the page shows, so a wide page can open its first
+        // channel while the loading animation is still up.
+        val communitiesWide = com.mediaviewer.ui.rememberLandscapeWidthDp() >= 760
+        androidx.compose.runtime.SideEffect { communities.wide = communitiesWide }
+        // Opening it plays the loading animation, which stays until its
+        // spaces, channels (and, wide, the first channel's messages) are in.
+        // The page itself appears once the animation covers the screen.
+        var communitiesRevealed by remember { mutableStateOf(false) }
+        LaunchedEffect(communities.open) {
+            if (!communities.open) { communitiesRevealed = false; return@LaunchedEffect }
+            if (!com.mediaviewer.util.UiToggles.loadingScreens) { communitiesRevealed = true; return@LaunchedEffect }
+            rootScope.launch {
+                pixelController.start(selfThemeColor)
+                if (communities.open) communitiesRevealed = true
+                // (Capped: a stalled request mustn't keep it covered; the
+                // page shows its own spinner from there.)
+                kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                    androidx.compose.runtime.snapshotFlow { communities.opening }.first { !it }
+                }
+                if (pixelController.phase != PixelPhase.HIDDEN) pixelController.finish()
+            }
+        }
+        if (communities.open && communitiesRevealed) {
             com.mediaviewer.ui.CommunitiesOverlay(
                 c = communities,
                 liquidGlass = liquidGlass,

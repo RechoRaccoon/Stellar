@@ -102,17 +102,43 @@ class CommunitiesController(
 
     private var lastDid: String? = null
 
+    /** The page is wide enough to show a channel beside the list (set by
+     *  the app); then a channel is always open, the first one to start. */
+    var wide by mutableStateOf(false)
+
+    /** Just opened and its first results aren't in yet: the loading
+     *  animation stays up until this goes false. */
+    var opening by mutableStateOf(false)
+        private set
+
     fun openPage() {
         // (Another account since last time: nothing of the last one stays.)
         if (lastDid != null && lastDid != did()) reset()
         lastDid = did()
         open = true
+        opening = true
         reload()
     }
 
     fun close() {
         open = false
+        opening = false
         poll?.cancel()
+    }
+
+    /** The first channel, in the order the list shows them (uncategorized
+     *  first, then each category's), skipping voice channels. */
+    private fun firstChannel(): ColibriChannel? {
+        val known = categories.map { it.rkey }.toSet()
+        val loose = channels.filter { it.category == null || it.category !in known }
+        val ordered = loose + categories.flatMap { cat -> channels.filter { it.category == cat.rkey } }
+        return ordered.firstOrNull { !it.voice }
+    }
+
+    /** Wide pages open the first channel when none is open yet. */
+    fun openFirstChannelIfWide() {
+        if (!open || !wide || channel != null || joinArmyShowing) return
+        firstChannel()?.let { selectChannel(it) }
     }
 
     /** Signed out, or another account: nothing of the last one stays. */
@@ -147,7 +173,7 @@ class CommunitiesController(
     }
 
     fun reload() {
-        if (did().isBlank()) return
+        if (did().isBlank()) { opening = false; return }
         scope.launch(ioDispatcher) {
             loading = true; problem = null
             try {
@@ -171,9 +197,11 @@ class CommunitiesController(
                 // (Opens on a space you're in, when there is one.)
                 val pick = keep ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
                 if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
-                else if (channel != null) startPolling()
+                else if (channel != null) { startPolling(); opening = false }
+                else { openFirstChannelIfWide(); if (channel == null) opening = false }
             } catch (e: Throwable) {
                 failed(e)
+                opening = false
             } finally {
                 loading = false
             }
@@ -214,15 +242,19 @@ class CommunitiesController(
             poll?.cancel()
         }
         // (Not joined yet: nothing to list, the page offers to join.)
-        if (spaces.firstOrNull { it.did == space }?.isMember == false) return
+        if (spaces.firstOrNull { it.did == space }?.isMember == false) { opening = false; return }
         scope.launch(ioDispatcher) {
             channelsLoading = true
             try {
                 val (cats, chans) = authed { t, d -> repo.listChannels(t, d, space) }
                 if (selectedSpace != space) return@launch
                 categories = cats; channels = chans
+                // (When a channel opens, the animation waits for its messages too.)
+                openFirstChannelIfWide()
+                if (channel == null) opening = false
             } catch (e: Throwable) {
                 failed(e)
+                opening = false
             } finally {
                 channelsLoading = false
             }
@@ -264,6 +296,7 @@ class CommunitiesController(
                     failed(e)
                 } finally {
                     messagesLoading = false
+                    opening = false
                 }
                 delay(if (problem != null) 15_000 else 4_000)
             }
