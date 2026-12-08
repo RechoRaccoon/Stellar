@@ -1382,12 +1382,7 @@ private fun AtProtocolPageContent(
         // network), the people followed first. A Streamplace streamer's own
         // Go Live link would be the same stream twice: only its Streamplace
         // card shows.
-        val combinedLive: List<LiveCardSource> = remember(liveFriends, blueskyLiveNow) {
-            val onStreamplace = liveFriends.map { it.authorDid }.toSet()
-            val all = liveFriends.map { LiveCardSource.Streamplace(it) to it.followed } +
-                blueskyLiveNow.filter { it.author.did !in onStreamplace }.map { LiveCardSource.BlueskyLive(it) to it.followed }
-            all.sortedByDescending { it.second }.map { it.first }
-        }
+        val combinedLive: List<LiveCardSource> = remember(liveFriends, blueskyLiveNow) { combineLiveSources(liveFriends, blueskyLiveNow) }
         // (Only someone followed being live moves the row to the front.)
         val hasCurrentLive = liveFriends.any { it.followed } || blueskyLiveNow.any { it.followed }
         val reviewsRecency = friendsReviews.firstOrNull { it.author.did != selfDid }?.review?.createdAt ?: ""
@@ -2239,6 +2234,32 @@ internal sealed class LiveCardSource {
     data class BlueskyLive(val stream: com.mediaviewer.model.BlueskyLiveNowStream) : LiveCardSource()
 }
 
+/** Everyone live (Streamplace, and Go Live links anywhere on the network),
+ *  the people followed first. A Streamplace streamer's own Go Live link
+ *  would be the same stream twice: only its Streamplace card shows. (The
+ *  Hub's Livestreams row and Search's Livestreams tab both list this.) */
+internal fun combineLiveSources(
+    liveFriends: List<com.mediaviewer.model.StreamplaceLiveStream>,
+    blueskyLiveNow: List<com.mediaviewer.model.BlueskyLiveNowStream>
+): List<LiveCardSource> {
+    val onStreamplace = liveFriends.map { it.authorDid }.toSet()
+    val all = liveFriends.map { LiveCardSource.Streamplace(it) to it.followed } +
+        blueskyLiveNow.filter { it.author.did !in onStreamplace }.map { LiveCardSource.BlueskyLive(it) to it.followed }
+    return all.sortedByDescending { it.second }.map { it.first }
+}
+
+/** What a search on Search's Livestreams tab matches: the stream's title,
+ *  the streamer's name and handle, and where it's streamed. */
+internal fun LiveCardSource.matches(query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    val words = when (this) {
+        is LiveCardSource.Streamplace -> listOf(stream.title, stream.authorDisplayName.orEmpty(), stream.authorHandle, "Streamplace")
+        is LiveCardSource.BlueskyLive -> listOf(stream.title, stream.author.displayName, stream.author.handle, stream.platform.name)
+    }
+    return words.any { it.contains(q, ignoreCase = true) }
+}
+
 /** How wide a livestream card is in a row: the horizontal video card's
  *  shape (16:9 picture, the words under it), a little wider than the
  *  200.dp "Horizontal" feed tiles so a title has room. */
@@ -2309,7 +2330,9 @@ internal fun LiveCard(
     source: LiveCardSource, liquidGlass: Boolean,
     @Suppress("UNUSED_PARAMETER") onOpenLivePlayer: (String, String, String) -> Unit,
     onOpenProfile: (com.mediaviewer.model.AuthorInfo) -> Unit,
-    width: Dp = LIVE_CARD_WIDTH
+    // (Dp.Unspecified: as wide as its slot, for Search's Livestreams tab.)
+    width: Dp = LIVE_CARD_WIDTH,
+    modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
     val tap = rememberHapticTap()
@@ -2347,7 +2370,7 @@ internal fun LiveCard(
     // Same bubble as the Mutuals row: the streamer's own picture tint.
     val bubbleTint = if (accountAvatarUrl != null) rememberDominantColor(accountAvatarUrl) else tint
     val thumbShape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(width).clip(thumbShape).clickable { tap(); onClick() }) {
+    Column(modifier.liveCardWidth(width).clip(thumbShape).clickable { tap(); onClick() }) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(thumbShape)
                 .background(tint.copy(0.18f))
@@ -2391,6 +2414,9 @@ internal fun LiveCard(
     }
 }
 
+private fun Modifier.liveCardWidth(width: Dp): Modifier =
+    if (width == Dp.Unspecified) this.fillMaxWidth() else this.width(width)
+
 private val LIVE_TITLE_SIZE = 13.sp
 private val LIVE_TITLE_LINE = 16.sp
 private val LIVE_NAME_LINE = 12.sp
@@ -2399,13 +2425,13 @@ private val LIVE_NAME_LINE = 12.sp
  *  lines and name line, at exactly their sizes and places (the text
  *  lines' bars sit inside boxes as tall as those lines). */
 @Composable
-internal fun LiveCardPlaceholder(width: Dp = LIVE_CARD_WIDTH) {
+internal fun LiveCardPlaceholder(width: Dp = LIVE_CARD_WIDTH, modifier: Modifier = Modifier) {
     val thumbShape = RoundedCornerShape(12.dp)
     val bar = RoundedCornerShape(3.dp)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val titleLine = with(density) { LIVE_TITLE_LINE.toDp() }
     val nameLine = with(density) { LIVE_NAME_LINE.toDp() }
-    Column(Modifier.width(width)) {
+    Column(modifier.liveCardWidth(width)) {
         ShimmerBox(thumbShape, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ShimmerBox(AvatarShape, Modifier.size(32.dp))
