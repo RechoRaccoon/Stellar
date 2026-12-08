@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -211,6 +213,10 @@ fun CommunitiesOverlay(
                     }
                 }
             }
+        }
+        // A message's picture or GIF, full screen (the comments' viewer).
+        c.viewer?.let { (list, start) ->
+            CommentMediaViewer(list, start, tint, liquidGlass, backdrop) { c.viewer = null }
         }
     }
 }
@@ -477,6 +483,8 @@ private fun ChannelPane(
     // Landscape: the emoji menu is a popup above the field (like Discord's),
     // not a panel across the whole bottom.
     val emojiFloating = rememberLandscapeWidthDp() >= 760
+    // (Your favorite GIFs, for the stars on GIFs in messages.)
+    LaunchedEffect(Unit) { c.loadGifFavorites() }
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().then(if (listBlur > 0.dp) Modifier.blur(listBlur) else Modifier)) {
@@ -493,7 +501,9 @@ private fun ChannelPane(
         // Near the top (oldest shown): the page before.
         val nearEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 } }
         LaunchedEffect(nearEnd, messages.size) { if (messages.isNotEmpty() && nearEnd >= messages.size - 5) c.loadOlder() }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        // (Clipped: a message swiped aside slides under the channel list's
+        // edge, not over it.)
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             if (c.messagesLoading && messages.isEmpty()) {
                 CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.Center), color = Color.White, strokeWidth = 2.dp)
             }
@@ -692,12 +702,42 @@ private fun MessageRow(
                 Text(com.mediaviewer.util.formatRelativeTime(m.createdAt), color = DimGray, fontSize = 11.sp, maxLines = 1)
             }
             val gif = remember(m) { gifOf(m) }
-            if (gif != null) MessageGif(gif)
+            if (gif != null) {
+                val link = m.text.trim()
+                val favorite = remember(link, gif) { gifFavoriteOf(link, gif) }
+                MessageGif(
+                    gif, link,
+                    starred = if (c.gifFavorites != null && !m.pending) c.isFavorite(favorite) else null,
+                    onStar = { c.toggleFavorite(favorite) },
+                    onOpen = {
+                        c.viewer = listOf(com.mediaviewer.model.CommentMedia(
+                            com.mediaviewer.model.CommentMedia.Kind.GIF, thumbUrl = gif.first, fullUrl = gif.first,
+                            aspect = if (gif.second > 0 && gif.third > 0) gif.second.toFloat() / gif.third else 0f
+                        )) to 0
+                    },
+                    onLongPress = { bounds[0]?.let(onLongPress) }
+                )
+            }
             else if (m.text.isNotBlank()) DmMessageText(
                 m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
                 fontSize = 14.sp, lineHeight = 20.sp
             )
-            m.attachments.filter { it.mimeType.startsWith("image/") }.takeIf { it.isNotEmpty() }?.let { MessagePictures(it) }
+            m.attachments.filter { it.mimeType.startsWith("image/") }.takeIf { it.isNotEmpty() }?.let { pics ->
+                MessagePictures(
+                    pics,
+                    onOpen = { i ->
+                        c.viewer = pics.map { a ->
+                            val full = a.local?.toString() ?: a.url
+                            com.mediaviewer.model.CommentMedia(
+                                com.mediaviewer.model.CommentMedia.Kind.IMAGE,
+                                thumbUrl = a.local?.toString() ?: a.previewUrl ?: a.url, fullUrl = full,
+                                aspect = if (a.width > 0 && a.height > 0) a.width.toFloat() / a.height else 0f, alt = a.name
+                            )
+                        } to i
+                    },
+                    onLongPress = { bounds[0]?.let(onLongPress) }
+                )
+            }
             if (m.reactions.isNotEmpty()) Row(
                 Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -729,14 +769,24 @@ private val PICTURE_ROWS = mapOf(
 )
 private const val PICTURES_MAX = 10
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessagePictures(pictures: List<com.mediaviewer.repository.ColibriAttachment>) {
+private fun MessagePictures(
+    pictures: List<com.mediaviewer.repository.ColibriAttachment>,
+    onOpen: (Int) -> Unit, onLongPress: () -> Unit
+) {
     val shape = RoundedCornerShape(14.dp)
     val shown = pictures.take(PICTURES_MAX)
     val more = pictures.size - shown.size
     @Composable
     fun Tile(a: com.mediaviewer.repository.ColibriAttachment, modifier: Modifier, extra: Int = 0) {
-        Box(modifier.background(Color.White.copy(alpha = 0.06f))) {
+        // A tap opens it full screen (the rest of the message's pictures a
+        // swipe away); holding still opens the message's menu.
+        val index = pictures.indexOf(a)
+        Box(
+            modifier.background(Color.White.copy(alpha = 0.06f))
+                .combinedClickable(onClick = { onOpen(index) }, onLongClick = onLongPress)
+        ) {
             AsyncImage(
                 model = a.local ?: a.previewUrl ?: a.url, contentDescription = a.name,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
@@ -801,16 +851,36 @@ private fun gifOf(m: ColibriMessage): Triple<String, Int, Int>? {
 }
 
 /** A GIF message: the GIF on its own, sized as a single picture is. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageGif(gif: Triple<String, Int, Int>) {
+private fun MessageGif(
+    gif: Triple<String, Int, Int>, link: String,
+    starred: Boolean?, onStar: () -> Unit, onOpen: () -> Unit, onLongPress: () -> Unit
+) {
     val (url, w, h) = gif
     val aspect = (if (w > 0 && h > 0) w.toFloat() / h else 4f / 3f).coerceIn(0.5f, 2.5f)
     Box(
         Modifier.padding(top = 2.dp).widthIn(max = minOf(416f, 320f * aspect).dp).fillMaxWidth()
             .aspectRatio(aspect).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
     ) {
-        AnimatedGifImage(url, null, Modifier.fillMaxSize(), ContentScale.Crop)
+        ColibriGifImage(listOf(url), null, Modifier.fillMaxSize())
+        // Colibri's star, to keep it as a favorite (once your favorites are in).
+        if (starred != null) GifStar(starred, Modifier.align(Alignment.TopEnd), onStar)
     }
+}
+
+/** The GIF in a message, as a favorite would hold it (Colibri's own way:
+ *  the link is its id). */
+private fun gifFavoriteOf(link: String, gif: Triple<String, Int, Int>): com.mediaviewer.repository.ColibriGif {
+    val (preview, w, h) = gif
+    return com.mediaviewer.repository.ColibriGif(
+        id = link, url = link, previewUrl = preview, width = w, height = h, title = "",
+        raw = buildMap {
+            put("id", link); put("url", link); put("previewUrl", preview)
+            put("width", w.coerceAtLeast(1)); put("height", h.coerceAtLeast(1))
+        }
+    )
 }
 
 /** What's being written in a channel: kept by the channel pane, so the
@@ -989,7 +1059,7 @@ private fun Composer(
                     Box(
                         Modifier.weight(1f).heightIn(min = 46.dp, max = 132.dp)
                             .verticalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 6.dp, top = 13.dp, bottom = 13.dp),
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
                         var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
@@ -1018,32 +1088,27 @@ private fun Composer(
                         if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
-                    // GIFs, at the field's right end (as Colibri has it).
-                    Box(
-                        Modifier.padding(end = 10.dp, bottom = 11.dp).height(24.dp).clip(RoundedCornerShape(7.dp))
-                            .background(Color.White.copy(alpha = if (gifOpen) 0.28f else 0.12f))
-                            .clickable(enabled = editing == null && !c.sending) {
-                                tap()
-                                if (gifOpen) gifOpen = false
-                                else {
-                                    gifOpen = true
-                                    emojiOpen = false; emojiEditing = false
-                                    if (!emojiFloating || !enterSends) {
-                                        focusManager.clearFocus()
-                                        keyboard?.hide()
-                                    }
-                                }
-                            }
-                            .padding(horizontal = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        androidx.compose.material3.Text("GIF", color = Color.White.copy(alpha = if (editing == null) 0.9f else 0.4f),
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
                     }
                 }
                 if (liquidGlass) LiquidGlassSurface(Modifier.weight(1f).heightIn(min = 46.dp), shape = fieldShape, tint = tint, backdrop = backdrop) { FieldContent() }
                 else Box(Modifier.weight(1f).heightIn(min = 46.dp).clip(fieldShape).background(Color.White.copy(0.08f))) { FieldContent() }
+
+                // GIFs (Colibri's picker), on the right before Send.
+                RoundButton(
+                    Modifier.size(46.dp).clickable(enabled = editing == null && !c.sending) {
+                        tap()
+                        if (gifOpen) gifOpen = false
+                        else {
+                            gifOpen = true
+                            emojiOpen = false; emojiEditing = false
+                            if (!emojiFloating || !enterSends) {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                            }
+                        }
+                    },
+                    Icons.Default.Gif, "GIF", alpha = if (editing == null) 1f else 0.4f
+                )
 
                 val sendModifier = Modifier.size(46.dp).clickable(enabled = canSend) { tap(); send() }
                 @Composable

@@ -641,3 +641,4 @@ Rate limited
 uploadBlob: no blob
 social.colibri.beta.richtext.facet#link
 space:{0}?collection={1}
+image/webp,image/gif,image/*,*/*;q=0.8

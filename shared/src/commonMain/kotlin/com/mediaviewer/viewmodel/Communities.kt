@@ -151,6 +151,8 @@ class CommunitiesController(
         selectedSpace = null; categories = emptyList(); channels = emptyList()
         channel = null; messages = emptyList(); replyTo = null; editing = null
         accountReadyFor = null
+        gifs = null; gifQuery = ""; gifCategories = null; gifFavorites = null
+        gifFavoritesNeedSignIn = false; settings = null; viewer = null
     }
 
     private suspend fun <T> authed(block: suspend (String, String) -> T): T = try {
@@ -415,6 +417,7 @@ class CommunitiesController(
     private var gifSearch: Job? = null
     private var settings: JsonObject? = null
     private var favoritesSave: Job? = null
+    private var favoritesLoading = false
 
     /** The picker opened: trending, categories and favorites, once each. */
     fun openGifs() {
@@ -422,7 +425,15 @@ class CommunitiesController(
         if (gifCategories == null) scope.launch(ioDispatcher) {
             runCatching { authed { t, d -> repo.gifCategories(t, d) } }.onSuccess { gifCategories = it }
         }
-        if (gifFavorites == null) scope.launch(ioDispatcher) {
+        loadGifFavorites()
+    }
+
+    /** Your Colibri favorite GIFs, once (the picker's Favorites, and the
+     *  stars on GIFs in messages). */
+    fun loadGifFavorites() {
+        if (gifFavorites != null || favoritesLoading) return
+        favoritesLoading = true
+        scope.launch(ioDispatcher) {
             try {
                 val s = authed { t, d -> repo.settings(t, d) }
                 settings = s
@@ -431,9 +442,14 @@ class CommunitiesController(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is ColibriException && e.needsPermission) gifFavoritesNeedSignIn = true
+            } finally {
+                favoritesLoading = false
             }
         }
     }
+
+    /** A picture or GIF opened full screen: the message's media and which. */
+    var viewer by mutableStateOf<Pair<List<com.mediaviewer.model.CommentMedia>, Int>?>(null)
 
     /** Typing in the GIF search: asks once the typing pauses. */
     fun searchGifs(query: String, debounce: Boolean = true) {

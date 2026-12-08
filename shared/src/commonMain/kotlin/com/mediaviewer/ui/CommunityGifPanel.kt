@@ -81,47 +81,49 @@ internal fun CommunityGifPanel(
     // 0 Trending, 1 Favorites, 2 Categories.
     var tab by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf(c.gifQuery) }
-    // (The emoji menu's own colors and corners.)
-    val panelBg = Color(red = tint.red * 0.16f, green = tint.green * 0.16f, blue = tint.blue * 0.16f, alpha = 1f)
+    // Stellar's filled popup (the "New chat" look); in the keyboard's
+    // place, the same color without the rim.
     val panelShape = RoundedCornerShape(18.dp)
     Column(
         modifier
             .then(if (floating) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth())
             .height(height)
             .then(
-                if (floating) Modifier.clip(panelShape).background(panelBg.copy(alpha = 0.96f), panelShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
-                else Modifier.background(panelBg)
+                if (floating) Modifier.popupPanel(tint, panelShape)
+                else Modifier.background(PopupStyle.panel(tint))
             )
             // Swallow taps so they never fall through to what's behind.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         if (!floating) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-        // Search.
+        // Search: the "New chat" search field.
+        val fieldShape = RoundedCornerShape(22.dp)
         Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp).height(36.dp)
-                .clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp).height(44.dp)
+                .clip(fieldShape).background(Color.Black.copy(alpha = 0.28f))
+                .border(1.dp, tint.copy(alpha = 0.55f), fieldShape)
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Default.Search, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it; c.searchGifs(it) },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it },
+                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it },
                     cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { c.searchGifs(query, debounce = false) }),
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (query.isEmpty()) Text("Search GIFs", color = DimGray, fontSize = 14.sp, maxLines = 1)
+                if (query.isEmpty()) Text("Search GIFs", color = DimGray, fontSize = 15.sp, maxLines = 1)
             }
             if (query.isNotEmpty()) Icon(
-                Icons.Default.Close, contentDescription = "Clear", tint = DimGray,
-                modifier = Modifier.size(18.dp).clickable { tap(); query = ""; c.searchGifs("", debounce = false) }
+                Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp).clip(CircleShape).clickable { tap(); query = ""; c.searchGifs("", debounce = false) }
             )
         }
         val searching = query.isNotBlank()
@@ -204,7 +206,6 @@ private fun PanelButton(label: String, tint: Color, onClick: () -> Unit) {
  *  with Colibri's star in the corner to keep it as a favorite. */
 @Composable
 private fun GifGrid(gifs: List<ColibriGif>, c: CommunitiesController, onPick: (ColibriGif) -> Unit) {
-    val tap = rememberHapticTap()
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(150.dp),
         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 10.dp),
@@ -217,24 +218,64 @@ private fun GifGrid(gifs: List<ColibriGif>, c: CommunitiesController, onPick: (C
             Box(
                 Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(10.dp))
                     .background(Color.White.copy(alpha = 0.06f))
-                    .clickable { tap(); onPick(gif) }
+                    .clickable { onPick(gif) }
             ) {
-                AnimatedGifImage(gif.previewUrl, gif.title.ifBlank { null }, Modifier.fillMaxSize(), ContentScale.Crop)
-                if (c.gifFavorites != null) {
-                    val starred = c.isFavorite(gif)
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp).clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .clickable { tap(); c.toggleFavorite(gif) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (starred) Icons.Default.Star else Icons.Outlined.StarBorder, contentDescription = "Favorite",
-                            tint = if (starred) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
+                ColibriGifImage(listOf(gif.previewUrl, gif.url), gif.title.ifBlank { null }, Modifier.fillMaxSize())
+                if (c.gifFavorites != null) GifStar(c.isFavorite(gif), Modifier.align(Alignment.TopEnd)) { c.toggleFavorite(gif) }
             }
         }
     }
+}
+
+/** Colibri's star on a GIF: keeps it as a favorite (lit when it is one). */
+@Composable
+internal fun GifStar(starred: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    val tap = rememberHapticTap()
+    Box(
+        modifier.padding(5.dp).size(28.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable { tap(); onToggle() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            if (starred) Icons.Default.Star else Icons.Outlined.StarBorder, contentDescription = "Favorite",
+            tint = if (starred) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(17.dp)
+        )
+    }
+}
+
+/** A browser's User-Agent for GIF hosts: GIFs loaded as an image library
+ *  asks for them came up blank, and GIF hosts such as Klipy (Colibri's) can
+ *  turn away requests that don't look like a browser's. (A web page sends
+ *  its own.) */
+private const val GIF_USER_AGENT =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+/** The first of [urls] that loads (a GIF's preview, then the GIF itself). */
+private suspend fun loadGifBytes(urls: List<String>): ByteArray? {
+    val web = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB
+    val headers = if (web) emptyList() else listOf("User-Agent" to GIF_USER_AGENT, "Accept" to "image/webp,image/gif,image/*,*/*;q=0.8")
+    for (u in urls) {
+        val resp = runCatching { com.mediaviewer.network.PlainHttp.get(u, headers = headers) }.getOrNull() ?: continue
+        if (resp.code in 200..299 && resp.body.isNotEmpty()) return resp.body
+    }
+    return null
+}
+
+/** A Colibri GIF (in the picker or a message), playing: fetched the way a
+ *  browser would, trying each of [urls]; as a plain picture if none can be. */
+@Composable
+internal fun ColibriGifImage(urls: List<String>, contentDescription: String?, modifier: Modifier) {
+    val list = remember(urls) { urls.filter { it.isNotBlank() }.distinct() }
+    val first = list.firstOrNull() ?: return
+    var failed by remember(list) { mutableStateOf(false) }
+    if (failed) {
+        AsyncImage(model = first, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = modifier)
+        return
+    }
+    AnimatedGifBytes(
+        key = "colibri-gif:$first",
+        load = { loadGifBytes(list).also { if (it == null) failed = true } },
+        contentDescription = contentDescription, modifier = modifier, contentScale = ContentScale.Crop
+    )
 }
