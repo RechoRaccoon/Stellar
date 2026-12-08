@@ -394,6 +394,22 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     LaunchedEffect(appInitialized, bskyLoggedIn, selfProfile) {
         if (!appInitialized) return@LaunchedEffect
         if (!bskyLoggedIn) { selfColorReady = true; return@LaunchedEffect }
+        // Your color from last time, when this device has it: the launch
+        // screen takes it straight away instead of waiting for your profile
+        // and both its pictures to download (several round trips, slowest
+        // right after launch while everything else loads too). The real
+        // fetch below still runs once your profile arrives and keeps the
+        // stored color up to date for next time.
+        if (selfProfile == null && !selfColorReady) {
+            val saved = ProfileColorStore.get(bskyDid)?.blended
+            if (saved != null) {
+                selfThemeColor = saved
+                if (pixelController.phase == PixelPhase.WIPE_IN || pixelController.phase == PixelPhase.LOADING) {
+                    pixelController.updateColor(saved)
+                }
+                selfColorReady = true
+            }
+        }
         val profile = selfProfile ?: return@LaunchedEffect // still loading — wait for the real fetch
         val url = profile.author.avatarUrl
         if (!url.isNullOrBlank()) {

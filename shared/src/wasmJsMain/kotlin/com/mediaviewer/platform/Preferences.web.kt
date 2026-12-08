@@ -69,6 +69,32 @@ internal class WebPreferences(private val path: String) : SharedPreferences {
         }
     }
 
+    // Every change used to write the whole file out again on the page's
+    // only thread (a profile color worked out for each avatar on the Hub
+    // rewrote every stored color). Changes close together are now saved
+    // once, a moment later — and straight away when the page is hidden or
+    // closed. Reads always see the change at once.
+    private var saveScheduled = false
+    private var hiddenHook = false
+
+    private fun scheduleSave() {
+        if (!hiddenHook) {
+            hiddenHook = true
+            onPageHidden { saveNow() }
+        }
+        if (saveScheduled) return
+        saveScheduled = true
+        setTimeoutMs(500) { saveNow() }
+    }
+
+    private fun saveNow() {
+        if (!saveScheduled) return
+        saveScheduled = false
+        save()
+        // (Hidden: the file goes to the browser's storage now, not later.)
+        WebFiles.flush()
+    }
+
     private fun save(): Boolean {
         val root = buildJsonObject {
             for ((k, v) in values) {
@@ -115,7 +141,8 @@ internal class WebPreferences(private val path: String) : SharedPreferences {
             ensureLoaded()
             if (clearAll) values.clear()
             for ((k, v) in changes) if (v == null) values.remove(k) else values[k] = v
-            return save()
+            scheduleSave()
+            return true
         }
         override fun apply() { commit() }
     }

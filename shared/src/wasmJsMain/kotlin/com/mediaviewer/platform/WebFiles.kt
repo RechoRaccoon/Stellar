@@ -13,7 +13,10 @@ import kotlin.js.Promise
  *
  * All of it is read once, before the app starts ([load]), so reading is
  * instant everywhere and the shared code's file calls can stay
- * synchronous; writes are saved in the background a moment later.
+ * synchronous; writes are saved in the background a moment later. Each
+ * file is copied into the app's own memory only the first time something
+ * reads it: a big archive or tag dataset no session opens no longer holds
+ * up the start.
  *
  * Big picked files (a video to upload) aren't copied in at all: they stay
  * the browser's own File object ([WebBlobs]) until something reads them.
@@ -23,6 +26,8 @@ object WebFiles {
     const val SCHEME = "file://"
 
     private val files = HashMap<String, ByteArray>()
+    /** Saved files not read yet this visit, still the browser's own bytes. */
+    private val unread = HashMap<String, JsBytes>()
     private val dirty = LinkedHashSet<String>()
     private val deleted = LinkedHashSet<String>()
     private var flushScheduled = false
@@ -39,7 +44,7 @@ object WebFiles {
                 val entry = jsArrayAt(all, i)
                 val path = jsGetString(entry, "k") ?: continue
                 val bytes = jsGet(entry, "v")?.unsafeCast<JsBytes>() ?: continue
-                files[path] = bytes.toByteArray()
+                unread[path] = bytes
             }
         }.onFailure { Log.w("WebFiles", "Couldn't read saved data: ${it.message}") }
         // Ask the browser not to clear Stellar's data when space runs low.
@@ -62,15 +67,19 @@ object WebFiles {
 
     fun read(path: String): ByteArray? {
         val p = normalize(path)
-        return files[p] ?: WebBlobs.bytesOf(p)?.also { files[p] = it }
+        return files[p] ?: unread.remove(p)?.toByteArray()?.also { files[p] = it } ?: WebBlobs.bytesOf(p)?.also { files[p] = it }
     }
 
+    private fun saved(p: String): Boolean = files.containsKey(p) || unread.containsKey(p)
+
     /** True when the file's bytes are held here (not only as a picked File). */
-    fun isInMemory(path: String): Boolean = files.containsKey(normalize(path)) && !WebBlobs.has(normalize(path))
+    fun isInMemory(path: String): Boolean = saved(normalize(path)) && !WebBlobs.has(normalize(path))
 
-    fun exists(path: String): Boolean = normalize(path).let { files.containsKey(it) || WebBlobs.has(it) }
+    fun exists(path: String): Boolean = normalize(path).let { saved(it) || WebBlobs.has(it) }
 
-    fun size(path: String): Long = normalize(path).let { p -> files[p]?.size?.toLong() ?: WebBlobs.sizeOf(p) ?: 0L }
+    fun size(path: String): Long = normalize(path).let { p ->
+        files[p]?.size?.toLong() ?: unread[p]?.let { jsBytesSize(it).toLong() } ?: WebBlobs.sizeOf(p) ?: 0L
+    }
 
     fun write(path: String, bytes: ByteArray) {
         val p = normalize(path)
@@ -79,6 +88,7 @@ object WebFiles {
             WebDownloads.saveBytes(bytes, p.substringAfterLast('/'), mimeForName(p))
             return
         }
+        unread.remove(p)
         files[p] = bytes
         if (p.startsWith(TEMP)) return
         deleted.remove(p)
@@ -89,7 +99,8 @@ object WebFiles {
     fun delete(path: String) {
         val p = normalize(path)
         WebBlobs.forget(p)
-        if (files.remove(p) != null && !p.startsWith(TEMP)) {
+        val had = (files.remove(p) != null) or (unread.remove(p) != null)
+        if (had && !p.startsWith(TEMP)) {
             dirty.remove(p)
             deleted.add(p)
             scheduleFlush()
@@ -99,7 +110,7 @@ object WebFiles {
     /** Every file whose path starts with [folder] + "/". */
     fun list(folder: String): List<String> {
         val prefix = normalize(folder).trimEnd('/') + "/"
-        return (files.keys + WebBlobs.paths()).filter { it.startsWith(prefix) }.distinct().sorted()
+        return (files.keys + unread.keys + WebBlobs.paths()).filter { it.startsWith(prefix) }.distinct().sorted()
     }
 
     fun deleteFolder(folder: String) = list(folder).forEach { delete(it) }
@@ -231,14 +242,17 @@ private fun idbLoadAll(): Promise<JsAny> = js("""new Promise((resolve, reject) =
     open.onsuccess = () => {
         const db = open.result;
         globalThis.__stellarDb = db;
-        const out = [];
+        // (Every key and every value in two reads, not one step per file.)
         const tx = db.transaction('files', 'readonly');
-        const req = tx.objectStore('files').openCursor();
-        req.onsuccess = () => {
-            const c = req.result;
-            if (c) { out.push({ k: c.key, v: new Uint8Array(c.value) }); c.continue(); }
+        const store = tx.objectStore('files');
+        const keys = store.getAllKeys();
+        const values = store.getAll();
+        tx.oncomplete = () => {
+            const out = [];
+            const k = keys.result, v = values.result;
+            for (let i = 0; i < k.length; i++) out.push({ k: k[i], v: new Uint8Array(v[i]) });
+            resolve(out);
         };
-        tx.oncomplete = () => resolve(out);
         tx.onerror = () => reject(tx.error);
     };
 })""")
@@ -277,3 +291,5 @@ private fun jsOnPageHidden(block: () -> Unit): Unit = js("""{
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') block(); });
     window.addEventListener('pagehide', () => block());
 }""")
+
+private fun jsBytesSize(a: JsBytes): Int = js("a.length")

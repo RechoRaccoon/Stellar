@@ -85,7 +85,7 @@ object WebImageLoading {
         WebImagePreloader.preloader = { urls ->
             val ctx = PlatformContext.INSTANCE
             val loader = SingletonImageLoader.get(ctx)
-            urls.filter { it.isNotBlank() }.forEach { loader.enqueue(ImageRequest.Builder(ctx).data(it).build()) }
+            urls.filter { it.isNotBlank() }.forEach { loader.enqueue(ImageRequest.Builder(ctx).data(it).size(com.mediaviewer.platform.PRELOAD_AVATAR_PX).build()) }
         }
     }
 }

@@ -25,6 +25,9 @@ import com.mediaviewer.util.WebFonts
 import com.mediaviewer.util.WebImageLoading
 import kotlinx.browser.document
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,23 +84,27 @@ private var fontsLoaded by mutableStateOf(0)
 private fun WebFontsLoader() {
     val resolver = LocalFontFamilyResolver.current
     LaunchedEffect(Unit) {
-        suspend fun use(font: WebFonts.WebFont) {
-            val bytes = WebFonts.fetch(font) ?: return
-            runCatching { resolver.preload(FontFamily(Font(identity = font.name, data = bytes))) }
-            fontsLoaded++
+        // Each nudge lays out every piece of text in the app again, so the
+        // fonts come in a few batches (downloaded side by side) with one
+        // nudge per batch, rather than one nudge per font.
+        suspend fun preload(font: WebFonts.WebFont): Boolean {
+            val bytes = WebFonts.fetch(font) ?: return false
+            return runCatching { resolver.preload(FontFamily(Font(identity = font.name, data = bytes))) }.isSuccess
         }
-        use(WebFonts.LATIN)
+        suspend fun use(fonts: List<WebFonts.WebFont>) {
+            val any = coroutineScope { fonts.map { async { preload(it) } }.awaitAll() }.any { it }
+            if (any) fontsLoaded++
+        }
+        use(listOf(WebFonts.LATIN))
         launch {
             // The app in Japanese, Korean or Chinese: that font straight away.
-            snapshotFlow { Translations.language.code }.collect { code -> if (WebFonts.isCjk(code)) use(WebFonts.cjkFor(code)) }
+            snapshotFlow { Translations.language.code }.collect { code -> if (WebFonts.isCjk(code)) use(listOf(WebFonts.cjkFor(code))) }
         }
-        use(WebFonts.EMOJI)
-        // (Small: the symbols and decorations in people's names, like 𖤐.)
-        WebFonts.SYMBOLS.forEach { use(it) }
+        // Emoji, and (small) the symbols and decorations in people's names, like 𖤐.
+        use(listOf(WebFonts.EMOJI) + WebFonts.SYMBOLS)
         // (Everything else a little later, so the first screen isn't kept waiting.)
         delay(4_000)
-        use(WebFonts.LATIN_BOLD)
-        use(WebFonts.cjkFor(defaultLanguageCode()))
+        use(listOf(WebFonts.LATIN_BOLD, WebFonts.cjkFor(defaultLanguageCode())))
     }
 }
 

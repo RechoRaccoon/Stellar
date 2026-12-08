@@ -94,11 +94,18 @@ jobs:
             N="${W%.wasm}-$V.wasm"
             mv "$DIST/$W" "$DIST/$N"
             sed -i "s#\"\./$W\"#\"./$N\"#g; s#\"$W\"#\"$N\"#g" "$DIST/stellar.js"
+            # (index.html asks for the binaries ahead of the loader: same names.)
+            sed -i "s#href=\"$W\"#href=\"$N\"#g" "$DIST/index.html"
             test -s "$DIST/$N"
           done
           mv "$DIST/stellar.js" "$DIST/stellar-$V.js"
           sed -i "s#'stellar.js'#'stellar-$V.js'#" "$DIST/index.html"
           grep -q "stellar-$V.js" "$DIST/index.html"
+          # (A preload left on an old name would download a binary for nothing.)
+          if grep -o 'rel="preload" href="[^"]*\.wasm"' "$DIST/index.html" | grep -v -- "-$V.wasm"; then
+            echo "::error::index.html preloads a binary under an old name"
+            exit 1
+          fi
           grep -o '"[^"]*\.wasm"' "$DIST/stellar-$V.js" | sort -u
 
       - name: Upload site

@@ -3048,6 +3048,8 @@ class MainViewModel(
         const val PROFILE_SHARE_PREFIX = "profile-share:"
         private const val SCAN_CONCURRENCY = 2
         private const val SCAN_STAGGER_MS = 350L
+        /** How long after launch the reads nothing on the Hub needs wait. */
+        private const val LAUNCH_SETTLE_MS = 4_000L
     }
 
     /** Loads (or reloads) the Hub's Reviews/Blogs sections from the current
@@ -4090,15 +4092,24 @@ class MainViewModel(
             try {
                 if (_bskyLoggedIn.value) {
                     _appMode.value = AppMode.BLUESKY
+                    renewSessionIfExpired()
                     loadFeed()
                     startLiveWarmup()     // Livestreams row first: a few small reads, in parallel with the rest
                     loadAvailableFeeds()
-                    prefetchUserLists()   // preload so list picker opens instantly
                     startHubBackgroundWarmup() // item 6/this session: Mutuals/Reviews/Livestreams, see its own comment
+                    loadSelfProfile()     // Settings Update: warm the Profile button's avatar/banner preview
                     startDmLivePolling()
                     startInboxPolling()
-                    preloadFriendsFeed()  // item 7: warm the From Friends feed in the background too
-                    loadSelfProfile()     // Settings Update: warm the Profile button's avatar/banner preview
+                    // What nothing on the Hub shows (your lists for the
+                    // picker, From Friends' posts — a read per chat) waits
+                    // until the launch's own reads are in, so they don't
+                    // queue behind it or, on the web, parse on the one
+                    // thread while the Hub is first being drawn.
+                    viewModelScope.launch {
+                        delay(LAUNCH_SETTLE_MS)
+                        prefetchUserLists()   // preload so list picker opens instantly
+                        preloadFriendsFeed()  // item 7: warm the From Friends feed in the background too
+                    }
                 }
             } finally {
                 // Stay on SETTINGS (the Hub) either way — and always flip
@@ -4493,6 +4504,43 @@ class MainViewModel(
             }
         )
     }
+
+    /**
+     * At launch: when the saved sign-in has already run out (it lasts a
+     * couple of hours), it's renewed once, before the launch's dozen reads
+     * go out. Otherwise every one of them is refused first, waits for the
+     * renewal, and is sent again: a whole extra round trip on the way to
+     * the Hub. Anything unexpected (a sign-in that isn't a readable token,
+     * no network) just leaves things as they were — the usual
+     * renew-when-refused still covers it, and nobody is signed out here.
+     */
+    private suspend fun renewSessionIfExpired() {
+        val exp = jwtExpirySeconds(bskyToken) ?: return
+        if (exp - com.mediaviewer.platform.currentTimeMillis() / 1000 > 60) return
+        tokenRefreshLock.withLock {
+            if (bskyRefreshToken.isBlank()) return
+            val expNow = jwtExpirySeconds(bskyToken) ?: return
+            if (expNow - com.mediaviewer.platform.currentTimeMillis() / 1000 > 60) return
+            bskyRepo.refreshToken(bskyRefreshToken).onSuccess { refreshed ->
+                bskyToken        = refreshed.accessJwt
+                bskyRefreshToken = refreshed.refreshJwt
+                _bskyDid.value   = refreshed.did
+                bskyHandle       = refreshed.handle
+                prefs.saveBskySession(refreshed.accessJwt, refreshed.refreshJwt, refreshed.did, refreshed.handle)
+            }
+        }
+    }
+
+    /** A JWT's "exp" (seconds), or null when [token] isn't one. */
+    private fun jwtExpirySeconds(token: String): Long? = runCatching {
+        val parts = token.removePrefix("Bearer ").removePrefix("DPoP ").split('.')
+        if (parts.size != 3) return null
+        val body = parts[1]
+        val padded = body + "=".repeat((4 - body.length % 4) % 4)
+        val json = kotlin.io.encoding.Base64.UrlSafe.decode(padded).decodeToString()
+        val obj = com.mediaviewer.json.StellarJson.default.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject
+        (obj?.get("exp") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+    }.getOrNull()
 
     private fun isAuthError(message: String?): Boolean {
         if (message == null) return false
@@ -6463,13 +6511,13 @@ class MainViewModel(
     /** Warms the From Friends feed in the background on app open so opening it
      *  from Settings is instant instead of waiting on a fresh DM scan every time. */
     private fun preloadFriendsFeed() {
-        if (friendsFeedPreloadStarted) return
+        if (friendsFeedPreloadStarted || _friendsFeedCache.value != null) return
         friendsFeedPreloadStarted = true
         viewModelScope.launch(ioDispatcher) {
             ensureDmConversationsLoadedSuspend(silent = true)
             val realConvos = _dmConversations.value.filter { it.convoId.isNotBlank() }
-            bskyRepo.getFriendsSharedPosts(bskyToken, _bskyDid.value, realConvos)
-                .onSuccess { _friendsFeedCache.value = it }
+            bskyRepo.getFriendsSharedPosts(bskyToken, _bskyDid.value, realConvos, maxChatsAtOnce = 4)
+                .onSuccess { if (_friendsFeedCache.value == null) _friendsFeedCache.value = it }
             // On failure the cache just stays null — showFriendsFeed() below will
             // fall back to a live (loading-screen) fetch instead of silently failing.
         }

@@ -27,7 +27,8 @@ interface AppPlatform {
      *  Android relaunches the process; returns only if that couldn't start. */
     fun restartApp()
 
-    /** Warms the image cache for [urls] (list avatars, …). */
+    /** Warms the image cache for [urls] (feed and list avatars), decoded
+     *  at [PRELOAD_AVATAR_PX] at most. */
     fun preloadImages(urls: List<String>)
 
     /** Saves a file to the gallery in the background. */
@@ -70,3 +71,11 @@ sealed class FontImport {
 
 /** A rendered Textshot plus what the post needs to say about it. */
 class TextshotImage(val bitmap: PlatformBitmap, val altText: String, val hasEmoji: Boolean)
+
+/**
+ * The size avatars are warmed at ([AppPlatform.preloadImages]): bigger than
+ * any small avatar is shown, so those find it ready, but nowhere near the
+ * full 1000 px file — decoded whole, a screenful of feed avatars took
+ * megabytes each and pushed what's on screen out of the picture memory.
+ */
+const val PRELOAD_AVATAR_PX = 256

@@ -73,7 +73,7 @@ class AndroidAppPlatform(
 
     override fun preloadImages(urls: List<String>) {
         val loader = SingletonImageLoader.get(application)
-        urls.forEach { url -> loader.enqueue(ImageRequest.Builder(application).data(url).build()) }
+        urls.forEach { url -> loader.enqueue(ImageRequest.Builder(application).data(url).size(com.mediaviewer.platform.PRELOAD_AVATAR_PX).build()) }
     }
 
     override fun enqueueDownload(url: String, filename: String, mimeType: String, postId: String) {

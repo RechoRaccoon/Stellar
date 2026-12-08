@@ -3685,7 +3685,11 @@ class BlueskyRepository {
     // posts" feed include posts *I* shared too, not just ones the other
     // person shared with me — the "From Friends" feed (default false) still
     // only wants what friends shared with you, unchanged.
-    suspend fun getFriendsSharedPosts(token: String, myDid: String, convos: List<DmConversation>, includeSelfSent: Boolean = false, selfAuthor: AuthorInfo? = null): Result<List<MediaItem>> = runCatching {
+    suspend fun getFriendsSharedPosts(token: String, myDid: String, convos: List<DmConversation>, includeSelfSent: Boolean = false, selfAuthor: AuthorInfo? = null, maxChatsAtOnce: Int = Int.MAX_VALUE): Result<List<MediaItem>> = runCatching {
+        // (A background warmup reads a few chats at a time rather than every
+        // chat's pages at once, so it never floods the network, or the web's
+        // one thread, while someone is using the app.)
+        val gate = if (maxChatsAtOnce < Int.MAX_VALUE) Semaphore(maxChatsAtOnce) else null
         ensureChatApi(myDid)
         // Never surface posts shared by an account the user has blocked.
         val blockedDids = getBlockedDids(token).getOrDefault(emptySet())
@@ -3695,6 +3699,8 @@ class BlueskyRepository {
         coroutineScope {
             convos.map { convo ->
                 async {
+                    gate?.acquire()
+                    try {
                     var cursor: String? = null
                     var pages = 0
                     do {
@@ -3728,6 +3734,7 @@ class BlueskyRepository {
                         // on a very long-lived conversation, while still reaching well back
                         // in time for posts shared a while ago.
                     } while (!cursor.isNullOrBlank() && pages < 10)
+                    } finally { gate?.release() }
                 }
             }.awaitAll()
         }
