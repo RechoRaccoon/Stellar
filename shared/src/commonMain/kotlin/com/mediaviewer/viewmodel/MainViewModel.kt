@@ -2164,7 +2164,7 @@ class MainViewModel(
     // renaming the Kotlin identifiers too, to keep this diff scoped to
     // what's user-visible; .label() below is what actually says "People".
     // ALL (the default): a little of every kind at once — see runSearch.
-    enum class SearchFilter { ALL, ACCOUNTS, POSTS, LIKED_TAGS, FEEDS, STARTER_PACKS, E621, WEB }
+    enum class SearchFilter { ALL, ACCOUNTS, POSTS, LIKED_TAGS, FEEDS, STARTER_PACKS, LIVESTREAMS, E621, WEB }
 
     data class SearchState(
         val query: String = "",
@@ -2308,6 +2308,9 @@ class MainViewModel(
                 // submitE621SearchFromOverlay instead, never through here.
                 SearchFilter.E621 -> {}
                 SearchFilter.WEB -> { _searchState.value = _searchState.value.copy(loading = false) }
+                // Livestreams: the Hub's list of who's live, narrowed on
+                // the page itself as you type (nothing to ask the network).
+                SearchFilter.LIVESTREAMS -> { _searchState.value = _searchState.value.copy(loading = false, hasSearched = true) }
                 SearchFilter.ACCOUNTS -> {
                     bskyRepo.searchActors(bskyToken, query).onSuccess { (accounts, _) ->
                         _searchState.value = _searchState.value.copy(accounts = accounts, loading = false, hasSearched = true)

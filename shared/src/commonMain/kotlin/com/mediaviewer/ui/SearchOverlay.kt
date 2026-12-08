@@ -63,6 +63,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mediaviewer.model.AuthorInfo
@@ -152,6 +153,15 @@ fun SearchOverlay(
     onLoadTrending: () -> Unit = {},
     /** A trending topic tapped: opens Bluesky's own feed for it. */
     onOpenTrending: (com.mediaviewer.repository.BlueskyRepository.TrendingTopic) -> Unit = {},
+    /** The Livestreams tab: the Hub's own list of who's live (Streamplace,
+     *  and Go Live links to Twitch / YouTube / …), the people followed first. */
+    liveFriends: List<com.mediaviewer.model.StreamplaceLiveStream> = emptyList(),
+    blueskyLiveNow: List<com.mediaviewer.model.BlueskyLiveNowStream> = emptyList(),
+    liveLoading: Boolean = false,
+    onLoadLive: () -> Unit = {},
+    /** Nearing the end of the list: the next few live across the network. */
+    onLoadMoreLive: () -> Unit = {},
+    onRefreshLive: () -> Unit = {},
     /** A bsky.app profile / post / feed link typed in the bar: opens it in
      *  Stellar. True when it was such a link (no search is run). */
     onOpenBlueskyLink: (String) -> Boolean = { false },
@@ -265,6 +275,9 @@ fun SearchOverlay(
     val webFocus = androidx.compose.ui.platform.LocalFocusManager.current
     // Trending Searches (supporters): loaded when the Posts tab is showing.
     LaunchedEffect(isPosts, supporter) { if (isPosts && supporter) onLoadTrending() }
+    // Livestreams: loaded (once, like the Hub's row) when the tab is showing.
+    val isLive = state.filter == MainViewModel.SearchFilter.LIVESTREAMS
+    LaunchedEffect(isLive) { if (isLive) onLoadLive() }
     // Leaving Search closes the browser page for good (popped-out windows
     // are separate and stay).
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { BrowserHome.close() } }
@@ -509,6 +522,12 @@ fun SearchOverlay(
                             if (supporter) PlatformBrowserView(home, Modifier.fillMaxSize())
                         }
                     }
+                    // Livestreams: everyone live, narrowed as you type.
+                    isLive -> LivestreamsResults(
+                        all = remember(liveFriends, blueskyLiveNow) { combineLiveSources(liveFriends, blueskyLiveNow) },
+                        query = state.query, loading = liveLoading, liquidGlass = liquidGlass,
+                        onOpenProfile = onOpenAccount, onLoadMore = onLoadMoreLive
+                    )
                     // Posts tab before searching (supporters): Bluesky's own
                     // Trending list; tap one to search it.
                     isPosts && state.query.isBlank() && supporter && trendingTopics.isNotEmpty() -> {
@@ -788,22 +807,25 @@ fun SearchOverlay(
             BrowserInteractionBar(
                 state = BrowserHome.state, liquidGlass = liquidGlass, tint = profileTint, backdrop = searchBackdrop,
                 onPopout = { LocalOverlays.popOut(BrowserHome.state.url) },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (rememberLandscape()) rememberSideListWidth() else 0.dp)
+                // (Landscape: at the far right, on the results' own edge.)
+                modifier = if (rememberLandscape()) Modifier.align(Alignment.BottomEnd).padding(end = SEARCH_EDGE)
+                    else Modifier.align(Alignment.BottomCenter)
             )
         } else if (!isE621Filter && !(isLiked && !hasTaggedDataset)) {
             val sortTap = rememberHapticTap()
             val sideways = rememberLandscape()
             ResultsInteractionBar(
                 liquidGlass = liquidGlass, tint = profileTint, backdrop = barBackdrop,
-                refreshing = state.loading, animateRefresh = true,
-                onRefresh = { if (state.query.isNotBlank() || isLiked) submitSearch() },
+                refreshing = state.loading || (isLive && liveLoading), animateRefresh = true,
+                onRefresh = { if (isLive) onRefreshLive() else if (state.query.isNotBlank() || isLiked) submitSearch() },
                 filter = if (isPosts || isLiked) kindForTab else null,
                 gridMode = effectiveGridMode(kindForTab, resultsGridMode(gridScreen, kindForTab), sideways),
                 onGrid = { cycleResultsGridMode(gridScreen, kindForTab, landscape = sideways) },
-                // (Landscape: centred under the results, beside the side list.)
+                // (Landscape: at the far right, on the results' own edge.)
                 // The profile's parent adds a nav-bar inset the search page
                 // lacked, so its bar sat one inset lower; match it.
-                modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (sideways) rememberSideListWidth() else 0.dp).windowInsetsPadding(WindowInsets.navBarSpace),
+                modifier = (if (sideways) Modifier.align(Alignment.BottomEnd).padding(end = SEARCH_EDGE) else Modifier.align(Alignment.BottomCenter))
+                    .windowInsetsPadding(WindowInsets.navBarSpace),
                 // Tagged: Sort, at the right end — its choices pop up off it
                 // like the More button's.
                 trailing = if (!isLiked) null else ({
@@ -1024,6 +1046,7 @@ private fun MainViewModel.SearchFilter.label(): String = when (this) {
     MainViewModel.SearchFilter.LIKED_TAGS    -> "Tagged"
     MainViewModel.SearchFilter.FEEDS         -> "Feeds"
     MainViewModel.SearchFilter.STARTER_PACKS -> "Starter Packs"
+    MainViewModel.SearchFilter.LIVESTREAMS   -> "Livestreams"
     MainViewModel.SearchFilter.E621          -> "e621"
     MainViewModel.SearchFilter.WEB           -> "Web Browser"
 }
@@ -1037,7 +1060,36 @@ private fun TrendingSearchesList(
     onPick: (com.mediaviewer.repository.BlueskyRepository.TrendingTopic) -> Unit
 ) {
     val tap = rememberHapticTap()
-    val side = rememberLandscapeSidePadding()
+    // Landscape: two rows of five across the whole page, instead of one
+    // narrow column down the middle.
+    val sideways = rememberLandscape()
+    val side = if (sideways) 0.dp else rememberLandscapeSidePadding()
+    @Composable
+    fun TrendCard(i: Int, cell: Modifier) {
+        val topic = topics[i]
+        val shape = RoundedCornerShape(22.dp)
+        val m = cell.clip(shape).clickable { tap(); onPick(topic) }
+        val row: @Composable () -> Unit = {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "${i + 1}.", color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.55f), fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp)
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(topic.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (topic.detail.isNotBlank()) Text(
+                        topic.detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = if (sideways) 1 else 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+            }
+        }
+        if (liquidGlass) LiquidGlassSurface(m, shape = shape, tint = tint, backdrop = backdrop) { row() }
+        else Box(m.background(Color.White.copy(0.06f))) { row() }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = 96.dp),
@@ -1049,32 +1101,58 @@ private fun TrendingSearchesList(
                 modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 4.dp)
             )
         }
-        items(topics.size, key = { "trend_" + it }) { i ->
-            val topic = topics[i]
-            val shape = RoundedCornerShape(22.dp)
-            val m = Modifier.fillMaxWidth().clip(shape).clickable { tap(); onPick(topic) }
-            val row: @Composable () -> Unit = {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "${i + 1}.", color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.55f), fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp)
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(topic.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (topic.detail.isNotBlank()) Text(
-                            topic.detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+        if (sideways) {
+            // (One line of detail each, so the cards in a row match.)
+            val rows = topics.indices.chunked(5)
+            items(rows.size, key = { "trend_row_" + it }) { r ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rows[r].forEach { i -> TrendCard(i, Modifier.weight(1f)) }
+                    repeat(5 - rows[r].size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (liquidGlass) LiquidGlassSurface(m, shape = shape, tint = tint, backdrop = backdrop) { row() }
-            else Box(m.background(Color.White.copy(0.06f))) { row() }
+        } else items(topics.size, key = { "trend_" + it }) { i -> TrendCard(i, Modifier.fillMaxWidth()) }
+    }
+}
+
+/** Search's Livestreams tab: everyone live (the Hub's own list, the
+ *  people followed first), narrowed to [query] as it's typed. Portrait:
+ *  one card under another. Landscape: rows of them across the page, as
+ *  many across as the Grid Size slider says. */
+@Composable
+private fun LivestreamsResults(
+    all: List<LiveCardSource>, query: String, loading: Boolean, liquidGlass: Boolean,
+    onOpenProfile: (AuthorInfo) -> Unit, onLoadMore: () -> Unit
+) {
+    val shown = remember(all, query) { all.filter { it.matches(query) } }
+    val placeholders = shown.isEmpty() && loading
+    if (shown.isEmpty() && !placeholders) { EmptyResultsText(); return }
+    val columns = if (rememberLandscape()) Landscape.videoCardLanes(rememberLandscapeWidthDp()).coerceAtLeast(2) else 1
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val nearEnd by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 3
         }
     }
+    // Nearing the end asks for more of the people live elsewhere — keyed on
+    // the whole list, so a search keeps looking until something matches.
+    LaunchedEffect(nearEnd, all.size) { if (nearEnd) onLoadMore() }
+    LazyColumn(
+        Modifier.fillMaxSize(), state = listState,
+        contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (placeholders) landscapeGridRows((0 until columns * 2).toList(), columns, key = { "live_placeholder_$it" }) { _, cell ->
+            LiveCardPlaceholder(width = Dp.Unspecified, modifier = cell)
+        } else landscapeGridRows(shown, columns, key = { it.liveKey() }) { source, cell ->
+            LiveCard(source, liquidGlass, { _, _, _ -> }, onOpenProfile, width = Dp.Unspecified, modifier = cell)
+        }
+    }
+}
+
+private fun LiveCardSource.liveKey(): String = when (this) {
+    is LiveCardSource.Streamplace -> "sp_" + stream.authorDid.ifBlank { stream.uri }
+    is LiveCardSource.BlueskyLive -> "gl_" + stream.author.did
 }
 
 @Composable
