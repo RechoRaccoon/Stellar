@@ -15,6 +15,9 @@ import com.mediaviewer.util.EmojiCloud
 import com.mediaviewer.util.EmojiStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -340,9 +343,13 @@ class CommunitiesController(
      * uses. The message shows straight away and is confirmed by the next
      * fetch.
      */
-    fun send(text: String, store: EmojiStore, onSent: () -> Unit) {
+    fun send(
+        text: String, store: EmojiStore, onSent: () -> Unit,
+        pictures: List<com.mediaviewer.platform.PlatformUri> = emptyList(),
+        context: com.mediaviewer.platform.PlatformContext? = null
+    ) {
         val c = channel ?: return
-        if (text.isBlank() || sending) return
+        if ((text.isBlank() && pictures.isEmpty()) || sending) return
         val reply = replyTo
         sending = true
         scope.launch(ioDispatcher) {
@@ -351,7 +358,18 @@ class CommunitiesController(
                 val prepared = EmojiCloud.prepareMessage(store, me, text.trim())
                 val facets = colibriFacets(prepared, me)
                 ensureAccount()
-                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, prepared.text, facets, reply) }
+                // Pictures first (up to three at a time, kept in order), as
+                // Colibri's own app sends them: uploaded, then the message
+                // naming them.
+                val uploads = if (pictures.isEmpty() || context == null) emptyList() else {
+                    val gate = kotlinx.coroutines.sync.Semaphore(3)
+                    kotlinx.coroutines.coroutineScope {
+                        pictures.map { uri ->
+                            async { gate.withPermit { authed { t, d -> repo.uploadPicture(t, d, c.space, context, uri) } } }
+                        }.awaitAll()
+                    }
+                }
+                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, prepared.text, facets, reply, uploads) }
                 val echo = ColibriMessage(
                     rkey = rkey, uri = "", pending = true,
                     author = messages.firstOrNull { it.author.did == me && !it.pending }?.author
@@ -359,7 +377,10 @@ class CommunitiesController(
                     text = prepared.text,
                     // (Shown with Stellar's own emoji facets until the real one arrives.)
                     facets = prepared.facets.map { com.mediaviewer.json.anyToKxJson(it) },
-                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply
+                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply,
+                    attachments = uploads.mapIndexed { i, u ->
+                        com.mediaviewer.repository.ColibriAttachment("", null, u.mimeType, u.width, u.height, u.name, local = pictures[i])
+                    }
                 )
                 if (channel?.space == c.space) messages = listOf(echo) + messages
                 replyTo = null

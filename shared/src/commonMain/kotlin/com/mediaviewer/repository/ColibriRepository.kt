@@ -40,14 +40,16 @@ object Colibri {
 
     /** What Stellar asks for at sign-in to use Colibri, and no more:
      *  Colibri's "messages and membership" set (read and post in spaces
-     *  you're in, join and leave), plus the three account methods
-     *  Communities calls — your list of spaces, and where your messages
-     *  are kept and written. Not Colibri's whole account set (which can
+     *  you're in, join and leave), plus the account methods
+     *  Communities calls — your list of spaces, where your messages are
+     *  kept and written, and Colibri's server keeping the pictures you send
+     *  when your PDS can't. Not Colibri's whole account set (which can
      *  also change settings or delete the Colibri account). */
     const val SCOPE = "include:$NS.permissionMessaging?aud=$PROXY " +
         "rpc:$NS.actor.listCommunities?aud=$PROXY " +
         "rpc:$NS.polyfill.getStatus?aud=$PROXY " +
-        "rpc:$NS.polyfill.applyWrites?aud=$PROXY"
+        "rpc:$NS.polyfill.applyWrites?aud=$PROXY " +
+        "rpc:$NS.polyfill.uploadBlob?aud=$PROXY"
 
     /** An invite link: https://colibri.social/invite/<code> or
      *  …/invite/<space did>/<code>. (space, code), or null. */
@@ -95,7 +97,16 @@ data class ColibriCategory(val rkey: String, val name: String)
 
 data class ColibriAuthor(val did: String, val handle: String, val displayName: String, val avatar: String?)
 
-data class ColibriAttachment(val url: String, val previewUrl: String?, val mimeType: String, val width: Int, val height: Int, val name: String)
+data class ColibriAttachment(
+    val url: String, val previewUrl: String?, val mimeType: String, val width: Int, val height: Int, val name: String,
+    /** A picture still on this device (a message being sent): shown from here. */
+    val local: com.mediaviewer.platform.PlatformUri? = null
+)
+
+/** A picture uploaded for a message: the blob reference, as the server
+ *  gave it, and its size in pixels. */
+class ColibriUpload(val blob: Map<String, Any?>, val mimeType: String, val width: Int, val height: Int, val name: String)
+
 
 data class ColibriReaction(val emoji: String, val count: Int, val mine: Boolean)
 
@@ -239,10 +250,51 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
         return native
     }
 
-    /** Sends a message; its record key. [facets] in Colibri's own form. */
+    /**
+     * Uploads a picture for a message in [channel]: to your PDS when it
+     * holds your space records, otherwise to Colibri's server (as Colibri's
+     * own app does), asking again which applies if the first place turns
+     * it away.
+     */
+    suspend fun uploadPicture(token: String, did: String, channel: String, bytes: ByteArray, mimeType: String): Map<String, Any?> {
+        suspend fun once(pds: Boolean): Map<String, Any?> {
+            val (code, text) = if (pds) bsky.pdsUpload(token, did, "com.atproto.repo.uploadBlob", null, emptyList(), mimeType, bytes)
+                else bsky.pdsUpload(token, did, "social.colibri.beta.polyfill.uploadBlob", Colibri.PROXY, listOf("space" to channel), mimeType, bytes)
+            val o = obj(text)
+            if (code !in 200..299) throw ColibriException(code, o.str("error").orEmpty(), o.str("message") ?: "uploadBlob $code")
+            val blob = o["blob"] as? JsonObject ?: throw ColibriException(code, "InvalidResponse", "uploadBlob: no blob")
+            @Suppress("UNCHECKED_CAST")
+            val ref = com.mediaviewer.json.kxJsonToAny(blob) as Map<String, Any?>
+            return ref
+        }
+        val pds = writesToPds(token, did)
+        return try {
+            once(pds)
+        } catch (e: ColibriException) {
+            if (!e.hostMismatch) throw e
+            val now = writesToPds(token, did, fresh = true)
+            once(if (now != pds) now else !pds)
+        }
+    }
+
+    /** A picture on this device, made ready (as for posts) and uploaded
+     *  for a message in [channel]. */
+    suspend fun uploadPicture(
+        token: String, did: String, channel: String,
+        context: com.mediaviewer.platform.PlatformContext, uri: com.mediaviewer.platform.PlatformUri
+    ): ColibriUpload {
+        val (bytes, mime, size) = kotlinx.coroutines.withContext(com.mediaviewer.platform.ioDispatcher) { bsky.preparePicture(context, uri) }
+        val blob = uploadPicture(token, did, channel, bytes, mime)
+        val ext = mime.substringAfter('/').substringBefore('+').let { if (it == "jpeg") "jpg" else it }
+        return ColibriUpload(blob, mime, size.first, size.second, "image.$ext")
+    }
+
+    /** Sends a message; its record key. [facets] in Colibri's own form;
+     *  [pictures] already uploaded ([uploadPicture]). */
     suspend fun sendMessage(
         token: String, did: String, channel: String, text: String,
-        facets: List<Map<String, Any?>>, replyTo: ColibriMessage?
+        facets: List<Map<String, Any?>>, replyTo: ColibriMessage?,
+        pictures: List<ColibriUpload> = emptyList()
     ): String {
         val rkey = newTid()
         val record = buildMap<String, Any?> {
@@ -250,6 +302,13 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
             put("text", text)
             put("createdAt", com.mediaviewer.platform.nowIsoString())
             if (facets.isNotEmpty()) put("facets", facets)
+            if (pictures.isNotEmpty()) put("attachments", pictures.map { p ->
+                buildMap<String, Any?> {
+                    put("blob", p.blob)
+                    if (p.name.isNotBlank()) put("name", p.name.take(256))
+                    if (p.width > 0 && p.height > 0) { put("width", p.width); put("height", p.height) }
+                }
+            })
             if (replyTo != null) {
                 put("parent", mapOf("did" to replyTo.author.did, "rkey" to replyTo.rkey))
                 put("parentUri", replyTo.uri)

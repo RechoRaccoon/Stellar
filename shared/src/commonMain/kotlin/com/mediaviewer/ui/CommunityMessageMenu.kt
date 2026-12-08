@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -85,8 +87,11 @@ internal fun CommunityMessageMenu(
         PopupSheetSurface(
             liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
             // The messages' own 12dp edge; no wider than a phone on a big window.
+            // Above the keyboard while it's up, so none of it hides behind it.
             modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navBarSpace)
+                .windowInsetsPadding(
+                    androidx.compose.foundation.layout.WindowInsets.ime.union(androidx.compose.foundation.layout.WindowInsets.navBarSpace)
+                )
                 .widthIn(max = 480.dp).fillMaxWidth()
                 .graphicsLayer {
                     translationY = (1f - appear.value) * size.height

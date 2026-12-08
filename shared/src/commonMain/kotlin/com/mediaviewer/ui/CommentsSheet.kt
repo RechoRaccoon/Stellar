@@ -895,7 +895,7 @@ fun CommentsSheet(
 /** A picture / video attached to the comment being written, with an X to
  *  take it off. */
 @Composable
-private fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRemove: () -> Unit) {
+internal fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRemove: () -> Unit) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(10.dp)
     Box(Modifier.size(58.dp).clip(shape).background(Color.White.copy(alpha = 0.10f))) {

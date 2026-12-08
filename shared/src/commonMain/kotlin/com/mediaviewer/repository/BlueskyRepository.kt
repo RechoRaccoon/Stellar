@@ -3655,6 +3655,25 @@ class BlueskyRepository {
         resp.code() to text
     }
 
+    /** [pdsCall] for a file: raw [bytes] posted to [nsid] through the PDS
+     *  (on to [proxy] when given). */
+    suspend fun pdsUpload(
+        token: String, myDid: String, nsid: String, proxy: String?,
+        query: List<Pair<String, Any?>>, mimeType: String, bytes: ByteArray
+    ): Pair<Int, String> = withContext(ioDispatcher) {
+        ensureChatApi(myDid)
+        val resp = chatApi.xrpcRawVia("Bearer $token", nsid, proxy, query, mimeType, bytes.toRequestBody(mimeType.toMediaType()))
+        val text = if (resp.isSuccessful) resp.body()?.string().orEmpty() else errorBodyText(resp)
+        resp.code() to text
+    }
+
+    /** A picture made ready to upload (as for posts: at most 2 MB and
+     *  4000 px), with its size in pixels. */
+    fun preparePicture(context: com.mediaviewer.platform.PlatformContext, uri: com.mediaviewer.platform.PlatformUri): Triple<ByteArray, String, Pair<Int, Int>> {
+        val (bytes, mime) = prepareImageForUpload(context, uri)
+        return Triple(bytes, mime, MediaBridge.imageSize(bytes))
+    }
+
     private fun errorBodyText(resp: com.mediaviewer.network.Response<*>): String =
         runCatching { resp.errorBody()?.string() }.getOrNull()?.takeIf { it.isNotBlank() } ?: resp.message()
 
