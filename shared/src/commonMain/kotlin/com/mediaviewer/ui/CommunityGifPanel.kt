@@ -56,6 +56,7 @@ import com.mediaviewer.repository.ColibriGif
 import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.DimGray
 import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.util.rememberHapticTap
 import com.mediaviewer.viewmodel.CommunitiesController
 
 /**
