@@ -75,7 +75,8 @@ Stellar's version is `A.B.C.D`, set in one place: `AppVersion.NAME`
 The release tag always matches the version exactly: `v2.14.0.0`. The
 update check compares the two, so a mismatch keeps offering the update.
 Android's versionCode is computed from all four parts (androidApp/build.gradle.kts),
-so every newer version installs over the older one.
+so every newer version installs over the older one (plus 1000, which lifts
+2.14.0.x above the old 2.14.4.0–2.14.6.0 test builds; keep it).
 
 ## Conventions
 

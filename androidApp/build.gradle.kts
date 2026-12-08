@@ -23,9 +23,14 @@ android {
         // the in-app update installs over the old one. (The 3.0.0.0 alpha,
         // numbered 300 by the old 2.8 → 208 scheme, can't block 2.14 as a
         // "downgrade".)
+        // + 1000: the 2.14 test builds were numbered 2.14.4.0–2.14.6.0
+        // (2140600) before 2.14 went back to 2.14.0.x on main, so without
+        // it 2.14.0.2 (2140002) counted as older and phones that had a test
+        // build refused to install it. Adding the same amount to every
+        // version keeps the order between all later ones.
         versionCode = stellarVersion.split('.').map { it.toIntOrNull() ?: 0 }.let { p ->
             p.getOrElse(0) { 1 } * 1_000_000 + p.getOrElse(1) { 0 } * 10_000 + p.getOrElse(2) { 0 } * 100 + p.getOrElse(3) { 0 }
-        }
+        } + 1000
         versionName = stellarVersion
         // Size: only phone processors. The x86/x86_64 copies of every
         // native library (ONNX Runtime, MediaPipe, Filament, ML Kit …) are
