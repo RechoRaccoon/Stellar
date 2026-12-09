@@ -74,7 +74,9 @@ internal fun CommunityGifPanel(
     floating: Boolean,
     onPick: (ColibriGif) -> Unit,
     onSignInAgain: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Glass on: the search bar is glass, as the message box is. */
+    liquidGlass: Boolean = true
 ) {
     val tap = rememberHapticTap()
     LaunchedEffect(Unit) { c.openGifs() }
@@ -96,13 +98,13 @@ internal fun CommunityGifPanel(
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
         if (!floating) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-        // Search: the "New chat" search field.
-        val fieldShape = RoundedCornerShape(22.dp)
+        // Search: the same background and shape as the message box.
+        MessageBoxSurface(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp).height(44.dp),
+            liquidGlass, tint, backdrop = null
+        ) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp).height(44.dp)
-                .clip(fieldShape).background(Color.Black.copy(alpha = 0.28f))
-                .border(1.dp, tint.copy(alpha = 0.55f), fieldShape)
-                .padding(horizontal = 14.dp),
+            Modifier.fillMaxSize().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Default.Search, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
@@ -125,6 +127,7 @@ internal fun CommunityGifPanel(
                 Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.size(18.dp).clip(CircleShape).clickable { tap(); query = ""; c.searchGifs("", debounce = false) }
             )
+        }
         }
         val searching = query.isNotBlank()
         if (!searching) ConnectedChoice(

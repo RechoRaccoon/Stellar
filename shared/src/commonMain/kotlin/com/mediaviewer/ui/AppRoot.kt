@@ -805,9 +805,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onToggleFollow            = viewModel::toggleFollow,
             onE621Vote                = viewModel::e621Vote,
             onPostComment             = { text, replyTo, media, labels -> viewModel.postComment(text, replyTo, media, labels) },
-            commentGifs               = viewModel.communities,
-            onPostCommentGif          = { gif, replyTo -> viewModel.postComment("", replyTo, gif = gif) },
-            onGifSignIn               = { viewModel.loginBluesky(viewModel.bskyHandle) },
             onLikeComment             = viewModel::likeComment,
             onVoteComment             = viewModel::voteComment,
             // All feed-chip selections route through selectFeedFromAnyContext so that
@@ -1266,15 +1263,19 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onToggleReaction     = viewModel::toggleDmReaction,
                 selfDid              = bskyDid,
                 onNewChat            = { viewModel.openNewChat() },
-                onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) },
-                gifs                 = viewModel.communities,
-                onGifSignIn          = { viewModel.loginBluesky(viewModel.bskyHandle) }
+                onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) }
             )
         }
 
         // Communities: Colibri spaces, channels and messages.
         val communities = viewModel.communities
-        androidx.compose.runtime.SideEffect { LocalOverlays.openCommunities = { communities.openPage() } }
+        androidx.compose.runtime.SideEffect {
+            LocalOverlays.openCommunities = { communities.openPage() }
+            // The message boxes' GIF picker (DMs and comments use Communities').
+            MessageGifs.controller = communities
+            MessageGifs.signIn = { viewModel.loginBluesky(viewModel.bskyHandle) }
+            MessageGifs.postComment = { gif, replyTo -> viewModel.postComment("", replyTo, gif = gif) }
+        }
         // Known before the page shows, so a wide page can open its first
         // channel while the loading animation is still up.
         val communitiesWide = com.mediaviewer.ui.rememberLandscapeWidthDp() >= 760

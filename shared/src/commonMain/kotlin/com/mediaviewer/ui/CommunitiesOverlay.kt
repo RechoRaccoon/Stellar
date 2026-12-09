@@ -542,7 +542,8 @@ private fun ChannelPane(
     if (composer.gifOpen && emojiFloating) CommunityGifPanel(
         c, height = 420.dp, tint = tint, floating = true,
         onPick = { composer.gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = composerHeight + 4.dp)
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = composerHeight + 4.dp),
+        liquidGlass = liquidGlass
     )
     if (composer.emojiOpen && emojiFloating) {
         EmojiPanel(
@@ -1085,7 +1086,8 @@ private fun Composer(
             CommunityGifPanel(
                 c, height = height, tint = tint, floating = false,
                 onPick = { gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navBarSpace))
+                modifier = Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navBarSpace)),
+                liquidGlass = liquidGlass
             )
         }
         // Portrait: the emoji menu where the keyboard was. (Landscape's

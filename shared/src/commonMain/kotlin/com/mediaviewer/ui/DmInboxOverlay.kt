@@ -130,9 +130,9 @@ fun DmInboxOverlay(
     /** 1:1 chat header: start a group with this person. */
     onNewGroupWith: (com.mediaviewer.model.AuthorInfo) -> Unit = {},
     /** The GIF picker (Colibri's, as Communities uses); null hides GIFs. */
-    gifs: com.mediaviewer.viewmodel.CommunitiesController? = null,
+    gifs: com.mediaviewer.viewmodel.CommunitiesController? = MessageGifs.controller,
     /** The GIF picker's favorites need Colibri's permission: sign in again. */
-    onGifSignIn: () -> Unit = {}
+    onGifSignIn: () -> Unit = MessageGifs.signIn
 ) {
     val profileCards = remember(resolveProfileCard, onTapAuthor) { DmProfileCards(resolveProfileCard, onTapAuthor) }
     androidx.compose.runtime.CompositionLocalProvider(LocalDmProfileCards provides profileCards) {
@@ -1034,7 +1034,8 @@ private fun DmThreadView(
                 gifs, height = 420.dp, tint = profileTint, floating = true,
                 onPick = { sendGif(it) }, onSignInAgain = onGifSignIn,
                 modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 10.dp, bottom = with(density) { barHeightPx.toDp() } + 4.dp)
+                    .padding(end = 10.dp, bottom = with(density) { barHeightPx.toDp() } + 4.dp),
+                liquidGlass = liquidGlass
             )
         }
         }
@@ -1044,7 +1045,8 @@ private fun DmThreadView(
             CommunityGifPanel(
                 gifs, height = if (imeBottomPx > 0) 280.dp else 340.dp, tint = profileTint, floating = false,
                 onPick = { sendGif(it) }, onSignInAgain = onGifSignIn,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.ime)
+                modifier = Modifier.windowInsetsPadding(WindowInsets.ime),
+                liquidGlass = liquidGlass
             )
         }
         // The emoji menu, where the keyboard was (riding on top of the

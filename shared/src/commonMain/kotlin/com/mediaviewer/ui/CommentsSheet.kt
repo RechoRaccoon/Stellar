@@ -792,7 +792,8 @@ fun CommentsSheet(
                                 replyTarget = null
                             },
                             onSignInAgain = onGifSignIn,
-                            modifier = Modifier.padding(bottom = commentImeDp)
+                            modifier = Modifier.padding(bottom = commentImeDp),
+                            liquidGlass = liquidGlass
                         )
                     }
                     // (The first time the emoji menu opens: custom emoji are public.)

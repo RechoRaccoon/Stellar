@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +62,6 @@ internal fun MessageInputBox(
     field: @Composable BoxScope.() -> Unit
 ) {
     val tap = rememberHapticTap()
-    val shape = RoundedCornerShape(14.dp)
 
     @Composable
     fun Divider() {
@@ -116,9 +117,19 @@ internal fun MessageInputBox(
         }
     }
 
-    val box = modifier.fillMaxWidth().heightIn(min = MESSAGE_BOX_HEIGHT)
-    if (liquidGlass) LiquidGlassSurface(box, shape = shape, tint = tint, backdrop = backdrop) { Content() }
-    else Box(box.clip(shape).background(Color.White.copy(alpha = 0.08f))) { Content() }
+    MessageBoxSurface(modifier.fillMaxWidth().heightIn(min = MESSAGE_BOX_HEIGHT), liquidGlass, tint, backdrop) { Content() }
+}
+
+/** The message box's own background and shape, for anything that should
+ *  look like it (the GIF picker's search bar). */
+@Composable
+internal fun MessageBoxSurface(
+    modifier: Modifier, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    if (liquidGlass) LiquidGlassSurface(modifier, shape = shape, tint = tint, backdrop = backdrop) { content() }
+    else Box(modifier.clip(shape).background(Color.White.copy(alpha = 0.08f))) { content() }
 }
 
 /** A GIF picker link with its size added the way Bluesky's own GIF links
@@ -138,4 +149,14 @@ internal fun gifOnlyLink(text: String): Triple<String, Int, Int>? {
     val w = Regex("[?&]ww=(\\d+)").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     val h = Regex("[?&]hh=(\\d+)").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     return Triple(t, w, h)
+}
+
+/** The GIF picker the message boxes share (Communities', from Colibri),
+ *  set once by the app root so DMs and comments reach it without it being
+ *  passed down through every screen. */
+internal object MessageGifs {
+    // (State, so screens drawn before the root sets it pick it up.)
+    var controller by androidx.compose.runtime.mutableStateOf<com.mediaviewer.viewmodel.CommunitiesController?>(null)
+    var signIn: () -> Unit = {}
+    var postComment: (com.mediaviewer.repository.ColibriGif, com.mediaviewer.model.CommentItem?) -> Unit = { _, _ -> }
 }
