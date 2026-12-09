@@ -27,7 +27,10 @@ actual fun showPlatformToast(message: String, long: Boolean) = AppEvents.postMes
 /** A browser has no camera cutout; haptics only where the device has a motor. */
 private object WebPlatformView : PlatformView {
     override fun performHapticFeedback(feedbackConstant: Int): Boolean = false
-    override suspend fun captureScreen(): androidx.compose.ui.graphics.ImageBitmap? = null
+    // (The page can't be read back from the browser: Compose draws it again into a picture.)
+    override suspend fun captureScreen(): androidx.compose.ui.graphics.ImageBitmap? = com.mediaviewer.ui.ComposeScreenCapture.capture()
+    override suspend fun captureScreenForFade(): androidx.compose.ui.graphics.ImageBitmap? =
+        com.mediaviewer.ui.ComposeScreenCapture.capture(maxDensity = com.mediaviewer.ui.ComposeScreenCapture.FADE_DENSITY)
     override fun displayCutoutCenterYPx(maxTopPx: Float): Float? = null
     override fun crunchHaptic() {}
 }

@@ -27,9 +27,11 @@ actual fun showPlatformToast(message: String, long: Boolean) = AppEvents.postMes
 private object DesktopPlatformView : PlatformView {
     override fun performHapticFeedback(feedbackConstant: Int): Boolean = false
 
-    /** (Taking a picture of the screen asks for a permission on a Mac;
-     *  the transitions that use it run without one.) */
-    override suspend fun captureScreen(): androidx.compose.ui.graphics.ImageBitmap? = null
+    /** (Taking a picture of the screen asks for a permission on a Mac, so
+     *  Compose draws the page again into a picture instead.) */
+    override suspend fun captureScreen(): androidx.compose.ui.graphics.ImageBitmap? = com.mediaviewer.ui.ComposeScreenCapture.capture()
+    override suspend fun captureScreenForFade(): androidx.compose.ui.graphics.ImageBitmap? =
+        com.mediaviewer.ui.ComposeScreenCapture.capture(maxDensity = com.mediaviewer.ui.ComposeScreenCapture.FADE_DENSITY)
 
     override fun displayCutoutCenterYPx(maxTopPx: Float): Float? = null
 

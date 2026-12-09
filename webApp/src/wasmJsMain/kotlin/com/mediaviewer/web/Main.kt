@@ -20,6 +20,10 @@ import com.mediaviewer.platform.WebFiles
 import com.mediaviewer.i18n.Translations
 import com.mediaviewer.platform.defaultLanguageCode
 import com.mediaviewer.ui.SharedAppHost
+import com.mediaviewer.ui.captureForTransitions
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import com.mediaviewer.ui.compat.WebBack
 import com.mediaviewer.util.WebFonts
 import com.mediaviewer.util.WebImageLoading
@@ -60,12 +64,17 @@ fun main() {
             CompositionLocalProvider(
                 LocalDensity provides Density(d.density, d.fontScale * (1f + (fontsLoaded % 2) * 1e-6f))
             ) {
-                SharedAppHost(
-                    context = WebContext,
-                    createPlatform = { bsky, e621 -> WebAppPlatform(bsky, e621) },
-                    crashLog = crash,
-                    onCrashLogDismissed = { WebCrashLog.clear() }
-                )
+                // (Where the loading animations' screenshot of the page comes
+                // from: the browser won't hand the canvas back, so the page is
+                // drawn into a picture once when one is taken, and not otherwise.)
+                Box(Modifier.fillMaxSize().captureForTransitions()) {
+                    SharedAppHost(
+                        context = WebContext,
+                        createPlatform = { bsky, e621 -> WebAppPlatform(bsky, e621) },
+                        crashLog = crash,
+                        onCrashLogDismissed = { WebCrashLog.clear() }
+                    )
+                }
             }
         }
         hideSplash()

@@ -54,6 +54,10 @@ interface PlatformView {
      *  transitions), or null if it can't be taken. */
     suspend fun captureScreen(): androidx.compose.ui.graphics.ImageBitmap?
 
+    /** The same, for Space's fade: it's only on screen while it fades
+     *  away, so where taking one is slow it may be a lighter one. */
+    suspend fun captureScreenForFade(): androidx.compose.ui.graphics.ImageBitmap? = captureScreen()
+
     /** The vertical center (px) of a display cutout whose top is above
      *  [maxTopPx], or null when there isn't one. */
     fun displayCutoutCenterYPx(maxTopPx: Float): Float?
