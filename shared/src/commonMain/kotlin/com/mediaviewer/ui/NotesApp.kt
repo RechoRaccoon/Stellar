@@ -227,7 +227,7 @@ internal fun MarkdownView(
                                 .border(1.5.dp, accent.copy(alpha = if (done) 0.9f else 0.7f), RoundedCornerShape(5.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (done) Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
+                            if (done) ToyIcon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
                         }
                         Text(
                             markdownInline(check.groupValues[3]),
@@ -386,7 +386,7 @@ private fun NotesList(
                                     .padding(horizontal = 9.dp, vertical = 7.dp)
                             ) {
                                 if (confirming) Text("Really?", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                else Icon(Icons.Default.Close, contentDescription = "Delete note", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+                                else ToyIcon(Icons.Default.Close, contentDescription = "Delete note", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
                             }
                         }
                     }

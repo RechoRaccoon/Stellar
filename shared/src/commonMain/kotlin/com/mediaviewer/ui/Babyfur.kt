@@ -1,6 +1,34 @@
 package com.mediaviewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import com.mediaviewer.ui.theme.CircleShape
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import com.mediaviewer.resources.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -176,16 +204,108 @@ fun BabyfurSky(color: Color, modifier: Modifier = Modifier, bottomColor: Color? 
     )
 }
 
-/** The toy picture for each shortcut-wheel action (see QuickActionMenu). */
+/** The toy pictures (rendered from prototypes/babyfur-theme/toys.js). */
 object BabyfurToys {
-    val like get() = com.mediaviewer.resources.Res.drawable.toy_heart
-    val send get() = com.mediaviewer.resources.Res.drawable.toy_plane
-    val repost get() = com.mediaviewer.resources.Res.drawable.toy_ring
-    val quote get() = com.mediaviewer.resources.Res.drawable.toy_blocks
-    val download get() = com.mediaviewer.resources.Res.drawable.toy_bucket
-    val block get() = com.mediaviewer.resources.Res.drawable.toy_stop
-    val bookmark get() = com.mediaviewer.resources.Res.drawable.toy_chest
-    val gif get() = com.mediaviewer.resources.Res.drawable.toy_tv
-    val edit get() = com.mediaviewer.resources.Res.drawable.toy_crayon
-    val star get() = com.mediaviewer.resources.Res.drawable.toy_star_plush
+    val like get() = Res.drawable.toy_heart
+    val send get() = Res.drawable.toy_plane
+    val repost get() = Res.drawable.toy_ring
+    val quote get() = Res.drawable.toy_blocks
+    val download get() = Res.drawable.toy_bucket
+    val block get() = Res.drawable.toy_stop
+    val bookmark get() = Res.drawable.toy_chest
+    val gif get() = Res.drawable.toy_tv
+    val edit get() = Res.drawable.toy_crayon
+    val star get() = Res.drawable.toy_star_plush
+
+    private var byIcon: Map<ImageVector, DrawableResource>? = null
+
+    /** The toy that stands in for [icon], if there is one. Small utility
+     *  marks (close, back, add, check, rating stars) stay plain icons. */
+    fun forIcon(icon: ImageVector): DrawableResource? {
+        val m = byIcon ?: mapOf(
+            Icons.Filled.Favorite to Res.drawable.toy_heart,
+            Icons.Outlined.FavoriteBorder to Res.drawable.toy_heart,
+            Icons.Filled.Bookmark to Res.drawable.toy_chest,
+            Icons.Outlined.BookmarkBorder to Res.drawable.toy_chest,
+            Icons.Filled.Repeat to Res.drawable.toy_ring,
+            Icons.AutoMirrored.Filled.Send to Res.drawable.toy_plane,
+            Icons.Filled.Send to Res.drawable.toy_plane,
+            Icons.Filled.FormatQuote to Res.drawable.toy_blocks,
+            Icons.Filled.Download to Res.drawable.toy_bucket,
+            Icons.Filled.Block to Res.drawable.toy_stop,
+            Icons.Filled.Edit to Res.drawable.toy_crayon,
+            Icons.Filled.StickyNote2 to Res.drawable.toy_crayon,
+            Icons.Filled.Search to Res.drawable.toy_rattle,
+            Icons.Filled.Groups to Res.drawable.toy_teddy,
+            Icons.Filled.Person to Res.drawable.toy_teddy,
+            Icons.Filled.Chat to Res.drawable.toy_bubble,
+            Icons.Filled.ChatBubble to Res.drawable.toy_bubble,
+            Icons.Filled.Email to Res.drawable.toy_envelope,
+            Icons.Filled.CalendarMonth to Res.drawable.toy_calendar,
+            Icons.Filled.History to Res.drawable.toy_clock,
+            Icons.Filled.Schedule to Res.drawable.toy_clock,
+            Icons.Filled.Timer to Res.drawable.toy_clock,
+            Icons.Filled.Calculate to Res.drawable.toy_abacus,
+            Icons.Filled.Settings to Res.drawable.toy_pinwheel,
+            Icons.Filled.Notifications to Res.drawable.toy_bell,
+            Icons.Filled.Home to Res.drawable.toy_house,
+            Icons.Filled.Public to Res.drawable.toy_balloon,
+            Icons.Filled.Inventory2 to Res.drawable.toy_chest,
+            Icons.Filled.Bedtime to Res.drawable.toy_moon,
+            Icons.Filled.Cloud to Res.drawable.toy_cloud,
+        ).also { byIcon = it }
+        return m[icon]
+    }
+}
+
+/** Icon, but in Babyfur the app's everyday icons are little toys instead
+ *  (see [BabyfurToys.forIcon]); everything else is the same icon. */
+@Composable
+fun ToyIcon(imageVector: ImageVector, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
+    val toy = if (Babyfur.ON) BabyfurToys.forIcon(imageVector) else null
+    if (toy == null) { Icon(imageVector, contentDescription, modifier, tint); return }
+    // (The toy art has room around it, so it's drawn bigger than the icon.)
+    Image(
+        painterResource(toy), contentDescription,
+        modifier.size(24.dp).graphicsLayer { scaleX = 1.75f; scaleY = 1.75f }
+    )
+}
+
+@Composable
+fun ToyIcon(painter: Painter, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
+    Icon(painter, contentDescription, modifier, tint)
+
+@Composable
+fun ToyIcon(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
+    Icon(bitmap, contentDescription, modifier, tint)
+
+/** A row's name in Babyfur: big, chunky, plum, with a pink crayon squiggle under it. */
+@Composable
+fun BabyfurRowTitle(label: String, edge: Dp, headerTop: Dp?, onEdit: (() -> Unit)?, trailing: (@Composable () -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = edge).padding(top = headerTop ?: 16.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label, color = Babyfur.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 280.dp).drawBehind {
+                val y = size.height + 2.dp.toPx()
+                val amp = 2.2.dp.toPx(); val wave = 8.dp.toPx()
+                val p = Path(); p.moveTo(0f, y)
+                var x = 0f; var up = true
+                while (x < size.width) {
+                    p.quadraticTo(x + wave / 2f, if (up) y - amp * 2f else y + amp * 2f, x + wave, y)
+                    x += wave; up = !up
+                }
+                drawPath(p, Color(0xFFFF9EC4), style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+            }
+        )
+        if (onEdit != null) Box(
+            Modifier.padding(start = 6.dp).size(32.dp).clip(CircleShape).clickable { onEdit() },
+            contentAlignment = Alignment.Center
+        ) { ToyIcon(Icons.Filled.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp)) }
+        Spacer(Modifier.weight(1f))
+        trailing?.invoke()
+    }
 }

@@ -188,7 +188,7 @@ internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifie
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(shape)
             )
-        } else Icon(Icons.Default.Folder, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
+        } else ToyIcon(Icons.Default.Folder, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp))
     }
 }
 
@@ -269,7 +269,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                         Modifier.size(40.dp).clip(RoundedCornerShape(11.dp))
                             .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.15f), lerp(tint, Color.Black, 0.45f)))),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp)) }
+                    ) { ToyIcon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Bookmarks", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -280,7 +280,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                             .background(if (on) lerp(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = if (on) "In Bookmarks" else "Add", tint = Babyfur.ink, modifier = Modifier.size(15.dp))
+                        ToyIcon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = if (on) "In Bookmarks" else "Add", tint = Babyfur.ink, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -304,7 +304,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                             )
                             // Private (the lock) or public (the world), right after its name.
-                            Icon(
+                            ToyIcon(
                                 if (folder.public) Icons.Default.Public else Icons.Default.Lock,
                                 contentDescription = if (folder.public) "Public" else "Private",
                                 tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(start = 6.dp).size(13.dp)
@@ -320,7 +320,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                             .background(if (inFolder) lerp(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        ToyIcon(
                             if (inFolder) Icons.Default.Check else Icons.Default.Add, contentDescription = if (inFolder) "In folder" else "Add",
                             tint = Babyfur.ink, modifier = Modifier.size(15.dp)
                         )
@@ -343,7 +343,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     if (c != null) AsyncImage(
                         model = LocalPlatform.parseUri(c), contentDescription = "Cover", contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Image, contentDescription = "Pick a cover", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+                    ) else ToyIcon(Icons.Default.Image, contentDescription = "Pick a cover", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 LocalTextField(name, { name = it.take(60) }, "Folder name", tint, Modifier.weight(1f), capitalization = KeyboardCapitalization.Words)
@@ -438,7 +438,7 @@ fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: Gla
                             }
                         },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove custom cover", tint = Babyfur.ink, modifier = Modifier.size(12.dp)) }
+                ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove custom cover", tint = Babyfur.ink, modifier = Modifier.size(12.dp)) }
             }
             Spacer(Modifier.width(8.dp))
             LocalTextField(name, { name = it.take(60) }, "Folder name", tint, Modifier.weight(1f), capitalization = KeyboardCapitalization.Words)
@@ -632,7 +632,7 @@ fun FeedBuilderPopup(
                         Box(
                             Modifier.size(28.dp).clip(CircleShape).clickable { tap(); sources = sources - src },
                             contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp)) }
+                        ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp)) }
                     }
                 }
                 Chips {
@@ -786,11 +786,11 @@ private fun PickRow(label: String, added: Boolean, tint: Color, icon: androidx.c
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(14.dp))
+            ToyIcon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(8.dp))
         }
         Text(label, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Icon(
+        ToyIcon(
             if (added) Icons.Default.Check else Icons.Default.Add, contentDescription = null,
             tint = Color.White.copy(alpha = if (added) 1f else 0.6f), modifier = Modifier.size(16.dp)
         )
@@ -817,7 +817,7 @@ fun FolderPrivacyToggle(public: Boolean, tint: Color, modifier: Modifier = Modif
             .clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
+        ToyIcon(
             if (public) Icons.Default.Public else Icons.Default.Lock,
             contentDescription = if (public) "Public" else "Private",
             tint = Babyfur.ink, modifier = Modifier.size(18.dp)

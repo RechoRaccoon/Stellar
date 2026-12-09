@@ -104,7 +104,7 @@ fun InAppNoticeBanner(tint: Color, modifier: Modifier = Modifier) {
                     if (notice.avatarUrl != null) AsyncImage(
                         model = notice.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Notifications, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                    ) else ToyIcon(Icons.Default.Notifications, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {

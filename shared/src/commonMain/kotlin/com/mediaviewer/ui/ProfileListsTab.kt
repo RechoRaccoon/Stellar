@@ -270,7 +270,7 @@ fun ListMembersDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
+                    ) { ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
                         state.entry.name, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -281,7 +281,7 @@ fun ListMembersDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFB3261E).copy(alpha = 0.35f))
                             .clickable { tap(); confirmingDelete = true },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF8A80), modifier = Modifier.size(19.dp)) }
+                    ) { ToyIcon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF8A80), modifier = Modifier.size(19.dp)) }
                     else Spacer(Modifier.size(38.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -330,7 +330,7 @@ fun ListMembersDialog(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (removing) CircularProgressIndicator(Modifier.size(13.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
-                                            else Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                                            else ToyIcon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
                                         }
                                     }
                                 }

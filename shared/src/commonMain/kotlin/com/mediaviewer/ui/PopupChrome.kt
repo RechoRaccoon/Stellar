@@ -243,7 +243,7 @@ fun PopupCopyBubble(onCopy: () -> Unit, modifier: Modifier = Modifier) {
             .clickable { tap(); onCopy() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.ContentPaste, contentDescription = "Copy link", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        ToyIcon(Icons.Default.ContentPaste, contentDescription = "Copy link", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -265,7 +265,7 @@ fun PopupCloseBubble(
             .clickable { tap(); onClose() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -387,7 +387,7 @@ fun PopupMessageBox(
                     .clickable { tap(); toggleEmojiPanel() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(19.dp))
+                ToyIcon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.width(8.dp))
         }
@@ -530,7 +530,7 @@ fun PopupMessageBox(
             contentAlignment = Alignment.Center
         ) {
             if (sending) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 2.dp)
-            else Icon(sendIcon, contentDescription = sendDescription, tint = Color.White.copy(alpha = if (canSend) 1f else 0.5f), modifier = Modifier.size(19.dp))
+            else ToyIcon(sendIcon, contentDescription = sendDescription, tint = Color.White.copy(alpha = if (canSend) 1f else 0.5f), modifier = Modifier.size(19.dp))
         }
     }
     }

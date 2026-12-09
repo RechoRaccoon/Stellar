@@ -1286,7 +1286,7 @@ fun ProfileOverlay(
                             add(BubbleAction(
                                 "Profile Note",
                                 iconContent = { m, c ->
-                                    Icon(Icons.Filled.StickyNote2, contentDescription = "Profile Note", tint = c, modifier = m.supporterShine(!supporter))
+                                    ToyIcon(Icons.Filled.StickyNote2, contentDescription = "Profile Note", tint = c, modifier = m.supporterShine(!supporter))
                                 }
                             ) {
                                 if (supporter) LocalOverlays.profileNoteFor = author else com.mediaviewer.util.Supporter.openPage()
@@ -1738,7 +1738,7 @@ private fun ProfileInteractionBar(
                         label = "profileRefreshSpin"
                     )
                 } else null
-                Icon(
+                ToyIcon(
                     Icons.Filled.Refresh, contentDescription = "Refresh profile",
                     tint = Color.White.copy(alpha = if (refreshing && !animateRefresh) 0.5f else 1f),
                     modifier = Modifier.size(iconSize).graphicsLayer { rotationZ = angleState?.value ?: 0f }
@@ -1752,12 +1752,12 @@ private fun ProfileInteractionBar(
                         gridCyclesListLayout -> UnevenColumnsIcon(3, Modifier.size(iconSize))
                         gridMode == 0 -> UnevenColumnsIcon(2, Modifier.size(iconSize))
                         gridMode == 1 -> UnevenColumnsIcon(3, Modifier.size(iconSize))
-                        else -> Icon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+                        else -> ToyIcon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                     }
                 }
             }
             Box(Modifier.tipAnchor("profile.addto")) { BigIconButton(onClick = { tap(); onAddTo() }) {
-                Icon(Icons.Filled.PlaylistAdd, contentDescription = "Add To", tint = Babyfur.ink, modifier = Modifier.size(addToIconSize))
+                ToyIcon(Icons.Filled.PlaylistAdd, contentDescription = "Add To", tint = Babyfur.ink, modifier = Modifier.size(addToIconSize))
             } }
             if (showDm) {
                 // Tap: open (or start) your chat with them. Hold: start a
@@ -1773,20 +1773,20 @@ private fun ProfileInteractionBar(
                     ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = "DM (hold for a group chat)", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+                    ToyIcon(Icons.Default.Chat, contentDescription = "DM (hold for a group chat)", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                 }
             }
             if (showShare) {
                 // Same Share button (and popup) as on posts.
                 IconButton(onClick = { tap(); onShare() }, anchor = "profile.share") {
-                    Icon(Icons.Default.Send, contentDescription = "Share profile", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+                    ToyIcon(Icons.Default.Send, contentDescription = "Share profile", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                 }
             }
             // Sort (the Posts tab's order), then More at the very end. The
             // QR code lives in More.
             Box(Modifier.onGloballyPositioned { onSortBounds(it.positionInRoot(), it.size) }) {
                 IconButton(onClick = { tap(); onToggleSort() }, anchor = "profile.sort") {
-                    Icon(
+                    ToyIcon(
                         if (sortOpen) Icons.Default.Close else Icons.Filled.SwapVert,
                         contentDescription = if (sortOpen) "Close" else "Sort",
                         tint = if (sortActive && !sortOpen) vividAccent(tint) else Color.White,
@@ -1800,7 +1800,7 @@ private fun ProfileInteractionBar(
                 // old Block button.
                 Box(Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }) {
                 IconButton(onClick = { tap(); onToggleMore() }, anchor = "profile.more") {
-                    Icon(
+                    ToyIcon(
                         if (moreOpen) Icons.Default.Close else Icons.Default.Menu,
                         contentDescription = if (moreOpen) "Close" else "More",
                         tint = if (isBlocking && !moreOpen) Color(0xFFFF6B6B) else Color.White,
@@ -1855,7 +1855,7 @@ internal fun ProfileBackBubble(liquidGlass: Boolean, tint: Color, backdrop: Glas
     val shape = CircleShape
     val base = Modifier.size(BACK_BUBBLE_SIZE).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
@@ -1871,7 +1871,7 @@ internal fun ProfileAddBubble(liquidGlass: Boolean, tint: Color, backdrop: Glass
     val shape = CircleShape
     val base = Modifier.size(BACK_BUBBLE_SIZE).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.Default.Add, contentDescription = "Add Feed", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+        ToyIcon(Icons.Default.Add, contentDescription = "Add Feed", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
     }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
@@ -2092,7 +2092,7 @@ private fun ProfileHeaderSection(
                     .padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Icon(
+                ToyIcon(
                     Icons.Filled.StickyNote2, contentDescription = "Your note",
                     tint = androidx.compose.ui.graphics.lerp(noteTint, Color.White, 0.55f), modifier = Modifier.padding(top = 1.dp).size(13.dp)
                 )
@@ -2123,7 +2123,7 @@ private fun ProfileHeaderSection(
                     .padding(horizontal = PROFILE_EDGE),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = linkColor, modifier = Modifier.size(14.dp))
+                ToyIcon(Icons.Filled.MusicNote, contentDescription = null, tint = linkColor, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     buildAnnotatedString {
@@ -2699,7 +2699,7 @@ private fun EditGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> Un
         Row(Modifier.fillMaxHeight().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Edit", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Default.Edit, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(14.dp))
+            ToyIcon(Icons.Default.Edit, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(14.dp))
         }
     }
     if (liquidGlass) {
@@ -2723,7 +2723,7 @@ private fun CloseGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> U
             shape = shape, tint = tint, backdrop = backdrop
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+                ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
     } else {
@@ -2731,7 +2731,7 @@ private fun CloseGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> U
             Modifier.size(30.dp).clip(shape).background(Color.White.copy(0.14f)).clickable(onClick = { tap(); onClick() }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+            ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -3140,7 +3140,7 @@ private fun IconTabBubble(
             .clickable(onClick = { tap(); onClick() }),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = if (isSelected) Color.White else DimGray, modifier = Modifier.size(16.dp))
+        ToyIcon(icon, contentDescription = contentDescription, tint = if (isSelected) Color.White else DimGray, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -4749,7 +4749,7 @@ private fun WrappedStatTile(
             Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+            ToyIcon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.height(10.dp))
         Text(value, color = Babyfur.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -4766,7 +4766,7 @@ private fun WrappedArt(url: String?, circle: Boolean, size: Dp) {
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(
+            ToyIcon(
                 if (circle) androidx.compose.material.icons.Icons.Default.Person else androidx.compose.material.icons.Icons.Default.MusicNote,
                 contentDescription = null, tint = DimGray, modifier = Modifier.size(size * 0.42f)
             )
@@ -4853,7 +4853,7 @@ private fun WrappedAlbumCard(rank: Int, e: com.mediaviewer.model.RockskyWrappedE
             if (e.imageUrl != null) {
                 AsyncImage(model = e.imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Icon(androidx.compose.material.icons.Icons.Default.Album, contentDescription = null, tint = DimGray, modifier = Modifier.size(30.dp))
+                ToyIcon(androidx.compose.material.icons.Icons.Default.Album, contentDescription = null, tint = DimGray, modifier = Modifier.size(30.dp))
             }
         }
         Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
@@ -5606,13 +5606,13 @@ private fun BlogDetailOverlay(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 BarIcon(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(21.dp))
+                    ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(21.dp))
                 }
                 if (isOwn) BarIcon(onClick = { onEdit(blog) }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit blog", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                    ToyIcon(Icons.Default.Edit, contentDescription = "Edit blog", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                 }
                 if (isOwn) BarIcon(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete blog", tint = Color(0xFFFF8A80), modifier = Modifier.size(21.dp))
+                    ToyIcon(Icons.Default.Delete, contentDescription = "Delete blog", tint = Color(0xFFFF8A80), modifier = Modifier.size(21.dp))
                 }
             }
         }
@@ -5804,7 +5804,7 @@ private fun LeafletBlocksContent(blocks: List<LeafletBlock>, liquidGlass: Boolea
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (item.checked) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
+                                            ToyIcon(Icons.Filled.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
                                         }
                                     }
                                     Text(
@@ -5927,7 +5927,7 @@ fun StarRatingPill(
                 i == full && hasHalf -> Icons.Filled.StarHalf
                 else -> Icons.Filled.StarBorder
             }
-            Icon(
+            ToyIcon(
                 icon, contentDescription = null,
                 tint = if (i < full || (i == full && hasHalf)) Color(0xFFFFC107) else Color.White.copy(0.3f),
                 modifier = Modifier.size(starSize)
@@ -6701,7 +6701,7 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val liked = social?.likedByMe == true
-                Icon(
+                ToyIcon(
                     if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = null, tint = if (liked) Color(0xFFFF4D6D) else Color.White.copy(0.6f),
                     modifier = Modifier.size(15.dp)
@@ -6951,7 +6951,7 @@ fun ProfileStyleTabRow(
                             Box(
                                 Modifier.fillMaxHeight().width(44.dp).clickable { endTap(); onTrailing(index) },
                                 contentAlignment = Alignment.Center
-                            ) { Icon(end, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp)) }
+                            ) { ToyIcon(end, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp)) }
                         })
                     ) { if (index != disabledIndex) onSelect(index) }
                 }
@@ -7003,7 +7003,7 @@ fun ProfileStyleTabRow(
                         modifier = Modifier.supporterShine(index == lockedIndex))
                     trailingIcons?.getOrNull(index)?.let { end ->
                         Spacer(Modifier.width(6.dp))
-                        Icon(end, contentDescription = null, tint = Color.White.copy(alpha = if (isSelected) 0.9f else 0.55f), modifier = Modifier.size(13.dp))
+                        ToyIcon(end, contentDescription = null, tint = Color.White.copy(alpha = if (isSelected) 0.9f else 0.55f), modifier = Modifier.size(13.dp))
                     }
                 }
             }
@@ -7171,7 +7171,7 @@ fun ResultsInteractionBar(
                         label = "resultsRefreshSpin"
                     )
                 } else null
-                Icon(
+                ToyIcon(
                     Icons.Filled.Refresh, contentDescription = "Refresh",
                     tint = Color.White.copy(alpha = if (refreshing && !animateRefresh) 0.5f else 1f),
                     modifier = Modifier.size(iconSize).graphicsLayer { rotationZ = angleState?.value ?: 0f }
@@ -7189,7 +7189,7 @@ fun ResultsInteractionBar(
                         listKind -> UnevenColumnsIcon(3, Modifier.size(iconSize))
                         gridMode == 0 -> UnevenColumnsIcon(2, Modifier.size(iconSize))
                         gridMode == 1 -> UnevenColumnsIcon(3, Modifier.size(iconSize))
-                        else -> Icon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+                        else -> ToyIcon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                     }
                 }
             }

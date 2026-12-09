@@ -638,7 +638,7 @@ internal fun EmojiPanel(
                             startEditing(id, EMOJI_DEFAULT_FOLDER_NAME)
                         }
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "New emoji folder", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(16.dp))
+                        ToyIcon(Icons.Default.Add, contentDescription = "New emoji folder", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(16.dp))
                     }
                 }
             }

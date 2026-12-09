@@ -181,7 +181,7 @@ private fun DownloadPill(liquidGlass: Boolean, tint: Color, onClick: () -> Unit,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Filled.Download, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+            ToyIcon(Icons.Filled.Download, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
             Text("Download", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }

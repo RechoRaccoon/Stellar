@@ -128,7 +128,7 @@ internal fun SupporterBenefitsPanel(tint: Color, modifier: Modifier = Modifier, 
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Favorite, contentDescription = null, tint = pink, modifier = Modifier.size(14.dp))
+            ToyIcon(Icons.Default.Favorite, contentDescription = null, tint = pink, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 "Supporter Benefits:", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
@@ -207,7 +207,7 @@ internal fun SupportPageContent(liquidGlass: Boolean, tint: Color) {
                             Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(method.accent),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(19.dp))
+                            ToyIcon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(19.dp))
                             AsyncImage(
                                 model = "https://www.google.com/s2/favicons?domain=${method.domain}&sz=128",
                                 contentDescription = method.name, contentScale = ContentScale.Crop,
@@ -219,7 +219,7 @@ internal fun SupportPageContent(liquidGlass: Boolean, tint: Color) {
                             Text(method.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(method.handle, color = lerp(method.accent, Color.White, 0.45f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                        ToyIcon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -262,7 +262,7 @@ private fun SupportCard(method: SupportMethod, liquidGlass: Boolean, tint: Color
             Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(method.accent),
             contentAlignment = Alignment.Center
         ) {
-            Icon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(30.dp))
+            ToyIcon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(30.dp))
             AsyncImage(
                 model = "https://www.google.com/s2/favicons?domain=${method.domain}&sz=128",
                 contentDescription = method.name,
@@ -282,7 +282,7 @@ private fun SupportCard(method: SupportMethod, liquidGlass: Boolean, tint: Color
             Modifier.size(36.dp).clip(CircleShape).background(method.accent.copy(alpha = 0.85f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+            ToyIcon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -311,9 +311,9 @@ internal fun SupportPopupContent(openCount: Int, tint: Color, onClose: () -> Uni
                 Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
                     .clickable { tap(); onClose() },
                 contentAlignment = Alignment.Center
-            ) { Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
+            ) { ToyIcon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFF4FA1), modifier = Modifier.size(16.dp))
+                ToyIcon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFF4FA1), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Support Stellar", color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
@@ -350,7 +350,7 @@ internal fun SupportPopupContent(openCount: Int, tint: Color, onClose: () -> Uni
                         Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(method.accent),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                        ToyIcon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                         AsyncImage(
                             model = "https://www.google.com/s2/favicons?domain=${method.domain}&sz=128",
                             contentDescription = method.name, contentScale = ContentScale.Crop,
@@ -362,7 +362,7 @@ internal fun SupportPopupContent(openCount: Int, tint: Color, onClose: () -> Uni
                         Text(method.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(method.handle, color = lerp(method.accent, Color.White, 0.45f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+                    ToyIcon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                 }
             }
         }

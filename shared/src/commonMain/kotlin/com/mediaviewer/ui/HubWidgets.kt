@@ -204,7 +204,7 @@ internal fun HubUpcomingEventsSection(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                ToyIcon(Icons.Default.CalendarMonth, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Nothing coming up. Tap to add an event.", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 13.sp)
             }

@@ -217,6 +217,89 @@ const TOYS = {
       <path d="${p}Z" transform="translate(60 62) scale(.72) translate(-60 -62)" ${stitch()} stroke-linejoin="round"/>
       ${face(60, 64, 18, .85)}`);
   },
+  // Inbox / mail: an envelope with a heart seal.
+  envelope(c = '#B9D9FF') {
+    const g = uid('g'), f = uid('f');
+    return svg(`<defs>${linear(g, c)}${softShadowDefs(f)}</defs>${ground(f, 60, 106, 40, 5)}
+      <rect x="12" y="30" width="96" height="66" rx="14" fill="url(#${g})"/>
+      <path d="M16 36 L60 68 L104 36" fill="none" stroke="${light(c, .55)}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="18" y="36" width="84" height="54" rx="10" ${stitch()}/>
+      <path d="M60 78 C 50 70, 48 62, 54 59 C 58 57, 60 60, 60 62 C 60 60, 62 57, 66 59 C 72 62, 70 70, 60 78 Z" fill="#FF8FB8"/>
+      ${shine(32, 42, 10, 3, -10, .7)}`);
+  },
+  // Timer / history: a toy alarm clock.
+  clock(c = '#FF9EC4') {
+    const g = uid('g'), f = uid('f');
+    return svg(`<defs>${gloss(g, c)}${softShadowDefs(f)}</defs>${ground(f, 60, 112, 34, 5)}
+      <circle cx="30" cy="24" r="12" fill="#FFD36E"/><circle cx="90" cy="24" r="12" fill="#FFD36E"/>
+      <path d="M36 96 L28 108 M84 96 L92 108" stroke="${dark(c, .2)}" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="60" cy="62" r="42" fill="url(#${g})"/>
+      <circle cx="60" cy="62" r="31" fill="#FFFDF8"/>
+      <circle cx="60" cy="62" r="36" ${stitch()}/>
+      <path d="M60 62 V42 M60 62 L74 70" stroke="${PLUM}" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="60" cy="62" r="4" fill="${PLUM}"/>
+      ${shine(40, 36, 8, 4, -35, .8)}`);
+  },
+  // Calendar: a soft block calendar with rings.
+  calendar(c = '#A8EBCB') {
+    const g = uid('g'), f = uid('f');
+    return svg(`<defs>${linear(g, c)}${softShadowDefs(f)}</defs>${ground(f, 60, 110, 38, 5)}
+      <rect x="14" y="22" width="92" height="82" rx="18" fill="#FFFDF8"/>
+      <path d="M14 40 Q14 22 32 22 H88 Q106 22 106 40 V48 H14 Z" fill="url(#${g})"/>
+      <rect x="34" y="12" width="10" height="22" rx="5" fill="#FF9EC4"/><rect x="76" y="12" width="10" height="22" rx="5" fill="#FF9EC4"/>
+      <text x="60" y="94" font-family="Fredoka" font-weight="700" font-size="40" fill="${PLUM}" text-anchor="middle">12</text>
+      <rect x="20" y="28" width="80" height="70" rx="14" ${stitch('stroke="#FFC9DC"')}/>`);
+  },
+  // Calculator: an abacus with bead rows.
+  abacus() {
+    const f = uid('f');
+    const cols = ['#FF9EC4', '#FFD36E', '#8EE3C0', '#9FD3FF'];
+    let beads = '';
+    cols.forEach((c, r) => { const y = 34 + r * 18; beads += `<line x1="22" y1="${y}" x2="98" y2="${y}" stroke="#C99E7C" stroke-width="3"/>`;
+      for (let i = 0; i < 4; i++) { const x = 32 + i * 13 + (r % 2 ? 22 : 0); beads += `<ellipse cx="${x}" cy="${y}" rx="6.5" ry="7.5" fill="${c}"/><ellipse cx="${x - 2}" cy="${y - 3}" rx="2" ry="1.6" fill="#fff" opacity=".8"/>`; } });
+    return svg(`<defs>${softShadowDefs(f)}</defs>${ground(f, 60, 110, 40, 5)}
+      <rect x="12" y="18" width="96" height="86" rx="16" fill="none" stroke="#E8C3A0" stroke-width="10"/>
+      ${beads}`);
+  },
+  // Home: a little toy house.
+  house(c = '#FFC9A8') {
+    const g = uid('g'), r = uid('g'), f = uid('f');
+    return svg(`<defs>${linear(g, c)}${gloss(r, '#FF9EC4')}${softShadowDefs(f)}</defs>${ground(f, 60, 110, 38, 5)}
+      <rect x="24" y="52" width="72" height="54" rx="10" fill="url(#${g})"/>
+      <path d="M14 56 L60 16 L106 56 Z" fill="url(#${r})" stroke="url(#${r})" stroke-width="10" stroke-linejoin="round"/>
+      <rect x="50" y="74" width="20" height="32" rx="10" fill="#B9D9FF"/>
+      <circle cx="60" cy="44" r="8" fill="#FFE38A"/>
+      <rect x="29" y="58" width="62" height="44" rx="8" ${stitch()}/>`);
+  },
+  // Settings: a pinwheel.
+  pinwheel() {
+    const f = uid('f');
+    const cols = ['#FF9EC4', '#9FD3FF', '#FFD36E', '#8EE3C0'];
+    const blades = cols.map((c, i) => `<path d="M60 52 L60 14 Q86 18 60 52 Z" fill="${c}" stroke="${c}" stroke-width="5" stroke-linejoin="round" transform="rotate(${i * 90} 60 52)"/>`).join('');
+    return svg(`<defs>${softShadowDefs(f)}</defs>${ground(f, 60, 112, 22, 4)}
+      <rect x="56" y="52" width="8" height="58" rx="4" fill="#C9B6FF"/>
+      ${blades}<circle cx="60" cy="52" r="7" fill="#fff"/><circle cx="60" cy="52" r="3.5" fill="${PLUM}"/>`);
+  },
+  // Notifications: a toy bell.
+  bell(c = '#FFD36E') {
+    const g = uid('g'), f = uid('f');
+    return svg(`<defs>${gloss(g, c)}${softShadowDefs(f)}</defs>${ground(f, 60, 110, 34, 5)}
+      <circle cx="60" cy="16" r="8" fill="#FF9EC4"/>
+      <path d="M60 20 C 34 20, 30 44, 30 62 C 30 78, 22 84, 16 90 H104 C 98 84, 90 78, 90 62 C 90 44, 86 20, 60 20 Z" fill="url(#${g})"/>
+      <circle cx="60" cy="96" r="10" fill="#FF9EC4"/>
+      <path d="M36 82 H84" ${stitch()}/>
+      ${shine(44, 40, 5, 12, 15, .7)}${face(60, 58, 20, .85)}`);
+  },
+  // Chat: a speech-bubble cloud.
+  bubble(c = '#D3C2FF') {
+    const g = uid('g'), f = uid('f');
+    return svg(`<defs>${gloss(g, c)}${softShadowDefs(f)}</defs>${ground(f, 60, 110, 34, 5)}
+      <path d="M30 92 L22 108 L46 94 Z" fill="url(#${g})"/>
+      <rect x="10" y="22" width="100" height="74" rx="37" fill="url(#${g})"/>
+      <rect x="17" y="29" width="86" height="60" rx="30" ${stitch()}/>
+      <circle cx="40" cy="59" r="6" fill="#fff"/><circle cx="60" cy="59" r="6" fill="#fff"/><circle cx="80" cy="59" r="6" fill="#fff"/>
+      ${shine(36, 34, 10, 3.5, -8, .75)}`);
+  },
   // A soft round back arrow (Back bubble).
   back(c = '#fff') {
     return svg(`<path d="M70 34 L44 60 L70 86" fill="none" stroke="${PLUM}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`);

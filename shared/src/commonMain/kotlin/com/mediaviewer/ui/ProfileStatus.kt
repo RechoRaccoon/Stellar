@@ -473,10 +473,10 @@ fun ProfileStatusEditor(
                     if (emojiOpen) { statusFocusManager.clearFocus(); keyboard?.hide() }
                     else { runCatching { statusFieldFocus.requestFocus() }; keyboard?.show() }
                 }) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Star, contentDescription = "Emoji", tint = if (emojiOpen) Color.White else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                    ToyIcon(androidx.compose.material.icons.Icons.Default.Star, contentDescription = "Emoji", tint = if (emojiOpen) Color.White else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
                 }
                 Circle(Modifier.clickable { tap(); historyOpen = !historyOpen; durationOpen = false; emojiOpen = false }) {
-                    Icon(
+                    ToyIcon(
                         Icons.Default.History, contentDescription = "Status history",
                         tint = if (historyOpen) Color.White else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp)
                     )
@@ -518,9 +518,9 @@ fun ProfileStatusEditor(
                 }
                 Circle(Modifier.clickable(enabled = isCurrent || text.isNotBlank()) { tap(); post() }) {
                     if (isCurrent) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear status", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                        ToyIcon(Icons.Default.Close, contentDescription = "Clear status", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                     } else {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Post status", tint = if (text.isNotBlank()) Color.White else Color.White.copy(0.4f), modifier = Modifier.size(18.dp))
+                        ToyIcon(Icons.AutoMirrored.Filled.Send, contentDescription = "Post status", tint = if (text.isNotBlank()) Color.White else Color.White.copy(0.4f), modifier = Modifier.size(18.dp))
                     }
                 }
             }

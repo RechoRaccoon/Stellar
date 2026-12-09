@@ -101,7 +101,7 @@ fun VrmModelRow(
             contentAlignment = Alignment.Center
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 2.dp)
-            else Icon(Icons.Default.Add, contentDescription = "Add avatar", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
+            else ToyIcon(Icons.Default.Add, contentDescription = "Add avatar", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
         }
     }
 }

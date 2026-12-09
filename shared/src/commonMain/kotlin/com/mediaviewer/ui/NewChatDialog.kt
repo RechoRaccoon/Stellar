@@ -205,10 +205,10 @@ fun NewChatDialog(
                                         Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f))
                                             .border(1.dp, tint.copy(alpha = 0.8f), CircleShape),
                                         contentAlignment = Alignment.Center
-                                    ) { Icon(Icons.Default.Groups, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(22.dp)) }
+                                    ) { ToyIcon(Icons.Default.Groups, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(22.dp)) }
                                     Spacer(Modifier.width(12.dp))
                                     Text("New group chat", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                                    ToyIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                                 }
                             }
                             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -266,7 +266,7 @@ private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
     Box(
         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
+    ) { ToyIcon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
 }
 
 @Composable
@@ -280,7 +280,7 @@ private fun SearchField(value: String, tint: Color, onChange: (String) -> Unit) 
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+        ToyIcon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -296,7 +296,7 @@ private fun SearchField(value: String, tint: Color, onChange: (String) -> Unit) 
             if (value.isEmpty()) Text("Search for people", color = DimGray, fontSize = 15.sp)
         }
         if (value.isNotEmpty()) {
-            Icon(
+            ToyIcon(
                 Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.size(18.dp).clip(CircleShape).clickable { onChange("") }
             )
@@ -317,7 +317,7 @@ private fun SelectedChip(author: AuthorInfo, tint: Color, onRemove: () -> Unit) 
         Spacer(Modifier.width(6.dp))
         Text(author.displayName, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
+        ToyIcon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -362,7 +362,7 @@ private fun CandidateRow(
                     .background(if (selected) lerp(tint, Color.White, 0.1f) else Color.Transparent)
                     .border(1.5.dp, if (selected) lerp(tint, Color.White, 0.3f) else Color.White.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
-            ) { if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
+            ) { if (selected) ToyIcon(Icons.Default.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
         }
     }
 }

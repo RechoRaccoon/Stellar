@@ -1156,7 +1156,7 @@ fun UploadPlaceholderButton(
             shape = shape, tint = dominantColor, backdrop = backdrop
         ) {
             Box(Modifier.matchParentSize().clickable(onClick = { /* placeholder — no functionality yet */ }), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Add, contentDescription = "Upload", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                ToyIcon(Icons.Default.Add, contentDescription = "Upload", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
             }
         }
     } else {
@@ -1169,7 +1169,7 @@ fun UploadPlaceholderButton(
                 .clickable(onClick = { /* placeholder — no functionality yet */ }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Upload", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+            ToyIcon(Icons.Default.Add, contentDescription = "Upload", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1261,7 +1261,7 @@ fun ScrollToTopGlassBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
     val shape = com.mediaviewer.ui.theme.CircleShape
     val base = Modifier.size(38.dp).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        androidx.compose.material3.Icon(
+        ToyIcon(
             Icons.Filled.ArrowUpward,
             contentDescription = "Scroll to top", tint = Babyfur.ink, modifier = Modifier.size(18.dp)
         )
@@ -1411,7 +1411,7 @@ fun BubbleActionStack(
             val icon: @Composable () -> Unit = {
                 when {
                     action.iconContent != null -> action.iconContent.invoke(iconModifier, iconColor)
-                    action.icon != null -> Icon(action.icon, contentDescription = action.label, tint = iconColor, modifier = iconModifier)
+                    action.icon != null -> ToyIcon(action.icon, contentDescription = action.label, tint = iconColor, modifier = iconModifier)
                 }
             }
             if (liquidGlass) {

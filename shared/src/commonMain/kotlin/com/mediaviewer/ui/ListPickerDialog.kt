@@ -367,7 +367,7 @@ private fun EntryRow(
                 AsyncImage(model = entry.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(RowShape))
             } else {
-                Icon(
+                ToyIcon(
                     imageVector = when (entry.kind) {
                         PickerTab.STARTER_PACKS -> Icons.Default.Groups
                         PickerTab.MODLISTS -> Icons.Default.Shield
@@ -436,7 +436,7 @@ private fun EntryRow(
                     transitionSpec = { (scaleIn(tween(180)) + fadeIn(tween(180))) togetherWith (scaleOut(tween(140)) + fadeOut(tween(140))) },
                     label = "addToIcon"
                 ) { member ->
-                    Icon(
+                    ToyIcon(
                         if (member) Icons.Default.Remove else Icons.Default.Add,
                         contentDescription = if (member) "Remove" else "Add",
                         tint = Babyfur.ink, modifier = Modifier.size(20.dp)
@@ -460,7 +460,7 @@ private fun CreateRow(label: String, tint: Color, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Default.Add, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        ToyIcon(Icons.Default.Add, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp))
         Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -491,7 +491,7 @@ private fun CreateListForm(
                 Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.34f))
                     .clickable { tap(); onBack() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
+            ) { ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
             Text(
                 kind.createLabel, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp)
@@ -511,7 +511,7 @@ private fun CreateListForm(
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)))
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(22.dp))
+                            ToyIcon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(22.dp))
                             Text("Cover", color = Babyfur.ink, fontSize = 11.sp)
                         }
                     }

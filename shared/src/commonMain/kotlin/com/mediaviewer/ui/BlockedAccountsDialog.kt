@@ -115,7 +115,7 @@ fun BlockedAccountsDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
+                    ) { ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
                         "Blocked Accounts",
                         color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -172,7 +172,7 @@ internal fun BlockedSearchField(value: String, tint: Color, placeholder: String 
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(18.dp))
+        ToyIcon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -188,7 +188,7 @@ internal fun BlockedSearchField(value: String, tint: Color, placeholder: String 
             if (value.isEmpty()) Text(placeholder, color = DimGray, fontSize = 14.sp)
         }
         if (value.isNotEmpty()) {
-            Icon(
+            ToyIcon(
                 Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.size(18.dp).clip(CircleShape).clickable { onChange("") }
             )

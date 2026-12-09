@@ -141,7 +141,7 @@ private fun WindowButton(icon: ImageVector, description: String, enabled: Boolea
         Modifier.size(30.dp).clip(CircleShape).clickable(enabled = enabled) { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.3f), modifier = Modifier.size(16.dp))
+        ToyIcon(icon, contentDescription = description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.3f), modifier = Modifier.size(16.dp))
     }
 }
 
@@ -273,7 +273,7 @@ fun BrowserInteractionBar(
             Modifier.size(44.dp).clip(CircleShape).clickable(enabled = enabled) { tap(); onClick() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(20.dp))
+            ToyIcon(icon, contentDescription = description, tint = Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(20.dp))
         }
     }
     @Composable

@@ -186,7 +186,7 @@ private fun CollapsibleSection(
                     .clickable { tap(); com.mediaviewer.util.UiToggles.updateSettingsSectionCollapsed(title, !collapsed) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                ToyIcon(
                     androidx.compose.material.icons.Icons.Default.KeyboardArrowDown,
                     contentDescription = if (collapsed) "Show $title" else "Hide $title",
                     tint = Babyfur.ink,
@@ -402,7 +402,7 @@ private fun LanguageBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
                     androidx.compose.material3.Text(
                         current.nativeName, color = LocalSettingsAccent.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                     )
-                    Icon(
+                    ToyIcon(
                         Icons.Default.ArrowDropDown, contentDescription = null,
                         tint = LocalSettingsAccent.current, modifier = Modifier.size(20.dp)
                     )
@@ -417,7 +417,7 @@ private fun LanguageBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
                                 )
                             },
                             trailingIcon = if (option == current) {
-                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                { ToyIcon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                             } else null,
                             onClick = {
                                 menuOpen = false
@@ -563,7 +563,7 @@ private fun CancelXButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+        ToyIcon(Icons.Default.Close, contentDescription = "Cancel", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -1084,7 +1084,7 @@ internal fun SettingsPageContent(
                                     },
                                     trailingIcon = if (option.imported) {
                                         {
-                                            Icon(
+                                            ToyIcon(
                                                 Icons.Default.Close, contentDescription = "Remove ${option.name}",
                                                 modifier = Modifier.size(18.dp).clip(CircleShape).clickable { fontStore.remove(option.id) }
                                             )
@@ -2244,7 +2244,7 @@ private fun ScrobbleSettingsDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
+                    ) { ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
                         "Scrobble Settings",
                         color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
@@ -2578,7 +2578,7 @@ private fun LayoutRowBubble(item: LayoutRowItem, handle: Modifier, liquidGlass: 
     SettingsBubble(liquidGlass, tint, backdrop) {
         BubbleRow {
             Box(handle.size(width = 30.dp, height = 34.dp), contentAlignment = Alignment.CenterStart) {
-                Icon(
+                ToyIcon(
                     androidx.compose.material.icons.Icons.Default.DragIndicator,
                     contentDescription = "Drag to reorder", tint = Color.White.copy(alpha = 0.7f),
                     modifier = Modifier.size(20.dp)
@@ -2597,7 +2597,7 @@ private fun LayoutRowBubble(item: LayoutRowItem, handle: Modifier, liquidGlass: 
                         .clickable { editTap(); item.onEdit.invoke() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit", tint = Babyfur.ink, modifier = Modifier.size(15.dp))
+                    ToyIcon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit", tint = Babyfur.ink, modifier = Modifier.size(15.dp))
                 }
             } else if (item.onRemove != null) {
                 RemoveLayoutRowButton("row:" + item.id, item.onRemove)

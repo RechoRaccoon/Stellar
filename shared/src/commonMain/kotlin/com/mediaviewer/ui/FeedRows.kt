@@ -76,6 +76,11 @@ data class RowHeaderStyle(val align: Int = 1, val divider: Boolean = true, val l
  */
 @Composable
 fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() -> Unit)? = null, edge: Dp = 16.dp, headerTop: Dp? = null, onSeeAll: (() -> Unit)? = null) {
+    // Babyfur: every row name is the chunky title with the crayon squiggle.
+    if (Babyfur.ON) {
+        BabyfurRowTitle(label, edge, headerTop, onEdit, onSeeAll?.let { f -> { SeeAllButton(tint, f) } })
+        return
+    }
     val tap = rememberHapticTap()
     val lineColor = tint.copy(alpha = 0.6f)
     @Composable
@@ -92,7 +97,7 @@ fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() 
             if (onEdit != null) Box(
                 Modifier.padding(end = 8.dp).size(24.dp).clip(CircleShape).clickable { tap(); onEdit() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = lerp(tint, Color.White, 0.35f), modifier = Modifier.size(13.dp)) }
+            ) { ToyIcon(Icons.Default.Edit, contentDescription = "Edit", tint = lerp(tint, Color.White, 0.35f), modifier = Modifier.size(13.dp)) }
             if (style.align != 2) Line(Modifier.weight(1f))
             if (onSeeAll != null) SeeAllButton(tint, onSeeAll)
         }
@@ -116,7 +121,7 @@ fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() 
             if (onEdit != null) Box(
                 Modifier.padding(start = 4.dp).size(32.dp).clip(CircleShape).clickable { tap(); onEdit() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = lerp(tint, Color.White, 0.35f), modifier = Modifier.size(16.dp)) }
+            ) { ToyIcon(Icons.Default.Edit, contentDescription = "Edit", tint = lerp(tint, Color.White, 0.35f), modifier = Modifier.size(16.dp)) }
             if (style.align != 2) Line(Modifier.weight(1f).padding(start = 12.dp))
             if (onSeeAll != null) SeeAllButton(tint, onSeeAll)
         }

@@ -105,7 +105,7 @@ internal fun CommunityGifPanel(
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+            ToyIcon(Icons.Default.Search, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -121,7 +121,7 @@ internal fun CommunityGifPanel(
                 )
                 if (query.isEmpty()) Text("Search GIFs", color = DimGray, fontSize = 15.sp, maxLines = 1)
             }
-            if (query.isNotEmpty()) Icon(
+            if (query.isNotEmpty()) ToyIcon(
                 Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.size(18.dp).clip(CircleShape).clickable { tap(); query = ""; c.searchGifs("", debounce = false) }
             )
@@ -237,7 +237,7 @@ internal fun GifStar(starred: Boolean, modifier: Modifier = Modifier, onToggle: 
             .clickable { tap(); onToggle() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
+        ToyIcon(
             if (starred) Icons.Default.Star else Icons.Outlined.StarBorder, contentDescription = "Favorite",
             tint = if (starred) Color(0xFFFFC94D) else Color.White, modifier = Modifier.size(17.dp)
         )

@@ -390,7 +390,7 @@ fun SearchOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = DimGray, modifier = Modifier.size(16.dp))
+                        ToyIcon(Icons.Default.Search, contentDescription = null, tint = DimGray, modifier = Modifier.size(16.dp))
                         // Item 2: the Liked tab's text field routes through
                         // its own live-text-only/submit-on-search callbacks
                         // instead of onQueryChange, so typing doesn't
@@ -449,7 +449,7 @@ fun SearchOverlay(
                 @Composable
                 fun SearchCircleContent() {
                     Box(Modifier.fillMaxSize().clickable { searchTap(); submitSearch() }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Search, contentDescription = "Search", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                        ToyIcon(Icons.Default.Search, contentDescription = "Search", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (liquidGlass) {
@@ -836,7 +836,7 @@ fun SearchOverlay(
                             .clickable { sortTap(); sortOpen = !sortOpen },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        ToyIcon(
                             if (sortOpen) Icons.Default.Close else Icons.Filled.SwapVert,
                             contentDescription = if (sortOpen) "Close" else "Sort", tint = Babyfur.ink, modifier = Modifier.size(20.dp)
                         )
@@ -1084,7 +1084,7 @@ private fun TrendingSearchesList(
                         topic.detail, color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = if (sideways) 1 else 2, overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                ToyIcon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
             }
         }
         if (liquidGlass) LiquidGlassSurface(m, shape = shape, tint = tint, backdrop = backdrop) { row() }
@@ -1220,7 +1220,7 @@ private fun AccountResultRow(
                 if (author.avatarUrl != null) {
                     AsyncImage(model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
-                    Icon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(22.dp))
+                    ToyIcon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(22.dp))
                 }
             }
             Column(Modifier.weight(1f)) {
@@ -1246,7 +1246,7 @@ private fun AccountResultRow(
                     Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
                         .clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Babyfur.ink, modifier = Modifier.size(15.dp)) }
+                ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Babyfur.ink, modifier = Modifier.size(15.dp)) }
             }
         }
     }
@@ -1333,7 +1333,7 @@ private fun SearchPeopleRow(
                 ) {
                     if (!author.avatarUrl.isNullOrBlank()) AsyncImage(
                         model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(30.dp))
+                    ) else ToyIcon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(30.dp))
                 }
                 Spacer(Modifier.height(5.dp))
                 // (People's own words: shrunk to fit, never translated.)
@@ -1409,13 +1409,13 @@ private fun RecentSearchesPage(
                                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.History, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(17.dp))
+                                ToyIcon(Icons.Default.History, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text(q, color = Babyfur.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Box(
                                     Modifier.size(30.dp).clip(CircleShape).clickable { tap(); com.mediaviewer.util.RecentAccountSearches.removeQuery(q) },
                                     contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(15.dp)) }
+                                ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(15.dp)) }
                             }
                         }
                         if (liquidGlass) LiquidGlassSurface(m, shape = shape, tint = tint, backdrop = backdrop) { row() }
@@ -1514,12 +1514,12 @@ private fun SearchCloseBubble(liquidGlass: Boolean, tint: Color = NeutralGlassTi
     if (liquidGlass) {
         LiquidGlassSurface(modifier = Modifier.size(30.dp).clickable(onClick = { tap(); onClick() }), shape = shape, tint = tint, backdrop = backdrop) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+                ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
     } else {
         Box(Modifier.size(30.dp).clip(shape).background(Color.White.copy(0.14f)).clickable(onClick = { tap(); onClick() }), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+            ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1614,7 +1614,7 @@ private fun SearchAllResults(
                             model = thumb, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
-                        if (item.isVideo) Icon(
+                        if (item.isVideo) ToyIcon(
                             Icons.Default.PlayArrow, contentDescription = null, tint = Babyfur.ink,
                             modifier = Modifier.align(Alignment.Center).size(26.dp)
                         )

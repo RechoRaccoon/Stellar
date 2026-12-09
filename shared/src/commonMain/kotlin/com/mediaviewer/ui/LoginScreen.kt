@@ -263,7 +263,7 @@ fun LoginScreen(
                         trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (isIos) {
-                                    Icon(
+                                    ToyIcon(
                                         Icons.Default.ContentPaste,
                                         contentDescription = "Paste password",
                                         tint = Color.White.copy(alpha = 0.6f),
@@ -273,7 +273,7 @@ fun LoginScreen(
                                         }.padding(8.dp)
                                     )
                                 }
-                                Icon(
+                                ToyIcon(
                                     if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                     contentDescription = if (showPassword) "Hide password" else "Show password",
                                     tint = Color.White.copy(alpha = 0.6f),
@@ -460,7 +460,7 @@ fun LoginScreen(
                     .clickable { tap(); onClose() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -490,11 +490,11 @@ private fun LoginLanguagePicker() {
                 .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Language, contentDescription = "Language", tint = LoginPink, modifier = Modifier.size(18.dp))
+            ToyIcon(Icons.Default.Language, contentDescription = "Language", tint = LoginPink, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             // (A language's own name is never translated.)
             androidx.compose.material3.Text(current.nativeName, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+            ToyIcon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
         }
         DropdownMenu(
             expanded = open,
@@ -515,7 +515,7 @@ private fun LoginLanguagePicker() {
                         )
                     },
                     trailingIcon = if (selected) {
-                        { Icon(Icons.Default.Check, contentDescription = null, tint = LoginPink, modifier = Modifier.size(18.dp)) }
+                        { ToyIcon(Icons.Default.Check, contentDescription = null, tint = LoginPink, modifier = Modifier.size(18.dp)) }
                     } else null,
                     onClick = {
                         tap()
@@ -679,7 +679,7 @@ private fun LoginField(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (leading != null) Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { leading() }
-                else Icon(icon, contentDescription = null, tint = if (focused) LoginPink else Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+                else ToyIcon(icon, contentDescription = null, tint = if (focused) LoginPink else Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(placeholder, color = Babyfur.ink.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1)

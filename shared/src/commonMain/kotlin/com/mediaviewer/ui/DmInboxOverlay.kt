@@ -210,7 +210,7 @@ fun DmInboxOverlay(
                         .clickable(onClick = { tap(); onBack() }),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    ToyIcon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = if (t != null) "Back" else "Close",
                         tint = Babyfur.ink, modifier = Modifier.size(17.dp)
@@ -248,7 +248,7 @@ fun DmInboxOverlay(
                             .clickable { tap(); onNewGroupWith(t.convo.member) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.GroupAdd, contentDescription = "New group with ${t.convo.member.displayName}", tint = Babyfur.ink, modifier = Modifier.size(17.dp))
+                        ToyIcon(Icons.Default.GroupAdd, contentDescription = "New group with ${t.convo.member.displayName}", tint = Babyfur.ink, modifier = Modifier.size(17.dp))
                     }
                 } else {
                     // Item 12: there was a second, redundant Close button here on
@@ -295,7 +295,7 @@ fun DmInboxOverlay(
                         .size(60.dp)
                     val fabContent: @Composable () -> Unit = {
                         Box(Modifier.fillMaxSize().clickable { tap(); onNewChat() }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Add, contentDescription = "New chat", tint = Babyfur.ink, modifier = Modifier.size(30.dp))
+                            ToyIcon(Icons.Default.Add, contentDescription = "New chat", tint = Babyfur.ink, modifier = Modifier.size(30.dp))
                         }
                     }
                     if (liquidGlass) {
@@ -340,7 +340,7 @@ fun DmInboxOverlay(
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Chat, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
+                                ToyIcon(Icons.Default.Chat, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
                                 Spacer(Modifier.height(10.dp))
                                 Text("Choose a chat to read it here", color = DimGray, fontSize = 14.sp)
                             }
@@ -949,7 +949,7 @@ private fun DmThreadView(
             fun EmojiButtonContent() {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     // (A star: custom emoji.)
-                    androidx.compose.material3.Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
+                    ToyIcon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
                 }
             }
             if (liquidGlass) {
@@ -1011,7 +1011,7 @@ private fun DmThreadView(
             fun SendButtonContent() {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (thread.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
-                    else Icon(Icons.Default.Send, contentDescription = "Send", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                    else ToyIcon(Icons.Default.Send, contentDescription = "Send", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                 }
             }
             val sendModifier = Modifier.size(46.dp).clickable(enabled = text.isNotBlank() && !thread.sending) {
@@ -1175,7 +1175,7 @@ private fun ReplyPreviewBar(
                 else Text(snippet, color = Babyfur.ink.copy(0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel reply", tint = Color.White.copy(0.8f), modifier = Modifier.size(16.dp))
+                ToyIcon(Icons.Default.Close, contentDescription = "Cancel reply", tint = Color.White.copy(0.8f), modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -1263,7 +1263,7 @@ private fun DmBubble(
                     .clip(CircleShape).background(tint.copy(alpha = if (armed) 0.65f else 0.3f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(17.dp))
+                ToyIcon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(17.dp))
             }
         }
     // Pinch-to-zoom size (see DmThreadView), and a message that's only
@@ -1592,7 +1592,7 @@ internal fun ReactionPickerOverlay(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
+                            ToyIcon(
                                 if (expanded) Icons.Default.Close else Icons.Default.Add,
                                 contentDescription = if (expanded) "Fewer emoji" else "More emoji",
                                 tint = Babyfur.ink, modifier = Modifier.size(18.dp)
@@ -1661,7 +1661,7 @@ private fun PickerAction(label: String, icon: androidx.compose.ui.graphics.vecto
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(15.dp))
+        ToyIcon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
         Text(label, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }

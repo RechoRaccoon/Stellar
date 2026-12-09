@@ -114,7 +114,7 @@ fun TaggingOverlay(
             state.isComplete -> {
                 CenteredCard(liquidGlass, profileTint, backdrop) {
                     Box(Modifier.size(56.dp).clip(CircleShape).background(VoteGreen.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = VoteGreen, modifier = Modifier.size(30.dp))
+                        ToyIcon(Icons.Default.Check, contentDescription = null, tint = VoteGreen, modifier = Modifier.size(30.dp))
                     }
                     Spacer(Modifier.height(14.dp))
                     CardTitle("Tagging Complete", 19.sp)
@@ -314,7 +314,7 @@ private fun ActiveTaggingView(
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(Modifier.width(7.dp))
-                        if (done) Icon(Icons.Default.Check, contentDescription = null, tint = VoteGreen, modifier = Modifier.size(14.dp))
+                        if (done) ToyIcon(Icons.Default.Check, contentDescription = null, tint = VoteGreen, modifier = Modifier.size(14.dp))
                         else CircularProgressIndicator(Modifier.size(11.dp), color = Babyfur.ink.copy(alpha = 0.85f), strokeWidth = 1.5.dp)
                     }
                     Spacer(Modifier.width(8.dp))
@@ -423,7 +423,7 @@ private fun TaggingCloseBubble(liquidGlass: Boolean, tint: Color, backdrop: Glas
             shape = shape, tint = tint, backdrop = backdrop
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+                ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
     } else {
@@ -431,7 +431,7 @@ private fun TaggingCloseBubble(liquidGlass: Boolean, tint: Color, backdrop: Glas
             Modifier.size(30.dp).clip(shape).background(Color.Black.copy(alpha = 0.5f)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+            ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         }
     }
 }

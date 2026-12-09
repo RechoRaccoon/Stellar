@@ -275,19 +275,19 @@ fun SelectionBarButtons(iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
         ) { content() }
     }
     Btn("Save", { actions.onSave(picked) }) {
-        Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+        ToyIcon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     Btn("Download", { actions.onDownload(picked, false); PostSelection.clear() }) {
-        Icon(Icons.Default.Download, contentDescription = "Download", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+        ToyIcon(Icons.Default.Download, contentDescription = "Download", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     Btn("Download as GIF", { actions.onDownload(picked, true); PostSelection.clear() }) {
         com.mediaviewer.i18n.Text("GIF", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
     Btn("Tag", { actions.onTag(picked) }) {
-        Icon(Icons.Filled.LocalOffer, contentDescription = "Tag", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+        ToyIcon(Icons.Filled.LocalOffer, contentDescription = "Tag", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     Btn("Share", { actions.onShare(picked) }) {
-        Icon(Icons.Default.Send, contentDescription = "Share", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+        ToyIcon(Icons.Default.Send, contentDescription = "Share", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     if (allMine) {
         Btn(
@@ -295,7 +295,7 @@ fun SelectionBarButtons(iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
             { PostSelection.moreMenuOpen = !PostSelection.moreMenuOpen },
             Modifier.onGloballyPositioned { PostSelection.moreAnchor = it.positionInRoot() to it.size }
         ) {
-            Icon(
+            ToyIcon(
                 if (PostSelection.moreMenuOpen) Icons.Default.Close else Icons.Default.Menu,
                 contentDescription = "More", tint = Babyfur.ink, modifier = Modifier.size(iconSize)
             )
@@ -325,7 +325,7 @@ fun SelectionCancelBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBack
     val tap = rememberHapticTap()
     val base = Modifier.size(size).clip(CircleShape).clickable { tap(); PostSelection.clear() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        ToyIcon(Icons.Default.Close, contentDescription = "Cancel", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
     if (liquidGlass) LiquidGlassSurface(modifier = base, shape = CircleShape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
     else Box(base.background(Color.Black.copy(0.6f)), contentAlignment = Alignment.Center) { icon() }

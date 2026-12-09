@@ -685,7 +685,7 @@ fun GridScreen(
                             .clip(CircleShape).clickable { tap(); savedSortOpen = !savedSortOpen },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        ToyIcon(
                             if (savedSortOpen) Icons.Default.Close else Icons.Filled.SwapVert,
                             contentDescription = if (savedSortOpen) "Close" else "Sort",
                             tint = if (LocalOverlays.savedSort != 4 && !savedSortOpen) vividAccent(tint) else Color.White,
@@ -697,7 +697,7 @@ fun GridScreen(
                         Modifier.size(44.dp).clip(CircleShape).clickable { tap(); LocalOverlays.editFolder = openFolder.id },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit folder", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                        ToyIcon(Icons.Default.Edit, contentDescription = "Edit folder", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                     }
                 }
             })

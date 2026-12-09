@@ -200,7 +200,7 @@ fun ProfileLinkPill(
     ) {
         LinkPillContent(url = link.url, title = link.title, iconUrl = link.icon, tint = tint) {
             androidx.compose.foundation.layout.Spacer(Modifier.size(2.dp))
-            androidx.compose.material3.Icon(
+            ToyIcon(
                 Icons.Default.ArrowOutward, contentDescription = null,
                 tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(10.dp)
             )
@@ -225,7 +225,7 @@ private fun LinkPillContent(
             modifier = Modifier.size(14.dp).clip(RoundedCornerShape(3.dp))
         )
     } else {
-        androidx.compose.material3.Icon(
+        ToyIcon(
             Icons.Default.Public, contentDescription = null,
             tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp)
         )
@@ -591,7 +591,7 @@ private fun LinkEditorPill(
                 url = draft.url, title = draft.title, iconUrl = draft.iconUrl, tint = tint
             ) {
                 androidx.compose.foundation.layout.Spacer(Modifier.size(4.dp))
-                androidx.compose.material3.Icon(
+                ToyIcon(
                     Icons.Default.DragHandle, contentDescription = null,
                     tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(12.dp)
                 )

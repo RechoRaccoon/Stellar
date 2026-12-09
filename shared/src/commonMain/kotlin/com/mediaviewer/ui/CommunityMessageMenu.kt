@@ -106,7 +106,7 @@ internal fun CommunityMessageMenu(
                                 .clickable { allEmoji = false },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                            ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                         }
                     }
                     LazyVerticalGrid(
@@ -133,7 +133,7 @@ internal fun CommunityMessageMenu(
                             }
                         }
                         QuickTile(tint, selected = false, onClick = { allEmoji = true }) {
-                            Icon(Icons.Default.AddReaction, contentDescription = "More emoji", tint = Color.White.copy(0.85f), modifier = Modifier.size(22.dp))
+                            ToyIcon(Icons.Default.AddReaction, contentDescription = "More emoji", tint = Color.White.copy(0.85f), modifier = Modifier.size(22.dp))
                         }
                     }
                     MenuGroup(tint) {
@@ -187,7 +187,7 @@ private fun MenuRow(label: String, icon: ImageVector, modifier: Modifier = Modif
         modifier.fillMaxWidth().height(46.dp).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+        ToyIcon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

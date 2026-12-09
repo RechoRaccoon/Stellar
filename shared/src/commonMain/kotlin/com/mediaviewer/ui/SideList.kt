@@ -188,7 +188,7 @@ fun SideListButton(
                 modifier = Modifier.size(if (small) 18.dp else 20.dp).clip(CircleShape)
             )
         } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(if (small) 17.dp else 19.dp))
+            ToyIcon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(if (small) 17.dp else 19.dp))
         }
         Text(
             label, color = if (selected || locked) Color.White else DimGray,

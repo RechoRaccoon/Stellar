@@ -128,9 +128,9 @@ fun InboxOverlay(
                         .then(if (liquidGlass) Modifier.glassPanel(true, shape = CircleShape, tint = profileTint) else Modifier.clip(CircleShape).background(Color.White.copy(0.14f)))
                         .clickable { tap(); onClose() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(17.dp)) }
+                ) { ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(17.dp)) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Email, contentDescription = null, tint = lerp(profileTint, Color.White, 0.55f), modifier = Modifier.size(18.dp))
+                    ToyIcon(Icons.Default.Email, contentDescription = null, tint = lerp(profileTint, Color.White, 0.55f), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Inbox", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.Light)
                 }

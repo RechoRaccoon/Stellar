@@ -2099,7 +2099,7 @@ private fun LabelOptionRow(title: String, description: String, checked: Boolean,
                 .border(1.dp, if (checked) blue else Color.White.copy(alpha = 0.35f), boxShape),
             contentAlignment = Alignment.Center
         ) {
-            if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
+            if (checked) ToyIcon(Icons.Default.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
         }
         Spacer(Modifier.width(7.dp))
         Text(
@@ -2177,7 +2177,7 @@ private fun ReviewStarPicker(rating: Int, onRatingChange: (Int) -> Unit) {
                     else -> Icons.Filled.StarBorder
                 }
                 Box(Modifier.size(22.dp)) {
-                    Icon(icon, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.fillMaxSize())
+                    ToyIcon(icon, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.fillMaxSize())
                     // Two invisible tap targets stacked over the one icon —
                     // left half picks the half-star value, right half picks
                     // the full-star value.
@@ -2228,12 +2228,12 @@ private fun GlassCircleButton(
     if (liquidGlass) {
         LiquidGlassSurface(clickMod, shape = shape, tint = tint, backdrop = backdrop) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = contentDescription, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(size * 0.45f))
+                ToyIcon(icon, contentDescription = contentDescription, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(size * 0.45f))
             }
         }
     } else {
         Box(clickMod.background(Color.White.copy(0.10f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(size * 0.45f))
+            ToyIcon(icon, contentDescription = contentDescription, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(size * 0.45f))
         }
     }
 }
@@ -2365,7 +2365,7 @@ private fun BlogEditorImage(model: Any?, align: com.mediaviewer.model.LeafletAli
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.6f)).clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove image", tint = Babyfur.ink, modifier = Modifier.size(16.dp)) }
+                ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove image", tint = Babyfur.ink, modifier = Modifier.size(16.dp)) }
             }
         }
     }
@@ -2799,7 +2799,7 @@ private fun ThreadPostDivider(tint: Color, onRemove: () -> Unit) {
                 .clickable { tap(); onRemove() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Remove this post from the thread", tint = Color.White.copy(0.85f), modifier = Modifier.size(13.dp))
+            ToyIcon(Icons.Default.Close, contentDescription = "Remove this post from the thread", tint = Color.White.copy(0.85f), modifier = Modifier.size(13.dp))
         }
     }
 }
@@ -2946,7 +2946,7 @@ private fun VideoAndThumbnailRow(
                         .background(Color.Black.copy(0.5f)).clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove video", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+                    ToyIcon(Icons.Default.Close, contentDescription = "Remove video", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -2960,7 +2960,7 @@ private fun VideoAndThumbnailRow(
                 AsyncImage(model = thumbnailUri, contentDescription = "Thumbnail", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.Image, contentDescription = null, tint = DimGray, modifier = Modifier.size(24.dp))
+                    ToyIcon(Icons.Default.Image, contentDescription = null, tint = DimGray, modifier = Modifier.size(24.dp))
                     Text("Thumbnail", color = DimGray, fontSize = 11.sp)
                 }
             }
@@ -3149,7 +3149,7 @@ private fun DraftsPopup(
                             contentAlignment = Alignment.Center
                         ) {
                             if (confirming) Text("Really?", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            else Icon(Icons.Default.Close, contentDescription = "Delete draft", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
+                            else ToyIcon(Icons.Default.Close, contentDescription = "Delete draft", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
                         }
                     }
                 }

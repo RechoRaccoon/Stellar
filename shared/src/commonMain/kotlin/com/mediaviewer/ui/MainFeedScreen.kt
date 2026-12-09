@@ -2856,7 +2856,7 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
                                 modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                             )
                         } else {
-                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                            ToyIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                         }
                     }
                 }
@@ -2872,7 +2872,7 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
                             modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                         )
                     } else {
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                        ToyIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                     }
                 }
             }
@@ -3252,7 +3252,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(Icons.Filled.FormatQuote, contentDescription = null, tint = Color.White.copy(0.5f), modifier = Modifier.size(20.dp))
+                    ToyIcon(Icons.Filled.FormatQuote, contentDescription = null, tint = Color.White.copy(0.5f), modifier = Modifier.size(20.dp))
                 }
                 // Its picture, or the still of its video.
                 if (quoted.hasMedia) {
@@ -3269,7 +3269,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                             Box(
                                 Modifier.align(Alignment.Center).size(50.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(0.45f)),
                                 contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(32.dp)) }
+                            ) { ToyIcon(Icons.Filled.PlayArrow, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(32.dp)) }
                         }
                         if (quoted.mediaCount > 1) {
                             Row(
@@ -3277,7 +3277,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                                     .background(Color.Black.copy(0.55f)).padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
+                                ToyIcon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
                                 Text("${quoted.mediaCount}", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -3592,7 +3592,7 @@ private fun PostStatsRow(stats: PostBubbleStats, style: androidx.compose.ui.text
             if (stats.showCounts) {
                 @Composable
                 fun Stat(icon: ImageVector, count: Int) {
-                    Icon(icon, contentDescription = null, tint = stats.iconTint, modifier = Modifier.size(15.dp))
+                    ToyIcon(icon, contentDescription = null, tint = stats.iconTint, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(compactCount(count), style = style, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(12.dp))
@@ -4179,11 +4179,11 @@ private fun SelectorArrow(
     val m = Modifier.size(size).clip(CircleShape).clickable(onClick = onClick)
     if (liquidGlass) {
         LiquidGlassSurface(modifier = m, shape = CircleShape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(26.dp))
+            ToyIcon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(26.dp))
         }
     } else {
         Box(m.background(Color.Black.copy(0.55f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(26.dp))
+            ToyIcon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -4399,7 +4399,7 @@ private fun MoreBubbleMenu(
             add(BubbleAction(
                 "Archive",
                 iconContent = { m, c ->
-                    Icon(Icons.Default.Inventory2, contentDescription = "Archive", tint = c, modifier = m.supporterShine(!supporter))
+                    ToyIcon(Icons.Default.Inventory2, contentDescription = "Archive", tint = c, modifier = m.supporterShine(!supporter))
                 }
             ) { if (supporter) LocalOverlays.archiveCurrentPost?.invoke() else com.mediaviewer.util.Supporter.openPage() })
             // Edit (supporters): the same pen as editing your own profile.
@@ -4408,7 +4408,7 @@ private fun MoreBubbleMenu(
             add(BubbleAction(
                 "Edit",
                 iconContent = { m, c ->
-                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = c, modifier = m.supporterShine(!supporter))
+                    ToyIcon(Icons.Default.Edit, contentDescription = "Edit", tint = c, modifier = m.supporterShine(!supporter))
                 }
             ) { if (supporter) LocalOverlays.editWarningOpen = true else com.mediaviewer.util.Supporter.openPage() })
             add(BubbleAction(
@@ -4461,7 +4461,7 @@ private fun ArchivedPostBar() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
-            else Icon(
+            else ToyIcon(
                 if (confirmDelete) Icons.Default.DeleteForever else Icons.Default.Unarchive, contentDescription = null,
                 tint = if (confirmDelete) Color(0xFFFF5A7A) else Color.White, modifier = Modifier.size(20.dp)
             )
@@ -4500,7 +4500,7 @@ private fun ActionButton(icon: ImageVector, tint: Color, label: String? = null, 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { tap(); onClick() })
             .padding(horizontal = if (compact) ACTION_COMPACT_PAD else 8.dp, vertical = 10.dp)) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        ToyIcon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
         if (label != null) Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
@@ -4736,7 +4736,7 @@ internal fun VideoControlBar(
                 },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
+                ToyIcon(
                     when { level <= 0f -> Icons.AutoMirrored.Filled.VolumeOff; level < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown; else -> Icons.AutoMirrored.Filled.VolumeUp },
                     contentDescription = if (level <= 0f) "Unmute" else "Mute", tint = Babyfur.ink, modifier = Modifier.size(18.dp)
                 )
@@ -4814,7 +4814,7 @@ private fun VideoCenterButtons(
         val m = Modifier.size(size).clip(shape).clickable { tap(); onClick() }
         val inner: @Composable BoxScope.() -> Unit = {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+                ToyIcon(icon, contentDescription = label, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
             }
         }
         if (liquidGlass) LiquidGlassSurface(modifier = m, shape = shape, tint = tint, backdrop = backdrop, content = inner)
@@ -5016,7 +5016,7 @@ private fun TransportBubble(
             shape = shape, tint = dominantColor, backdrop = backdrop
         ) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+                ToyIcon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
             }
         }
     } else {
@@ -5024,7 +5024,7 @@ private fun TransportBubble(
             Modifier.size(size).clip(shape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = { tap(); onClick() }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
+            ToyIcon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
         }
     }
 }
@@ -5205,11 +5205,11 @@ private fun LandscapeFullscreenButton(
     val m = modifier.size(46.dp).clip(CircleShape).clickable { tap(); onClick() }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = m, shape = CircleShape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(24.dp))
+            ToyIcon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(24.dp))
         }
     } else {
         Box(m.background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(24.dp))
+            ToyIcon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(24.dp))
         }
     }
 }

@@ -62,7 +62,7 @@ fun ConnectedChoice(
                 horizontalArrangement = Arrangement.Center
             ) {
                 val color = if (on) Color.White else DimGray
-                o.icon?.let { Icon(it, contentDescription = o.description, tint = color, modifier = Modifier.size(16.dp)) }
+                o.icon?.let { ToyIcon(it, contentDescription = o.description, tint = color, modifier = Modifier.size(16.dp)) }
                 if (o.icon != null && o.label != null) Spacer(Modifier.width(5.dp))
                 o.label?.let { Text(it, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
             }

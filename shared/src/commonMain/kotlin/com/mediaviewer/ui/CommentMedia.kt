@@ -158,7 +158,7 @@ private fun PlayBadge(tint: Color, modifier: Modifier = Modifier) {
             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Babyfur.ink, modifier = Modifier.size(26.dp))
+        ToyIcon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Babyfur.ink, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -252,7 +252,7 @@ fun CommentMediaViewer(
             @Composable
             fun X() {
                 Box(Modifier.fillMaxSize().clickable { tap(); onClose() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                    ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                 }
             }
             if (liquidGlass) LiquidGlassSurface(m, shape = CircleShape, tint = pageTint, backdrop = ownBackdrop) { X() }

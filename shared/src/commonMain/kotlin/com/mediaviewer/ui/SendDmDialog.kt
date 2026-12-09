@@ -287,7 +287,7 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
                         .size(22.dp).clip(CircleShape).background(ringColor)
                         .border(1.5.dp, Color(0xFF101014), CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF101014), modifier = Modifier.size(14.dp)) }
+                ) { ToyIcon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF101014), modifier = Modifier.size(14.dp)) }
             }
         }
         Spacer(Modifier.height(6.dp))

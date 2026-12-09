@@ -378,7 +378,7 @@ private fun TutorialContent(
                     .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint)))
                     .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Babyfur.ink, modifier = Modifier.size(34.dp)) }
+            ) { ToyIcon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Babyfur.ink, modifier = Modifier.size(34.dp)) }
         }
         Spacer(Modifier.height(14.dp))
         OnboardingWideButton("Go beyond the Atmosphere", tint, onClick = onFinish)

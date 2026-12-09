@@ -535,7 +535,7 @@ fun CommentsSheet(
                                 "Replying to @${target.authorHandle}", color = Babyfur.ink, fontSize = 11.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                             )
-                            Icon(
+                            ToyIcon(
                                 Icons.Default.Close, contentDescription = "Cancel reply", tint = Babyfur.ink,
                                 modifier = Modifier.size(16.dp).clickable {
                                     tap()
@@ -591,7 +591,7 @@ fun CommentsSheet(
                             @Composable
                             fun MediaContent() {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Image, contentDescription = "Add media", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                                    ToyIcon(Icons.Default.Image, contentDescription = "Add media", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                                 }
                             }
                             if (liquidGlass) {
@@ -607,7 +607,7 @@ fun CommentsSheet(
                             @Composable
                             fun EmojiContent() {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+                                    ToyIcon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                                 }
                             }
                             if (liquidGlass) {
@@ -752,7 +752,7 @@ fun CommentsSheet(
                         @Composable
                         fun SendContent() {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
+                                ToyIcon(
                                     Icons.Default.Send, contentDescription = "Send",
                                     tint = Babyfur.ink,
                                     modifier = Modifier.size(18.dp)
@@ -901,7 +901,7 @@ internal fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRem
     Box(Modifier.size(58.dp).clip(shape).background(Color.White.copy(alpha = 0.10f))) {
         AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (motion) {
-            Icon(
+            ToyIcon(
                 Icons.Default.PlayArrow, contentDescription = null, tint = Babyfur.ink,
                 modifier = Modifier.align(Alignment.Center).size(22.dp)
             )
@@ -911,7 +911,7 @@ internal fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRem
                 .background(Color.Black.copy(alpha = 0.6f)).clickable { tap(); onRemove() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(12.dp))
+            ToyIcon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -929,7 +929,7 @@ private fun AddTagRow(liquidGlass: Boolean, dominantColor: Color, backdrop: Glas
         .clickable { tap(); onClick() }
     val label: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+            ToyIcon(Icons.Default.Add, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text("Add Tag", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -1058,7 +1058,7 @@ private fun CommentRow(
                     // Item 16: no more raw like-count number next to the heart —
                     // just the heart itself, then a "replies: N" label (only shown
                     // when this comment actually has replies).
-                    Icon(
+                    ToyIcon(
                         imageVector = if (comment.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = "Like", tint = if (comment.isLiked) LikeRed else Color.White,
                         modifier = Modifier.size(14.dp).clickable { tap(); onLike(comment) }
@@ -1072,11 +1072,11 @@ private fun CommentRow(
                         modifier = Modifier.clickable { tap(); onReplyToComment(comment) }
                     )
                 } else {
-                    Icon(Icons.Default.ArrowUpward, contentDescription = "Upvote",
+                    ToyIcon(Icons.Default.ArrowUpward, contentDescription = "Upvote",
                         tint = if (comment.e621UserVote == 1) VoteGreen else Color.White,
                         modifier = Modifier.size(14.dp).clickable { tap(); onVote(comment, 1) })
                     Text(comment.likeCount.toString(), color = Babyfur.ink, fontSize = 11.sp)
-                    Icon(Icons.Default.ArrowDownward, contentDescription = "Downvote",
+                    ToyIcon(Icons.Default.ArrowDownward, contentDescription = "Downvote",
                         tint = if (comment.e621UserVote == -1) VoteRed else Color.White,
                         modifier = Modifier.size(14.dp).clickable { tap(); onVote(comment, -1) })
                     if (comment.replyCount > 0) {
@@ -1124,7 +1124,7 @@ private fun ThreadParentHeader(
         @Composable
         fun BackIconContent() {
             Box(Modifier.fillMaxSize().clickable(onClick = { tap(); onBack() }), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                ToyIcon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
             }
         }
         if (liquidGlass) {

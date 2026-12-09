@@ -117,7 +117,7 @@ fun HubProfilesDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
+                    ) { ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
                         if (editing) "Edit profiles" else "Add profiles", color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
@@ -144,7 +144,7 @@ fun HubProfilesDialog(
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+                    ToyIcon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -160,7 +160,7 @@ fun HubProfilesDialog(
                         if (query.isEmpty()) Text("Search for people", color = DimGray, fontSize = 15.sp)
                     }
                     if (query.isNotEmpty()) {
-                        Icon(
+                        ToyIcon(
                             Icons.Default.Close, contentDescription = "Clear", tint = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.size(18.dp).clip(CircleShape).clickable { query = ""; onSearch("") }
                         )
@@ -186,7 +186,7 @@ fun HubProfilesDialog(
                                 Spacer(Modifier.width(6.dp))
                                 Text(a.displayName, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
+                                ToyIcon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
                             }
                         }
                     }

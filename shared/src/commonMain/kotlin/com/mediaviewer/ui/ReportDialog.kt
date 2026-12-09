@@ -179,7 +179,7 @@ private fun ReasonRow(reason: ReportReason, selected: Boolean, tint: Color, onTa
                 .border(1.5.dp, if (selected) ring else Color.White.copy(alpha = 0.4f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (selected) Icon(
+            if (selected) ToyIcon(
                 Icons.Default.Check, contentDescription = null, tint = Color(0xFF101014),
                 modifier = Modifier.size(14.dp).graphicsLayer { scaleX = pop; scaleY = pop }
             )

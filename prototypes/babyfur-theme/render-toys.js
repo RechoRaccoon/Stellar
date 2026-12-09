@@ -2,7 +2,8 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const out = process.argv[2];
-const toys = ['heart', 'plane', 'ring', 'blocks', 'bucket', 'stop', 'chest', 'tv', 'crayon', 'starPlush'];
+const toys = ['heart', 'plane', 'ring', 'blocks', 'bucket', 'stop', 'chest', 'tv', 'crayon', 'starPlush',
+  'teddy', 'duck', 'rattle', 'balloon', 'moon', 'cloud', 'envelope', 'clock', 'calendar', 'abacus', 'house', 'pinwheel', 'bell', 'bubble'];
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 200, height: 200 }, deviceScaleFactor: 1.5 });

@@ -95,6 +95,6 @@ fun PopupDeleteBubble(key: Any, onDelete: () -> Unit, modifier: Modifier = Modif
         contentAlignment = Alignment.Center
     ) {
         if (armed) Text("Really?", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        else Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        else ToyIcon(Icons.Default.Delete, contentDescription = "Delete", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
 }

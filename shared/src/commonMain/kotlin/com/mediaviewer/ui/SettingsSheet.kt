@@ -942,7 +942,7 @@ private fun AtProtocolPageContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = DimGray, modifier = Modifier.size(16.dp))
+                    ToyIcon(Icons.Default.Search, contentDescription = null, tint = DimGray, modifier = Modifier.size(16.dp))
                     // (One line, shrinking with a narrow side list rather than wrapping.)
                     FitText(
                         com.mediaviewer.i18n.tr("Search"), Modifier.weight(1f), maxSize = 13.sp, minSize = 6.sp,
@@ -960,7 +960,7 @@ private fun AtProtocolPageContent(
             @Composable
             fun SearchCircleContent() {
                 Box(Modifier.fillMaxSize().clickable(onClick = onOpenSearch), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Search, contentDescription = "Search", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                    ToyIcon(Icons.Default.Search, contentDescription = "Search", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                 }
             }
             if (liquidGlass) {
@@ -1645,7 +1645,7 @@ private fun AtProtocolPageContent(
                             .clickable { pinTap(); onTogglePinFeed(feed.uri) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
+                        ToyIcon(
                             if (pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                             contentDescription = if (pinned) "Unpin" else "Pin",
                             tint = if (pinned) Color.White else Color.White.copy(alpha = 0.35f),
@@ -1713,7 +1713,7 @@ private fun AtProtocolPageContent(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("Customize Hub", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Default.Edit, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+                    ToyIcon(Icons.Default.Edit, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
                 }
             }
             when {
@@ -2034,7 +2034,7 @@ private fun ReviewsBlogsScanIntroBubble(
                         .clickable { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+                    ToyIcon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
                 }
                 Text(
                     "Locally scan following for blogs and reviews? (This could take awhile if you're following thousands of people.)",
@@ -2497,7 +2497,7 @@ fun LiveNowPlayerOverlay(stream: com.mediaviewer.viewmodel.MainViewModel.Playing
                     Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(0.12f)).clickable { onClose() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                    ToyIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                 }
             }
             // 16:9 embed player — most live platform embeds (Twitch, YouTube)
@@ -2598,12 +2598,12 @@ private fun HubSettingsButton(
             if (liquidGlass) {
                 LiquidGlassSurface(settingsMod, shape = shape, tint = tint, backdrop = backdrop) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Settings, "Settings", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
+                        ToyIcon(Icons.Filled.Settings, "Settings", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
                     }
                 }
             } else {
                 Box(settingsMod.clip(shape).background(Color.White.copy(0.10f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Settings, "Settings", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
+                    ToyIcon(Icons.Filled.Settings, "Settings", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -2623,13 +2623,13 @@ private fun HubSettingsButton(
             if (liquidGlass) {
                 LiquidGlassSurface(refreshMod, shape = shape, tint = tint, backdrop = backdrop) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Refresh, "Refresh", tint = Babyfur.ink,
+                        ToyIcon(Icons.Filled.Refresh, "Refresh", tint = Babyfur.ink,
                             modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = rotation.value })
                     }
                 }
             } else {
                 Box(refreshMod.clip(shape).background(Color.White.copy(0.10f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Refresh, "Refresh", tint = Babyfur.ink,
+                    ToyIcon(Icons.Filled.Refresh, "Refresh", tint = Babyfur.ink,
                         modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = rotation.value })
                 }
             }
@@ -2652,7 +2652,7 @@ private fun HubSettingsButton(
                     expanded -> Icons.Default.Close
                     else -> Icons.Default.MoreVert
                 }
-                Icon(icon, contentDescription = if (stackEnabled) "More" else "Settings",
+                ToyIcon(icon, contentDescription = if (stackEnabled) "More" else "Settings",
                     tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
@@ -2704,7 +2704,7 @@ fun HubUploadBubble(
     @Composable
     fun IconContent() {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = iconDescription, tint = Babyfur.ink,
+            ToyIcon(icon, contentDescription = iconDescription, tint = Babyfur.ink,
                 modifier = Modifier.size(16.dp))
         }
     }
@@ -3236,7 +3236,7 @@ private fun SettingsGridButtonBody(
     fun ButtonContent() {
         if (iconOnly) {
             Box(Modifier.fillMaxSize().supporterShine(locked), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(16.dp))
+                ToyIcon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(16.dp))
             }
             return
         }
@@ -3250,7 +3250,7 @@ private fun SettingsGridButtonBody(
             // (Shrinks to fit rather than cutting a long label off.)
             OneLineText(label, Color.White, 11f, Modifier.weight(1f, fill = false), FontWeight.Medium, minSp = 7f)
             Spacer(Modifier.width(6.dp))
-            Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(16.dp))
+            ToyIcon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(16.dp))
         }
     }
 
@@ -3363,9 +3363,9 @@ fun AuthorChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (author.displayName == "From Friends") {
-            Icon(Icons.Default.Favorite, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+            ToyIcon(Icons.Default.Favorite, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         } else if (author.displayName == "Liked Posts") {
-            Icon(Icons.Default.Favorite, contentDescription = null, tint = LikeRed, modifier = Modifier.size(16.dp))
+            ToyIcon(Icons.Default.Favorite, contentDescription = null, tint = LikeRed, modifier = Modifier.size(16.dp))
         } else if (author.avatarUrl != null) {
             AsyncImage(model = author.avatarUrl, contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -3417,7 +3417,7 @@ fun FeedChip(name: String, avatarUrl: String?, isSelected: Boolean, liquidGlass:
         } else if (icon != null) {
             // (No picture: an icon in the picture's spot instead, so the
             // label still lines up with the feeds that have one.)
-            Icon(icon, contentDescription = null, tint = Babyfur.ink,
+            ToyIcon(icon, contentDescription = null, tint = Babyfur.ink,
                 modifier = Modifier.size(16.dp).supporterShine(locked))
         }
         // One line, cut short with "…" if long. In a whole-row chip the name
@@ -3430,7 +3430,7 @@ fun FeedChip(name: String, avatarUrl: String?, isSelected: Boolean, liquidGlass:
             modifier = (if (nameFills) Modifier.weight(1f) else Modifier).supporterShine(locked))
         if (endSpace > 0.dp) Spacer(Modifier.width(endSpace))
         // A pinned feed (Bluesky's pinned feeds): a small pin at its right.
-        if (pinned) Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = Color.White.copy(alpha = if (isSelected) 0.9f else 0.6f), modifier = Modifier.size(12.dp))
+        if (pinned) ToyIcon(Icons.Default.PushPin, contentDescription = "Pinned", tint = Color.White.copy(alpha = if (isSelected) 0.9f else 0.6f), modifier = Modifier.size(12.dp))
     }
 }
 
@@ -3832,7 +3832,7 @@ private fun HubFeedRow(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
+            ToyIcon(
                 Icons.Default.Add, contentDescription = "Feed Creator", tint = Babyfur.ink,
                 modifier = Modifier.size(17.dp).supporterShine(!supporter)
             )
@@ -3948,7 +3948,7 @@ internal fun HubDropBubble(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
-        Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
+        ToyIcon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -3964,6 +3964,7 @@ private fun hubDividerLabel(tint: Color): Color = androidx.compose.ui.graphics.l
 @Composable
 internal fun HubRowHeader(label: String, tint: Color, modifier: Modifier = Modifier) {
     val style = RowHeaderStyle.hub
+    if (Babyfur.ON) { Box(modifier) { BabyfurRowTitle(label, 16.dp, 8.dp, null, null) }; return }
     if (!style.divider) Box(modifier) { Column { FeedRowTitle(label, tint, style) } }
     else Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         if (style.align != 0) HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))

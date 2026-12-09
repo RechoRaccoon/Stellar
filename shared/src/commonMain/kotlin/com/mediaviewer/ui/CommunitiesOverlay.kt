@@ -172,7 +172,7 @@ fun CommunitiesOverlay(
                 ProfileBackBubble(liquidGlass, tint, backdrop) { if (channelOpen && !wide) c.closeChannel() else c.close() }
                 val ch = c.channel
                 if (ch != null && !wide) {
-                    Icon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
+                    ToyIcon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
                     Text(ch.name, color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 } else {
@@ -206,7 +206,7 @@ fun CommunitiesOverlay(
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
                             else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
+                                ToyIcon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
                             }
                         }
                     } else {
@@ -248,7 +248,7 @@ private fun CenterNote(text: String?, button: String, liquidGlass: Boolean, tint
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (text != null) Text(text, color = Babyfur.ink, fontSize = 14.sp, textAlign = TextAlign.Center)
-            else Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
+            else ToyIcon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
             Spacer(Modifier.height(14.dp))
             GlassPill(button, liquidGlass, tint, onClick = onClick)
         }
@@ -275,7 +275,7 @@ private fun GlassPill(label: String, liquidGlass: Boolean, tint: Color, busy: Bo
 private fun NoSpaces(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
+            ToyIcon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
             Spacer(Modifier.height(14.dp))
             GlassPill("Join The Raccoon Army", liquidGlass, tint, busy = c.joining) {
                 c.joinFromField(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) { problem ->
@@ -399,7 +399,7 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
                 Modifier.size(46.dp).glassPanel(liquidGlass, tint, shape).clip(shape).clickable { tap(); askForInvite(c, tint) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Join a space", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
+                ToyIcon(Icons.Default.Add, contentDescription = "Join a space", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -480,7 +480,7 @@ private fun ChannelRow(ch: ColibriChannel, selected: Boolean, liquidGlass: Boole
     ) {
         // (Voice channels are listed, but calls happen in Colibri itself.)
         val alpha = if (ch.voice) 0.4f else 1f
-        Icon(if (ch.voice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Tag, contentDescription = null,
+        ToyIcon(if (ch.voice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Tag, contentDescription = null,
             tint = DimGray.copy(alpha = alpha), modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(8.dp))
         Text(ch.name, color = Babyfur.ink.copy(alpha = if (selected) 1f else 0.82f * alpha), fontSize = 14.sp,
@@ -523,7 +523,7 @@ private fun ChannelPane(
     Column(Modifier.fillMaxSize().then(if (listBlur > 0.dp) Modifier.blur(listBlur) else Modifier)) {
         if (showName) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
+                ToyIcon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(ch.name, color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -687,7 +687,7 @@ private fun MessageRow(
                 .clip(CircleShape).background(nameTint.copy(alpha = if (armed > 0) 0.65f else 0.3f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(if (armed == 2) Icons.Default.Edit else Icons.AutoMirrored.Filled.Reply, contentDescription = null,
+            ToyIcon(if (armed == 2) Icons.Default.Edit else Icons.AutoMirrored.Filled.Reply, contentDescription = null,
                 tint = Babyfur.ink, modifier = Modifier.size(17.dp))
         }
     Row(
@@ -1078,7 +1078,7 @@ private fun Composer(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Editing message", color = DimGray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            Icon(Icons.Default.Close, contentDescription = "Cancel", tint = DimGray,
+            ToyIcon(Icons.Default.Close, contentDescription = "Cancel", tint = DimGray,
                 modifier = Modifier.size(18.dp).clickable { tap(); c.editing = null })
         }
         c.replyTo?.let { r ->
@@ -1090,7 +1090,7 @@ private fun Composer(
                     "Replying to ${r.author.displayName.ifBlank { r.author.handle }}",
                     color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-                Icon(Icons.Default.Close, contentDescription = "Cancel", tint = DimGray,
+                ToyIcon(Icons.Default.Close, contentDescription = "Cancel", tint = DimGray,
                     modifier = Modifier.size(18.dp).clickable { tap(); c.replyTo = null })
             }
         }
@@ -1115,7 +1115,7 @@ private fun Composer(
                     @Composable
                     fun Content() {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(iconSize))
+                            ToyIcon(icon, contentDescription = label, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(iconSize))
                         }
                     }
                     if (liquidGlass) LiquidGlassSurface(modifier, shape = CircleShape, tint = tint, backdrop = backdrop) { Content() }
@@ -1215,7 +1215,7 @@ private fun Composer(
                 fun SendContent() {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (c.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
-                        else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+                        else ToyIcon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (liquidGlass) LiquidGlassSurface(sendModifier, shape = CircleShape, tint = tint, backdrop = backdrop) { SendContent() }

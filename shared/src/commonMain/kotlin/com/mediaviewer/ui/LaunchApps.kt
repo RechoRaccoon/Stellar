@@ -145,11 +145,11 @@ internal fun AppBubble(
     val m = modifier.size(size).clip(CircleShape).clickable { tap(); onClick() }
     if (liquidGlass) {
         LiquidGlassSurface(m, shape = CircleShape, tint = tint, contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(size * 0.5f))
+            ToyIcon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(size * 0.5f))
         }
     } else {
         Box(m.background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(size * 0.5f))
+            ToyIcon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(size * 0.5f))
         }
     }
 }
@@ -320,7 +320,7 @@ fun CalculatorPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                         Box(
                             Modifier.size(30.dp).clip(CircleShape).clickable { tap(); LocalData.deleteCalculation(entry.id) },
                             contentAlignment = Alignment.Center
-                        ) { Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(15.dp)) }
+                        ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(15.dp)) }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             Text(entry.expression, color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("= " + entry.result, color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -385,7 +385,7 @@ fun CalculatorPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                             shape = RoundedCornerShape(20.dp), strong = isOp
                         ) {
                             // (Backspace as an icon: not every font has the ⌫ character.)
-                            if (key == "⌫") Icon(
+                            if (key == "⌫") ToyIcon(
                                 Icons.AutoMirrored.Filled.Backspace, contentDescription = "Delete",
                                 tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp)
                             ) else Text(
@@ -839,7 +839,7 @@ private fun EventRow(ev: CalendarEvent, accent: Color) {
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
             if (armed) Text("Really?", color = Babyfur.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            else Icon(Icons.Default.Close, contentDescription = "Delete event", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
+            else ToyIcon(Icons.Default.Close, contentDescription = "Delete event", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
         }
     }
 }

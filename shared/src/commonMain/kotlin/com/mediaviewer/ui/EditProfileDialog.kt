@@ -271,7 +271,7 @@ fun EditProfileDialog(
                                 saved != null -> ProfileBannerVideo(author.did, saved.cid, Modifier.fillMaxSize(), cornerPercent = cornerPercent, fill = !fit)
                             }
                             if (picked == null && saved == null) {
-                                Icon(Icons.Default.Videocam, contentDescription = "Pick a video", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(24.dp))
+                                ToyIcon(Icons.Default.Videocam, contentDescription = "Pick a video", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(24.dp))
                             } else {
                                 // Take the video off.
                                 Box(
@@ -279,7 +279,7 @@ fun EditProfileDialog(
                                         .background(Color.Black.copy(alpha = 0.6f))
                                         .clickable(enabled = !saving) { tap(); onRemove() },
                                     contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Default.Close, contentDescription = "Remove video", tint = Babyfur.ink, modifier = Modifier.size(14.dp)) }
+                                ) { ToyIcon(Icons.Default.Close, contentDescription = "Remove video", tint = Babyfur.ink, modifier = Modifier.size(14.dp)) }
                             }
                         }
                     }
@@ -566,7 +566,7 @@ private fun EditPictureBadge() {
     Box(
         Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center
-    ) { Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Change picture", tint = Babyfur.ink, modifier = Modifier.size(17.dp)) }
+    ) { ToyIcon(Icons.Default.AddPhotoAlternate, contentDescription = "Change picture", tint = Babyfur.ink, modifier = Modifier.size(17.dp)) }
 }
 
 @Composable
