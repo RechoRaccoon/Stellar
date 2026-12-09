@@ -1278,6 +1278,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // spaces, channels (and, wide, the first channel's messages) are in.
         // The page itself appears once the animation covers the screen.
         var communitiesRevealed by remember { mutableStateOf(false) }
+        var communitiesProfile by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(communities.open) {
             if (!communities.open) { communitiesRevealed = false; return@LaunchedEffect }
             if (!com.mediaviewer.util.UiToggles.loadingScreens) { communitiesRevealed = true; return@LaunchedEffect }
@@ -1299,8 +1300,21 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 selfDid = bskyDid,
                 onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
-                onOpenProfile = { did -> communities.close(); viewModel.openProfileFromLink(did) }
+                onOpenProfile = { did -> communitiesProfile = did; viewModel.openProfileFromLink(did) }
             )
+        }
+        // A profile tapped in Communities: Communities stays up while it
+        // loads, and closes only once the profile is behind the loading
+        // animation (or showing, with loading screens off), so the Hub is
+        // never seen in between.
+        LaunchedEffect(communitiesProfile, communities.open) {
+            val did = communitiesProfile ?: return@LaunchedEffect
+            if (!communities.open) { communitiesProfile = null; return@LaunchedEffect }
+            val shown = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                androidx.compose.runtime.snapshotFlow { did in revealedProfileDids }.first { it }
+            }
+            if (shown != null) communities.close()
+            communitiesProfile = null
         }
 
         // The Hub's Inbox: Bluesky notifications (likes, follows, replies…).
