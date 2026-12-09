@@ -471,7 +471,7 @@ fun CommentsSheet(
                                         onOpenMedia = { i -> onOpenMedia?.invoke(parent.media, i) ?: run { viewerMedia = parent.media to i } },
                                         onLongPress = if (isOwn(parent)) ({ commentToDelete = parent }) else null
                                     )
-                                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp,
+                                    HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp,
                                         modifier = Modifier.padding(vertical = 4.dp))
                                 }
                             }
@@ -483,7 +483,7 @@ fun CommentsSheet(
                                 parent == null && commentsLoading && displayedComments.isEmpty() -> {}
                                 displayedComments.isEmpty() -> item(key = "empty") {
                                     Box(Modifier.fillParentMaxWidth().fillParentMaxHeight(0.8f), contentAlignment = Alignment.Center) {
-                                        Text("no comments", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+                                        Text("no comments", color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 14.sp)
                                     }
                                 }
                                 else -> items(displayedComments, key = { it.id }) { comment ->
@@ -532,11 +532,11 @@ fun CommentsSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Replying to @${target.authorHandle}", color = Color.White, fontSize = 11.sp,
+                                "Replying to @${target.authorHandle}", color = Babyfur.ink, fontSize = 11.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                             )
                             Icon(
-                                Icons.Default.Close, contentDescription = "Cancel reply", tint = Color.White,
+                                Icons.Default.Close, contentDescription = "Cancel reply", tint = Babyfur.ink,
                                 modifier = Modifier.size(16.dp).clickable {
                                     tap()
                                     replyTarget = null
@@ -591,7 +591,7 @@ fun CommentsSheet(
                             @Composable
                             fun MediaContent() {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Image, contentDescription = "Add media", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.Image, contentDescription = "Add media", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                                 }
                             }
                             if (liquidGlass) {
@@ -607,7 +607,7 @@ fun CommentsSheet(
                             @Composable
                             fun EmojiContent() {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                                 }
                             }
                             if (liquidGlass) {
@@ -622,7 +622,7 @@ fun CommentsSheet(
                                 Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                                     Text(
                                         com.mediaviewer.util.VideoUpload.label.ifBlank { "Uploading…" },
-                                        color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1
+                                        color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1
                                     )
                                 }
                             } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
@@ -673,7 +673,7 @@ fun CommentsSheet(
                                     value = field, onValueChange = { field = it; commentText = it.text },
                                     visualTransformation = transformation,
                                     singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily),
+                                    textStyle = androidx.compose.ui.text.TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily),
                                     cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
                                     onTextLayout = { fieldLayout = it },
                                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -732,7 +732,7 @@ fun CommentsSheet(
                                     val placeholder = if (replyTarget != null) "Reply…" else "Add a comment…"
                                     var placeholderSize by remember(placeholder) { mutableStateOf(14f) }
                                     Text(
-                                        placeholder, color = Color.White, fontSize = placeholderSize.sp,
+                                        placeholder, color = Babyfur.ink, fontSize = placeholderSize.sp,
                                         maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                                         onTextLayout = { result ->
                                             if (result.didOverflowWidth && placeholderSize > 6f) {
@@ -754,7 +754,7 @@ fun CommentsSheet(
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Default.Send, contentDescription = "Send",
-                                    tint = Color.White,
+                                    tint = Babyfur.ink,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -902,7 +902,7 @@ internal fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRem
         AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         if (motion) {
             Icon(
-                Icons.Default.PlayArrow, contentDescription = null, tint = Color.White,
+                Icons.Default.PlayArrow, contentDescription = null, tint = Babyfur.ink,
                 modifier = Modifier.align(Alignment.Center).size(22.dp)
             )
         }
@@ -911,7 +911,7 @@ internal fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRem
                 .background(Color.Black.copy(alpha = 0.6f)).clickable { tap(); onRemove() },
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(12.dp))
+            Icon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -929,9 +929,9 @@ private fun AddTagRow(liquidGlass: Boolean, dominantColor: Color, backdrop: Glas
         .clickable { tap(); onClick() }
     val label: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Add, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Add Tag", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Add Tag", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     if (liquidGlass) {
@@ -970,7 +970,7 @@ private fun TagRow(
         )
     val label: @Composable () -> Unit = {
         Text(
-            tag.replace('_', ' '), color = Color.White, fontSize = 13.sp,
+            tag.replace('_', ' '), color = Babyfur.ink, fontSize = 13.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 14.dp)
@@ -1035,17 +1035,17 @@ private fun CommentRow(
             // onto a second line and break the row's height.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = toProfile) {
                 Text(
-                    comment.authorDisplayName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                    comment.authorDisplayName, color = Babyfur.ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Text(
-                    "@${comment.authorHandle}", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
+                    "@${comment.authorHandle}", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(Modifier.height(2.dp))
-            if (comment.body.isNotBlank()) DmMessageText(comment.body, comment.facets, color = Color.White.copy(0.88f), fontSize = 13.sp, lineHeight = 17.sp)
+            if (comment.body.isNotBlank()) DmMessageText(comment.body, comment.facets, color = Babyfur.ink.copy(0.88f), fontSize = 13.sp, lineHeight = 17.sp)
             if (comment.media.isNotEmpty()) CommentMediaBlock(comment.media, dominantColor, onOpen = onOpenMedia, onLongPress = onLongPress)
             Spacer(Modifier.height(4.dp))
 
@@ -1064,24 +1064,24 @@ private fun CommentRow(
                         modifier = Modifier.size(14.dp).clickable { tap(); onLike(comment) }
                     )
                     if (comment.replyCount > 0) {
-                        Text("replies: ${comment.replyCount}", color = Color.White, fontSize = 11.sp)
+                        Text("replies: ${comment.replyCount}", color = Babyfur.ink, fontSize = 11.sp)
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "Reply", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        "Reply", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.clickable { tap(); onReplyToComment(comment) }
                     )
                 } else {
                     Icon(Icons.Default.ArrowUpward, contentDescription = "Upvote",
                         tint = if (comment.e621UserVote == 1) VoteGreen else Color.White,
                         modifier = Modifier.size(14.dp).clickable { tap(); onVote(comment, 1) })
-                    Text(comment.likeCount.toString(), color = Color.White, fontSize = 11.sp)
+                    Text(comment.likeCount.toString(), color = Babyfur.ink, fontSize = 11.sp)
                     Icon(Icons.Default.ArrowDownward, contentDescription = "Downvote",
                         tint = if (comment.e621UserVote == -1) VoteRed else Color.White,
                         modifier = Modifier.size(14.dp).clickable { tap(); onVote(comment, -1) })
                     if (comment.replyCount > 0) {
                         Spacer(Modifier.width(4.dp))
-                        Text("replies: ${comment.replyCount}", color = Color.White, fontSize = 11.sp)
+                        Text("replies: ${comment.replyCount}", color = Babyfur.ink, fontSize = 11.sp)
                     }
                 }
             }
@@ -1124,7 +1124,7 @@ private fun ThreadParentHeader(
         @Composable
         fun BackIconContent() {
             Box(Modifier.fillMaxSize().clickable(onClick = { tap(); onBack() }), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
             }
         }
         if (liquidGlass) {
@@ -1151,12 +1151,12 @@ private fun ThreadParentHeader(
                 }
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = toProfile) {
-                        Text(parent.authorDisplayName, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                        Text(parent.authorDisplayName, color = Babyfur.ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Text("@${parent.authorHandle}", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("@${parent.authorHandle}", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.height(3.dp))
-                    if (parent.body.isNotBlank()) DmMessageText(parent.body, parent.facets, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp)
+                    if (parent.body.isNotBlank()) DmMessageText(parent.body, parent.facets, color = Babyfur.ink, fontSize = 13.sp, lineHeight = 17.sp)
                     if (parent.media.isNotEmpty()) CommentMediaBlock(parent.media, dominantColor, onOpen = onOpenMedia, onLongPress = onLongPress)
                 }
             }

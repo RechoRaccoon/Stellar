@@ -158,7 +158,7 @@ private fun PlayBadge(tint: Color, modifier: Modifier = Modifier) {
             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(26.dp))
+        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Babyfur.ink, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -167,7 +167,7 @@ private fun BoxScope.CornerLabel(text: String) {
     Box(
         Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(6.dp))
             .background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 1.dp)
-    ) { Text(text, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text, color = Babyfur.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
 }
 
 /**
@@ -252,7 +252,7 @@ fun CommentMediaViewer(
             @Composable
             fun X() {
                 Box(Modifier.fillMaxSize().clickable { tap(); onClose() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                 }
             }
             if (liquidGlass) LiquidGlassSurface(m, shape = CircleShape, tint = pageTint, backdrop = ownBackdrop) { X() }

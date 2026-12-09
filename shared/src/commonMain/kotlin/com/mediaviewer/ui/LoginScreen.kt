@@ -333,7 +333,7 @@ fun LoginScreen(
                             noAutoCorrect = true,
                             trailing = {
                                 Text(
-                                    NEW_HANDLE_SUFFIX, color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp, maxLines = 1,
+                                    NEW_HANDLE_SUFFIX, color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 14.sp, maxLines = 1,
                                     modifier = Modifier.padding(end = 10.dp)
                                 )
                             }
@@ -397,7 +397,7 @@ fun LoginScreen(
                                 .background(Color.Black).border(1.dp, LoginPink.copy(alpha = 0.6f), RoundedCornerShape(24.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (done || working || gateCode != null) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                            if (done || working || gateCode != null) CircularProgressIndicator(Modifier.size(24.dp), color = Babyfur.ink, strokeWidth = 2.dp)
                             else PlatformBrowserView(browser, Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.height(12.dp))
@@ -405,7 +405,7 @@ fun LoginScreen(
                     }
                     LoginStep.EMAIL -> {
                         Text(
-                            newEmail.trim(), color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            newEmail.trim(), color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(14.dp))
@@ -460,7 +460,7 @@ fun LoginScreen(
                     .clickable { tap(); onClose() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -493,7 +493,7 @@ private fun LoginLanguagePicker() {
             Icon(Icons.Default.Language, contentDescription = "Language", tint = LoginPink, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             // (A language's own name is never translated.)
-            androidx.compose.material3.Text(current.nativeName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            androidx.compose.material3.Text(current.nativeName, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
         }
         DropdownMenu(
@@ -622,9 +622,9 @@ private fun LoginButton(label: String, enabled: Boolean, busy: Boolean, outlined
             .clickable(enabled = enabled && !busy, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Babyfur.ink, strokeWidth = 2.dp)
         else Text(
-            label, color = Color.White.copy(alpha = if (enabled) 1f else 0.6f), fontSize = 15.sp,
+            label, color = Babyfur.ink.copy(alpha = if (enabled) 1f else 0.6f), fontSize = 15.sp,
             fontWeight = if (outlined) FontWeight.SemiBold else FontWeight.Bold
         )
     }
@@ -657,7 +657,7 @@ private fun LoginField(
     BasicTextField(
         value = value, onValueChange = onValueChange, singleLine = true,
         interactionSource = interaction,
-        textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 14.sp),
+        textStyle = LocalTextStyle.current.copy(color = Babyfur.ink, fontSize = 14.sp),
         cursorBrush = SolidColor(LoginPink),
         visualTransformation = if (password) PasswordVisualTransformation() else visualTransformation,
         keyboardOptions = if (noAutoCorrect) KeyboardOptions(
@@ -682,7 +682,7 @@ private fun LoginField(
                 else Icon(icon, contentDescription = null, tint = if (focused) LoginPink else Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1)
+                    if (value.isEmpty()) Text(placeholder, color = Babyfur.ink.copy(alpha = 0.4f), fontSize = 14.sp, maxLines = 1)
                     inner()
                 }
                 if (trailing != null) trailing()

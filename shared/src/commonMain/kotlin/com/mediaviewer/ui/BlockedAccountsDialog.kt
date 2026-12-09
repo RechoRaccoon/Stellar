@@ -115,10 +115,10 @@ fun BlockedAccountsDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
                         "Blocked Accounts",
-                        color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.size(38.dp))
@@ -138,7 +138,7 @@ fun BlockedAccountsDialog(
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     when {
                         loading && accounts.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                            CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                         }
                         shown.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                             Text(
@@ -176,7 +176,7 @@ internal fun BlockedSearchField(value: String, tint: Color, placeholder: String 
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+            val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = true,
                 textStyle = fieldStyle,
@@ -202,7 +202,7 @@ internal fun BlockedAvatar(author: AuthorInfo, size: Dp) {
         if (author.avatarUrl != null) AsyncImage(
             model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().clip(AvatarShape)
-        ) else Text(author.displayName.take(1).uppercase(), color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
+        ) else Text(author.displayName.take(1).uppercase(), color = Babyfur.ink, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -215,7 +215,7 @@ private fun BlockedRow(author: AuthorInfo, tint: Color, busy: Boolean, onUnblock
     ) {
         BlockedAvatar(author, 34.dp)
         Column(Modifier.weight(1f)) {
-            Text(author.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(author.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("@${author.handle}", color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
@@ -229,7 +229,7 @@ private fun BlockedRow(author: AuthorInfo, tint: Color, busy: Boolean, onUnblock
             // "Unblock" laid out invisibly keeps the button's width steady
             // while the spinner shows.
             Text("Unblock", color = if (busy) Color.Transparent else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 1.5.dp)
+            if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
         }
     }
 }

@@ -145,7 +145,7 @@ fun ProfileQrScreen(
                         }
                     }
                 } else {
-                    Text("Couldn't make a QR code for this profile", color = Color.White.copy(0.7f), fontSize = 13.sp)
+                    Text("Couldn't make a QR code for this profile", color = Babyfur.ink.copy(0.7f), fontSize = 13.sp)
                 }
             }
             Column(
@@ -154,7 +154,7 @@ fun ProfileQrScreen(
             ) {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 18.sp,
+                    author.displayName.ifBlank { author.handle }, color = Babyfur.ink, fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp)
                 )

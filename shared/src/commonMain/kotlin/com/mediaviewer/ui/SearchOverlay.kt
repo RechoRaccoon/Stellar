@@ -449,7 +449,7 @@ fun SearchOverlay(
                 @Composable
                 fun SearchCircleContent() {
                     Box(Modifier.fillMaxSize().clickable { searchTap(); submitSearch() }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Search, contentDescription = "Search", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (liquidGlass) {
@@ -546,7 +546,7 @@ fun SearchOverlay(
                         } else if (state.loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                                    CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                                     taggedStatsProgress?.let { (done, total) ->
                                         Spacer(Modifier.height(10.dp))
                                         Text("Sorting your tagged posts… $done/$total", color = DimGray, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -588,7 +588,7 @@ fun SearchOverlay(
                     // (Only for the first search: while typing on, the last
                     // results stay up until the new ones are in.)
                     state.loading && !state.hasSearched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                        CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                     }
                     // People tab before searching: the accounts you searched
                     // for and opened recently.
@@ -792,9 +792,9 @@ fun SearchOverlay(
             // dividers.
             // Main tabs — the same big pills as a profile's tab row, framed
             // by the same thin dividers.
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+            HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
             TabsBlock()
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+            HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
             KindTabs()
             Results(Modifier.weight(1f).fillMaxWidth())
             }
@@ -838,7 +838,7 @@ fun SearchOverlay(
                     ) {
                         Icon(
                             if (sortOpen) Icons.Default.Close else Icons.Filled.SwapVert,
-                            contentDescription = if (sortOpen) "Close" else "Sort", tint = Color.White, modifier = Modifier.size(20.dp)
+                            contentDescription = if (sortOpen) "Close" else "Sort", tint = Babyfur.ink, modifier = Modifier.size(20.dp)
                         )
                     }
                 })
@@ -907,7 +907,7 @@ fun SearchOverlay(
             ) {
                 Column(Modifier.fillMaxWidth()) {
                     tagSuggestions.forEachIndexed { index, suggestion ->
-                        if (index > 0) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                        if (index > 0) HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
                         val account = tagSuggestionAccounts[suggestion]
                         if (account != null) {
                             // An account: its picture, name and handle.
@@ -924,7 +924,7 @@ fun SearchOverlay(
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     if (account.displayName.isNotBlank()) Text(
-                                        account.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                        account.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                     )
                                     Text(
@@ -934,7 +934,7 @@ fun SearchOverlay(
                                 }
                             }
                         } else Text(
-                            suggestion, color = Color.White, fontSize = 14.sp,
+                            suggestion, color = Babyfur.ink, fontSize = 14.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onTagSuggestionSelected(suggestion) }
@@ -1079,9 +1079,9 @@ private fun TrendingSearchesList(
                     fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp)
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(topic.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(topic.title, color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (topic.detail.isNotBlank()) Text(
-                        topic.detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = if (sideways) 1 else 2, overflow = TextOverflow.Ellipsis
+                        topic.detail, color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = if (sideways) 1 else 2, overflow = TextOverflow.Ellipsis
                     )
                 }
                 Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
@@ -1097,7 +1097,7 @@ private fun TrendingSearchesList(
     ) {
         item(key = "trending_header") {
             Text(
-                "Trending Searches", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                "Trending Searches", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 4.dp)
             )
         }
@@ -1173,7 +1173,7 @@ private fun SearchPostCell(item: MediaItem, onClick: () -> Unit) {
             // The uploader's own color, dimmed, behind their text.
             val authorTint = if (item.author.did.isNotBlank()) rememberAuthorProfileTint(item.author.did, item.author.avatarUrl) else Color.Black
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.lerp(OffBlack, authorTint, 0.35f)).padding(6.dp), contentAlignment = Alignment.Center) {
-                Text(item.text, color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                Text(item.text, color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
             }
         } else {
             AsyncImage(
@@ -1224,18 +1224,18 @@ private fun AccountResultRow(
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("@${author.handle}", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(author.displayName.ifBlank { author.handle }, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("@${author.handle}", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // (Always a third line, empty without a bio, so every bubble
                 // in the People grid is the same height and the rows line up.)
                 if (bioLine) Text(
                     description?.replace('\n', ' ')?.takeIf { it.isNotBlank() } ?: " ",
-                    color = Color.White.copy(0.78f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
+                    color = Babyfur.ink.copy(0.78f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp)
                 )
             }
             if (isFollowing) {
                 Text(
-                    "Following", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    "Following", color = Babyfur.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.28f))
                         .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1246,7 +1246,7 @@ private fun AccountResultRow(
                     Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
                         .clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Color.White, modifier = Modifier.size(15.dp)) }
+                ) { Icon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Babyfur.ink, modifier = Modifier.size(15.dp)) }
             }
         }
     }
@@ -1276,7 +1276,7 @@ private fun SearchSectionHeader(title: String, accent: Color, tap: () -> Unit, s
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         // (The sub takes all the leftover width itself: with a weighted
         // Spacer beside it too, the two split the leftover, the sub's
         // unfilled half is never handed over, and "See all" ends up
@@ -1411,7 +1411,7 @@ private fun RecentSearchesPage(
                             ) {
                                 Icon(Icons.Default.History, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(10.dp))
-                                Text(q, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(q, color = Babyfur.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Box(
                                     Modifier.size(30.dp).clip(CircleShape).clickable { tap(); com.mediaviewer.util.RecentAccountSearches.removeQuery(q) },
                                     contentAlignment = Alignment.Center
@@ -1450,7 +1450,7 @@ private fun RecentAccountSearchesList(liquidGlass: Boolean, backdrop: GlassBackd
     ) {
         item(key = "recent_header") {
             Text(
-                "Recent Searches", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                "Recent Searches", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 4.dp)
             )
         }
@@ -1514,12 +1514,12 @@ private fun SearchCloseBubble(liquidGlass: Boolean, tint: Color = NeutralGlassTi
     if (liquidGlass) {
         LiquidGlassSurface(modifier = Modifier.size(30.dp).clickable(onClick = { tap(); onClick() }), shape = shape, tint = tint, backdrop = backdrop) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
     } else {
         Box(Modifier.size(30.dp).clip(shape).background(Color.White.copy(0.14f)).clickable(onClick = { tap(); onClick() }), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1535,7 +1535,7 @@ private fun BasicTextFieldWithPlaceholder(
     var boxWidth by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxWidth().onSizeChanged { boxWidth = it.width }) {
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Babyfur.ink, fontSize = 13.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
         BasicTextField(
             value = value, onValueChange = onValueChange,
             singleLine = true,
@@ -1615,12 +1615,12 @@ private fun SearchAllResults(
                             modifier = Modifier.fillMaxSize()
                         )
                         if (item.isVideo) Icon(
-                            Icons.Default.PlayArrow, contentDescription = null, tint = Color.White,
+                            Icons.Default.PlayArrow, contentDescription = null, tint = Babyfur.ink,
                             modifier = Modifier.align(Alignment.Center).size(26.dp)
                         )
                     } else {
                         DmMessageText(
-                            item.text, item.facets, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, lineHeight = 16.sp,
+                            item.text, item.facets, color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 12.sp, lineHeight = 16.sp,
                             maxLines = 7, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.padding(10.dp)
                         )

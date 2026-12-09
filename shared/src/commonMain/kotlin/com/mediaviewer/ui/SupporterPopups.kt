@@ -115,7 +115,7 @@ fun EditHistoryPopup(item: MediaItem, liquidGlass: Boolean, tint: Color, backdro
             }
             if (versions.isEmpty()) Text(
                 "This post was edited, but its earlier versions aren't available.",
-                color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, textAlign = TextAlign.Center,
+                color = Babyfur.ink.copy(alpha = 0.65f), fontSize = 12.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
             )
         }
@@ -137,15 +137,15 @@ private fun VersionCard(
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             if (sub.isNotBlank()) {
                 Spacer(Modifier.width(8.dp))
-                Text(sub, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            text.ifBlank { "(no text)" }, color = Color.White.copy(alpha = if (current) 0.96f else 0.82f),
+            text.ifBlank { "(no text)" }, color = Babyfur.ink.copy(alpha = if (current) 0.96f else 0.82f),
             fontSize = 14.sp, lineHeight = 19.sp
         )
         // That version's pictures, in order.
@@ -272,15 +272,15 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     ) { Icon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Bookmarks", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Default Atmosphere Folder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                        Text("Bookmarks", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Default Atmosphere Folder", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp)
                     }
                     Box(
                         Modifier.size(26.dp).clip(CircleShape)
                             .background(if (on) lerp(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = if (on) "In Bookmarks" else "Add", tint = Color.White, modifier = Modifier.size(15.dp))
+                        Icon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = if (on) "In Bookmarks" else "Add", tint = Babyfur.ink, modifier = Modifier.size(15.dp))
                     }
                 }
             }
@@ -300,7 +300,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                folder.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                folder.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                             )
                             // Private (the lock) or public (the world), right after its name.
@@ -312,7 +312,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                         }
                         Text(
                             "${folder.posts.size} post${if (folder.posts.size == 1) "" else "s"}",
-                            color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp
+                            color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp
                         )
                     }
                     Box(
@@ -322,7 +322,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     ) {
                         Icon(
                             if (inFolder) Icons.Default.Check else Icons.Default.Add, contentDescription = if (inFolder) "In folder" else "Add",
-                            tint = Color.White, modifier = Modifier.size(15.dp)
+                            tint = Babyfur.ink, modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -438,7 +438,7 @@ fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: Gla
                             }
                         },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove custom cover", tint = Color.White, modifier = Modifier.size(12.dp)) }
+                ) { Icon(Icons.Default.Close, contentDescription = "Remove custom cover", tint = Babyfur.ink, modifier = Modifier.size(12.dp)) }
             }
             Spacer(Modifier.width(8.dp))
             LocalTextField(name, { name = it.take(60) }, "Folder name", tint, Modifier.weight(1f), capitalization = KeyboardCapitalization.Words)
@@ -468,7 +468,7 @@ fun ProfileNotePopup(author: AuthorInfo, liquidGlass: Boolean, tint: Color, back
     LocalPopup(title = "Profile Note", liquidGlass = liquidGlass, tint = tint, onClose = onClose, backdrop = backdrop) {
         Text(
             "Only you can see this (it syncs to your other devices encrypted).",
-            color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, textAlign = TextAlign.Center,
+            color = Babyfur.ink.copy(alpha = 0.65f), fontSize = 12.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
         )
         Box(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -582,8 +582,8 @@ fun FeedBuilderPopup(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(heading, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (sub != null) Text(sub, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 14.sp)
+            Text(heading, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (sub != null) Text(sub, color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 14.sp)
             content()
         }
     }
@@ -626,7 +626,7 @@ fun FeedBuilderPopup(
                             color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(62.dp)
                         )
                         Text(
-                            src.label.ifBlank { src.value }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            src.label.ifBlank { src.value }, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
                         Box(
@@ -645,7 +645,7 @@ fun FeedBuilderPopup(
                 }
                 when (adding) {
                     "lists" -> {
-                        if (myLists.isEmpty()) Text("You don't have any lists yet.", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                        if (myLists.isEmpty()) Text("You don't have any lists yet.", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp)
                         myLists.forEach { list ->
                             val added = sources.any { it.kind == "list" && it.value == list.uri }
                             PickRow(list.name, added, tint) {
@@ -658,7 +658,7 @@ fun FeedBuilderPopup(
                         val folders = LocalData.bookmarkFolders.filter { !onlyPublicFolders || it.public }
                         if (folders.isEmpty()) Text(
                             if (onlyPublicFolders) "No public folders yet" else "No folders yet",
-                            color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
+                            color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp
                         )
                         folders.forEach { f ->
                             // A public one is added by its public address, so
@@ -739,7 +739,7 @@ fun FeedBuilderPopup(
                     ).forEach { (id, label) -> LocalChip(label, style == id, tint, { style = id }) }
                 }
                 if (style != "avatars") Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Rows", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
+                    Text("Rows", color = Babyfur.ink.copy(alpha = 0.75f), fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
                     (1..3).forEach { n -> LocalChip("$n", rowCount == n, tint, { rowCount = n }) }
                 }
             }
@@ -789,7 +789,7 @@ private fun PickRow(label: String, added: Boolean, tint: Color, icon: androidx.c
             Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(label, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Icon(
             if (added) Icons.Default.Check else Icons.Default.Add, contentDescription = null,
             tint = Color.White.copy(alpha = if (added) 1f else 0.6f), modifier = Modifier.size(16.dp)
@@ -800,7 +800,7 @@ private fun PickRow(label: String, added: Boolean, tint: Color, icon: androidx.c
 @Composable
 private fun BuilderLabel(text: String) {
     Text(
-        text, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        text, color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 4.dp)
     )
 }
@@ -820,7 +820,7 @@ fun FolderPrivacyToggle(public: Boolean, tint: Color, modifier: Modifier = Modif
         Icon(
             if (public) Icons.Default.Public else Icons.Default.Lock,
             contentDescription = if (public) "Public" else "Private",
-            tint = Color.White, modifier = Modifier.size(18.dp)
+            tint = Babyfur.ink, modifier = Modifier.size(18.dp)
         )
     }
 }
@@ -830,7 +830,7 @@ fun FolderPrivacyToggle(public: Boolean, tint: Color, modifier: Modifier = Modif
 @Composable
 fun FolderLayoutChoice(layout: String, onPick: (String) -> Unit) {
     val options = listOf("grid", "vertical", "horizontal")
-    Text("Folder Layout", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+    Text("Folder Layout", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
     ConnectedChoice(
         options = listOf(ChoiceOption("Grid"), ChoiceOption("Vertical"), ChoiceOption("Horizontal")),
         selected = options.indexOf(layout).coerceAtLeast(0),
@@ -919,7 +919,7 @@ private fun AccountGuessField(
         contentAlignment = Alignment.CenterStart
     ) {
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
         androidx.compose.foundation.text.BasicTextField(
             value = field, onValueChange = { field = it; onValueChange(it.text) },
             singleLine = true, visualTransformation = transformation,
@@ -932,6 +932,6 @@ private fun AccountGuessField(
                     e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Tab && ghost != null && accept()
                 })
         )
-        if (value.isEmpty()) Text("Name or handle", color = Color.White.copy(alpha = 0.45f), fontSize = 14.sp, maxLines = 1)
+        if (value.isEmpty()) Text("Name or handle", color = Babyfur.ink.copy(alpha = 0.45f), fontSize = 14.sp, maxLines = 1)
     }
 }

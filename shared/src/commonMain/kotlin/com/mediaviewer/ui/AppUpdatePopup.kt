@@ -60,8 +60,8 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("Update Available", color = lerp(tint, Color.White, 0.5f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(release.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("You have v${com.mediaviewer.AppVersion.NAME}", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+            Text(release.title, color = Babyfur.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("You have v${com.mediaviewer.AppVersion.NAME}", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp)
             if (release.notes.isNotBlank()) {
                 // GitHub's Markdown, shown plainly.
                 val notes = remember(release.notes) {
@@ -73,10 +73,10 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
                 Box(
                     Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.06f)).verticalScroll(rememberScrollState()).padding(12.dp)
-                ) { Text(notes, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp) }
+                ) { Text(notes, color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp) }
             }
             if (progress != null) {
-                Text("Downloading…", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text("Downloading…", color = Babyfur.ink.copy(alpha = 0.8f), fontSize = 12.sp)
                 if (progress < 0f) LinearProgressIndicator(Modifier.fillMaxWidth(), color = lerp(tint, Color.White, 0.3f), trackColor = Color.White.copy(alpha = 0.12f))
                 else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = lerp(tint, Color.White, 0.3f), trackColor = Color.White.copy(alpha = 0.12f))
             }
@@ -90,7 +90,7 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
                             .then(if (filled) Modifier.background(lerp(tint, Color.Black, 0.12f)) else Modifier.border(1.dp, tint.copy(0.6f), shape))
                             .clickable(enabled = !busy) { tap(); onClick() },
                         contentAlignment = Alignment.Center
-                    ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (filled) FontWeight.Bold else FontWeight.SemiBold) }
+                    ) { Text(label, color = Babyfur.ink, fontSize = 13.sp, fontWeight = if (filled) FontWeight.Bold else FontWeight.SemiBold) }
                 }
                 Button("Skip", false, Modifier.weight(1f)) { AppUpdates.skip(release) }
                 Button("Later", false, Modifier.weight(1f)) { AppUpdates.later() }

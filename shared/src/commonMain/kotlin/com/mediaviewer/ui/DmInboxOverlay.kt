@@ -213,13 +213,13 @@ fun DmInboxOverlay(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = if (t != null) "Back" else "Close",
-                        tint = Color.White, modifier = Modifier.size(17.dp)
+                        tint = Babyfur.ink, modifier = Modifier.size(17.dp)
                     )
                 }
                 if (t != null && t.convo.isGroup) {
                     DmConvoAvatar(t.convo, 30.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(t.convo.member.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        Text(t.convo.member.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // Bluesky's own member count (you included); the
                         // lists are only a fallback, and `members` already
@@ -235,7 +235,7 @@ fun DmInboxOverlay(
                             modifier = Modifier.size(28.dp).clip(AvatarShape).clickable { tap(); onTapAuthor(t.convo.member) })
                     }
                     Column(Modifier.weight(1f).clickable { tap(); onTapAuthor(t.convo.member) }) {
-                        Text(t.convo.member.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        Text(t.convo.member.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("@${t.convo.member.handle}", color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -248,13 +248,13 @@ fun DmInboxOverlay(
                             .clickable { tap(); onNewGroupWith(t.convo.member) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.GroupAdd, contentDescription = "New group with ${t.convo.member.displayName}", tint = Color.White, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Default.GroupAdd, contentDescription = "New group with ${t.convo.member.displayName}", tint = Babyfur.ink, modifier = Modifier.size(17.dp))
                     }
                 } else {
                     // Item 12: there was a second, redundant Close button here on
                     // the right — the one at the far left already closes the inbox.
                     Text(
-                        "Direct Messages", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light,
+                        "Direct Messages", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.Light,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f)
                     )
                     // Balances the back button so the title sits dead centre.
@@ -295,7 +295,7 @@ fun DmInboxOverlay(
                         .size(60.dp)
                     val fabContent: @Composable () -> Unit = {
                         Box(Modifier.fillMaxSize().clickable { tap(); onNewChat() }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Add, contentDescription = "New chat", tint = Color.White, modifier = Modifier.size(30.dp))
+                            Icon(Icons.Default.Add, contentDescription = "New chat", tint = Babyfur.ink, modifier = Modifier.size(30.dp))
                         }
                     }
                     if (liquidGlass) {
@@ -318,14 +318,14 @@ fun DmInboxOverlay(
         if (!twoPane) {
             Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
                 Header(thread, headerTint) { if (thread != null) onCloseThread() else onClose() }
-                HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+                HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp)
                 if (thread == null) PickerPane() else ThreadPane(thread)
             }
         } else {
             Row(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
                 Column(Modifier.width(rememberSideListWidth()).fillMaxHeight().sideListScaled()) {
                     Header(null, profileTint) { onClose() }
-                    HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+                    HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp)
                     PickerPane()
                 }
                 Box(Modifier.fillMaxHeight().width(0.5.dp).background(Color.White.copy(0.10f)))
@@ -335,7 +335,7 @@ fun DmInboxOverlay(
                         // (No back button here: the chat list's, top left,
                         // is right beside it.)
                         Header(thread, theirTint, showBack = false) { onCloseThread() }
-                        HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+                        HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp)
                         ThreadPane(thread)
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -372,7 +372,7 @@ private fun DmConversationPicker(
         when {
             loading && withHistory.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
             }
             withHistory.isEmpty() -> {
@@ -443,7 +443,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    convo.member.displayName, color = Color.White, fontSize = 14.sp,
+                    convo.member.displayName, color = Babyfur.ink, fontSize = 14.sp,
                     fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                 )
@@ -473,7 +473,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "(${if (unread > 99) "99+" else unread}) unread",
-                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        color = Babyfur.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         modifier = Modifier.clip(RoundedCornerShape(9.dp))
                             .background(androidx.compose.ui.graphics.lerp(rowTint, Color.Black, 0.15f).copy(alpha = 0.85f))
                             .border(1.dp, androidx.compose.ui.graphics.lerp(rowTint, Color.White, 0.45f).copy(alpha = 0.8f), RoundedCornerShape(9.dp))
@@ -722,7 +722,7 @@ private fun DmThreadView(
         ) {
             when {
                 thread.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
                 thread.messages.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("No messages yet", color = DimGray, fontSize = 13.sp)
@@ -832,7 +832,7 @@ private fun DmThreadView(
                                     if (sender.avatarUrl != null) AsyncImage(
                                         model = sender.avatarUrl, contentDescription = displayNameOf(sender),
                                         contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                                    ) else Text(displayNameOf(sender).take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    ) else Text(displayNameOf(sender).take(1).uppercase(), color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             DmBubble(
@@ -865,7 +865,7 @@ private fun DmThreadView(
                                 .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                            CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                         }
                     }
                 }
@@ -949,7 +949,7 @@ private fun DmThreadView(
             fun EmojiButtonContent() {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     // (A star: custom emoji.)
-                    androidx.compose.material3.Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(22.dp))
+                    androidx.compose.material3.Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
                 }
             }
             if (liquidGlass) {
@@ -975,7 +975,7 @@ private fun DmThreadView(
                     // so they line up on every row.)
                     Box(Modifier.fillMaxWidth()) {
                         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                        val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                        val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                         BasicTextField(
                             value = field, onValueChange = { field = it },
                             textStyle = fieldStyle,
@@ -1010,8 +1010,8 @@ private fun DmThreadView(
             @Composable
             fun SendButtonContent() {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (thread.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
-                    else Icon(Icons.Default.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
+                    if (thread.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
+                    else Icon(Icons.Default.Send, contentDescription = "Send", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                 }
             }
             val sendModifier = Modifier.size(46.dp).clickable(enabled = text.isNotBlank() && !thread.sending) {
@@ -1172,7 +1172,7 @@ private fun ReplyPreviewBar(
                 Text("Replying to $name", color = accent.copy(alpha = 1f).let { androidx.compose.ui.graphics.lerp(it, Color.White, 0.45f) },
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (rawText != null) DmMessageText(rawText, rawFacets, Color.White.copy(0.75f), 12.sp, 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                else Text(snippet, color = Color.White.copy(0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else Text(snippet, color = Babyfur.ink.copy(0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onCancel), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Close, contentDescription = "Cancel reply", tint = Color.White.copy(0.8f), modifier = Modifier.size(16.dp))
@@ -1263,7 +1263,7 @@ private fun DmBubble(
                     .clip(CircleShape).background(tint.copy(alpha = if (armed) 0.65f else 0.3f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(17.dp))
             }
         }
     // Pinch-to-zoom size (see DmThreadView), and a message that's only
@@ -1327,13 +1327,13 @@ private fun DmBubble(
                         if (quoted.isDeleted) {
                             Text(
                                 "Deleted message",
-                                color = Color.White.copy(0.7f), fontSize = 12.sp, lineHeight = 15.sp,
+                                color = Babyfur.ink.copy(0.7f), fontSize = 12.sp, lineHeight = 15.sp,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis
                             )
                         } else if (quoted.readableText.isBlank()) {
                             Text(
                                 "Shared a post",
-                                color = Color.White.copy(0.7f), fontSize = 12.sp, lineHeight = 15.sp,
+                                color = Babyfur.ink.copy(0.7f), fontSize = 12.sp, lineHeight = 15.sp,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis
                             )
                         } else {
@@ -1415,7 +1415,7 @@ private fun DmBubble(
                             )
                         }
                         Text(
-                            embedded.author.displayName, color = Color.White.copy(0.9f), fontSize = 12.sp,
+                            embedded.author.displayName, color = Babyfur.ink.copy(0.9f), fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -1428,12 +1428,12 @@ private fun DmBubble(
                     }
                     if (embedded.text.isNotBlank()) {
                         Text(
-                            embedded.text, color = Color.White.copy(0.75f), fontSize = 12.sp, lineHeight = 15.sp,
+                            embedded.text, color = Babyfur.ink.copy(0.75f), fontSize = 12.sp, lineHeight = 15.sp,
                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
                         )
                     }
                     Text(
-                        "View shared posts", color = Color.White.copy(alpha = 0.85f),
+                        "View shared posts", color = Babyfur.ink.copy(alpha = 0.85f),
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp)
                     )
                 }
@@ -1470,7 +1470,7 @@ private fun DmBubble(
                             Text(emoji, fontSize = 13.sp)
                             if (count > 1) {
                                 Spacer(Modifier.width(3.dp))
-                                Text("$count", color = Color.White.copy(0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("$count", color = Babyfur.ink.copy(0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1595,7 +1595,7 @@ internal fun ReactionPickerOverlay(
                             Icon(
                                 if (expanded) Icons.Default.Close else Icons.Default.Add,
                                 contentDescription = if (expanded) "Fewer emoji" else "More emoji",
-                                tint = Color.White, modifier = Modifier.size(18.dp)
+                                tint = Babyfur.ink, modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1610,7 +1610,7 @@ internal fun ReactionPickerOverlay(
                             }
                         }
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Color.White.copy(0.1f))
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Babyfur.ink.copy(0.1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PickerAction("Reply", Icons.AutoMirrored.Filled.Reply, onReply)
                         if (onCopy != null) PickerAction("Copy", Icons.Default.ContentCopy, onCopy)
@@ -1661,9 +1661,9 @@ private fun PickerAction(label: String, icon: androidx.compose.ui.graphics.vecto
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+        Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1708,7 +1708,7 @@ internal fun DmConvoAvatar(convo: DmConversation, size: androidx.compose.ui.unit
                 // "+N": everyone who doesn't fit.
                 Box(m.background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                     Text(
-                        "+${if (extra > 99) 99 else extra}", color = Color.White,
+                        "+${if (extra > 99) 99 else extra}", color = Babyfur.ink,
                         fontSize = (size.value * fd * 0.36f).sp, fontWeight = FontWeight.Bold, maxLines = 1
                     )
                 }
@@ -1719,7 +1719,7 @@ internal fun DmConvoAvatar(convo: DmConversation, size: androidx.compose.ui.unit
                         model = a.avatarUrl, contentDescription = a.displayName, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(AvatarShape)
                     ) else Text(
-                        (a?.displayName ?: "?").take(1).uppercase(), color = Color.White,
+                        (a?.displayName ?: "?").take(1).uppercase(), color = Babyfur.ink,
                         fontSize = (size.value * fd * 0.4f).sp, fontWeight = FontWeight.Bold
                     )
                 }
@@ -1734,7 +1734,7 @@ private fun DmSystemNote(msg: BskyMessageView, members: Map<String, com.mediavie
     val text = remember(msg.id, members) { describeSystemMessage(msg, members, myDid) }
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text(
-            text, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            text, color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.25f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         )
@@ -1816,16 +1816,16 @@ private fun SharedProfileCard(actor: String, onLongPress: () -> Unit = {}) {
             if (a?.avatarUrl != null) {
                 AsyncImage(model = a.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Text((a?.displayName ?: actor).take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text((a?.displayName ?: actor).take(1).uppercase(), color = Babyfur.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            a?.displayName ?: actor, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            a?.displayName ?: actor, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Text(
-            "@" + (a?.handle ?: actor), color = Color.White.copy(0.65f), fontSize = 11.sp,
+            "@" + (a?.handle ?: actor), color = Babyfur.ink.copy(0.65f), fontSize = 11.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
@@ -1838,7 +1838,7 @@ private fun SharedProfileCard(actor: String, onLongPress: () -> Unit = {}) {
 @Composable
 private fun DmSectionTitle(text: String) {
     Text(
-        text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        text, color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp)
     )
 }
@@ -1923,7 +1923,7 @@ private fun SharedFeedCard(link: SharedFeedLink, liquidGlass: Boolean, tint: Col
     if (e == null) {
         Text(
             if (failed) "A shared ${if (link.kind == "lists") "list" else "feed"} (couldn't load it)" else "Loading shared ${if (link.kind == "lists") "list" else "feed"}…",
-            color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp
+            color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 12.sp
         )
         return
     }

@@ -107,7 +107,7 @@ fun FollowListPopup(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
                 shown.isEmpty() && (loading || (!done && q.isNotEmpty())) -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
                 shown.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                     Text(if (failed) "Couldn't load this list" else "No one found", color = DimGray, fontSize = 13.sp)
@@ -133,7 +133,7 @@ fun FollowListPopup(
                     }
                     if (loading) item(key = "follow_list_more") {
                         Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                            CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                         }
                     }
                 }
@@ -154,7 +154,7 @@ private fun FollowListRow(person: AuthorInfo, tint: Color, isSelf: Boolean, busy
     ) {
         BlockedAvatar(person, 34.dp)
         Column(Modifier.weight(1f)) {
-            Text(person.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(person.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("@${person.handle}", color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // (Not for yourself.)
@@ -168,8 +168,8 @@ private fun FollowListRow(person: AuthorInfo, tint: Color, isSelf: Boolean, busy
         ) {
             // (The longer word laid out invisibly keeps the width steady.)
             Text("Unfollow", color = Color.Transparent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 1.5.dp)
-            else Text(if (person.isFollowing) "Unfollow" else "Follow", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
+            else Text(if (person.isFollowing) "Unfollow" else "Follow", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

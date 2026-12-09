@@ -188,7 +188,7 @@ fun SideListButton(
                 modifier = Modifier.size(if (small) 18.dp else 20.dp).clip(CircleShape)
             )
         } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (small) 17.dp else 19.dp))
+            Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(if (small) 17.dp else 19.dp))
         }
         Text(
             label, color = if (selected || locked) Color.White else DimGray,
@@ -234,7 +234,7 @@ fun LandscapeSideList(
             if (title != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, fitWidth = true, onClick = onBack)
                 Text(
-                    title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    title, color = Babyfur.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
             } else SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
@@ -274,7 +274,7 @@ fun GridSizeSlider(tint: Color, cards: Boolean = false) {
     val accent = lerp(tint, Color.White, 0.35f)
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Grid Size", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("Grid Size", color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Text("$columns", color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         // (Drawn here rather than Material's Slider so its track and thumb
@@ -338,7 +338,7 @@ fun HubSizeSlider(tint: Color) {
         return if (kotlin.math.abs(v - 1f) <= (max - min) * 0.05f) 1f else v
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-        Text("Hub Size", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Hub Size", color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier.fillMaxWidth().height(28.dp)
                 .onSizeChanged { widthPx = it.width }
@@ -390,7 +390,7 @@ fun HomeSizeSlider(tint: Color) {
         return if (kotlin.math.abs(v - 1f) <= (max - min) * 0.05f) 1f else v
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-        Text("Home Size", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Home Size", color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         androidx.compose.foundation.layout.BoxWithConstraints(
             Modifier.fillMaxWidth().height(28.dp)
                 .onSizeChanged { widthPx = it.width }

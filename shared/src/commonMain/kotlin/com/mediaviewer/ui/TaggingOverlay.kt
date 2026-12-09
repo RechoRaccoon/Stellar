@@ -128,7 +128,7 @@ fun TaggingOverlay(
             }
             modelState is TaggerState.Downloading -> {
                 CenteredCard(liquidGlass, profileTint, backdrop) {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(28.dp), color = Babyfur.ink, strokeWidth = 2.dp)
                     Spacer(Modifier.height(14.dp))
                     CardTitle("Downloading Tagging Model", 17.sp)
                     Spacer(Modifier.height(6.dp))
@@ -153,7 +153,7 @@ fun TaggingOverlay(
                 // transition). Nothing to show full-screen, so this is the
                 // one moment that still falls back to a simple spinner.
                 CenteredCard(liquidGlass, profileTint, backdrop) {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(28.dp), color = Babyfur.ink, strokeWidth = 2.dp)
                     Spacer(Modifier.height(12.dp))
                     CardTitle(if (queueView) "Tagging…" else "Tagging Liked Posts…", 17.sp)
                 }
@@ -310,12 +310,12 @@ private fun ActiveTaggingView(
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         OneLineShrink(
                             if (done) "Tagged" else (statusLabel ?: "Tagging"),
-                            maxSp = 15f, minSp = 9f, color = Color.White, fontWeight = FontWeight.Bold,
+                            maxSp = 15f, minSp = 9f, color = Babyfur.ink, fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(Modifier.width(7.dp))
                         if (done) Icon(Icons.Default.Check, contentDescription = null, tint = VoteGreen, modifier = Modifier.size(14.dp))
-                        else CircularProgressIndicator(Modifier.size(11.dp), color = Color.White.copy(alpha = 0.85f), strokeWidth = 1.5.dp)
+                        else CircularProgressIndicator(Modifier.size(11.dp), color = Babyfur.ink.copy(alpha = 0.85f), strokeWidth = 1.5.dp)
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
@@ -324,7 +324,7 @@ private fun ActiveTaggingView(
                     ) {
                         OneLineShrink(
                             "${groupDigits(state.tagged)} Posts · ${formatBytes(state.datasetBytes)}",
-                            maxSp = 11f, minSp = 8f, color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Medium
+                            maxSp = 11f, minSp = 8f, color = Babyfur.ink.copy(alpha = 0.8f), fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -385,7 +385,7 @@ private fun RevealedTags(key: String, tags: List<String>, modifier: Modifier) {
             // Each tag fades in over about the time of two tags.
             val a = ((progress - i) / 2f).coerceIn(0f, 1f)
             val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.8f * a), Offset(0f, 1.5f), 4f)
-            withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(alpha = a), shadow = shadow)) {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = Babyfur.ink.copy(alpha = a), shadow = shadow)) {
                 append(w)
                 if (i < words.lastIndex) append(TAG_SEPARATOR)
             }
@@ -423,7 +423,7 @@ private fun TaggingCloseBubble(liquidGlass: Boolean, tint: Color, backdrop: Glas
             shape = shape, tint = tint, backdrop = backdrop
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
     } else {
@@ -431,7 +431,7 @@ private fun TaggingCloseBubble(liquidGlass: Boolean, tint: Color, backdrop: Glas
             Modifier.size(30.dp).clip(shape).background(Color.Black.copy(alpha = 0.5f)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -446,7 +446,7 @@ private fun DismissButton(liquidGlass: Boolean, tint: Color, label: String, onCl
             .clickable(onClick = { tap(); onClick() })
             .padding(horizontal = 22.dp, vertical = 10.dp)
     ) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

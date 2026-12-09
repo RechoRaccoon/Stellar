@@ -128,19 +128,19 @@ fun InboxOverlay(
                         .then(if (liquidGlass) Modifier.glassPanel(true, shape = CircleShape, tint = profileTint) else Modifier.clip(CircleShape).background(Color.White.copy(0.14f)))
                         .clickable { tap(); onClose() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(17.dp)) }
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(17.dp)) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Email, contentDescription = null, tint = lerp(profileTint, Color.White, 0.55f), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Inbox", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light)
+                    Text("Inbox", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.Light)
                 }
                 Spacer(Modifier.size(32.dp))
             }
-            HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+            HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp)
 
             when {
                 loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
                 items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Nothing here yet", color = DimGray, fontSize = 13.sp)
@@ -175,7 +175,7 @@ fun InboxOverlay(
                         }
                         if (loading) item(key = "more") {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                                CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                             }
                         }
                     }
@@ -270,7 +270,7 @@ private fun InboxCard(
                             if (a.avatarUrl != null) AsyncImage(
                                 model = a.avatarUrl, contentDescription = a.displayName, contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                            ) else Text(a.displayName.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            ) else Text(a.displayName.take(1).uppercase(), color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -290,7 +290,7 @@ private fun InboxCard(
                     append(" ")
                     append(reasonText(item.reason))
                 },
-                color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                color = Babyfur.ink, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (item.preview == null && (item.snippet.isNotBlank() || item.thumbUrl != null)) {
                 Spacer(Modifier.height(6.dp))
@@ -300,7 +300,7 @@ private fun InboxCard(
                 ) {
                     if (item.snippet.isNotBlank()) {
                         Text(
-                            item.snippet, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 17.sp,
+                            item.snippet, color = Babyfur.ink.copy(alpha = 0.78f), fontSize = 13.sp, lineHeight = 17.sp,
                             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
                     } else Spacer(Modifier.weight(1f))

@@ -231,14 +231,14 @@ internal fun MarkdownView(
                         }
                         Text(
                             markdownInline(check.groupValues[3]),
-                            color = Color.White.copy(alpha = if (done) 0.5f else 0.95f), fontSize = 15.sp, lineHeight = 21.sp,
+                            color = Babyfur.ink.copy(alpha = if (done) 0.5f else 0.95f), fontSize = 15.sp, lineHeight = 21.sp,
                             textDecoration = if (done) TextDecoration.LineThrough else null
                         )
                     }
                 }
                 numbered != null -> Row(Modifier.padding(start = (numbered.groupValues[1].length * 6).dp)) {
                     Text(numbered.groupValues[2] + ".", color = lerp(tint, Color.White, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
-                    Text(markdownInline(numbered.groupValues[3]), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                    Text(markdownInline(numbered.groupValues[3]), color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 image != null -> AsyncImage(
                     model = image.groupValues[1].let { if (it.startsWith("http")) it else LocalPlatform.parseUri(it) },
@@ -246,21 +246,21 @@ internal fun MarkdownView(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
                 )
                 line.isBlank() -> Spacer(Modifier.height(6.dp))
-                line.startsWith("### ") -> Text(markdownInline(line.drop(4)), color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-                line.startsWith("## ") -> Text(markdownInline(line.drop(3)), color = Color.White, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
-                line.startsWith("# ") -> Text(markdownInline(line.drop(2)), color = Color.White, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                line.startsWith("### ") -> Text(markdownInline(line.drop(4)), color = Babyfur.ink, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                line.startsWith("## ") -> Text(markdownInline(line.drop(3)), color = Babyfur.ink, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
+                line.startsWith("# ") -> Text(markdownInline(line.drop(2)), color = Babyfur.ink, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                 line.startsWith("- ") || line.startsWith("* ") -> Row {
                     Text("•", color = lerp(tint, Color.White, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
-                    Text(markdownInline(line.drop(2)), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                    Text(markdownInline(line.drop(2)), color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 line.startsWith("> ") -> Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                     Box(Modifier.width(3.dp).fillMaxSize().background(lerp(tint, Color.White, 0.4f), RoundedCornerShape(2.dp)))
                     Text(
-                        markdownInline(line.drop(2)), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 21.sp,
+                        markdownInline(line.drop(2)), color = Babyfur.ink.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 21.sp,
                         fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 10.dp)
                     )
                 }
-                else -> Text(markdownInline(line), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                else -> Text(markdownInline(line), color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
             }
             }
         }
@@ -345,7 +345,7 @@ private fun NotesList(
         Spacer(Modifier.height(10.dp))
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("No notes here yet. Tap + to write one.", color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp)
+                Text("No notes here yet. Tap + to write one.", color = Babyfur.ink.copy(alpha = 0.5f), fontSize = 14.sp)
             }
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -358,12 +358,12 @@ private fun NotesList(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     note.title.ifBlank { note.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(60) ?: "Untitled" },
-                                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                                 val snippet = note.body.lineSequence().filter { it.isNotBlank() && !it.trim().startsWith("![") }
                                     .joinToString(" ").take(120)
                                 if (snippet.isNotBlank()) Text(
-                                    snippet, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp,
+                                    snippet, color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
@@ -385,7 +385,7 @@ private fun NotesList(
                                     }
                                     .padding(horizontal = 9.dp, vertical = 7.dp)
                             ) {
-                                if (confirming) Text("Really?", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                if (confirming) Text("Really?", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 else Icon(Icons.Default.Close, contentDescription = "Delete note", tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
                             }
                         }
@@ -554,7 +554,7 @@ private fun NoteEditor(initial: NoteEntry, tint: Color, liquidGlass: Boolean, on
         // The page's title is the note's own title: tap it to rename.
         titleContent = {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+            val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
             BasicTextField(
                 value = title, onValueChange = { title = it.replace("\n", " ").take(120) },
                 singleLine = true,
@@ -563,7 +563,7 @@ private fun NoteEditor(initial: NoteEntry, tint: Color, liquidGlass: Boolean, on
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.Center) {
-                        if (title.isEmpty()) Text("Note", color = Color.White.copy(alpha = 0.45f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        if (title.isEmpty()) Text("Note", color = Babyfur.ink.copy(alpha = 0.45f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         inner()
                     }
                 },
@@ -604,14 +604,14 @@ private fun NoteEditor(initial: NoteEntry, tint: Color, liquidGlass: Boolean, on
                     // Return on a list / checklist row carries the marker on.
                     value = body, onValueChange = { body = continueMarkdownList(body, it) },
                     // (The reading view's letters: its font too, not the system's.)
-                    textStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)),
+                    textStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)),
                     onTextLayout = { editLayout = it },
                     visualTransformation = styled,
                     cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     decorationBox = { inner ->
                         Box {
-                            if (body.text.isEmpty()) Text("Start writing… (markdown works: **bold**, *italic*, # heading, - list, - [ ] checklist)", color = Color.White.copy(alpha = 0.35f), fontSize = 15.sp, lineHeight = 21.sp)
+                            if (body.text.isEmpty()) Text("Start writing… (markdown works: **bold**, *italic*, # heading, - list, - [ ] checklist)", color = Babyfur.ink.copy(alpha = 0.35f), fontSize = 15.sp, lineHeight = 21.sp)
                             inner()
                         }
                     },
@@ -666,7 +666,7 @@ private fun NoteEditor(initial: NoteEntry, tint: Color, liquidGlass: Boolean, on
  * stays where it is, so the caret and selection are untouched.
  */
 internal fun markdownEditTransformation(tint: Color): androidx.compose.ui.text.input.VisualTransformation {
-    val dim = SpanStyle(color = Color.White.copy(alpha = 0.35f))
+    val dim = SpanStyle(color = Babyfur.ink.copy(alpha = 0.35f))
     val accent = SpanStyle(color = lerp(tint, Color.White, 0.5f))
     val bold = Regex("\\*\\*(.+?)\\*\\*")
     val italic = Regex("(?<![*\\w])\\*(?!\\*)(.+?)(?<!\\*)\\*(?![*\\w])")
@@ -680,10 +680,10 @@ internal fun markdownEditTransformation(tint: Color): androidx.compose.ui.text.i
                 val end = start + line.length
                 fun mark(len: Int) { if (len > 0) addStyle(dim, start, (start + len).coerceAtMost(end)) }
                 when {
-                    line.startsWith("### ") -> { addStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White), start, end); mark(4) }
-                    line.startsWith("## ") -> { addStyle(SpanStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White), start, end); mark(3) }
-                    line.startsWith("# ") -> { addStyle(SpanStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White), start, end); mark(2) }
-                    line.startsWith("> ") -> { addStyle(SpanStyle(fontStyle = FontStyle.Italic, color = Color.White.copy(alpha = 0.8f)), start, end); addStyle(accent, start, start + 1) }
+                    line.startsWith("### ") -> { addStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Babyfur.ink), start, end); mark(4) }
+                    line.startsWith("## ") -> { addStyle(SpanStyle(fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Babyfur.ink), start, end); mark(3) }
+                    line.startsWith("# ") -> { addStyle(SpanStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Babyfur.ink), start, end); mark(2) }
+                    line.startsWith("> ") -> { addStyle(SpanStyle(fontStyle = FontStyle.Italic, color = Babyfur.ink.copy(alpha = 0.8f)), start, end); addStyle(accent, start, start + 1) }
                     line.startsWith("- ") || line.startsWith("* ") -> addStyle(accent, start, start + 1)
                 }
                 for (m in bold.findAll(line)) {

@@ -662,7 +662,7 @@ internal fun EmojiPanel(
                         Text("Couldn't load their emoji. Tap to try again.", color = DimGray, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                     list == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 1.5.dp)
+                        CircularProgressIndicator(Modifier.size(20.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                     }
                     list.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text("No custom emoji yet.", color = DimGray, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -847,7 +847,7 @@ private fun AccountBubble(
             model = avatarUrl, contentDescription = name, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().padding(if (selected) 2.dp else 1.dp).clip(AvatarShape)
                 .graphicsLayer { alpha = if (selected || !dashed) 1f else 0.7f }
-        ) else Text(name.take(1).uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        ) else Text(name.take(1).uppercase(), color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -886,7 +886,7 @@ private fun PanelPill(
 @Composable
 private fun PillLabel(text: String, selected: Boolean) {
     Text(
-        text, color = Color.White.copy(alpha = if (selected) 1f else 0.45f),
+        text, color = Babyfur.ink.copy(alpha = if (selected) 1f else 0.45f),
         fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
         modifier = Modifier.padding(horizontal = 14.dp)
     )
@@ -900,7 +900,7 @@ private fun EditableTabName(value: TextFieldValue, onValueChange: (TextFieldValu
     var hadFocus by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-    val fieldStyle = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+    val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
     BasicTextField(
         value = value,
         onValueChange = { if (it.text.length <= 24) onValueChange(it) },

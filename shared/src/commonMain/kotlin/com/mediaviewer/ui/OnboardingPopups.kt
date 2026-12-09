@@ -237,7 +237,7 @@ private fun WelcomeContent(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Welcome to Stellar!!", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+            "Welcome to Stellar!!", color = Babyfur.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(10.dp))
@@ -286,7 +286,7 @@ private fun WelcomeRow(
                 .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), lerp(tint, Color.Black, 0.4f)))),
             contentAlignment = Alignment.Center
         ) {
-            Text(entry.title.take(1), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(entry.title.take(1), color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             if (!entry.imageUrl.isNullOrBlank()) AsyncImage(
                 model = entry.imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(coverShape)
@@ -296,7 +296,7 @@ private fun WelcomeRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    entry.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    entry.title, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(5.dp))
@@ -310,7 +310,7 @@ private fun WelcomeRow(
                 }
             }
             Text(
-                entry.description, color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, lineHeight = 14.sp,
+                entry.description, color = Babyfur.ink.copy(alpha = 0.78f), fontSize = 11.sp, lineHeight = 14.sp,
                 maxLines = 3, overflow = TextOverflow.Ellipsis
             )
         }
@@ -341,8 +341,8 @@ private fun OnboardingWideButton(label: String, tint: Color, busy: Boolean = fal
             .clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-        else Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Babyfur.ink, strokeWidth = 2.dp)
+        else Text(label, color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -359,7 +359,7 @@ private fun TutorialContent(
         Modifier.fillMaxWidth().padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Stellar Tutorial", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Stellar Tutorial", color = Babyfur.ink, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         val shape = RoundedCornerShape(18.dp)
         Box(
@@ -378,7 +378,7 @@ private fun TutorialContent(
                     .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint)))
                     .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(34.dp)) }
+            ) { Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Babyfur.ink, modifier = Modifier.size(34.dp)) }
         }
         Spacer(Modifier.height(14.dp))
         OnboardingWideButton("Go beyond the Atmosphere", tint, onClick = onFinish)
@@ -399,7 +399,7 @@ private fun TutorialPoster(video: MainViewModel.TutorialVideo?, tint: Color) {
             model = video.thumbUrl, contentDescription = null, contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         ) else Text(
-            "Placeholder", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            "Placeholder", color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 12.dp)
         )
     }

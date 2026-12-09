@@ -1049,7 +1049,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 modifier = Modifier.fillMaxSize().background(Color.Black).zIndex(10f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Loading Shared Posts…", color = Color.White, fontSize = 15.sp)
+                Text("Loading Shared Posts…", color = Babyfur.ink, fontSize = 15.sp)
             }
         }
 
@@ -1542,7 +1542,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 ) {
                     Text(
                         "This page is taking longer to load than usual.",
-                        color = Color.White, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        color = Babyfur.ink, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     Spacer(Modifier.height(10.dp))
                     Box(
@@ -1556,7 +1556,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                             }
                             .padding(horizontal = 18.dp, vertical = 9.dp)
                     ) {
-                        Text("Force Skip", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Force Skip", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

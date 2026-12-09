@@ -113,7 +113,7 @@ internal fun CommunityGifPanel(
                     value = query,
                     onValueChange = { query = it; c.searchGifs(it) },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it },
+                    textStyle = TextStyle(color = Babyfur.ink, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it },
                     cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { c.searchGifs(query, debounce = false) }),
@@ -171,7 +171,7 @@ internal fun CommunityGifPanel(
                                 )
                                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
                                 androidx.compose.material3.Text(
-                                    cat.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                    cat.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp)
                                 )
                             }
@@ -186,7 +186,7 @@ internal fun CommunityGifPanel(
 @Composable
 private fun Loading() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
+        CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 2.dp)
     }
 }
 
@@ -198,7 +198,7 @@ private fun PanelButton(label: String, tint: Color, onClick: () -> Unit) {
         Box(
             Modifier.height(36.dp).popupButtonFill(tint, shape).clickable { tap(); onClick() }.padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center
-        ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text(label, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 

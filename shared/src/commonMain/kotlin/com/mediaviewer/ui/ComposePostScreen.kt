@@ -1097,7 +1097,7 @@ fun ComposePostScreen(
                     Column {
                         Text(
                             selfProfile?.displayName?.ifBlank { selfProfile.handle } ?: "You",
-                            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                            color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                         )
                         if (selfProfile != null) {
                             Text("@${selfProfile.handle}", color = DimGray, fontSize = 12.sp)
@@ -1162,7 +1162,7 @@ fun ComposePostScreen(
                             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 val busy = upload.stage == com.mediaviewer.util.VideoUpload.Stage.UPLOADING || upload.stage == com.mediaviewer.util.VideoUpload.Stage.PROCESSING
                                 if (busy) {
-                                    CircularProgressIndicator(Modifier.size(12.dp), color = Color.White, strokeWidth = 1.5.dp)
+                                    CircularProgressIndicator(Modifier.size(12.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 Text(upload.label, color = if (upload.stage == com.mediaviewer.util.VideoUpload.Stage.READY) VoteGreen else DimGray, fontSize = 12.sp)
@@ -1299,7 +1299,7 @@ fun ComposePostScreen(
                                     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         val busy = upload.stage == com.mediaviewer.util.VideoUpload.Stage.UPLOADING || upload.stage == com.mediaviewer.util.VideoUpload.Stage.PROCESSING || upload.stage == com.mediaviewer.util.VideoUpload.Stage.PREPARING
                                         if (busy) {
-                                            CircularProgressIndicator(Modifier.size(12.dp), color = Color.White, strokeWidth = 1.5.dp)
+                                            CircularProgressIndicator(Modifier.size(12.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                                             Spacer(Modifier.width(8.dp))
                                         }
                                         Text(upload.label, color = if (upload.stage == com.mediaviewer.util.VideoUpload.Stage.READY) VoteGreen else DimGray, fontSize = 12.sp)
@@ -1342,7 +1342,7 @@ fun ComposePostScreen(
                             placeholder = "Post text (optional) — #hashtags, a caption…",
                             onFocus = { textshotPostFocused = true },
                             focusRequester = textshotPostFocus,
-                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp),
+                            textStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 20.sp),
                             emojiStore = emojiStore
                         )
                         HubDivider("Textshot")
@@ -1410,11 +1410,11 @@ fun ComposePostScreen(
                                         pollOptions = pollOptions.toMutableList().also { if (index < it.size) it.removeAt(index) }
                                     })
                                 } else {
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = Color.White.copy(alpha = 0.12f))
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = Babyfur.ink.copy(alpha = 0.12f))
                                 }
                                 Row(verticalAlignment = Alignment.Top) {
                                     Text(
-                                        PollFormat.letter(index) + ".", color = Color.White.copy(alpha = 0.85f),
+                                        PollFormat.letter(index) + ".", color = Babyfur.ink.copy(alpha = 0.85f),
                                         fontSize = 16.sp, fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(top = 2.dp, end = 8.dp)
                                     )
@@ -1461,7 +1461,7 @@ fun ComposePostScreen(
                             placeholder = "Title",
                             onFocus = { blogSelected = -2 },
                             focusRequester = blogTitleFocus,
-                            textStyle = TextStyle(color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                            textStyle = TextStyle(color = Babyfur.ink, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
                         )
                         Spacer(Modifier.height(6.dp))
                         GrowingTextField(
@@ -1470,9 +1470,9 @@ fun ComposePostScreen(
                             placeholder = "Description / tagline",
                             onFocus = { blogSelected = -1 },
                             focusRequester = blogDescriptionFocus,
-                            textStyle = TextStyle(color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, lineHeight = 21.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                            textStyle = TextStyle(color = Babyfur.ink.copy(alpha = 0.75f), fontSize = 15.sp, lineHeight = 21.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                         )
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color.White.copy(alpha = 0.12f))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Babyfur.ink.copy(alpha = 0.12f))
                         blogRows.forEachIndexed { index, row ->
                             androidx.compose.runtime.key(row.id) {
                                 val selected = index == blogSelected
@@ -1500,10 +1500,10 @@ fun ComposePostScreen(
                                         )
                                     } else {
                                         val style = when (row.kind) {
-                                            com.mediaviewer.model.BlogRowKind.H1 -> TextStyle(color = Color.White, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, textAlign = textAlign)
-                                            com.mediaviewer.model.BlogRowKind.H2 -> TextStyle(color = Color.White, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, textAlign = textAlign)
-                                            com.mediaviewer.model.BlogRowKind.H3 -> TextStyle(color = Color.White, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = textAlign)
-                                            else -> TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, textAlign = textAlign)
+                                            com.mediaviewer.model.BlogRowKind.H1 -> TextStyle(color = Babyfur.ink, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, textAlign = textAlign)
+                                            com.mediaviewer.model.BlogRowKind.H2 -> TextStyle(color = Babyfur.ink, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, textAlign = textAlign)
+                                            com.mediaviewer.model.BlogRowKind.H3 -> TextStyle(color = Babyfur.ink, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = textAlign)
+                                            else -> TextStyle(color = Babyfur.ink, fontSize = 16.sp, lineHeight = 22.sp, textAlign = textAlign)
                                         }
                                         GrowingTextField(
                                             value = row.text,
@@ -1603,7 +1603,7 @@ fun ComposePostScreen(
                             val supporter = com.mediaviewer.util.Supporter.active
                             Text(
                                 "Drafts",
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = Babyfur.ink.copy(alpha = 0.85f),
                                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
@@ -2033,7 +2033,7 @@ internal fun ContentLabelsPopup(
                 .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             Text(
-                "Add a content warning", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                "Add a content warning", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
 
@@ -2061,7 +2061,7 @@ internal fun ContentLabelsPopup(
             if (liquidGlass) {
                 LiquidGlassSurface(doneMod, shape = doneShape, tint = tint) {
                     Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                        Text("Done", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Done", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             } else {
@@ -2070,7 +2070,7 @@ internal fun ContentLabelsPopup(
                         .border(1.dp, Color.White.copy(alpha = 0.18f), doneShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Done", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Done", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -2099,12 +2099,12 @@ private fun LabelOptionRow(title: String, description: String, checked: Boolean,
                 .border(1.dp, if (checked) blue else Color.White.copy(alpha = 0.35f), boxShape),
             contentAlignment = Alignment.Center
         ) {
-            if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+            if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
         }
         Spacer(Modifier.width(7.dp))
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)) { append(title) }
+                withStyle(SpanStyle(color = Babyfur.ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)) { append(title) }
                 append(" ")
                 withStyle(SpanStyle(color = DimGray, fontWeight = FontWeight.Normal, fontSize = 11.sp)) { append(description) }
             },
@@ -2142,7 +2142,7 @@ private fun ReviewTargetRow(
             }
             Spacer(Modifier.width(10.dp))
             Text(
-                target.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                target.title, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -2195,7 +2195,7 @@ private fun ReviewStarPicker(rating: Int, onRatingChange: (Int) -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text(
             if (rating > 0) "${rating / 2f}" else "–",
-            color = Color.White.copy(alpha = if (rating > 0) 0.9f else 0.4f),
+            color = Babyfur.ink.copy(alpha = if (rating > 0) 0.9f else 0.4f),
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold
         )
     }
@@ -2260,7 +2260,7 @@ internal fun TextToggleButton(
     @Composable
     fun Content() {
         Text(
-            label, color = Color.White.copy(alpha = alpha), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            label, color = Babyfur.ink.copy(alpha = alpha), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).supporterShine(locked)
         )
     }
@@ -2285,7 +2285,7 @@ private fun StatusBubble(
 
     @Composable
     fun Content() {
-        Text(label ?: "New Post", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        Text(label ?: "New Post", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
     }
     if (liquidGlass) {
@@ -2310,10 +2310,10 @@ private fun PostButton(
     fun Content() {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (submitting) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 2.dp)
             } else {
                 Text(
-                    label, color = Color.White.copy(alpha = if (enabled) 1f else 0.4f),
+                    label, color = Babyfur.ink.copy(alpha = if (enabled) 1f else 0.4f),
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                 )
             }
@@ -2338,7 +2338,7 @@ private fun BlogKindChip(label: String, selected: Boolean, enabled: Boolean, tin
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color.White.copy(alpha = if (enabled) 1f else 0.35f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 11.sp)
+        Text(label, color = Babyfur.ink.copy(alpha = if (enabled) 1f else 0.35f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 11.sp)
     }
 }
 
@@ -2365,7 +2365,7 @@ private fun BlogEditorImage(model: Any?, align: com.mediaviewer.model.LeafletAli
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp).clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.6f)).clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove image", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                ) { Icon(Icons.Default.Close, contentDescription = "Remove image", tint = Babyfur.ink, modifier = Modifier.size(16.dp)) }
             }
         }
     }
@@ -2376,9 +2376,9 @@ private fun BlogEditorImage(model: Any?, align: com.mediaviewer.model.LeafletAli
 @Composable
 private fun HubDivider(label: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.12f))
+        androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f), color = Babyfur.ink.copy(alpha = 0.12f))
         Text(label, color = DimGray, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp))
-        androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.12f))
+        androidx.compose.material3.HorizontalDivider(modifier = Modifier.weight(1f), color = Babyfur.ink.copy(alpha = 0.12f))
     }
 }
 
@@ -2414,7 +2414,7 @@ private fun GrowingTextField(
     // family still wins; the theme family being null just means the system
     // font, which is what "Original" picks).
     val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-    val fieldStyle = (textStyle ?: TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp))
+    val fieldStyle = (textStyle ?: TextStyle(color = Babyfur.ink, fontSize = 16.sp, lineHeight = 22.sp))
         .let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
     // The scroll area now extends behind the floating bottom bar, so the
     // default "scroll the caret into view" would park it right under the
@@ -2574,7 +2574,7 @@ internal fun ghostTransformation(base: VisualTransformation, caret: Int, ghost: 
     val g = ghost.length
     val shown = buildAnnotatedString {
         append(b.text.subSequence(0, tc))
-        withStyle(SpanStyle(color = Color.White.copy(alpha = 0.35f))) { append(ghost) }
+        withStyle(SpanStyle(color = Babyfur.ink.copy(alpha = 0.35f))) { append(ghost) }
         append(b.text.subSequence(tc, b.text.length))
     }
     TransformedText(shown, object : OffsetMapping {
@@ -2790,7 +2790,7 @@ private fun ThreadPostDivider(tint: Color, onRemove: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
         HorizontalDivider(
             modifier = Modifier.fillMaxWidth().padding(end = 30.dp).align(Alignment.CenterStart),
-            color = Color.White.copy(alpha = 0.12f)
+            color = Babyfur.ink.copy(alpha = 0.12f)
         )
         Box(
             Modifier.size(22.dp).clip(CircleShape)
@@ -2859,10 +2859,10 @@ private fun RemovalConfirmPopup(
                     )
                     Spacer(Modifier.height(12.dp))
                 }
-                Text(request.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                Text(request.title, color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
-                Text(request.message, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp,
+                Text(request.message, color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2874,17 +2874,17 @@ private fun RemovalConfirmPopup(
                     }
                     if (PopupStyle.glass(liquidGlass)) {
                         LiquidGlassSurface(cancelMod, shape = pill, tint = tint, contentAlignment = Alignment.Center) {
-                            Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Cancel", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         LiquidGlassSurface(removeMod, shape = pill, tint = Color(0xFFE0245E), contentAlignment = Alignment.Center) {
                             Text("Remove", color = Color(0xFFFF6B8A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Box(cancelMod.popupButtonFill(tint, pill), contentAlignment = Alignment.Center) {
-                            Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Cancel", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(removeMod.popupButtonFill(Color(0xFFE0245E), pill, strong = true), contentAlignment = Alignment.Center) {
-                            Text("Remove", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Remove", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -2946,7 +2946,7 @@ private fun VideoAndThumbnailRow(
                         .background(Color.Black.copy(0.5f)).clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove video", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Close, contentDescription = "Remove video", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -3094,7 +3094,7 @@ private fun DraftsPopup(
         if (drafts.isEmpty()) {
             Text(
                 "No drafts yet. Start a post and tap Drafts to save it for later.",
-                color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp,
+                color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp)
             )
@@ -3123,7 +3123,7 @@ private fun DraftsPopup(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
-                                draft.preview, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp,
+                                draft.preview, color = Babyfur.ink, fontSize = 14.sp, lineHeight = 18.sp,
                                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                             Text(
@@ -3148,8 +3148,8 @@ private fun DraftsPopup(
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (confirming) Text("Really?", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            else Icon(Icons.Default.Close, contentDescription = "Delete draft", tint = Color.White, modifier = Modifier.size(14.dp))
+                            if (confirming) Text("Really?", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            else Icon(Icons.Default.Close, contentDescription = "Delete draft", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
                         }
                     }
                 }

@@ -131,7 +131,7 @@ internal fun SupporterBenefitsPanel(tint: Color, modifier: Modifier = Modifier, 
             Icon(Icons.Default.Favorite, contentDescription = null, tint = pink, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                "Supporter Benefits:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                "Supporter Benefits:", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.supporterShine()
             )
         }
@@ -141,7 +141,7 @@ internal fun SupporterBenefitsPanel(tint: Color, modifier: Modifier = Modifier, 
                 Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.Top) {
                     Text("•", color = pink, fontSize = size, lineHeight = line, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(6.dp))
-                    Text(benefit, color = Color.White.copy(alpha = 0.92f), fontSize = size, lineHeight = line, fontWeight = FontWeight.Medium)
+                    Text(benefit, color = Babyfur.ink.copy(alpha = 0.92f), fontSize = size, lineHeight = line, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -184,7 +184,7 @@ internal fun SupportPageContent(liquidGlass: Boolean, tint: Color) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "Help Recho afford food by donating through any of the links below.",
-                color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
+                color = Babyfur.ink.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp)
             )
 
@@ -207,7 +207,7 @@ internal fun SupportPageContent(liquidGlass: Boolean, tint: Color) {
                             Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(method.accent),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(method.fallback, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                            Icon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(19.dp))
                             AsyncImage(
                                 model = "https://www.google.com/s2/favicons?domain=${method.domain}&sz=128",
                                 contentDescription = method.name, contentScale = ContentScale.Crop,
@@ -216,7 +216,7 @@ internal fun SupportPageContent(liquidGlass: Boolean, tint: Color) {
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(method.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(method.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(method.handle, color = lerp(method.accent, Color.White, 0.45f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
@@ -262,7 +262,7 @@ private fun SupportCard(method: SupportMethod, liquidGlass: Boolean, tint: Color
             Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(method.accent),
             contentAlignment = Alignment.Center
         ) {
-            Icon(method.fallback, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+            Icon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(30.dp))
             AsyncImage(
                 model = "https://www.google.com/s2/favicons?domain=${method.domain}&sz=128",
                 contentDescription = method.name,
@@ -272,17 +272,17 @@ private fun SupportCard(method: SupportMethod, liquidGlass: Boolean, tint: Color
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(method.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(method.name, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(method.handle, color = lerp(method.accent, Color.White, 0.45f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            Text(method.blurb, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
+            Text(method.blurb, color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 12.sp, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(10.dp))
         Box(
             Modifier.size(36.dp).clip(CircleShape).background(method.accent.copy(alpha = 0.85f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -311,18 +311,18 @@ internal fun SupportPopupContent(openCount: Int, tint: Color, onClose: () -> Uni
                 Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
                     .clickable { tap(); onClose() },
                 contentAlignment = Alignment.Center
-            ) { Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFF4FA1), modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Support Stellar", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Support Stellar", color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.size(34.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text(
             "You've opened Stellar $openCount times!! Help fund Stellar's development (and Recho's survival) by donating \$4.99 or more, and you'll unlock these exclusive benefits for a month!!",
-            color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp, lineHeight = 17.sp,
+            color = Babyfur.ink.copy(alpha = 0.92f), fontSize = 12.sp, lineHeight = 17.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
         )
         Spacer(Modifier.height(8.dp))
@@ -350,7 +350,7 @@ internal fun SupportPopupContent(openCount: Int, tint: Color, onClose: () -> Uni
                         Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(method.accent),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(method.fallback, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(method.fallback, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                         AsyncImage(
                             model = "https://www.google.com/s2/favicons?domain=${method.domain}&sz=128",
                             contentDescription = method.name, contentScale = ContentScale.Crop,
@@ -359,7 +359,7 @@ internal fun SupportPopupContent(openCount: Int, tint: Color, onClose: () -> Uni
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(method.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(method.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text(method.handle, color = lerp(method.accent, Color.White, 0.45f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = "Open ${method.name}", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))

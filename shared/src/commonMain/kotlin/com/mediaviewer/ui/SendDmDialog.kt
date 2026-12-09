@@ -162,9 +162,9 @@ fun SendDmDialog(
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         loading && conversations.isEmpty() ->
-                            CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp), color = Color.White, strokeWidth = 1.5.dp)
+                            CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                         conversations.isEmpty() ->
-                            Text("No conversations yet", color = Color.White, fontSize = 13.sp,
+                            Text("No conversations yet", color = Babyfur.ink, fontSize = 13.sp,
                                 modifier = Modifier.align(Alignment.Center).popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp))
                         // (Landscape: more people a row, about 140 dp each.)
                         else -> LazyVerticalGrid(
@@ -296,14 +296,14 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                convo.member.displayName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                convo.member.displayName, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
             val sub = if (convo.isGroup) "${convo.memberCount} people" else if (convo.member.handle.isNotBlank()) "@${convo.member.handle}" else ""
             if (sub.isNotBlank()) {
                 Text(
-                    sub, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    sub, color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                 )
             }

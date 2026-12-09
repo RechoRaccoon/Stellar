@@ -153,7 +153,7 @@ fun NewChatDialog(
                     ) { tap(); back() }
                     Text(
                         when { naming -> "Name your group"; state.group -> "New group chat"; else -> "New chat" },
-                        color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
                     )
                     if (state.group && !naming) {
@@ -205,9 +205,9 @@ fun NewChatDialog(
                                         Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f))
                                             .border(1.dp, tint.copy(alpha = 0.8f), CircleShape),
                                         contentAlignment = Alignment.Center
-                                    ) { Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+                                    ) { Icon(Icons.Default.Groups, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(22.dp)) }
                                     Spacer(Modifier.width(12.dp))
-                                    Text("New group chat", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    Text("New group chat", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                                 }
                             }
@@ -221,7 +221,7 @@ fun NewChatDialog(
                             Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                                 when {
                                     searching && candidates.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                                        CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                                     }
                                     candidates.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                                         Text(if (query.isBlank()) "Search for anyone on Bluesky" else "No one found", color = DimGray, fontSize = 13.sp)
@@ -266,7 +266,7 @@ private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
     Box(
         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(19.dp)) }
+    ) { Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
 }
 
 @Composable
@@ -284,7 +284,7 @@ private fun SearchField(value: String, tint: Color, onChange: (String) -> Unit) 
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = TextStyle(color = Color.White, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+            val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = true,
                 textStyle = fieldStyle,
@@ -315,9 +315,9 @@ private fun SelectedChip(author: AuthorInfo, tint: Color, onRemove: () -> Unit) 
     ) {
         Avatar(author, 24.dp)
         Spacer(Modifier.width(6.dp))
-        Text(author.displayName, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+        Text(author.displayName, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
         Spacer(Modifier.width(4.dp))
-        Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(14.dp))
+        Icon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -327,7 +327,7 @@ private fun Avatar(author: AuthorInfo, size: androidx.compose.ui.unit.Dp) {
         if (author.avatarUrl != null) AsyncImage(
             model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().clip(AvatarShape)
-        ) else Text(author.displayName.take(1).uppercase(), color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
+        ) else Text(author.displayName.take(1).uppercase(), color = Babyfur.ink, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -348,7 +348,7 @@ private fun CandidateRow(
         Avatar(a, 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(a.displayName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.displayName, color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (c.canMessage) "@${a.handle}" else "@${a.handle} can't be messaged",
                 color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -362,7 +362,7 @@ private fun CandidateRow(
                     .background(if (selected) lerp(tint, Color.White, 0.1f) else Color.Transparent)
                     .border(1.5.dp, if (selected) lerp(tint, Color.White, 0.3f) else Color.White.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
-            ) { if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
         }
     }
 }
@@ -388,7 +388,7 @@ private fun GroupNamingStep(
         Spacer(Modifier.height(10.dp))
         Text(
             members.joinToString(", ") { it.displayName.substringBefore(' ') },
-            color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center,
+            color = Babyfur.ink.copy(alpha = 0.75f), fontSize = 12.sp, textAlign = TextAlign.Center,
             maxLines = 2, overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(16.dp))
@@ -399,7 +399,7 @@ private fun GroupNamingStep(
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                val fieldStyle = TextStyle(color = Color.White, fontSize = 16.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 16.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                 BasicTextField(
                     value = name, onValueChange = onName, singleLine = true,
                     textStyle = fieldStyle,
@@ -419,8 +419,8 @@ private fun GroupNamingStep(
                 .clickable(enabled = !creating, onClick = onCreate),
             contentAlignment = Alignment.Center
         ) {
-            if (creating) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            else Text("Create group", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (creating) CircularProgressIndicator(Modifier.size(20.dp), color = Babyfur.ink, strokeWidth = 2.dp)
+            else Text("Create group", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(6.dp))
         Text(

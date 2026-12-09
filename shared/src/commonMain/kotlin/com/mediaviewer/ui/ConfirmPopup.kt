@@ -127,10 +127,10 @@ fun ConfirmPopup(
                     )
                     Spacer(Modifier.height(12.dp))
                 }
-                Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(title, color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                 if (message.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(message, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
+                    Text(message, color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
                 }
                 if (extra != null) {
                     Spacer(Modifier.height(12.dp))
@@ -142,7 +142,7 @@ fun ConfirmPopup(
                     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                     val fieldShape = RoundedCornerShape(14.dp)
                     val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                    val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                    val fieldStyle = androidx.compose.ui.text.TextStyle(color = Babyfur.ink, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                     BasicTextField(
                         value = input, onValueChange = onInputChange, singleLine = true,
                         textStyle = fieldStyle,
@@ -159,7 +159,7 @@ fun ConfirmPopup(
                                 // height, which is taller than the field's, so
                                 // the field shrank the moment typing replaced
                                 // the placeholder.
-                                if (input.isEmpty()) Text(inputPlaceholder, style = fieldStyle.copy(color = Color.White.copy(alpha = 0.35f)))
+                                if (input.isEmpty()) Text(inputPlaceholder, style = fieldStyle.copy(color = Babyfur.ink.copy(alpha = 0.35f)))
                                 inner()
                             }
                         }
@@ -177,7 +177,7 @@ fun ConfirmPopup(
                     }
                     if (progressLabel != null) {
                         Spacer(Modifier.height(6.dp))
-                        Text(progressLabel, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                        Text(progressLabel, color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -195,13 +195,13 @@ fun ConfirmPopup(
                     }
                     if (glass) {
                         if (showCancel) LiquidGlassSurface(cancelMod, shape = pill, tint = tint, contentAlignment = Alignment.Center) {
-                            Text(cancelLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(cancelLabel, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         LiquidGlassSurface(confirmMod, shape = pill, tint = confirmColor, contentAlignment = Alignment.Center) { confirmContent() }
                     } else {
                         // Filled (see PopupStyle): brighter fills of the popup's color.
                         if (showCancel) Box(cancelMod.popupButtonFill(tint, pill), contentAlignment = Alignment.Center) {
-                            Text(cancelLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(cancelLabel, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(confirmMod.popupButtonFill(confirmColor, pill, strong = true), contentAlignment = Alignment.Center) { confirmContent() }
                     }

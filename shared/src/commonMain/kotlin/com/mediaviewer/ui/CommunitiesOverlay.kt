@@ -173,15 +173,15 @@ fun CommunitiesOverlay(
                 val ch = c.channel
                 if (ch != null && !wide) {
                     Icon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
-                    Text(ch.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    Text(ch.name, color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 } else {
-                    Text("Communities", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light,
+                    Text("Communities", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.Light,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                     Spacer(Modifier.size(BACK_BUBBLE_SIZE))
                 }
             }
-            HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+            HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp)
 
             when {
                 // Once per account: the same account's sign-in page, now
@@ -231,7 +231,7 @@ fun CommunitiesOverlay(
 private fun JoinArmyNote(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Join the Raccoon Army?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Join the Raccoon Army?", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
             GlassPill("Join Space", liquidGlass, tint, busy = c.joining) {
                 c.joinFromField(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) { problem ->
@@ -247,7 +247,7 @@ private fun JoinArmyNote(c: CommunitiesController, liquidGlass: Boolean, tint: C
 private fun CenterNote(text: String?, button: String, liquidGlass: Boolean, tint: Color, onClick: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (text != null) Text(text, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+            if (text != null) Text(text, color = Babyfur.ink, fontSize = 14.sp, textAlign = TextAlign.Center)
             else Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
             Spacer(Modifier.height(14.dp))
             GlassPill(button, liquidGlass, tint, onClick = onClick)
@@ -265,8 +265,8 @@ private fun GlassPill(label: String, liquidGlass: Boolean, tint: Color, busy: Bo
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-        else Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 2.dp)
+        else Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -306,7 +306,7 @@ private fun InviteField(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         ) {
             BasicTextField(
                 value = link, onValueChange = { link = it }, singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                textStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp),
                 cursorBrush = SolidColor(Color.White),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { join() }),
@@ -399,7 +399,7 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
                 Modifier.size(46.dp).glassPanel(liquidGlass, tint, shape).clip(shape).clickable { tap(); askForInvite(c, tint) },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Join a space", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Add, contentDescription = "Join a space", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -415,7 +415,7 @@ private fun SpaceIcon(s: ColibriSpace, size: androidx.compose.ui.unit.Dp, tint: 
             .then(if (selected) Modifier.border(1.5.dp, Color.White.copy(0.7f), shape) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(s.name.take(1).uppercase(), color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         if (!s.picture.isNullOrBlank()) AsyncImage(
             model = s.picture, contentDescription = s.name, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().clip(shape)
@@ -450,7 +450,7 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         }
         if (space != null) item(key = "name") {
             Text(
-                space.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                space.name, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp)
             )
         }
@@ -483,7 +483,7 @@ private fun ChannelRow(ch: ColibriChannel, selected: Boolean, liquidGlass: Boole
         Icon(if (ch.voice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Tag, contentDescription = null,
             tint = DimGray.copy(alpha = alpha), modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(8.dp))
-        Text(ch.name, color = Color.White.copy(alpha = if (selected) 1f else 0.82f * alpha), fontSize = 14.sp,
+        Text(ch.name, color = Babyfur.ink.copy(alpha = if (selected) 1f else 0.82f * alpha), fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -525,9 +525,9 @@ private fun ChannelPane(
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(ch.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch.name, color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+            HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp)
         }
         val list = rememberLazyListState()
         val messages = c.messages
@@ -688,7 +688,7 @@ private fun MessageRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(if (armed == 2) Icons.Default.Edit else Icons.AutoMirrored.Filled.Reply, contentDescription = null,
-                tint = Color.White, modifier = Modifier.size(17.dp))
+                tint = Babyfur.ink, modifier = Modifier.size(17.dp))
         }
     Row(
         Modifier.fillMaxWidth()
@@ -714,7 +714,7 @@ private fun MessageRow(
                         .clickable { onOpenProfile(m.author.did) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(name.take(1).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(name.take(1).uppercase(), color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(shape))
                     // (Over the picture, which shows until the video starts.
@@ -765,7 +765,7 @@ private fun MessageRow(
                 )
             }
             else if (m.text.isNotBlank()) DmMessageText(
-                m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
+                m.text, facets, color = Babyfur.ink.copy(alpha = if (m.pending) 0.6f else 0.95f),
                 fontSize = 14.sp, lineHeight = 20.sp
             )
             m.attachments.filter { it.mimeType.startsWith("image/") }.takeIf { it.isNotEmpty() }?.let { pics ->
@@ -798,9 +798,9 @@ private fun MessageRow(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Text(r.emoji, color = Color.White, fontSize = 13.sp, maxLines = 1)
+                        androidx.compose.material3.Text(r.emoji, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1)
                         Spacer(Modifier.width(4.dp))
-                        Text("${r.count}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                        Text("${r.count}", color = Babyfur.ink.copy(alpha = 0.8f), fontSize = 12.sp)
                     }
                 }
             }
@@ -846,7 +846,7 @@ private fun MessagePictures(
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
             if (extra > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Text("+$extra", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.material3.Text("+$extra", color = Babyfur.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             if (extra == 0 && a.mimeType.equals("image/gif", ignoreCase = true)) {
                 starredOf(a)?.let { starred -> HoverGifStar(starred, hover, Modifier.align(Alignment.TopEnd)) { onStar(a) } }
@@ -1165,7 +1165,7 @@ private fun Composer(
                         val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
                         Box(Modifier.fillMaxWidth()) {
                             val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                            val style = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it }
+                            val style = TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it }
                             BasicTextField(
                                 value = field, onValueChange = { field = it },
                                 textStyle = style,
@@ -1214,8 +1214,8 @@ private fun Composer(
                 @Composable
                 fun SendContent() {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (c.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
-                        else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
+                        if (c.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
+                        else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                     }
                 }
                 if (liquidGlass) LiquidGlassSurface(sendModifier, shape = CircleShape, tint = tint, backdrop = backdrop) { SendContent() }

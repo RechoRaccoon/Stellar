@@ -432,7 +432,7 @@ fun LocalOverlayHost(
         ) {
             Text(
                 "Editing a post will retain it's place in your feed, it's comments, and it's reposts, but it's visible stats like the Likes, Reposts, and Comments counters will be reset.",
-                color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Babyfur.ink.copy(alpha = 0.92f), fontSize = 14.sp, lineHeight = 20.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 14.dp)
             )
@@ -475,7 +475,7 @@ fun LocalOverlayHost(
             ) {
                 Text("⏰", fontSize = 16.sp)
                 Spacer(Modifier.width(8.dp))
-                Text("Time's up — tap to stop", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Time's up — tap to stop", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

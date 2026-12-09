@@ -132,6 +132,8 @@ object PopupStyle {
 
 /** The filled popup panel (see [PopupStyle]): "New chat"'s gradient and rim. */
 fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
+    // (Babyfur: a big soft toy panel in the popup's pastel.)
+    if (Babyfur.ON) return this.toyFill(tint, shape, lightness = 0.92f)
     val panel = PopupStyle.panel(tint)
     return this.clip(shape)
         .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))
@@ -141,6 +143,7 @@ fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
 /** A button on a filled popup: a brighter fill of the popup's color, a
  *  little lighter at the top, with a soft rim ([strong] = the main action). */
 fun Modifier.popupButtonFill(tint: Color, shape: Shape, strong: Boolean = false): Modifier {
+    if (Babyfur.ON) return this.toyFill(tint, shape, strong)
     val base = lerp(PopupStyle.panel(tint), tint, if (strong) 0.55f else 0.32f)
     return this.clip(shape)
         .background(Brush.verticalGradient(listOf(lerp(base, Color.White, 0.08f), base)))
@@ -178,7 +181,8 @@ fun PopupSheetSurface(
 /** A soft, rounded dark backing behind text sitting on a popup's glass, so
  *  titles, names and handles stay readable over any post color. */
 fun Modifier.popupTextShadow(shape: Shape = RoundedCornerShape(12.dp)): Modifier =
-    this.clip(shape).background(Color.Black.copy(alpha = 0.32f))
+    // (Babyfur: popups are solid pastels, so plum text needs no backing.)
+    if (Babyfur.ON) this else this.clip(shape).background(Color.Black.copy(alpha = 0.32f))
 
 /** The popup's title row: a plain round X on the left, the title centered
  *  on its own dimmed backing. */
@@ -216,12 +220,12 @@ fun PopupSheetHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                title, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, maxLines = 1
             )
             if (subtitle != null) {
                 Spacer(Modifier.size(6.dp))
-                Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(subtitle, color = Babyfur.ink.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
         PopupCloseBubble(liquidGlass, tint, backdrop, onClose, Modifier.align(Alignment.CenterStart))
@@ -239,7 +243,7 @@ fun PopupCopyBubble(onCopy: () -> Unit, modifier: Modifier = Modifier) {
             .clickable { tap(); onCopy() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.ContentPaste, contentDescription = "Copy link", tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.ContentPaste, contentDescription = "Copy link", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -261,7 +265,7 @@ fun PopupCloseBubble(
             .clickable { tap(); onClose() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -383,7 +387,7 @@ fun PopupMessageBox(
                     .clickable { tap(); toggleEmojiPanel() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(19.dp))
+                Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Babyfur.ink, modifier = Modifier.size(19.dp))
             }
             Spacer(Modifier.width(8.dp))
         }
@@ -400,7 +404,7 @@ fun PopupMessageBox(
             // style drops the theme's family, so carry it over — otherwise
             // typed text here renders in the system font.
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 19.sp)
+            val fieldStyle = androidx.compose.ui.text.TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 19.sp)
                 .copy(fontFamily = themeFamily)
             if (!mentionAutocomplete) {
                 BasicTextField(
@@ -512,7 +516,7 @@ fun PopupMessageBox(
                 }
             }
             if (value.isEmpty()) Text(
-                placeholder, color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp, maxLines = 1,
+                placeholder, color = Babyfur.ink.copy(alpha = 0.5f), fontSize = 14.sp, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
@@ -525,7 +529,7 @@ fun PopupMessageBox(
                 .clickable(enabled = canSend && !sending) { tap(); onSend() },
             contentAlignment = Alignment.Center
         ) {
-            if (sending) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            if (sending) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 2.dp)
             else Icon(sendIcon, contentDescription = sendDescription, tint = Color.White.copy(alpha = if (canSend) 1f else 0.5f), modifier = Modifier.size(19.dp))
         }
     }

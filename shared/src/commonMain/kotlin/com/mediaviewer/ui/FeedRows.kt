@@ -320,7 +320,7 @@ private fun BuiltFeedPosts(
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(m.displayName.ifBlank { m.handle }, color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(m.displayName.ifBlank { m.handle }, color = Babyfur.ink, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -352,7 +352,7 @@ private fun BuiltFeedPosts(
         }
         if (state?.loadingMore == true) item(key = "built_more") {
             Box(Modifier.width(48.dp).height(tileH), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
     }

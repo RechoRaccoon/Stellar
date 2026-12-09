@@ -121,7 +121,7 @@ fun VideoCropDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(if (round) "Crop Video Icon" else "Crop Video Banner", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (round) "Crop Video Icon" else "Crop Video Banner", color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 420.dp), contentAlignment = Alignment.Center) {
                 // (this.: the box's own room — the function's maxWidth/maxHeight
                 // are the output size.)
@@ -198,7 +198,7 @@ fun VideoCropDialog(
                         .border(1.dp, tint.copy(0.6f), RoundedCornerShape(22.dp))
                         .clickable(enabled = !busy) { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Cancel", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(lerp(tint, Color.Black, 0.12f))
@@ -215,11 +215,11 @@ fun VideoCropDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        CircularProgressIndicator(color = Babyfur.ink, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(8.dp))
-                        Text("Cropping…", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Cropping…", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    else Text("Use This", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    else Text("Use This", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

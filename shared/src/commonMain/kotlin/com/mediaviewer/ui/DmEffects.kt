@@ -593,7 +593,7 @@ private fun OneBubble(b: Bubble, h: Float, backdrop: GlassBackdrop?, timeState: 
             } else Modifier
         )
     if (backdrop != null && popped < 0f) {
-        LiquidGlassSurface(place, shape = CircleShape, tint = Color.White, backdrop = backdrop) {
+        LiquidGlassSurface(place, shape = CircleShape, tint = Babyfur.ink, backdrop = backdrop) {
             Canvas(Modifier.matchParentSize()) { drawBubble(glass = true, popping = 0f) }
         }
     } else {

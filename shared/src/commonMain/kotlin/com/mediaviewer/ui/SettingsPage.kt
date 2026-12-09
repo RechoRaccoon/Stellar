@@ -189,7 +189,7 @@ private fun CollapsibleSection(
                 Icon(
                     androidx.compose.material.icons.Icons.Default.KeyboardArrowDown,
                     contentDescription = if (collapsed) "Show $title" else "Hide $title",
-                    tint = Color.White,
+                    tint = Babyfur.ink,
                     modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = arrowTurn }
                 )
             }
@@ -451,7 +451,7 @@ private fun SettingsBubble(
 }
 
 @Composable
-private fun BubbleDivider() = HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+private fun BubbleDivider() = HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.1f))
 
 @Composable
 private fun BubbleRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -563,7 +563,7 @@ private fun CancelXButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color.White, modifier = Modifier.size(16.dp))
+        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -603,7 +603,7 @@ private fun CompactField(
 ) {
     BasicTextField(
         value = value, onValueChange = onValueChange, singleLine = true,
-        textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 13.sp),
+        textStyle = LocalTextStyle.current.copy(color = Babyfur.ink, fontSize = 13.sp),
         cursorBrush = SolidColor(Color.White),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
@@ -992,7 +992,7 @@ internal fun SettingsPageContent(
                             Column(Modifier.weight(1f)) {
                                 RowLabel("Sound Source", Modifier)
                                 val st = com.mediaviewer.util.AudioVisualizerEngine.status
-                                if (st.isNotBlank()) Text(st, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 14.sp)
+                                if (st.isNotBlank()) Text(st, color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 14.sp)
                             }
                             Text(
                                 if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) "Listen" else "Look Again",
@@ -1611,7 +1611,7 @@ internal fun SettingsPageContent(
                     }
                     Text(
                         com.mediaviewer.util.LocalData.legacyReport ?: "Not checked yet this session",
-                        color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp,
+                        color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 11.sp,
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
                     )
                 }
@@ -1696,7 +1696,7 @@ internal fun SettingsPageContent(
                             // widthIn(min=) rather than a fixed width: the app's
                             // custom font is wider, and a fixed width wrapped
                             // "Background" onto two lines.
-                            Text("Background", color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false,
+                            Text("Background", color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, softWrap = false,
                                 modifier = Modifier.widthIn(min = 74.dp))
                             CompactSlider(liquidGlassIntensity, onSetLiquidGlassIntensity, Modifier.weight(1f).padding(horizontal = 10.dp))
                             Text("${(liquidGlassIntensity * 100).toInt()}%", color = DimGray, fontSize = 12.sp,
@@ -1704,7 +1704,7 @@ internal fun SettingsPageContent(
                         }
                         BubbleDivider()
                         BubbleRow {
-                            Text("Outline", color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false,
+                            Text("Outline", color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, softWrap = false,
                                 modifier = Modifier.widthIn(min = 74.dp))
                             CompactSlider(glassRimIntensity, onSetGlassRimIntensity, Modifier.weight(1f).padding(horizontal = 10.dp))
                             Text("${(glassRimIntensity * 100).toInt()}%", color = DimGray, fontSize = 12.sp,
@@ -1791,7 +1791,7 @@ internal fun SettingsPageContent(
                     }
                     Text(
                         "Gives your reviews that lost their cover the cover of the same title in your Popfeed Backlog. Add the title to your Backlog on Popfeed first. Also logs each review in its watched list so it shows up in Recent.",
-                        color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp,
+                        color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 11.sp,
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
                     )
                     BubbleDivider()
@@ -1917,7 +1917,7 @@ private fun AtProtocolAccountsBubble(
                     append("Logged in to the AT Protocol as ")
                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("@$bskyHandle") }
                 },
-                color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(end = 12.dp)
+                color = Babyfur.ink, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(end = 12.dp)
             )
             PillButton("Log out", onLogoutBluesky, enabled = !extras.accountSwitching, color = DangerRed)
         }
@@ -1928,7 +1928,7 @@ private fun AtProtocolAccountsBubble(
             BubbleDivider()
             BubbleRow {
                 Text(
-                    "@${account.handle}", color = Color.White, fontSize = 14.sp,
+                    "@${account.handle}", color = Babyfur.ink, fontSize = 14.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
@@ -2244,10 +2244,10 @@ private fun ScrobbleSettingsDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
                         "Scrobble Settings",
-                        color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.size(38.dp))
@@ -2258,13 +2258,13 @@ private fun ScrobbleSettingsDialog(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Scrobble after", color = Color.White, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                    Text("Scrobble after", color = Babyfur.ink, fontSize = 14.sp, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(6.dp))
                     ScrobbleNumberField(percentText, 44.dp, percent != null) { typed -> percentText = typed.filter { it.isDigit() }.take(3) }
-                    Text("% or", color = Color.White, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp))
+                    Text("% or", color = Babyfur.ink, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 6.dp))
                     ScrobbleNumberField(timeText, 54.dp, seconds != null) { typed -> timeText = typed.filter { it.isDigit() || it == ':' || it == '.' }.take(5) }
                     Spacer(Modifier.width(6.dp))
-                    Text("of the track", color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("of the track", color = Babyfur.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -2282,7 +2282,7 @@ private fun ScrobbleSettingsDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                app.label, color = Color.White, fontSize = 14.sp,
+                                app.label, color = Babyfur.ink, fontSize = 14.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                             )
                             CompactSwitch(app.on) { want -> onToggle(app.packageName, want) }
@@ -2371,7 +2371,7 @@ internal fun AboutPageContent() {
     @Composable
     fun Header(text: String) {
         Text(
-            text.uppercase(), color = Color.White.copy(alpha = 0.45f), fontSize = 10.sp,
+            text.uppercase(), color = Babyfur.ink.copy(alpha = 0.45f), fontSize = 10.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
             modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
         )
@@ -2448,7 +2448,7 @@ internal fun AboutPageContent() {
             Spacer(Modifier.height(10.dp))
             Small("For app inquiries or copyright and trademark concerns, please contact:")
             Text(
-                STELLAR_CONTACT_EMAIL, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                STELLAR_CONTACT_EMAIL, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(6.dp))
                     .clickable { tap(); runCatching { uriHandler.openUri("mailto:$STELLAR_CONTACT_EMAIL") } }
                     .padding(vertical = 2.dp)
@@ -2585,7 +2585,7 @@ private fun LayoutRowBubble(item: LayoutRowItem, handle: Modifier, liquidGlass: 
                 )
             }
             Text(
-                item.label, color = Color.White, fontSize = 14.sp,
+                item.label, color = Babyfur.ink, fontSize = 14.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
@@ -2597,7 +2597,7 @@ private fun LayoutRowBubble(item: LayoutRowItem, handle: Modifier, liquidGlass: 
                         .clickable { editTap(); item.onEdit.invoke() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit", tint = Color.White, modifier = Modifier.size(15.dp))
+                    Icon(androidx.compose.material.icons.Icons.Default.Edit, contentDescription = "Edit", tint = Babyfur.ink, modifier = Modifier.size(15.dp))
                 }
             } else if (item.onRemove != null) {
                 RemoveLayoutRowButton("row:" + item.id, item.onRemove)
@@ -2677,7 +2677,7 @@ internal fun LayoutPillButton(label: String, liquidGlass: Boolean, tint: Color, 
     val shape = RoundedCornerShape(20.dp)
     val m = modifier.height(40.dp).clip(shape).clickable { tap(); onClick() }
     val text: @Composable () -> Unit = {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 20.dp))
     }
     when {
         com.mediaviewer.util.UiToggles.devGradientButtons -> Box(m.popupButtonFill(tint, shape), contentAlignment = Alignment.Center) { text() }
@@ -2841,7 +2841,7 @@ private fun HubListUrlDialog(
             @Composable
             fun Content() {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("List URL", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    Text("List URL", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CompactField(
@@ -2911,14 +2911,14 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
                         contentAlignment = Alignment.Center
                     ) { Text(number, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.width(10.dp))
-                    Text(text, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                    Text(text, color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
                 }
             }
             @Composable
             fun Content() {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        "Open Bluesky Links in Stellar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        "Open Bluesky Links in Stellar", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                     )
                     if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.IOS) {
@@ -2940,7 +2940,7 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
                                     com.mediaviewer.ui.compat.showPlatformToast("Copied")
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Text("Copy  $prefix", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                        ) { Text("Copy  $prefix", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                         return@Column
                     }
                     Step("1", "Tap Bluesky Settings and choose \"In your browser\".")
@@ -2953,7 +2953,7 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
                                     .border(1.dp, headerColorFor(tint).copy(alpha = 0.5f), RoundedCornerShape(20.dp))
                                     .clickable { tap(); openAppLinkSettings(context, pkg) },
                                 contentAlignment = Alignment.Center
-                            ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                            ) { Text(label, color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                         }
                     }
                 }

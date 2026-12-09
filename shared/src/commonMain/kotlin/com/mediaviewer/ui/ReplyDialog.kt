@@ -48,7 +48,7 @@ fun ReplyDialog(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("Replying to @${convo.member.handle}", color = Color.White, fontSize = 16.sp,
+                    Text("Replying to @${convo.member.handle}", color = Babyfur.ink, fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(14.dp))
                     OutlinedTextField(
@@ -68,7 +68,7 @@ fun ReplyDialog(
                         enabled = text.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = VoteGreen, disabledContainerColor = Color.White.copy(0.1f)),
                         modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) { Text("Send", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Send", color = Babyfur.ink, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }

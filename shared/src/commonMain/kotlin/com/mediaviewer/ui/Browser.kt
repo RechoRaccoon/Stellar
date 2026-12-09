@@ -202,7 +202,7 @@ fun BrowserPopoutLayer(tint: Color, modifier: Modifier = Modifier) {
                         WindowButton(Icons.AutoMirrored.Filled.ArrowForward, "Next page", p.state.canGoForward) { p.state.forward() }
                         WindowButton(Icons.Default.Refresh, "Refresh") { p.state.reload() }
                         Text(
-                            p.state.label, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            p.state.label, color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                         )
                         WindowButton(Icons.Default.Close, "Close") { LocalOverlays.closePopout(p) }

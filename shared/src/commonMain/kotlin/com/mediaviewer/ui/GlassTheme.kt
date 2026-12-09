@@ -613,7 +613,8 @@ object LiteGlass {
  * The comments keep their glass (their Tags page aside): [LocalKeepGlass].
  */
 object GradientGlass {
-    val on: Boolean get() = com.mediaviewer.util.UiToggles.devGradientButtons
+    // (Babyfur: every glass surface is a toy fill instead.)
+    val on: Boolean get() = Babyfur.ON || com.mediaviewer.util.UiToggles.devGradientButtons
     /** The comments are open over a post (their glass blurs the post, so
      *  it keeps being recorded). */
     var commentsShowing by mutableStateOf(false)
@@ -629,7 +630,7 @@ val LocalKeepGlass = compositionLocalOf { false }
 /** Whether glass here is drawn as Gradient Buttons' fill. */
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
-fun gradientGlassHere(): Boolean = GradientGlass.on && !LocalKeepGlass.current
+fun gradientGlassHere(): Boolean = Babyfur.ON || (GradientGlass.on && !LocalKeepGlass.current)
 
 /** Records this node into [layer] (a [GlassBackdrop]'s source) while it
  *  draws — only where glass blurs live ([LiteGlass.LIVE]), and (with
@@ -1120,7 +1121,7 @@ fun EditProfileButton(
 
     @Composable
     fun EditLabel() {
-        Text("Edit", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text("Edit", color = Babyfur.ink, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 
     if (liquidGlass) {
@@ -1155,7 +1156,7 @@ fun UploadPlaceholderButton(
             shape = shape, tint = dominantColor, backdrop = backdrop
         ) {
             Box(Modifier.matchParentSize().clickable(onClick = { /* placeholder — no functionality yet */ }), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Add, contentDescription = "Upload", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Add, contentDescription = "Upload", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
             }
         }
     } else {
@@ -1168,7 +1169,7 @@ fun UploadPlaceholderButton(
                 .clickable(onClick = { /* placeholder — no functionality yet */ }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Upload", tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(Icons.Default.Add, contentDescription = "Upload", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1262,7 +1263,7 @@ fun ScrollToTopGlassBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
     val icon: @Composable () -> Unit = {
         androidx.compose.material3.Icon(
             Icons.Filled.ArrowUpward,
-            contentDescription = "Scroll to top", tint = Color.White, modifier = Modifier.size(18.dp)
+            contentDescription = "Scroll to top", tint = Babyfur.ink, modifier = Modifier.size(18.dp)
         )
     }
     if (liquidGlass) {

@@ -91,7 +91,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Text(
-                    question, color = Color.White, fontSize = 18.sp, lineHeight = 24.sp,
+                    question, color = Babyfur.ink, fontSize = 18.sp, lineHeight = 24.sp,
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)
                 )
@@ -132,17 +132,17 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
                             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("$letter.", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("$letter.", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                option, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
+                                option, color = Babyfur.ink, fontSize = 15.sp, lineHeight = 20.sp,
                                 fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
                             if (showResults) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    "${(fraction * 100).toInt()}%", color = Color.White.copy(alpha = 0.9f),
+                                    "${(fraction * 100).toInt()}%", color = Babyfur.ink.copy(alpha = 0.9f),
                                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -156,7 +156,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
                         total == 1 -> "1 vote"
                         else -> "$total votes"
                     } + if (myVote != null) " · You voted $myVote" else "",
-                    color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, textAlign = TextAlign.Center,
+                    color = Babyfur.ink.copy(alpha = 0.65f), fontSize = 12.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

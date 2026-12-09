@@ -42,7 +42,7 @@ fun AndroidOnlyTag(modifier: Modifier = Modifier) {
             com.mediaviewer.platform.PlatformKind.WEB -> "NOT ON WEB"
             else -> "ANDROID ONLY"
         },
-        color = Color.White,
+        color = Babyfur.ink,
         fontSize = 9.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.8.sp,

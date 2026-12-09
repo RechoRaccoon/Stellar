@@ -109,7 +109,7 @@ internal fun LazyListScope.profileListsRows(
     when {
         lists.loading && lists.entries.isEmpty() || !lists.loaded && !lists.failed -> item(key = "lists_loading") {
             Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
         entries.isEmpty() -> item(key = "lists_empty") {
@@ -192,10 +192,10 @@ internal fun ProfileListRow(
             if (!entry.avatarUrl.isNullOrBlank()) AsyncImage(
                 model = entry.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(coverShape)
-            ) else Text(entry.name.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            ) else Text(entry.name.take(1).uppercase(), color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) {
-            Text(entry.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val count = entry.itemCount?.let { n ->
                 when (entry.kind) {
                     ProfileListKind.FEED -> "$n like${if (n == 1) "" else "s"}"
@@ -270,9 +270,9 @@ fun ListMembersDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
-                        state.entry.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        state.entry.name, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                     )
@@ -295,7 +295,7 @@ fun ListMembersDialog(
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     when {
                         state.loading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                            CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                         }
                         state.members.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                             Text(if (state.failed) "Couldn't load this list" else "No accounts here yet", color = DimGray, fontSize = 13.sp)
@@ -316,10 +316,10 @@ fun ListMembersDialog(
                                         if (author.avatarUrl != null) AsyncImage(
                                             model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                                        ) else Text(author.displayName.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        ) else Text(author.displayName.take(1).uppercase(), color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(Modifier.weight(1f)) {
-                                        Text(author.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(author.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text("@${author.handle}", color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (state.isOwn) {
@@ -329,7 +329,7 @@ fun ListMembersDialog(
                                                 .clickable(enabled = !removing) { onRemove(member) },
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            if (removing) CircularProgressIndicator(Modifier.size(13.dp), color = Color.White, strokeWidth = 1.5.dp)
+                                            if (removing) CircularProgressIndicator(Modifier.size(13.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                                             else Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
                                         }
                                     }
@@ -539,10 +539,10 @@ internal fun LazyListScope.profileFolderRows(
                 if (folder.cover != null) AsyncImage(
                     model = folder.cover, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(coverShape)
-                ) else Text(folder.name.take(1).uppercase(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                ) else Text(folder.name.take(1).uppercase(), color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f)) {
-                Text(folder.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(folder.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${folder.posts.size} post${if (folder.posts.size == 1) "" else "s"}", color = DimGray, fontSize = 11.sp)
             }
         }

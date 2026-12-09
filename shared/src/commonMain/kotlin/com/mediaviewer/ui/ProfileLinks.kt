@@ -233,7 +233,7 @@ private fun LinkPillContent(
     androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
     Text(
         (title?.takeIf { it.isNotBlank() } ?: linkHost(url)).take(30),
-        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        color = Babyfur.ink, fontSize = 11.sp, fontWeight = FontWeight.Medium,
         maxLines = 1, overflow = TextOverflow.Ellipsis
     )
     trailing()
@@ -321,13 +321,13 @@ fun LinkPreviewPopup(
                     PopupCloseBubble(liquidGlass, tint, null, onDismiss, Modifier.align(Alignment.CenterStart))
                     Text(
                         "Profile Link",
-                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                        color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    link.url, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp,
+                    link.url, color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(16.dp))
@@ -340,17 +340,17 @@ fun LinkPreviewPopup(
                     }
                     if (glass) {
                         LiquidGlassSurface(copyMod, shape = pill, tint = tint, contentAlignment = Alignment.Center) {
-                            Text("Copy link", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Copy link", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         LiquidGlassSurface(openMod, shape = pill, tint = tint, contentAlignment = Alignment.Center) {
-                            Text("Open link", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Open link", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Box(copyMod.popupButtonFill(tint, pill), contentAlignment = Alignment.Center) {
-                            Text("Copy link", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Copy link", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Box(openMod.popupButtonFill(tint, pill, strong = true), contentAlignment = Alignment.Center) {
-                            Text("Open link", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Open link", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -662,7 +662,7 @@ private fun LinkFormField(
         Text(label.uppercase(), color = tint.let { lerp(it, Color.White, 0.45f) }, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Spacer(Modifier.width(10.dp))
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-        val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 19.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 19.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
         BasicTextField(
             value = value, onValueChange = onValue, singleLine = true,
             textStyle = fieldStyle,
@@ -676,7 +676,7 @@ private fun LinkFormField(
         )
         if (counter != null) {
             Spacer(Modifier.width(8.dp))
-            Text(counter, color = Color.White.copy(0.4f), fontSize = 10.sp)
+            Text(counter, color = Babyfur.ink.copy(0.4f), fontSize = 10.sp)
         }
     }
 }

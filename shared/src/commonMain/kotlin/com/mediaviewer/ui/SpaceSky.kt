@@ -65,7 +65,7 @@ object SpaceSkyControl {
 const val SPACE_BACKGROUND_DIM = 0.26f
 
 fun dimSpaceColor(c: Color, dim: Float = SPACE_BACKGROUND_DIM): Color =
-    Color(red = c.red * dim, green = c.green * dim, blue = c.blue * dim, alpha = 1f)
+    if (Babyfur.ON) Babyfur.pastel(c, 0.93f) else Color(red = c.red * dim, green = c.green * dim, blue = c.blue * dim, alpha = 1f)
 
 // Fixed seed: the same sky everywhere, so moving between pages feels like
 // looking at one continuous night sky rather than a new random one.
@@ -131,6 +131,7 @@ fun Modifier.skyOccluder(): Modifier = composed {
 
 @Composable
 fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null) {
+    if (Babyfur.ON) { BabyfurSky(color, modifier, bottomColor); return }
     val base = remember(color, dim) { dimSpaceColor(color, dim) }
     val baseBottom = remember(bottomColor, dim) { bottomColor?.let { dimSpaceColor(it, dim) } }
     if (!UiToggles.starryBackground || com.mediaviewer.util.LocalData.batterySaverActive) {

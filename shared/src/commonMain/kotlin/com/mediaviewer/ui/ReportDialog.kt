@@ -103,7 +103,7 @@ fun ReportDialog(
                 // Who / what is being reported.
                 Text(
                     if (target.isPost) "Post by @$handle" else "@$handle",
-                    color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp)
                         .popupTextShadow().padding(horizontal = 10.dp, vertical = 3.dp)
@@ -137,7 +137,7 @@ fun ReportDialog(
                 )
                 Text(
                     "Sent to Bluesky's moderation team.",
-                    color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp,
+                    color = Babyfur.ink.copy(alpha = 0.75f), fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 10.dp)
                         .popupTextShadow().padding(horizontal = 10.dp, vertical = 3.dp)
                 )
@@ -164,9 +164,9 @@ private fun ReasonRow(reason: ReportReason, selected: Boolean, tint: Color, onTa
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(reason.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(reason.title, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
-                reason.description, color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp,
+                reason.description, color = Babyfur.ink.copy(alpha = 0.72f), fontSize = 12.sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }

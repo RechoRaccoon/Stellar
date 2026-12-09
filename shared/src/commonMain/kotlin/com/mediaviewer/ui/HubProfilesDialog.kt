@@ -117,9 +117,9 @@ fun HubProfilesDialog(
                         Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                    ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Babyfur.ink, modifier = Modifier.size(19.dp)) }
                     Text(
-                        if (editing) "Edit profiles" else "Add profiles", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        if (editing) "Edit profiles" else "Add profiles", color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
                     )
                     // How many are picked so far.
@@ -148,7 +148,7 @@ fun HubProfilesDialog(
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                        val fieldStyle = TextStyle(color = Color.White, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                        val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                         BasicTextField(
                             value = query, onValueChange = { query = it; onSearch(it) }, singleLine = true,
                             textStyle = fieldStyle,
@@ -184,9 +184,9 @@ fun HubProfilesDialog(
                             ) {
                                 HubProfileAvatar(a, 24.dp)
                                 Spacer(Modifier.width(6.dp))
-                                Text(a.displayName, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+                                Text(a.displayName, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = Babyfur.ink, modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -204,7 +204,7 @@ fun HubProfilesDialog(
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     when {
                         searching && candidates.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                            CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                         }
                         candidates.isEmpty() -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                             Text(if (query.isBlank()) "Search for anyone on Bluesky" else "No one found", color = DimGray, fontSize = 13.sp)
@@ -231,7 +231,7 @@ fun HubProfilesDialog(
                                         HubProfileAvatar(a, 38.dp)
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(a.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(a.displayName, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text("@${a.handle}", color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                         Spacer(Modifier.width(8.dp))
@@ -248,7 +248,7 @@ fun HubProfilesDialog(
                                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(if (isSelected) "Selected" else "Select", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(if (isSelected) "Selected" else "Select", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                 }
@@ -269,7 +269,7 @@ fun HubProfilesDialog(
                     ) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                            val fieldStyle = TextStyle(color = Color.White, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                            val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 15.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                             BasicTextField(
                                 value = name, onValueChange = { name = it.take(40) }, singleLine = true,
                                 textStyle = fieldStyle,
@@ -304,6 +304,6 @@ private fun HubProfileAvatar(author: AuthorInfo, size: Dp) {
         if (author.avatarUrl != null) AsyncImage(
             model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().clip(AvatarShape)
-        ) else Text(author.displayName.take(1).uppercase(), color = Color.White, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
+        ) else Text(author.displayName.take(1).uppercase(), color = Babyfur.ink, fontSize = (size.value * 0.4f).sp, fontWeight = FontWeight.Bold)
     }
 }

@@ -156,7 +156,7 @@ private fun AppMessageToast(modifier: Modifier = Modifier) {
     ) {
         Text(
             message.orEmpty(),
-            color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+            color = Babyfur.ink, fontSize = 14.sp, textAlign = TextAlign.Center,
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .background(Color(0xE6303034), RoundedCornerShape(20.dp))

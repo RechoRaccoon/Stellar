@@ -134,7 +134,7 @@ internal fun HubBlogCard(
             // (Whose blog it is shows in the bubble above the card.)
             Spacer(Modifier.height(7.dp))
             Text(
-                blog.title.ifBlank { "Untitled" }, color = Color.White, fontSize = 15.sp, lineHeight = 18.sp,
+                blog.title.ifBlank { "Untitled" }, color = Babyfur.ink, fontSize = 15.sp, lineHeight = 18.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis
             )
@@ -147,7 +147,7 @@ internal fun HubBlogCard(
             }
             if (date.isNotEmpty()) {
                 Spacer(Modifier.height(5.dp))
-                Text(date.uppercase(), color = Color.White.copy(alpha = 0.5f), fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+                Text(date.uppercase(), color = Babyfur.ink.copy(alpha = 0.5f), fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
             }
             Spacer(Modifier.height(6.dp))
             HorizontalDivider(color = accent.copy(alpha = 0.35f), thickness = 0.5.dp)
@@ -155,7 +155,7 @@ internal fun HubBlogCard(
             // The text takes whatever height is left and fades out, the
             // way a page continues below the fold.
             Text(
-                opening, color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp, lineHeight = 14.sp,
+                opening, color = Babyfur.ink.copy(alpha = 0.78f), fontSize = 10.sp, lineHeight = 14.sp,
                 overflow = TextOverflow.Clip,
                 modifier = Modifier.fillMaxWidth().weight(1f)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -206,7 +206,7 @@ internal fun HubUpcomingEventsSection(
             ) {
                 Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("Nothing coming up. Tap to add an event.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                Text("Nothing coming up. Tap to add an event.", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 13.sp)
             }
         } else {
             LazyColumn(
@@ -227,14 +227,14 @@ internal fun HubUpcomingEventsSection(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                ev.dayLabel(today), color = Color.White, fontSize = 11.sp, lineHeight = 13.sp,
+                                ev.dayLabel(today), color = Babyfur.ink, fontSize = 11.sp, lineHeight = 13.sp,
                                 fontWeight = FontWeight.Bold, maxLines = 1
                             )
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                ev.title, color = Color.White, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
+                                ev.title, color = Babyfur.ink, fontSize = 14.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                             Text(ev.timeLabel(), color = label.copy(alpha = 0.9f), fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1)

@@ -231,7 +231,7 @@ fun ListPickerDialog(
 
                             if (listsLoading && entries.isEmpty()) {
                                 Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = Color.White, strokeWidth = 1.5.dp, modifier = Modifier.size(24.dp))
+                                    CircularProgressIndicator(color = Babyfur.ink, strokeWidth = 1.5.dp, modifier = Modifier.size(24.dp))
                                 }
                             } else {
                                 val maxListHeight = (com.mediaviewer.ui.compat.rememberScreenSizeDp().height * 0.62f).dp
@@ -250,7 +250,7 @@ fun ListPickerDialog(
                                                         PickerTab.BOTH -> "No List + Starter Pack pairs yet (same name)."
                                                         PickerTab.MODLISTS -> "You have no moderation lists yet."
                                                     },
-                                                    color = Color.White, fontSize = 13.sp,
+                                                    color = Babyfur.ink, fontSize = 13.sp,
                                                     modifier = Modifier.popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp)
                                                 )
                                             }
@@ -362,7 +362,7 @@ private fun EntryRow(
             contentAlignment = Alignment.Center
         ) {
             if (coverBusy) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             } else if (entry.avatarUrl != null) {
                 AsyncImage(model = entry.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(RowShape))
@@ -373,7 +373,7 @@ private fun EntryRow(
                         PickerTab.MODLISTS -> Icons.Default.Shield
                         else -> Icons.Default.FormatListBulleted
                     },
-                    contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp)
+                    contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -397,7 +397,7 @@ private fun EntryRow(
             if (editing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                    val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                    val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                     BasicTextField(
                         value = draft, onValueChange = { draft = it }, singleLine = true, enabled = !saving,
                         textStyle = fieldStyle,
@@ -406,12 +406,12 @@ private fun EntryRow(
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
                         modifier = Modifier.weight(1f).focusRequester(focus)
                     )
-                    if (saving) CircularProgressIndicator(Modifier.size(12.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    if (saving) CircularProgressIndicator(Modifier.size(12.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
             } else {
-                Text(entry.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                Text(entry.name, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
-                if (entry.subtitle != null) Text(entry.subtitle, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
+                if (entry.subtitle != null) Text(entry.subtitle, color = Babyfur.ink.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
             }
         }
         // One button: + adds them, − takes them back off. It doesn't light
@@ -429,7 +429,7 @@ private fun EntryRow(
             contentAlignment = Alignment.Center
         ) {
             if (busy) {
-                CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(15.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             } else {
                 AnimatedContent(
                     targetState = isMember,
@@ -439,7 +439,7 @@ private fun EntryRow(
                     Icon(
                         if (member) Icons.Default.Remove else Icons.Default.Add,
                         contentDescription = if (member) "Remove" else "Add",
-                        tint = Color.White, modifier = Modifier.size(20.dp)
+                        tint = Babyfur.ink, modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -460,8 +460,8 @@ private fun CreateRow(label: String, tint: Color, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.Default.Add, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(18.dp))
+        Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -491,9 +491,9 @@ private fun CreateListForm(
                 Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.34f))
                     .clickable { tap(); onBack() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp)) }
             Text(
-                kind.createLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                kind.createLabel, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
@@ -511,8 +511,8 @@ private fun CreateListForm(
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)))
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                            Text("Cover", color = Color.White, fontSize = 11.sp)
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(22.dp))
+                            Text("Cover", color = Babyfur.ink, fontSize = 11.sp)
                         }
                     }
                 }
@@ -529,7 +529,7 @@ private fun CreateListForm(
                 .clickable(enabled = enabled) { tap(); onCreate(name.trim(), description.trim(), if (supportsCover) cover else null) },
             contentAlignment = Alignment.Center
         ) {
-            if (creating) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            if (creating) CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 2.dp)
             else Text("Create", color = if (enabled) Color.White else Color.White.copy(alpha = 0.5f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -544,7 +544,7 @@ private fun FormField(value: String, onChange: (String) -> Unit, placeholder: St
         contentAlignment = Alignment.CenterStart
     ) {
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-        val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
         BasicTextField(
             value = value, onValueChange = onChange, singleLine = singleLine, maxLines = if (singleLine) 1 else 3,
             textStyle = fieldStyle,
@@ -552,6 +552,6 @@ private fun FormField(value: String, onChange: (String) -> Unit, placeholder: St
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth()
         )
-        if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.5f), fontSize = 14.sp)
+        if (value.isEmpty()) Text(placeholder, color = Babyfur.ink.copy(alpha = 0.5f), fontSize = 14.sp)
     }
 }

@@ -870,7 +870,7 @@ fun ProfileOverlay(
             // this just adds the matching one above so the tab strip
             // reads as its own bounded section rather than floating
             // directly under the header.
-            if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+            if (!LocalSideList.current) HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
             // Backlog lives inside Reviews now (the pill on its filter row):
             // one Reviews tab when there's either.
             val availableTabs = MainViewModel.ProfileTab.entries.filter { it in state.availableTabs }.let { tabs ->
@@ -900,7 +900,7 @@ fun ProfileOverlay(
                 }
                 // (Side list: a line in the profile's color between the tabs and the filters.)
                 if (LocalSideList.current) SideListDivider(blended)
-                else HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                else HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
                 // Feature request #7: a pill only shows up once
                 // there's at least one loaded item it would actually
                 // match. The currently-selected option always stays
@@ -1366,7 +1366,7 @@ fun ProfileOverlay(
                     .border(1.dp, androidx.compose.ui.graphics.lerp(blended, Color.White, 0.3f).copy(alpha = 0.7f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text("This user has you blocked", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("This user has you blocked", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -1752,12 +1752,12 @@ private fun ProfileInteractionBar(
                         gridCyclesListLayout -> UnevenColumnsIcon(3, Modifier.size(iconSize))
                         gridMode == 0 -> UnevenColumnsIcon(2, Modifier.size(iconSize))
                         gridMode == 1 -> UnevenColumnsIcon(3, Modifier.size(iconSize))
-                        else -> Icon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Color.White, modifier = Modifier.size(iconSize))
+                        else -> Icon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                     }
                 }
             }
             Box(Modifier.tipAnchor("profile.addto")) { BigIconButton(onClick = { tap(); onAddTo() }) {
-                Icon(Icons.Filled.PlaylistAdd, contentDescription = "Add To", tint = Color.White, modifier = Modifier.size(addToIconSize))
+                Icon(Icons.Filled.PlaylistAdd, contentDescription = "Add To", tint = Babyfur.ink, modifier = Modifier.size(addToIconSize))
             } }
             if (showDm) {
                 // Tap: open (or start) your chat with them. Hold: start a
@@ -1773,13 +1773,13 @@ private fun ProfileInteractionBar(
                     ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = "DM (hold for a group chat)", tint = Color.White, modifier = Modifier.size(iconSize))
+                    Icon(Icons.Default.Chat, contentDescription = "DM (hold for a group chat)", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                 }
             }
             if (showShare) {
                 // Same Share button (and popup) as on posts.
                 IconButton(onClick = { tap(); onShare() }, anchor = "profile.share") {
-                    Icon(Icons.Default.Send, contentDescription = "Share profile", tint = Color.White, modifier = Modifier.size(iconSize))
+                    Icon(Icons.Default.Send, contentDescription = "Share profile", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                 }
             }
             // Sort (the Posts tab's order), then More at the very end. The
@@ -1855,7 +1855,7 @@ internal fun ProfileBackBubble(liquidGlass: Boolean, tint: Color, backdrop: Glas
     val shape = CircleShape
     val base = Modifier.size(BACK_BUBBLE_SIZE).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
@@ -1871,7 +1871,7 @@ internal fun ProfileAddBubble(liquidGlass: Boolean, tint: Color, backdrop: Glass
     val shape = CircleShape
     val base = Modifier.size(BACK_BUBBLE_SIZE).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.Default.Add, contentDescription = "Add Feed", tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(Icons.Default.Add, contentDescription = "Add Feed", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
     }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
@@ -2097,7 +2097,7 @@ private fun ProfileHeaderSection(
                     tint = androidx.compose.ui.graphics.lerp(noteTint, Color.White, 0.55f), modifier = Modifier.padding(top = 1.dp).size(13.dp)
                 )
                 Spacer(Modifier.width(5.dp))
-                Text(profileNote, color = Color.White.copy(alpha = 0.95f), fontSize = 12.sp, lineHeight = 15.sp)
+                Text(profileNote, color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 12.sp, lineHeight = 15.sp)
             }
         }
 
@@ -2153,7 +2153,7 @@ private fun ProfileHeaderSection(
             )
         } else if (loadingProfile) {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(16.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         } else {
             Spacer(Modifier.height(8.dp))
@@ -2294,7 +2294,7 @@ private fun LinkableBioText(
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = annotated,
-        color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp,
+        color = Babyfur.ink.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp,
         onTextLayout = { layoutResult = it },
         modifier = modifier.pointerInput(annotated) {
             detectTapGestures { tapPos ->
@@ -2605,7 +2605,7 @@ private fun ProfileCompactIdentity(
             Column(verticalArrangement = Arrangement.SpaceBetween) {
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
                     Text(
-                        author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 20.sp, lineHeight = 24.sp,
+                        author.displayName.ifBlank { author.handle }, color = Babyfur.ink, fontSize = 20.sp, lineHeight = 24.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                         modifier = Modifier.copyOnTap(author.displayName)
                     )
@@ -2679,7 +2679,7 @@ private fun CountStat(count: Int, label: String, onClick: (() -> Unit)? = null) 
         (if (onClick != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { tap(); onClick() } else Modifier),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(formatCount(count), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(formatCount(count), color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(label, color = DimGray, fontSize = 12.sp)
     }
 }
@@ -2697,9 +2697,9 @@ private fun EditGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> Un
     val tap = rememberHapticTap()
     val content: @Composable () -> Unit = {
         Row(Modifier.fillMaxHeight().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Edit", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text("Edit", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.Edit, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(14.dp))
         }
     }
     if (liquidGlass) {
@@ -2723,7 +2723,7 @@ private fun CloseGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> U
             shape = shape, tint = tint, backdrop = backdrop
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
             }
         }
     } else {
@@ -2731,7 +2731,7 @@ private fun CloseGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> U
             Modifier.size(30.dp).clip(shape).background(Color.White.copy(0.14f)).clickable(onClick = { tap(); onClick() }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -2799,7 +2799,7 @@ private fun ProfileLiveBadge(tint: Color, url: String) {
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text("Live", color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text("Live", color = Babyfur.ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -2863,7 +2863,7 @@ private fun ProfileGlassPill(
     val contentAlignment = if (centerContent) Alignment.Center else Alignment.TopStart
     @Composable
     fun Label() {
-        Text(text, color = Color.White, fontSize = fontSize, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+        Text(text, color = Babyfur.ink, fontSize = fontSize, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
             lineHeight = if (compact) fontSize else androidx.compose.ui.unit.TextUnit.Unspecified,
             maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign,
             modifier = if (textAlign != null) Modifier.fillMaxWidth() else Modifier)
@@ -3371,7 +3371,7 @@ private fun LazyListScope.profileResultsContent(
         item(key = "results_loading") {
             Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                     // A sorted Posts tab reading the account's posts.
                     if (state.selectedTab == MainViewModel.ProfileTab.POSTS) state.sortProgress?.let { n ->
                         Spacer(Modifier.height(10.dp))
@@ -3451,7 +3451,7 @@ private fun LazyListScope.profileMediaGridRows(
     if (loading && items.isNotEmpty()) {
         item(key = "grid_loading_more") {
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
     }
@@ -3537,7 +3537,7 @@ private fun <T> emptyAfterFilterLoadMore(
             } else {
                 if (!loading) LaunchedEffect(rawItems.size) { onLoadMore() }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(14.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Looking for more…", color = DimGray, fontSize = 13.sp)
                 }
@@ -3879,7 +3879,7 @@ private fun LazyListScope.postsPinterestGridRows(
     if (loading && items.isNotEmpty()) {
         item(key = "pinterest_loading_more") {
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
     }
@@ -3991,7 +3991,7 @@ private fun LazyListScope.postsTextRows(
         if (loading && items.isNotEmpty()) {
             item(key = "textposts_loading_more") {
                 Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
             }
         }
@@ -4008,7 +4008,7 @@ private fun LazyListScope.postsTextRows(
     if (loading && items.isNotEmpty()) {
         item(key = "textposts_loading_more") {
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
     }
@@ -4043,7 +4043,7 @@ private fun LazyListScope.postsHorizontalVideoRows(
         if (loading && items.isNotEmpty()) {
             item(key = "hvideo_loading_more") {
                 Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                 }
             }
         }
@@ -4071,7 +4071,7 @@ private fun LazyListScope.postsHorizontalVideoRows(
             )
             Column(Modifier.weight(1f).padding(top = 2.dp)) {
                 Text(
-                    item.text.ifBlank { "@${item.author.handle}" }, color = Color.White, fontSize = 13.sp,
+                    item.text.ifBlank { "@${item.author.handle}" }, color = Babyfur.ink, fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(4.dp))
@@ -4084,7 +4084,7 @@ private fun LazyListScope.postsHorizontalVideoRows(
     if (loading && items.isNotEmpty()) {
         item(key = "hvideo_loading_more") {
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
     }
@@ -4186,12 +4186,12 @@ internal fun FittedPostText(text: String, maxSp: Float, minSp: Float, modifier: 
         val lines = with(density) { (heightPx / (size * lineFactor).sp.toPx()).toInt().coerceAtLeast(1) }
         if (spans.isEmpty()) {
             Text(
-                text, style = style(size), color = Color.White.copy(alpha = 0.94f),
+                text, style = style(size), color = Babyfur.ink.copy(alpha = 0.94f),
                 maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
             )
         } else {
             DmMessageText(
-                text, facets, color = Color.White.copy(alpha = 0.94f), fontSize = size.sp,
+                text, facets, color = Babyfur.ink.copy(alpha = 0.94f), fontSize = size.sp,
                 lineHeight = (size * lineFactor).sp, modifier = Modifier.fillMaxWidth(),
                 maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Medium
@@ -4235,7 +4235,7 @@ private fun VideoCard(item: MediaItem, tint: Color, liquidGlass: Boolean, modifi
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    item.text.ifBlank { "@${item.author.handle}" }, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp,
+                    item.text.ifBlank { "@${item.author.handle}" }, color = Babyfur.ink, fontSize = 14.sp, lineHeight = 18.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(3.dp))
@@ -4279,7 +4279,7 @@ private fun LazyListScope.postsVerticalVideoGridRows(
     if (loading && items.isNotEmpty()) {
         item(key = "vvideo_loading_more") {
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
     }
@@ -4297,7 +4297,7 @@ private fun MultiImageCountBadge(count: Int, currentPage: Int = 0, modifier: Mod
             .background(Color.Black.copy(alpha = 0.55f))
             .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
-        Text("${currentPage + 1}/$count", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text("${currentPage + 1}/$count", color = Babyfur.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -4410,7 +4410,7 @@ private fun VideoCoverBadge(modifier: Modifier = Modifier, @Suppress("UNUSED_PAR
             .background(Color.Black.copy(alpha = 0.55f))
             .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
-        Text("Video", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text("Video", color = Babyfur.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -4534,7 +4534,7 @@ private fun MusicHistoryRow(
             }
         }
         Column(Modifier.weight(1f).align(Alignment.CenterVertically)) {
-            Text(track.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
         if (count > 1) {
@@ -4545,7 +4545,7 @@ private fun MusicHistoryRow(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("x$count", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("x$count", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(formatRelativeTime(track.playedAt), color = DimGray, fontSize = 12.sp, maxLines = 1)
             }
         } else {
@@ -4608,7 +4608,7 @@ private fun LazyListScope.profileMusicWrappedRows(
     if (wrapped == null) {
         item(key = "wrapped_loading_$year") {
             Box(Modifier.fillMaxWidth().padding(vertical = 60.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(22.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
         }
         return
@@ -4697,7 +4697,7 @@ private fun WrappedTotalsCard(w: com.mediaviewer.model.RockskyWrapped, liquidGla
             .padding(horizontal = 14.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("TOTAL SCROBBLES", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
+        Text("TOTAL SCROBBLES", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         val light = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.7f)
         val deep = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.15f)
@@ -4711,7 +4711,7 @@ private fun WrappedTotalsCard(w: com.mediaviewer.model.RockskyWrapped, liquidGla
         )
         Text(
             "${wrappedListeningTime(w.listeningMinutes)} of music in ${w.year}",
-            color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp
+            color = Babyfur.ink.copy(alpha = 0.75f), fontSize = 13.sp
         )
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4752,7 +4752,7 @@ private fun WrappedStatTile(
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.height(10.dp))
-        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = Babyfur.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(label, color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -4798,9 +4798,9 @@ private fun WrappedFeaturedRow(e: com.mediaviewer.model.RockskyWrappedEntry, bad
         Column(Modifier.weight(1f)) {
             Text(badge, color = androidx.compose.ui.graphics.lerp(coverTint, Color.White, 0.45f), fontSize = 11.sp,
                 letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Text(e.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(e.title, color = Babyfur.ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = listOfNotNull(e.subtitle.takeIf { it.isNotBlank() }, "${wrappedCount(e.plays)} plays").joinToString(" · ")
-            Text(sub, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(sub, color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp))
         }
     }
@@ -4827,12 +4827,12 @@ private fun WrappedRankRow(rank: Int, e: com.mediaviewer.model.RockskyWrappedEnt
             textAlign = TextAlign.Center, modifier = Modifier.width(18.dp))
         WrappedArt(e.imageUrl, circle, 46.dp)
         Column(Modifier.weight(1f)) {
-            Text(e.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.title, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (e.subtitle.isNotBlank()) {
                 Text(e.subtitle, color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
-        Text(wrappedCount(e.plays), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
+        Text(wrappedCount(e.plays), color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
     }
 }
 
@@ -4859,7 +4859,7 @@ private fun WrappedAlbumCard(rank: Int, e: com.mediaviewer.model.RockskyWrappedE
         Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
             Text("#$rank", color = if (rank == 1) androidx.compose.ui.graphics.lerp(coverTint, Color.White, 0.45f) else DimGray,
                 fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(e.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.title, color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (e.subtitle.isNotBlank()) {
                 Text(e.subtitle, color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -4885,7 +4885,7 @@ private fun WrappedGenreChips(genres: List<Pair<String, Long>>, modifier: Modifi
             ) {
                 Text(genre, color = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.15f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))
-                Text(wrappedCount(count), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
+                Text(wrappedCount(count), color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 13.sp)
             }
         }
     }
@@ -4976,7 +4976,7 @@ private fun ShrinkToFitText(text: String, baseFontSize: androidx.compose.ui.unit
     var readyToDraw by remember(text) { mutableStateOf(false) }
     Text(
         text,
-        color = Color.White,
+        color = Babyfur.ink,
         fontSize = fontSize,
         fontWeight = FontWeight.Medium,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -5030,7 +5030,7 @@ private fun TextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: Color, o
                 modifier = (if (blurNsfw) Modifier.blur(40.dp) else Modifier).fillMaxSize()
             )
         } else DmMessageText(
-            item.text, item.facets, color = Color.White.copy(0.92f), fontSize = 14.sp, lineHeight = 19.sp,
+            item.text, item.facets, color = Babyfur.ink.copy(0.92f), fontSize = 14.sp, lineHeight = 19.sp,
             maxLines = maxLines, overflow = TextOverflow.Ellipsis,
             modifier = if (blurNsfw) Modifier.blur(40.dp) else Modifier
         )
@@ -5076,7 +5076,7 @@ private fun CompactTextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: C
                 modifier = (if (blurNsfw) Modifier.blur(36.dp) else Modifier).fillMaxSize()
             )
         } else DmMessageText(
-            item.text, item.facets, color = Color.White.copy(0.92f), fontSize = 9.sp, lineHeight = 12.sp,
+            item.text, item.facets, color = Babyfur.ink.copy(0.92f), fontSize = 9.sp, lineHeight = 12.sp,
             maxLines = maxLines, overflow = TextOverflow.Ellipsis,
             modifier = if (blurNsfw) Modifier.blur(36.dp) else Modifier
         )
@@ -5307,7 +5307,7 @@ fun BlogBubble(
                             .then(if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = pillShape) else Modifier.clip(pillShape).background(Color.White.copy(0.08f)))
                             .padding(horizontal = pillPadH, vertical = pillPadV)
                     ) {
-                        Text(dateText, color = Color.White.copy(0.85f), fontSize = dateFontSize, lineHeight = dateFontSize)
+                        Text(dateText, color = Babyfur.ink.copy(0.85f), fontSize = dateFontSize, lineHeight = dateFontSize)
                     }
                 }
             }
@@ -5322,7 +5322,7 @@ fun BlogBubble(
                         .then(if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = descShape) else Modifier.clip(descShape).background(Color.White.copy(0.08f)))
                         .padding(horizontal = pillPadH, vertical = if (compact) 6.dp else 8.dp)
                 ) {
-                    Text(blog.description, color = Color.White.copy(0.9f), fontSize = descFontSize, lineHeight = (descFontSize.value * 1.35f).sp,
+                    Text(blog.description, color = Babyfur.ink.copy(0.9f), fontSize = descFontSize, lineHeight = (descFontSize.value * 1.35f).sp,
                         maxLines = if (compact) 2 else 4, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -5339,18 +5339,18 @@ fun BlogBubble(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        blog.title, color = Color.White, fontSize = titleFontSize, fontWeight = FontWeight.Bold,
+                        blog.title, color = Babyfur.ink, fontSize = titleFontSize, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                     )
                     if (dateText.isNotBlank()) {
                         Spacer(Modifier.width(8.dp))
-                        Text(dateText, color = Color.White.copy(0.6f), fontSize = dateFontSize, maxLines = 1)
+                        Text(dateText, color = Babyfur.ink.copy(0.6f), fontSize = dateFontSize, maxLines = 1)
                     }
                 }
                 if (!blog.description.isNullOrBlank()) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        blog.description, color = Color.White.copy(0.75f), fontSize = descFontSize,
+                        blog.description, color = Babyfur.ink.copy(0.75f), fontSize = descFontSize,
                         lineHeight = (descFontSize.value * 1.35f).sp,
                         maxLines = 3, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
@@ -5397,13 +5397,13 @@ private fun VodBubble(vod: com.mediaviewer.model.StreamplaceVideoView, liquidGla
             val totalSeconds = vod.durationMs / 1000
             val durationText = "%d:%02d".jformat(totalSeconds / 60, totalSeconds % 60)
             Text(
-                durationText, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                durationText, color = Babyfur.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
                     .background(Color.Black.copy(0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(vod.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(vod.title, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val dateText = formatCreatedAt(vod.createdAt)
             if (dateText.isNotBlank()) {
                 Text(dateText, color = DimGray, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
@@ -5449,7 +5449,7 @@ private fun ByAndDateRow(author: AuthorInfo, createdAt: String, liquidGlass: Boo
                 AsyncImage(model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.size(16.dp).clip(AvatarShape))
             }
-            Text("@${author.handle}", color = Color.White.copy(0.85f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("@${author.handle}", color = Babyfur.ink.copy(0.85f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (dateText.isNotBlank()) {
             Box(
@@ -5461,7 +5461,7 @@ private fun ByAndDateRow(author: AuthorInfo, createdAt: String, liquidGlass: Boo
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(dateText, color = Color.White.copy(0.85f), fontSize = 11.sp)
+                Text(dateText, color = Babyfur.ink.copy(0.85f), fontSize = 11.sp)
             }
         }
     }
@@ -5515,7 +5515,7 @@ private fun BlogDetailOverlay(
                 // the text and leave the whole screen for reading.
                 val serif = androidx.compose.ui.text.font.FontFamily.Serif
                 Text(
-                    blog.title.ifBlank { "Untitled" }, color = Color.White,
+                    blog.title.ifBlank { "Untitled" }, color = Babyfur.ink,
                     fontFamily = serif, fontWeight = FontWeight.Bold,
                     fontSize = 28.sp, lineHeight = 34.sp,
                     modifier = Modifier.fillMaxWidth()
@@ -5525,10 +5525,10 @@ private fun BlogDetailOverlay(
                 val name = author.displayName.ifBlank { author.handle }
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color.White.copy(0.6f))) { append("by ") }
+                        withStyle(SpanStyle(color = Babyfur.ink.copy(0.6f))) { append("by ") }
                         withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(name) }
                         if (name != author.handle) {
-                            withStyle(SpanStyle(color = Color.White.copy(0.45f))) { append("  @${author.handle}") }
+                            withStyle(SpanStyle(color = Babyfur.ink.copy(0.45f))) { append("  @${author.handle}") }
                         }
                     },
                     fontSize = 14.sp, lineHeight = 19.sp,
@@ -5541,7 +5541,7 @@ private fun BlogDetailOverlay(
                 if (meta.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        meta.joinToString("  ·  ").uppercase(), color = Color.White.copy(0.45f),
+                        meta.joinToString("  ·  ").uppercase(), color = Babyfur.ink.copy(0.45f),
                         fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Medium
                     )
                 }
@@ -5550,7 +5550,7 @@ private fun BlogDetailOverlay(
                 Spacer(Modifier.height(18.dp))
                 if (!blog.description.isNullOrBlank()) {
                     Text(
-                        blog.description, color = Color.White.copy(0.78f), fontSize = 16.sp, lineHeight = 23.sp,
+                        blog.description, color = Babyfur.ink.copy(0.78f), fontSize = 16.sp, lineHeight = 23.sp,
                         fontFamily = serif,
                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
@@ -5570,7 +5570,7 @@ private fun BlogDetailOverlay(
                     if (blog.bodyText.isNotBlank() && looksLikeMarkdown(blog.bodyText)) {
                         MarkdownView(blog.bodyText, tint, Modifier.fillMaxWidth())
                     } else Text(blog.bodyText.ifBlank { "This blog has no readable text content." },
-                        color = Color.White.copy(0.92f), fontSize = 15.sp, lineHeight = 23.sp)
+                        color = Babyfur.ink.copy(0.92f), fontSize = 15.sp, lineHeight = 23.sp)
                 }
                 Spacer(Modifier.height(120.dp + WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding()))
             }
@@ -5606,10 +5606,10 @@ private fun BlogDetailOverlay(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 BarIcon(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(21.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(21.dp))
                 }
                 if (isOwn) BarIcon(onClick = { onEdit(blog) }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit blog", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Edit, contentDescription = "Edit blog", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                 }
                 if (isOwn) BarIcon(onClick = { confirmDelete = true }) {
                     Icon(Icons.Default.Delete, contentDescription = "Delete blog", tint = Color(0xFFFF8A80), modifier = Modifier.size(21.dp))
@@ -5641,12 +5641,12 @@ private fun BlogDetailOverlay(
                         .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                         .padding(18.dp)
                 ) {
-                    Text("Delete this blog?", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Delete this blog?", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (blog.isStellar) "\"${blog.title}\" will be removed for good."
                         else "\"${blog.title}\" is a Leaflet blog — it'll be removed from Leaflet too.",
-                        color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp
+                        color = Babyfur.ink.copy(alpha = 0.65f), fontSize = 13.sp
                     )
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -5654,12 +5654,12 @@ private fun BlogDetailOverlay(
                             Modifier.weight(1f).height(42.dp).popupButtonFill(tint, RoundedCornerShape(21.dp))
                                 .clickable { tap(); confirmDelete = false },
                             contentAlignment = Alignment.Center
-                        ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        ) { Text("Cancel", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         Box(
                             Modifier.weight(1f).height(42.dp).popupButtonFill(Color(0xFFE5484D), RoundedCornerShape(21.dp), strong = true)
                                 .clickable { tap(); confirmDelete = false; onDelete(blog) },
                             contentAlignment = Alignment.Center
-                        ) { Text("Delete", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text("Delete", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
@@ -5703,7 +5703,7 @@ private fun LeafletBlocksContent(blocks: List<LeafletBlock>, liquidGlass: Boolea
             when (block) {
                 is LeafletBlock.Header -> {
                     val fontSize = when (block.level) { 1 -> 22.sp; 2 -> 19.sp; 3 -> 17.sp; else -> 15.sp }
-                    Text(markdownInline(block.text), color = Color.White, fontSize = fontSize, fontWeight = FontWeight.Bold,
+                    Text(markdownInline(block.text), color = Babyfur.ink, fontSize = fontSize, fontWeight = FontWeight.Bold,
                         lineHeight = fontSize.value.times(1.3f).sp, textAlign = block.alignment.toTextAlign(),
                         modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp))
                     i++
@@ -5729,7 +5729,7 @@ private fun LeafletBlocksContent(blocks: List<LeafletBlock>, liquidGlass: Boolea
                                 }
                             }
                         },
-                        color = Color.White.copy(0.92f), fontSize = 14.sp, lineHeight = 21.sp,
+                        color = Babyfur.ink.copy(0.92f), fontSize = 14.sp, lineHeight = 21.sp,
                         textAlign = block.alignment.toTextAlign(),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
                     )
@@ -5804,7 +5804,7 @@ private fun LeafletBlocksContent(blocks: List<LeafletBlock>, liquidGlass: Boolea
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (item.checked) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
                                         }
                                     }
                                     Text(
@@ -5867,7 +5867,7 @@ private fun ReviewRow(review: PopfeedReview, liquidGlass: Boolean, onOpenReview:
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                review.reviewText, color = Color.White.copy(0.85f), fontSize = 12.sp, lineHeight = 15.sp,
+                review.reviewText, color = Babyfur.ink.copy(0.85f), fontSize = 12.sp, lineHeight = 15.sp,
                 maxLines = 3, overflow = TextOverflow.Ellipsis
             )
         }
@@ -5984,7 +5984,7 @@ private fun ReviewDetailOverlay(review: PopfeedReview, author: AuthorInfo, liqui
                 author = author, createdAt = review.createdAt, liquidGlass = liquidGlass, tint = tint,
                 modifier = Modifier.landscapeReadable().padding(horizontal = 12.dp, vertical = 6.dp)
             )
-            HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp, modifier = Modifier.landscapeReadable().padding(horizontal = if (rememberLandscape()) 12.dp else 0.dp))
+            HorizontalDivider(color = Babyfur.ink.copy(0.08f), thickness = 0.5.dp, modifier = Modifier.landscapeReadable().padding(horizontal = if (rememberLandscape()) 12.dp else 0.dp))
             // Horizontal padding matches the 12dp used by the header row
             // above so the banner and body text's edges line up with the
             // buttons above them.
@@ -5999,7 +5999,7 @@ private fun ReviewDetailOverlay(review: PopfeedReview, author: AuthorInfo, liqui
                     }
                     Spacer(Modifier.height(16.dp))
                 }
-                Text(review.reviewText, color = Color.White.copy(0.92f), fontSize = 14.sp, lineHeight = 21.sp)
+                Text(review.reviewText, color = Babyfur.ink.copy(0.92f), fontSize = 14.sp, lineHeight = 21.sp)
                 Spacer(Modifier.height(40.dp))
             }
         }
@@ -6252,7 +6252,7 @@ fun TitleDetailOverlay(
                     AsyncImage(model = bannerImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
                     Box(Modifier.fillMaxSize().background(tint.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
-                        Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        Text("Placeholder", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 13.sp)
                     }
                 }
                 // Fade under the banner into the dark fill covering the
@@ -6287,7 +6287,7 @@ fun TitleDetailOverlay(
                             AsyncImage(model = posterImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
+                                Text("Placeholder", color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -6488,7 +6488,7 @@ private fun TabBubbleRow(
                 selected = selectedIndex == 0, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                 onClick = { onSelect(0) }, onPositioned = { if (selectedIndex == 0) onSelectorMoved(it - rowLeft) }
             ) {
-                Text("Summary", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Summary", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         itemsIndexed(reviews) { i, fr ->
@@ -6503,7 +6503,7 @@ private fun TabBubbleRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    fr.author.displayName.ifBlank { fr.author.handle }, color = Color.White, fontSize = 13.sp,
+                    fr.author.displayName.ifBlank { fr.author.handle }, color = Babyfur.ink, fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -6582,7 +6582,7 @@ private fun SummaryPanel(title: TitleSearchResult, liquidGlass: Boolean, tint: C
         Column(Modifier.padding(14.dp)) {
             Text(
                 title.overview ?: "No description found for this title yet.",
-                color = Color.White.copy(if (title.overview != null) 0.92f else 0.55f),
+                color = Babyfur.ink.copy(if (title.overview != null) 0.92f else 0.55f),
                 fontSize = 14.sp, lineHeight = 21.sp,
                 // Item 7: tapping the synopsis itself also opens the full
                 // Wikipedia article, same destination as the attribution
@@ -6598,22 +6598,22 @@ private fun SummaryPanel(title: TitleSearchResult, liquidGlass: Boolean, tint: C
                 // Text composables) is what lets "Wikipedia" and
                 // "CC BY-SA 4.0" stay independently tappable while still
                 // living in a single line of text.
-                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Color.White.copy(0.12f))
+                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Babyfur.ink.copy(0.12f))
                 val ccUrl = "https://creativecommons.org/licenses/by-sa/4.0/"
                 val annotated = buildAnnotatedString {
-                    withStyle(SpanStyle(color = Color.White.copy(0.5f), fontWeight = FontWeight.SemiBold)) { append("Attribution: ") }
+                    withStyle(SpanStyle(color = Babyfur.ink.copy(0.5f), fontWeight = FontWeight.SemiBold)) { append("Attribution: ") }
                     append("Synopsis from ")
                     pushStringAnnotation("url", wikiUrl)
-                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("Wikipedia") }
+                    withStyle(SpanStyle(color = Babyfur.ink, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("Wikipedia") }
                     pop()
                     append(", available under ")
                     pushStringAnnotation("url", ccUrl)
-                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("CC BY-SA 4.0") }
+                    withStyle(SpanStyle(color = Babyfur.ink, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("CC BY-SA 4.0") }
                     pop()
                 }
                 ClickableText(
                     text = annotated,
-                    style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(0.65f), fontSize = 11.sp),
+                    style = androidx.compose.ui.text.TextStyle(color = Babyfur.ink.copy(0.65f), fontSize = 11.sp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     onClick = { offset ->
                         annotated.getStringAnnotations("url", offset, offset).firstOrNull()?.let { onOpenLink(it.item) }
@@ -6641,12 +6641,12 @@ private fun CoverSourceBubble(
     val shape = RoundedCornerShape(12.dp)
     val tap = rememberHapticTap()
     val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = Color.White.copy(0.5f), fontWeight = FontWeight.SemiBold)) { append("Cover: ") }
+        withStyle(SpanStyle(color = Babyfur.ink.copy(0.5f), fontWeight = FontWeight.SemiBold)) { append("Cover: ") }
         when (source) {
             CoverSource.POPFEED -> append("from this title's Popfeed entry")
             CoverSource.WIKIPEDIA -> {
                 append("via ")
-                withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("Wikipedia") }
+                withStyle(SpanStyle(color = Babyfur.ink, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("Wikipedia") }
                 append(", shown for identification")
             }
             CoverSource.NONE -> append("none available for this title")
@@ -6656,7 +6656,7 @@ private fun CoverSourceBubble(
     @Composable
     fun Content() {
         Text(
-            text, color = Color.White.copy(0.7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            text, color = Babyfur.ink.copy(0.7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
                 .then(if (link != null) Modifier.clickable { tap(); onOpenLink(link) } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -6687,7 +6687,7 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    fr.author.displayName.ifBlank { fr.author.handle }, color = Color.White, fontSize = 14.sp,
+                    fr.author.displayName.ifBlank { fr.author.handle }, color = Babyfur.ink, fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
@@ -6696,7 +6696,7 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
             }
             if (fr.review.reviewText.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                Text(fr.review.reviewText, color = Color.White.copy(0.9f), fontSize = 14.sp, lineHeight = 21.sp)
+                Text(fr.review.reviewText, color = Babyfur.ink.copy(0.9f), fontSize = 14.sp, lineHeight = 21.sp)
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -6707,13 +6707,13 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("${social?.likeCount ?: 0}", color = Color.White.copy(0.7f), fontSize = 12.sp)
+                Text("${social?.likeCount ?: 0}", color = Babyfur.ink.copy(0.7f), fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
-                Text(formatCreatedAt(fr.review.createdAt), color = Color.White.copy(0.5f), fontSize = 11.sp)
+                Text(formatCreatedAt(fr.review.createdAt), color = Babyfur.ink.copy(0.5f), fontSize = 11.sp)
             }
             val comments = social?.comments.orEmpty()
             if (comments.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color.White.copy(0.12f))
+                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Babyfur.ink.copy(0.12f))
                 comments.forEach { comment ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
                         AsyncImage(
@@ -6724,9 +6724,9 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
                         Column(Modifier.weight(1f)) {
                             Text(
                                 comment.author.displayName.ifBlank { comment.author.handle },
-                                color = Color.White.copy(0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                color = Babyfur.ink.copy(0.85f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                             )
-                            Text(comment.text, color = Color.White.copy(0.8f), fontSize = 13.sp, lineHeight = 18.sp)
+                            Text(comment.text, color = Babyfur.ink.copy(0.8f), fontSize = 13.sp, lineHeight = 18.sp)
                         }
                     }
                 }
@@ -6835,14 +6835,14 @@ private fun CommentComposerRow(liquidGlass: Boolean, tint: Color, backdrop: Glas
     fun Content() {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+            val fieldStyle = androidx.compose.ui.text.TextStyle(color = Babyfur.ink, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
             BasicTextField(
                 value = text, onValueChange = { text = it },
                 textStyle = fieldStyle,
                 cursorBrush = SolidColor(Color.White),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
-                    if (text.isEmpty()) Text("Add a comment…", color = Color.White.copy(0.4f), fontSize = 14.sp)
+                    if (text.isEmpty()) Text("Add a comment…", color = Babyfur.ink.copy(0.4f), fontSize = 14.sp)
                     inner()
                 }
             )
@@ -7189,7 +7189,7 @@ fun ResultsInteractionBar(
                         listKind -> UnevenColumnsIcon(3, Modifier.size(iconSize))
                         gridMode == 0 -> UnevenColumnsIcon(2, Modifier.size(iconSize))
                         gridMode == 1 -> UnevenColumnsIcon(3, Modifier.size(iconSize))
-                        else -> Icon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Color.White, modifier = Modifier.size(iconSize))
+                        else -> Icon(Icons.Filled.GridOn, contentDescription = "Grid layout", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
                     }
                 }
             }
@@ -7303,7 +7303,7 @@ fun PostResultTile(
                     playIconSize = 20.dp, onClick = onClick)
                 Column(Modifier.weight(1f).padding(top = 2.dp)) {
                     Text(
-                        item.text.ifBlank { "@${item.author.handle}" }, color = Color.White, fontSize = 13.sp,
+                        item.text.ifBlank { "@${item.author.handle}" }, color = Babyfur.ink, fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(4.dp))

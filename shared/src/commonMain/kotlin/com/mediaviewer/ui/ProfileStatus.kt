@@ -146,7 +146,7 @@ fun ProfileStatusBubble(
             .padding(start = TAIL, bottom = TAIL)
     ) {
         if (status == null) {
-            Text("Status", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+            Text("Status", color = Babyfur.ink.copy(alpha = 0.45f), fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
         } else {
             // As wide and tall as the room by the picture allows (see the
             // banner layout), so a longer status gets a bigger bubble — and
@@ -263,7 +263,7 @@ private fun FittedStatusText(
             (largest(maxW, 5f) ?: 5f) to maxW
         }
         androidx.compose.material3.Text(
-            annotated, color = Color.White, fontSize = fit.first.sp, lineHeight = (fit.first * 1.25f).sp,
+            annotated, color = Babyfur.ink, fontSize = fit.first.sp, lineHeight = (fit.first * 1.25f).sp,
             inlineContent = inline,
             modifier = Modifier.widthIn(max = with(density) { fit.second.toDp() })
         )
@@ -357,10 +357,10 @@ fun ProfileStatusEditor(
             if (historyOpen) {
                 Panel(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Status History", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Status History", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         val history = com.mediaviewer.util.StatusHistory.entries
                         if (history.isEmpty()) {
-                            Text("No statuses yet", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, modifier = Modifier.padding(vertical = 18.dp).align(Alignment.CenterHorizontally))
+                            Text("No statuses yet", color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 13.sp, modifier = Modifier.padding(vertical = 18.dp).align(Alignment.CenterHorizontally))
                         } else {
                             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
                                 columns = androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(2),
@@ -384,7 +384,7 @@ fun ProfileStatusEditor(
             if (durationOpen) {
                 Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Clear After", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Clear After", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             val fieldShape = RoundedCornerShape(12.dp)
                             val never = unit == StatusUnit.NEVER
@@ -393,7 +393,7 @@ fun ProfileStatusEditor(
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                                val fieldStyle = TextStyle(color = Color.White.copy(alpha = if (never) 0.35f else 1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                                val fieldStyle = TextStyle(color = Babyfur.ink.copy(alpha = if (never) 0.35f else 1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                                 BasicTextField(
                                     value = amount, enabled = !never,
                                     onValueChange = { v ->
@@ -418,7 +418,7 @@ fun ProfileStatusEditor(
                                         }
                                         .padding(horizontal = 4.dp),
                                     contentAlignment = Alignment.Center
-                                ) { Text(u.label, color = Color.White, fontSize = 12.sp, maxLines = 1, softWrap = false, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
+                                ) { Text(u.label, color = Babyfur.ink, fontSize = 12.sp, maxLines = 1, softWrap = false, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
                             }
                         }
                     }
@@ -464,7 +464,7 @@ fun ProfileStatusEditor(
                 Circle(Modifier.clickable { tap(); durationOpen = !durationOpen; historyOpen = false; emojiOpen = false }) {
                     Text(
                         if (minutes == 0L) "∞" else "$amountValue${unit.short}",
-                        color = Color.White, fontSize = if (minutes == 0L) 18.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        color = Babyfur.ink, fontSize = if (minutes == 0L) 18.sp else 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
                     )
                 }
                 Circle(Modifier.clickable {
@@ -497,7 +497,7 @@ fun ProfileStatusEditor(
                     val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
                     Box(Modifier.fillMaxWidth()) {
                         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                        val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                        val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
                         BasicTextField(
                             value = field,
                             onValueChange = { v ->
@@ -514,11 +514,11 @@ fun ProfileStatusEditor(
                         )
                         EmojiFieldOverlay(text, layout, emojiStore)
                     }
-                    if (text.isEmpty()) Text("What's on your mind?", color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp)
+                    if (text.isEmpty()) Text("What's on your mind?", color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 14.sp)
                 }
                 Circle(Modifier.clickable(enabled = isCurrent || text.isNotBlank()) { tap(); post() }) {
                     if (isCurrent) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear status", tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Clear status", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                     } else {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Post status", tint = if (text.isNotBlank()) Color.White else Color.White.copy(0.4f), modifier = Modifier.size(18.dp))
                     }

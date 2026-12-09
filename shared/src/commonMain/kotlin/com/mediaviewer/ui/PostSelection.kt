@@ -275,19 +275,19 @@ fun SelectionBarButtons(iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
         ) { content() }
     }
     Btn("Save", { actions.onSave(picked) }) {
-        Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = Color.White, modifier = Modifier.size(iconSize))
+        Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     Btn("Download", { actions.onDownload(picked, false); PostSelection.clear() }) {
-        Icon(Icons.Default.Download, contentDescription = "Download", tint = Color.White, modifier = Modifier.size(iconSize))
+        Icon(Icons.Default.Download, contentDescription = "Download", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     Btn("Download as GIF", { actions.onDownload(picked, true); PostSelection.clear() }) {
-        com.mediaviewer.i18n.Text("GIF", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        com.mediaviewer.i18n.Text("GIF", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
     Btn("Tag", { actions.onTag(picked) }) {
-        Icon(Icons.Filled.LocalOffer, contentDescription = "Tag", tint = Color.White, modifier = Modifier.size(iconSize))
+        Icon(Icons.Filled.LocalOffer, contentDescription = "Tag", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     Btn("Share", { actions.onShare(picked) }) {
-        Icon(Icons.Default.Send, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(iconSize))
+        Icon(Icons.Default.Send, contentDescription = "Share", tint = Babyfur.ink, modifier = Modifier.size(iconSize))
     }
     if (allMine) {
         Btn(
@@ -297,7 +297,7 @@ fun SelectionBarButtons(iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
         ) {
             Icon(
                 if (PostSelection.moreMenuOpen) Icons.Default.Close else Icons.Default.Menu,
-                contentDescription = "More", tint = Color.White, modifier = Modifier.size(iconSize)
+                contentDescription = "More", tint = Babyfur.ink, modifier = Modifier.size(iconSize)
             )
         }
     }
@@ -311,7 +311,7 @@ fun SelectionCountBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackd
     val n = PostSelection.selected.size
     val content: @Composable () -> Unit = {
         Box(Modifier.height(30.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            com.mediaviewer.i18n.Text("$n Selected", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            com.mediaviewer.i18n.Text("$n Selected", color = Babyfur.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
     if (liquidGlass) LiquidGlassSurface(modifier = Modifier.height(30.dp), shape = shape, tint = tint, backdrop = backdrop) { content() }
@@ -325,7 +325,7 @@ fun SelectionCancelBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBack
     val tap = rememberHapticTap()
     val base = Modifier.size(size).clip(CircleShape).clickable { tap(); PostSelection.clear() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
     }
     if (liquidGlass) LiquidGlassSurface(modifier = base, shape = CircleShape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
     else Box(base.background(Color.Black.copy(0.6f)), contentAlignment = Alignment.Center) { icon() }

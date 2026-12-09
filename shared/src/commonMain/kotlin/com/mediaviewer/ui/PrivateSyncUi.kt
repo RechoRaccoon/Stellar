@@ -111,7 +111,7 @@ object PrivateDataPopups {
                                     clipboard.setText(androidx.compose.ui.text.AnnotatedString(s.key)); copied = true
                                 },
                             contentAlignment = Alignment.Center
-                        ) { Text(if (copied) "Copied" else "Copy Key", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        ) { Text(if (copied) "Copied" else "Copy Key", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 )
             }
@@ -283,7 +283,7 @@ internal fun SecretKeyBox(key: String) {
     ) {
         groups.chunked(2).forEach { line ->
             Text(
-                line.joinToString("  "), color = Color.White, fontSize = 18.sp, letterSpacing = 1.5.sp,
+                line.joinToString("  "), color = Babyfur.ink, fontSize = 18.sp, letterSpacing = 1.5.sp,
                 fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
             )
         }
@@ -301,7 +301,7 @@ internal fun SecretKeyLine(key: String) {
         // A monospace character is about 0.6 of its size wide.
         val fit = (maxWidth.value / (key.length.coerceAtLeast(1) * 0.62f)).coerceIn(8f, 16f)
         Text(
-            key, color = Color.White, fontSize = fit.sp, maxLines = 1, softWrap = false,
+            key, color = Babyfur.ink, fontSize = fit.sp, maxLines = 1, softWrap = false,
             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
         )
     }

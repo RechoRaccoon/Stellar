@@ -104,13 +104,13 @@ fun InAppNoticeBanner(tint: Color, modifier: Modifier = Modifier) {
                     if (notice.avatarUrl != null) AsyncImage(
                         model = notice.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    ) else Icon(Icons.Default.Notifications, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(notice.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(notice.title, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        notice.text, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 17.sp,
+                        notice.text, color = Babyfur.ink.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 17.sp,
                         maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                 }

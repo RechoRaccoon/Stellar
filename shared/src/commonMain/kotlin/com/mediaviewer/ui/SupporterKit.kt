@@ -190,7 +190,7 @@ fun LocalTextField(
         contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
     ) {
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-        val fieldStyle = TextStyle(color = Color.White, fontSize = fontSize.sp, lineHeight = (fontSize + 6).sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = fontSize.sp, lineHeight = (fontSize + 6).sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
         BasicTextField(
             value = value, onValueChange = onValueChange,
             singleLine = singleLine,
@@ -200,7 +200,7 @@ fun LocalTextField(
             modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         )
         if (value.isEmpty()) Text(
-            placeholder, color = Color.White.copy(alpha = 0.45f), fontSize = fontSize.sp,
+            placeholder, color = Babyfur.ink.copy(alpha = 0.45f), fontSize = fontSize.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -272,7 +272,7 @@ fun LocalChip(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, color = Color.White.copy(alpha = if (selected || filled) 1f else 0.7f), fontSize = 12.sp,
+            label, color = Babyfur.ink.copy(alpha = if (selected || filled) 1f else 0.7f), fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
         )
     }

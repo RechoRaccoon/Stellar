@@ -465,7 +465,7 @@ fun TipOverlay(tint: Color, modifier: Modifier = Modifier) {
         val glow by pulse.animateFloat(0.45f, 0.8f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
         Text(
             "Tap to continue.",
-            color = Color.White.copy(alpha = glow), fontSize = 13.sp, letterSpacing = 0.4.sp,
+            color = Babyfur.ink.copy(alpha = glow), fontSize = 13.sp, letterSpacing = 0.4.sp,
             modifier = Modifier.layout { m, c ->
                 val p = m.measure(Constraints())
                 layout(c.maxWidth, c.maxHeight) {
@@ -705,13 +705,13 @@ private fun NoteText(
             Column(horizontalAlignment = horizontal) {
                 if (note.title != null) {
                     Text(
-                        note.title, color = Color.White, fontSize = if (sideways) 19.sp else 23.sp, fontWeight = FontWeight.Bold, textAlign = align,
+                        note.title, color = Babyfur.ink, fontSize = if (sideways) 19.sp else 23.sp, fontWeight = FontWeight.Bold, textAlign = align,
                         style = TextStyle(shadow = shadow), lineHeight = if (sideways) 23.sp else 28.sp
                     )
                     if (note.text.isNotBlank()) Spacer(Modifier.height(6.dp))
                 }
                 if (note.text.isNotBlank()) Text(
-                    emphasize(note.text, accent), color = Color.White.copy(alpha = 0.94f), fontSize = if (sideways) 13.sp else 15.sp,
+                    emphasize(note.text, accent), color = Babyfur.ink.copy(alpha = 0.94f), fontSize = if (sideways) 13.sp else 15.sp,
                     lineHeight = if (sideways) 18.sp else 21.sp, textAlign = align, style = TextStyle(shadow = shadow)
                 )
             }
@@ -750,7 +750,7 @@ private fun TipAnimation(spec: TipAnimSpec, accent: Color) {
         if (spec.caption != null) {
             Spacer(Modifier.height(10.dp))
             Text(
-                emphasize(spec.caption, accent), color = Color.White.copy(alpha = 0.94f), fontSize = 14.sp, lineHeight = 19.sp,
+                emphasize(spec.caption, accent), color = Babyfur.ink.copy(alpha = 0.94f), fontSize = 14.sp, lineHeight = 19.sp,
                 textAlign = TextAlign.Center, style = TextStyle(shadow = shadow),
                 modifier = Modifier.layout { m, c ->
                     val p = m.measure(Constraints(maxWidth = min(c.maxWidth, (spec.size + 60.dp).roundToPx())))

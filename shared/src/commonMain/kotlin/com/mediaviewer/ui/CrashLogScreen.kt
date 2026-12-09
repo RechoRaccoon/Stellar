@@ -36,19 +36,19 @@ fun CrashLogScreen(log: String, onDismiss: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.systemBars).padding(16.dp)
     ) {
-        Text("Stellar crashed last time it ran", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Stellar crashed last time it ran", color = Babyfur.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
-        Text("Copy this and send it back for a fix.", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+        Text("Copy this and send it back for a fix.", color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.background(Color(0xFF2A7D46)).clickable { clipboard.setText(AnnotatedString(log)) }
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) { Text("Copy", color = Color.White, fontWeight = FontWeight.Bold) }
+            ) { Text("Copy", color = Babyfur.ink, fontWeight = FontWeight.Bold) }
             Box(
                 Modifier.background(Color.White.copy(alpha = 0.15f)).clickable(onClick = onDismiss)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-            ) { Text("Dismiss", color = Color.White, fontWeight = FontWeight.Bold) }
+            ) { Text("Dismiss", color = Babyfur.ink, fontWeight = FontWeight.Bold) }
         }
         Spacer(Modifier.height(14.dp))
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {

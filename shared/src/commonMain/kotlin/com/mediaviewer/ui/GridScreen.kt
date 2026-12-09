@@ -380,7 +380,7 @@ fun GridScreen(
                     Box(Modifier.fillMaxWidth().height(BACK_BUBBLE_SIZE).padding(horizontal = 60.dp), contentAlignment = Alignment.Center) {
                         Text(
                             specialFeed.displayName,
-                            color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            color = Babyfur.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
@@ -388,10 +388,10 @@ fun GridScreen(
                     Spacer(Modifier.height(10.dp))
                 } else if (!LocalSideList.current) {
                     // (In the side list it's beside Back instead.)
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                    HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
                     Text(
                         specialFeed.displayName,
-                        color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                        color = Babyfur.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                     )
@@ -402,7 +402,7 @@ fun GridScreen(
                 val folders = com.mediaviewer.util.LocalData.bookmarkFolders
                 if (specialFeed.displayName == "Saved Posts" && com.mediaviewer.util.Supporter.active && folders.isNotEmpty()) {
                     val openFolder = LocalOverlays.bookmarkFolderId
-                    if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                    if (!LocalSideList.current) HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
                     ProfileStyleTabRow(
                         labels = listOf("Bookmarks") + folders.map { it.name },
                         selectedIndex = folders.indexOfFirst { it.id == openFolder } + 1,
@@ -425,7 +425,7 @@ fun GridScreen(
                 }
                 val offset = if (saved != null) 1 else 0
                 val selected = if (saved != null) 0 else availableFeeds.indexOfFirst { it.uri == selectedFeedUri }.let { if (it >= 0) it + offset else -1 }
-                if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+                if (!LocalSideList.current) HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.feeds")) {
                 // Each feed's own picture before its name, like the Hub's feed row.
                 val icons = buildList {
@@ -448,7 +448,7 @@ fun GridScreen(
                         value = localTags, onValueChange = { localTags = it },
                         placeholder = { Text("Search tags…", color = DimGray, fontSize = 13.sp) },
                         singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp, color = Color.White),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp, color = Babyfur.ink),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = tint.copy(0.6f), unfocusedBorderColor = Color.White.copy(0.1f),
                             cursorColor = Color.White, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
@@ -458,13 +458,13 @@ fun GridScreen(
                     )
                     Button(
                         onClick = { tap(); onSearchE621(localTags) },
-                        colors = ButtonDefaults.buttonColors(containerColor = tint.copy(0.35f), contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = tint.copy(0.35f), contentColor = Babyfur.ink),
                         contentPadding = PaddingValues(horizontal = 14.dp),
                         modifier = Modifier.height(54.dp)
                     ) { Text("Go", fontSize = 13.sp) }
                 }
             }
-            if (LocalSideList.current) SideListDivider(tint) else HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+            if (LocalSideList.current) SideListDivider(tint) else HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f), thickness = 0.5.dp)
             // ── Content-type sub-tabs ──────────────────────────────────────
             if (items.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.kinds")) {
@@ -653,7 +653,7 @@ fun GridScreen(
             if (isLoading && items.isNotEmpty()) {
                 item(key = "grid_loading_more", span = StaggeredGridItemSpan.FullLine) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                        CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
                     }
                 }
             }
@@ -697,7 +697,7 @@ fun GridScreen(
                         Modifier.size(44.dp).clip(CircleShape).clickable { tap(); LocalOverlays.editFolder = openFolder.id },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit folder", tint = Color.White, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Edit, contentDescription = "Edit folder", tint = Babyfur.ink, modifier = Modifier.size(20.dp))
                     }
                 }
             })
@@ -832,7 +832,7 @@ internal fun SentByTileOverlay(
                     modifier = Modifier.size(18.dp).clip(AvatarShape).background(Color.White.copy(0.12f))
                 )
                 Text(
-                    label, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp,
+                    label, color = Babyfur.ink, fontSize = 10.sp, lineHeight = 12.sp,
                     fontWeight = FontWeight.Medium, maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )

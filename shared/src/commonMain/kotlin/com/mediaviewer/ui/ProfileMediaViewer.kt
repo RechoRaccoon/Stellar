@@ -181,8 +181,8 @@ private fun DownloadPill(liquidGlass: Boolean, tint: Color, onClick: () -> Unit,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Filled.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Text("Download", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Filled.Download, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
+            Text("Download", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     // (The page under it is already blurred, and the profile's backdrop only

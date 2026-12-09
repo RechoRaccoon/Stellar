@@ -95,7 +95,7 @@ fun ColorWheelDialog(
                 .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(14.dp))
 
             // ── Hue (angle) / saturation (distance from centre) wheel ──
@@ -197,7 +197,7 @@ fun ColorWheelDialog(
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("#", color = Color.White.copy(0.6f), fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+                    Text("#", color = Babyfur.ink.copy(0.6f), fontSize = 15.sp, fontFamily = FontFamily.Monospace)
                     BasicTextField(
                         value = hex,
                         onValueChange = { raw ->
@@ -212,7 +212,7 @@ fun ColorWheelDialog(
                             }
                         },
                         singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = FontFamily.Monospace),
+                        textStyle = TextStyle(color = Babyfur.ink, fontSize = 15.sp, fontFamily = FontFamily.Monospace),
                         cursorBrush = SolidColor(Color.White),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrect = false, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { }),
@@ -228,7 +228,7 @@ fun ColorWheelDialog(
                     Modifier.weight(1f).height(40.dp).clip(pill).background(Color.White.copy(0.1f))
                         .border(1.dp, Color.White.copy(0.2f), pill).clickable { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Cancel", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Box(
                     Modifier.weight(1f).height(40.dp).clip(pill).background(picked.copy(alpha = 0.55f))
                         .border(1.dp, androidx.compose.ui.graphics.lerp(picked, Color.White, 0.4f), pill)
@@ -237,7 +237,7 @@ fun ColorWheelDialog(
                             onPick(picked)
                         },
                     contentAlignment = Alignment.Center
-                ) { Text("Apply", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+                ) { Text("Apply", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
             }
         }
     }

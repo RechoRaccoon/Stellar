@@ -87,7 +87,7 @@ fun VrmModelRow(
                     )
                 } else {
                     Text(
-                        model.name, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
+                        model.name, color = Babyfur.ink, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(4.dp)
                     )
@@ -100,8 +100,8 @@ fun VrmModelRow(
                 .combinedClickable(enabled = !busy, onClick = { tap(); onAdd() }),
             contentAlignment = Alignment.Center
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-            else Icon(Icons.Default.Add, contentDescription = "Add avatar", tint = Color.White, modifier = Modifier.size(22.dp))
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Babyfur.ink, strokeWidth = 2.dp)
+            else Icon(Icons.Default.Add, contentDescription = "Add avatar", tint = Babyfur.ink, modifier = Modifier.size(22.dp))
         }
     }
 }

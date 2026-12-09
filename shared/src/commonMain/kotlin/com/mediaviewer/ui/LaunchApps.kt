@@ -123,7 +123,7 @@ internal fun LaunchAppPage(
                     // (Kept clear of the bubbles on either side.)
                     Box(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 52.dp), contentAlignment = Alignment.Center) { titleContent() }
                 } else Text(
-                    title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    title, color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center)
                 )
                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
@@ -145,11 +145,11 @@ internal fun AppBubble(
     val m = modifier.size(size).clip(CircleShape).clickable { tap(); onClick() }
     if (liquidGlass) {
         LiquidGlassSurface(m, shape = CircleShape, tint = tint, contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(size * 0.5f))
         }
     } else {
         Box(m.background(Color.White.copy(alpha = 0.10f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(size * 0.5f))
+            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(size * 0.5f))
         }
     }
 }
@@ -322,8 +322,8 @@ fun CalculatorPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(15.dp)) }
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text(entry.expression, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("= " + entry.result, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(entry.expression, color = Babyfur.ink.copy(alpha = 0.55f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("= " + entry.result, color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
                 }
@@ -352,7 +352,7 @@ fun CalculatorPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), horizontalAlignment = Alignment.End) {
                 Text(
-                    expr.ifEmpty { "0" }, color = Color.White,
+                    expr.ifEmpty { "0" }, color = Babyfur.ink,
                     fontSize = if (expr.length > 16) 28.sp else if (expr.length > 10) 36.sp else 46.sp,
                     fontWeight = FontWeight.Light, maxLines = 2, textAlign = TextAlign.End,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth()
@@ -581,7 +581,7 @@ fun TimerPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                     val inset = stroke / 2 + 4f
                     val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
                     drawArc(
-                        color = Color.White.copy(alpha = 0.10f), startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                        color = Babyfur.ink.copy(alpha = 0.10f), startAngle = 0f, sweepAngle = 360f, useCenter = false,
                         topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke)
                     )
                     // While setting: the ring shows minutes within the hour.
@@ -616,7 +616,7 @@ fun TimerPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                     fun two(n: Int) = if (n < 10) "0$n" else n.toString()
                     Text(
                         if (engine.ringing) "Time's up" else if (h > 0) "$h:${two(m)}:${two(s)}" else "${two(m)}:${two(s)}",
-                        color = Color.White, fontSize = if (engine.ringing) 34.sp else if (sizePx > 0 && h > 0) 46.sp else 58.sp,
+                        color = Babyfur.ink, fontSize = if (engine.ringing) 34.sp else if (sizePx > 0 && h > 0) 46.sp else 58.sp,
                         fontWeight = FontWeight.Light
                     )
                     Text(
@@ -626,14 +626,14 @@ fun TimerPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                             engine.pausedLeft >= 0L -> "Paused · tap to resume · hold to reset"
                             else -> "Tap to start"
                         },
-                        color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
+                        color = Babyfur.ink.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)
                     )
                 }
             }
         }
         Text(
             "Drag around the ring to set the time · swipe up or down inside it for a minute more or less",
-            color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+            color = Babyfur.ink.copy(alpha = 0.4f), fontSize = 11.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         )
         Spacer(Modifier.height(10.dp))
@@ -647,7 +647,7 @@ fun TimerPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                     },
                     shape = RoundedCornerShape(16.dp), strong = engine.idle && engine.setSeconds == secs
                 ) {
-                    Text(label, color = Color.White.copy(alpha = if (engine.idle) 1f else 0.4f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(label, color = Babyfur.ink.copy(alpha = if (engine.idle) 1f else 0.4f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -704,19 +704,19 @@ fun CalendarPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
         // Month header: swipe (or tap the arrows) to change month; tap the
         // name to come back to today.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", color = Color.White, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { shift(-1) }.padding(horizontal = 14.dp))
+            Text("‹", color = Babyfur.ink, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { shift(-1) }.padding(horizontal = 14.dp))
             Text(
-                "${CalendarMath.monthNames[month - 1]} $year", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                "${CalendarMath.monthNames[month - 1]} $year", color = Babyfur.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable {
                     tap(); year = today / 10000; month = today / 100 % 100; selected = today
                 }.padding(vertical = 4.dp)
             )
-            Text("›", color = Color.White, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { shift(1) }.padding(horizontal = 14.dp))
+            Text("›", color = Babyfur.ink, fontSize = 26.sp, modifier = Modifier.clip(CircleShape).clickable { shift(1) }.padding(horizontal = 14.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             listOf("S", "M", "T", "W", "T", "F", "S").forEach {
-                Text(it, color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text(it, color = Babyfur.ink.copy(alpha = 0.5f), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
         // The month grid is a fixed size: square days, always six weeks
@@ -766,7 +766,7 @@ fun CalendarPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                                     .clickable { tap(); selected = key },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(day.toString(), color = Color.White, fontSize = 15.sp, fontWeight = if (isSel || isToday) FontWeight.Bold else FontWeight.Medium)
+                                Text(day.toString(), color = Babyfur.ink, fontSize = 15.sp, fontWeight = if (isSel || isToday) FontWeight.Bold else FontWeight.Medium)
                                 // Yours: a dot in your color. A built-in day: a white one.
                                 val mine = key in eventDays
                                 val builtIn = key in holidayDays
@@ -792,13 +792,13 @@ fun CalendarPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
         val sd = selected % 100
         Text(
             "${CalendarMath.monthNames[(sm - 1).coerceIn(0, 11)]} $sd" + if (dayEvents.size > 3) " · ${dayEvents.size} events" else "",
-            color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+            color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
         )
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (dayEvents.isEmpty()) Text("Nothing planned.", color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            if (dayEvents.isEmpty()) Text("Nothing planned.", color = Babyfur.ink.copy(alpha = 0.45f), fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             dayEvents.forEach { ev -> EventRow(ev, accent) }
         }
         Spacer(Modifier.height(6.dp))
@@ -828,7 +828,7 @@ private fun EventRow(ev: CalendarEvent, accent: Color) {
         // The same dot as on the day: your color for yours, white for a built-in day.
         Box(Modifier.size(7.dp).clip(CircleShape).background(if (ev.holiday) Color.White else accent))
         Spacer(Modifier.width(9.dp))
-        Text(ev.title, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(ev.title, color = Babyfur.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         // (Built-in days are switched off in Supporter Settings, not deleted.)
         if (!ev.holiday) Box(
             Modifier.reallyTarget(armKey).clip(RoundedCornerShape(9.dp))
@@ -838,7 +838,7 @@ private fun EventRow(ev: CalendarEvent, accent: Color) {
                 }
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
-            if (armed) Text("Really?", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            if (armed) Text("Really?", color = Babyfur.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             else Icon(Icons.Default.Close, contentDescription = "Delete event", tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(13.dp))
         }
     }

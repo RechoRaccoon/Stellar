@@ -956,7 +956,7 @@ fun MainFeedScreen(
                 modifier = Modifier.fillMaxSize().background(Color.Black).zIndex(10f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Loading From Friends feed…", color = Color.White, fontSize = 15.sp)
+                Text("Loading From Friends feed…", color = Babyfur.ink, fontSize = 15.sp)
             }
         }
     }
@@ -981,7 +981,7 @@ private fun LandscapeMediaView(
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (isLoading && currentItem == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 1.5.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Babyfur.ink, strokeWidth = 1.5.dp)
         } else {
             AnimatedContent(
                 targetState = currentIndex,
@@ -1209,7 +1209,7 @@ private fun FeedView(
             .background(OledBlack)
     ) {
         if (isLoading && currentItem == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 1.5.dp)
+            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Babyfur.ink, strokeWidth = 1.5.dp)
         } else {
             AnimatedContent(
                 targetState = currentIndex,
@@ -2053,7 +2053,7 @@ private fun PostContent(
             // The NSFW notices are the app's, so they're in your own colors.
             val selfTint = rememberSelfTint(null, dominantColor)
             if (item.isBlocked) {
-                Text("Blocked", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                Text("Blocked", color = Babyfur.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center))
             } else if (nsfwBlurred && nsfwLocked) {
                 // Not allowed by the account's Bluesky settings: says so,
@@ -2069,7 +2069,7 @@ private fun PostContent(
                 ) {
                     Text(
                         "This post has NSFW content. To see posts like this, enable NSFW content in your Bluesky settings.",
-                        color = Color.White, fontSize = 14.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
+                        color = Babyfur.ink, fontSize = 14.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(12.dp))
                     Box(
@@ -2078,7 +2078,7 @@ private fun PostContent(
                             .clickable { com.mediaviewer.ui.compat.openUrl(context, com.mediaviewer.util.AdultContentPolicy.MANAGE_URL) }
                             .padding(horizontal = 16.dp, vertical = 9.dp)
                     ) {
-                        Text("Open Bluesky Settings", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Open Bluesky Settings", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             } else if (nsfwBlurred) {
@@ -2095,7 +2095,7 @@ private fun PostContent(
                         .clickable { nsfwRevealed = true }
                         .padding(horizontal = 20.dp, vertical = 11.dp)
                 ) {
-                    Text("Show Post", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Show Post", color = Babyfur.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -2692,7 +2692,7 @@ private fun SentByHeader(
         var charIndex = -1
         val text = buildAnnotatedString {
             if (leadingLabel != null) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Babyfur.ink)) {
                     append(leadingLabel)
                 }
             }
@@ -2701,12 +2701,12 @@ private fun SentByHeader(
                 appendInlineContent(avatarContentId, "[avatar]")
                 append(" ")
             }
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Babyfur.ink)) {
                 append(sender.displayName)
                 append(verb)
             }
             if (message.isNotBlank()) {
-                withStyle(SpanStyle(color = Color.White.copy(alpha = 0.9f))) {
+                withStyle(SpanStyle(color = Babyfur.ink.copy(alpha = 0.9f))) {
                     append(" ")
                     append(message)
                 }
@@ -2814,6 +2814,11 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
         Triple(QuickAction.BOTTOM, Icons.Default.ArrowDownward, if (item.e621UserVote == -1) vividAccent(dominantColor) else Color.White),
         Triple(QuickAction.LEFT,   Icons.Default.Download,      if (item.isDownloaded) vividAccent(dominantColor) else Color.White)
     )
+    // Babyfur: the actions are floating toys instead of circle buttons.
+    if (Babyfur.ON) {
+        BabyfurWheel(cx, cy, menuScale, hoveredAction, appMode, item, isOwnPost)
+        return
+    }
     Box(Modifier.fillMaxSize().zIndex(3f)) {
         actions.forEach { (action, icon, tint) ->
             val (bx, by) = when (action) {
@@ -2847,7 +2852,7 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
                     Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                         if (action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY) {
                             Text(
-                                "GIF", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                "GIF", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                             )
                         } else {
@@ -2863,13 +2868,82 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
                 ) {
                     if (action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY) {
                         Text(
-                            "GIF", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            "GIF", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                         )
                     } else {
                         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Babyfur's shortcut wheel: each action is a toy floating in the same
+ *  spot as the old circle button (Like = plush heart, Send = toy plane,
+ *  Repost = teether ring, Quote = ABC blocks, Download = sand pail,
+ *  Block = stop-sign rattle, Bookmark = toy chest, GIF = toy TV). A toy
+ *  that's already "on" (liked, saved…) sits on a warm glow. */
+@Composable
+private fun BabyfurWheel(
+    cx: Dp, cy: Dp, menuScale: Float, hoveredAction: QuickAction?, appMode: AppMode, item: MediaItem, isOwnPost: Boolean
+) {
+    val radius = 100.dp
+    val diag = radius * 0.7071f
+    val toySize = 92.dp
+    val half = toySize / 2
+    val toys: List<Triple<QuickAction, org.jetbrains.compose.resources.DrawableResource, Boolean>> =
+        if (appMode == AppMode.BLUESKY) listOf(
+            Triple(QuickAction.TOP, BabyfurToys.like, item.isLiked),
+            Triple(QuickAction.TOP_RIGHT, BabyfurToys.send, false),
+            Triple(QuickAction.RIGHT, BabyfurToys.repost, item.isReposted),
+            Triple(QuickAction.BOTTOM_RIGHT, BabyfurToys.quote, item.isQuoteReposted),
+            Triple(QuickAction.BOTTOM, BabyfurToys.download, item.isDownloaded),
+            if (isOwnPost) Triple(QuickAction.BOTTOM_LEFT, BabyfurToys.edit, false)
+            else Triple(QuickAction.BOTTOM_LEFT, BabyfurToys.block, item.isBlocked),
+            Triple(QuickAction.LEFT, BabyfurToys.bookmark, item.isBookmarked),
+            Triple(QuickAction.TOP_LEFT, BabyfurToys.gif, item.isGifDownloaded)
+        ) else listOf(
+            Triple(QuickAction.TOP, BabyfurToys.like, item.e621UserVote == 1),
+            Triple(QuickAction.RIGHT, BabyfurToys.star, item.isBookmarked),
+            Triple(QuickAction.BOTTOM, BabyfurToys.block, item.e621UserVote == -1),
+            Triple(QuickAction.LEFT, BabyfurToys.download, item.isDownloaded)
+        )
+    Box(Modifier.fillMaxSize().zIndex(3f)) {
+        // A soft cream glow under the wheel, so the toys stand out from the post.
+        Box(
+            Modifier.offset(x = cx - 170.dp, y = cy - 170.dp).size(340.dp).scale(menuScale)
+                .background(Brush.radialGradient(listOf(Color(0xEEFFFAF2), Color(0xB3FFFAF2), Color(0x00FFFAF2))), CircleShape)
+        )
+        toys.forEach { (action, toy, active) ->
+            val (dx, dy) = when (action) {
+                QuickAction.TOP          -> Pair(0.dp, -radius)
+                QuickAction.BOTTOM       -> Pair(0.dp, radius)
+                QuickAction.LEFT         -> Pair(-radius, 0.dp)
+                QuickAction.RIGHT        -> Pair(radius, 0.dp)
+                QuickAction.TOP_LEFT     -> Pair(-diag, -diag)
+                QuickAction.TOP_RIGHT    -> Pair(diag, -diag)
+                QuickAction.BOTTOM_LEFT  -> Pair(-diag, diag)
+                QuickAction.BOTTOM_RIGHT -> Pair(diag, diag)
+            }
+            val hovered = hoveredAction == action
+            val toyScale by animateFloatAsState(
+                targetValue = if (hovered) 1.3f else 1f,
+                animationSpec = spring(Spring.DampingRatioMediumBouncy), label = "toy"
+            )
+            Box(
+                Modifier.offset(x = cx + dx - half, y = cy + dy - half).size(toySize).scale(menuScale * toyScale),
+                contentAlignment = Alignment.Center
+            ) {
+                if (active) Box(
+                    Modifier.matchParentSize()
+                        .background(Brush.radialGradient(listOf(Color(0xCCFFE38A), Color(0x00FFE38A))), CircleShape)
+                )
+                androidx.compose.foundation.Image(
+                    org.jetbrains.compose.resources.painterResource(toy), contentDescription = null,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }
@@ -2934,9 +3008,9 @@ private fun StatusPill(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (spinning) {
-                CircularProgressIndicator(Modifier.size(11.dp), color = Color.White, strokeWidth = 1.5.dp)
+                CircularProgressIndicator(Modifier.size(11.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             }
-            Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(label, color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -3069,7 +3143,7 @@ private fun TextOnlyPostCard(
                 if (emojiSpans.isEmpty()) {
                     Text(
                         displayText,
-                        color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
+                        color = Babyfur.ink, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
                         fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                         modifier = if (toggleable) {
                             Modifier.clickable(
@@ -3083,7 +3157,7 @@ private fun TextOnlyPostCard(
                     // when the spans are empty; here they aren't.)
                     DmMessageText(
                         displayText, facets,
-                        color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
+                        color = Babyfur.ink, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
                         textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
                         modifier = if (toggleable) {
                             Modifier.clickable(
@@ -3166,15 +3240,15 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                         Box(
                             Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(0.14f)),
                             contentAlignment = Alignment.Center
-                        ) { Text(quoted.author.displayName.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                        ) { Text(quoted.author.displayName.take(1).uppercase(), color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            quoted.author.displayName.ifBlank { quoted.author.handle }, color = Color.White, fontSize = 14.sp,
+                            quoted.author.displayName.ifBlank { quoted.author.handle }, color = Babyfur.ink, fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            "@${quoted.author.handle}", color = Color.White.copy(0.7f), fontSize = 12.sp,
+                            "@${quoted.author.handle}", color = Babyfur.ink.copy(0.7f), fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -3195,7 +3269,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                             Box(
                                 Modifier.align(Alignment.Center).size(50.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(0.45f)),
                                 contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+                            ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(32.dp)) }
                         }
                         if (quoted.mediaCount > 1) {
                             Row(
@@ -3203,8 +3277,8 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                                     .background(Color.Black.copy(0.55f)).padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                Text("${quoted.mediaCount}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(13.dp))
+                                Text("${quoted.mediaCount}", color = Babyfur.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -3212,7 +3286,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                 // Its words: a few lines under a picture, more when they're all there is.
                 if (hasText) {
                     Text(
-                        quoted.text, color = Color.White.copy(0.95f),
+                        quoted.text, color = Babyfur.ink.copy(0.95f),
                         fontSize = if (quoted.hasMedia) 14.sp else 16.sp, lineHeight = if (quoted.hasMedia) 19.sp else 22.sp,
                         maxLines = if (quoted.hasMedia) 4 else 14, overflow = TextOverflow.Ellipsis
                     )
@@ -3255,7 +3329,7 @@ private fun AuthorRow(
             } else {
                 Box(Modifier.size(22.dp).clip(iconShape).background(Color.White.copy(0.12f)))
             }
-            Text(author.displayName, color = Color.White, fontSize = 13.sp,
+            Text(author.displayName, color = Babyfur.ink, fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 150.dp))
@@ -3399,7 +3473,7 @@ private fun PostTextBubble(
 
     @Composable
     fun Body() {
-        val style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
+        val style = androidx.compose.ui.text.TextStyle(color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
         // Both versions are laid out; the bubble's height slides between the
         // one-line height and the full height (the column it sits in is
         // anchored at the bottom, so it grows upward) while the two
@@ -3414,7 +3488,7 @@ private fun PostTextBubble(
                     // over the folder prompt (its text isn't the post's).
                     DmMessageText(
                         t, if (t == centeredText) null else facets,
-                        color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
+                        color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
                         modifier = Modifier.fillMaxWidth(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
                     )
@@ -3423,7 +3497,7 @@ private fun PostTextBubble(
                     Column(Modifier.fillMaxWidth()) {
                         DmMessageText(
                             t, if (t == centeredText) null else facets,
-                            color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
+                            color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
                         )
@@ -3461,7 +3535,7 @@ private fun PostStatsBubble(
     onHorizontalSwipe: (Float) -> Unit, modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(18.dp)
-    val style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
+    val style = androidx.compose.ui.text.TextStyle(color = Babyfur.ink.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
     var open by remember { mutableStateOf(false) }
     val bubbleModifier = modifier.tipAnchor("tl.text").clip(shape).horizontalSwipeWatcher(onHorizontalSwipe)
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { open = !open }
@@ -3818,7 +3892,7 @@ private fun MultiImageGrid(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     // (How many more there are past the ones showing.)
-                                    Text("+${count - shown}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                    Text("+${count - shown}", color = Babyfur.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -4105,11 +4179,11 @@ private fun SelectorArrow(
     val m = Modifier.size(size).clip(CircleShape).clickable(onClick = onClick)
     if (liquidGlass) {
         LiquidGlassSurface(modifier = m, shape = CircleShape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(26.dp))
         }
     } else {
         Box(m.background(Color.Black.copy(0.55f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = description, tint = Babyfur.ink, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -4168,7 +4242,7 @@ private fun ActionRow(
                     Modifier.fillMaxSize().clickable(onClick = onBlockAccount),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Unblock", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Unblock", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 return
             }
@@ -4386,7 +4460,7 @@ private fun ArchivedPostBar() {
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 1.5.dp)
+            if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = Babyfur.ink, strokeWidth = 1.5.dp)
             else Icon(
                 if (confirmDelete) Icons.Default.DeleteForever else Icons.Default.Unarchive, contentDescription = null,
                 tint = if (confirmDelete) Color(0xFFFF5A7A) else Color.White, modifier = Modifier.size(20.dp)
@@ -4575,7 +4649,7 @@ private fun VideoPlayer(
             if (isBuffering && !isBlocked) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(32.dp).align(Alignment.Center),
-                    color = Color.White, strokeWidth = 2.5.dp
+                    color = Babyfur.ink, strokeWidth = 2.5.dp
                 )
             }
         }
@@ -4643,7 +4717,7 @@ internal fun VideoControlBar(
             Modifier.fillMaxWidth().height(40.dp).padding(start = 14.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(clock(dragProgress?.let { (it * durationMs).toLong() } ?: positionMs), color = Color.White, fontSize = 11.sp, maxLines = 1)
+            Text(clock(dragProgress?.let { (it * durationMs).toLong() } ?: positionMs), color = Babyfur.ink, fontSize = 11.sp, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Track(
                 progress, Modifier.weight(1f),
@@ -4652,7 +4726,7 @@ internal fun VideoControlBar(
                 thumb = 10.dp
             )
             Spacer(Modifier.width(8.dp))
-            Text(clock(durationMs), color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
+            Text(clock(durationMs), color = Babyfur.ink.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
             Spacer(Modifier.width(6.dp))
             val level = VideoVolume.level
             Box(
@@ -4664,7 +4738,7 @@ internal fun VideoControlBar(
             ) {
                 Icon(
                     when { level <= 0f -> Icons.AutoMirrored.Filled.VolumeOff; level < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown; else -> Icons.AutoMirrored.Filled.VolumeUp },
-                    contentDescription = if (level <= 0f) "Unmute" else "Mute", tint = Color.White, modifier = Modifier.size(18.dp)
+                    contentDescription = if (level <= 0f) "Unmute" else "Mute", tint = Babyfur.ink, modifier = Modifier.size(18.dp)
                 )
             }
             Track(level, Modifier.width(64.dp), onChange = { VideoVolume.set(it) }, onDone = {}, thumb = 9.dp)
@@ -4740,7 +4814,7 @@ private fun VideoCenterButtons(
         val m = Modifier.size(size).clip(shape).clickable { tap(); onClick() }
         val inner: @Composable BoxScope.() -> Unit = {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(iconSize))
+                Icon(icon, contentDescription = label, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
             }
         }
         if (liquidGlass) LiquidGlassSurface(modifier = m, shape = shape, tint = tint, backdrop = backdrop, content = inner)
@@ -4942,7 +5016,7 @@ private fun TransportBubble(
             shape = shape, tint = dominantColor, backdrop = backdrop
         ) {
             Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(iconSize))
+                Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
             }
         }
     } else {
@@ -4950,7 +5024,7 @@ private fun TransportBubble(
             Modifier.size(size).clip(shape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = { tap(); onClick() }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(iconSize))
+            Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(iconSize))
         }
     }
 }
@@ -5131,11 +5205,11 @@ private fun LandscapeFullscreenButton(
     val m = modifier.size(46.dp).clip(CircleShape).clickable { tap(); onClick() }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = m, shape = CircleShape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(24.dp))
         }
     } else {
         Box(m.background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = contentDescription, tint = Babyfur.ink, modifier = Modifier.size(24.dp))
         }
     }
 }

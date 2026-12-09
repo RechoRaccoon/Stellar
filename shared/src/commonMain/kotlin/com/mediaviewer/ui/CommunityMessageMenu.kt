@@ -106,7 +106,7 @@ internal fun CommunityMessageMenu(
                                 .clickable { allEmoji = false },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Babyfur.ink, modifier = Modifier.size(18.dp))
                         }
                     }
                     LazyVerticalGrid(
@@ -178,7 +178,7 @@ private fun MenuGroup(tint: Color, content: @Composable () -> Unit) {
 
 @Composable
 private fun MenuDivider() {
-    HorizontalDivider(color = Color.White.copy(alpha = 0.1f), thickness = 0.5.dp)
+    HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.1f), thickness = 0.5.dp)
 }
 
 @Composable
@@ -187,8 +187,8 @@ private fun MenuRow(label: String, icon: ImageVector, modifier: Modifier = Modif
         modifier.fillMaxWidth().height(46.dp).clickable(onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = Babyfur.ink, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

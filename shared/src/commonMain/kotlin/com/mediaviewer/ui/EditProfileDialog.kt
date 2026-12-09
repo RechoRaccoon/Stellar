@@ -185,7 +185,7 @@ fun EditProfileDialog(
             // The title, with the Default / Animated tabs in the room already
             // under it, sitting on the banner's corner (no extra height).
             Box(Modifier.fillMaxWidth().height(36.dp)) {
-                Text("Edit Profile", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopStart))
+                Text("Edit Profile", color = Babyfur.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopStart))
                 Row(Modifier.align(Alignment.BottomEnd)) {
                 // Two joined tabs: square where they meet, and the right
                 // one's right edge running straight down into the banner.
@@ -279,7 +279,7 @@ fun EditProfileDialog(
                                         .background(Color.Black.copy(alpha = 0.6f))
                                         .clickable(enabled = !saving) { tap(); onRemove() },
                                     contentAlignment = Alignment.Center
-                                ) { Icon(Icons.Default.Close, contentDescription = "Remove video", tint = Color.White, modifier = Modifier.size(14.dp)) }
+                                ) { Icon(Icons.Default.Close, contentDescription = "Remove video", tint = Babyfur.ink, modifier = Modifier.size(14.dp)) }
                             }
                         }
                     }
@@ -317,7 +317,7 @@ fun EditProfileDialog(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "Changing your handle needs a handle your account can use (e.g. another name.bsky.social, or a domain you've verified).",
-                    color = Color.White.copy(0.5f), fontSize = 11.sp
+                    color = Babyfur.ink.copy(0.5f), fontSize = 11.sp
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -342,9 +342,9 @@ fun EditProfileDialog(
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("LINKS", color = lerp(tint, Color.White, 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                             modifier = Modifier.weight(1f))
-                        Text("${currentLinks.size}/$MAX_PROFILE_LINKS", color = Color.White.copy(0.4f), fontSize = 10.sp)
+                        Text("${currentLinks.size}/$MAX_PROFILE_LINKS", color = Babyfur.ink.copy(0.4f), fontSize = 10.sp)
                     }
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                    HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f))
                     LinksEditorRow(
                         links = currentLinks, tint = tint, liquidGlass = liquidGlass, enabled = !saving,
                         onChange = { links = it },
@@ -374,7 +374,7 @@ fun EditProfileDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            label, color = Color.White, fontSize = 14.sp,
+                            label, color = Babyfur.ink, fontSize = 14.sp,
                             modifier = Modifier.weight(1f).supporterShine(!supporter)
                         )
                         trailing()
@@ -395,7 +395,7 @@ fun EditProfileDialog(
                         )
                     }
                 }
-                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f))
                 OptionRow("Profile Effect", { gate { effectMenu = true } }) {
                     Box {
                         Text(
@@ -413,7 +413,7 @@ fun EditProfileDialog(
                         }
                     }
                 }
-                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                HorizontalDivider(color = Babyfur.ink.copy(alpha = 0.08f))
                 val picked = style.colorA != null
                 val shown = style.colorA?.let { Color(it) } ?: autoColor
                 // One color: tap the row to pick it; the reset at its far
@@ -425,7 +425,7 @@ fun EditProfileDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Profile Color", color = Color.White, fontSize = 14.sp,
+                        "Profile Color", color = Babyfur.ink, fontSize = 14.sp,
                         modifier = Modifier.weight(1f).supporterShine(!supporter)
                     )
                     Box(
@@ -472,7 +472,7 @@ fun EditProfileDialog(
                         .border(1.dp, tint.copy(0.6f), RoundedCornerShape(23.dp))
                         .clickable(enabled = !saving) { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
-                ) { Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Close", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Box(
                     Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
                         .background(lerp(tint, Color.Black, 0.12f))
@@ -512,8 +512,8 @@ fun EditProfileDialog(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (saving) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    else Text("Save", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (saving) CircularProgressIndicator(color = Babyfur.ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    else Text("Save", color = Babyfur.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -566,7 +566,7 @@ private fun EditPictureBadge() {
     Box(
         Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center
-    ) { Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Change picture", tint = Color.White, modifier = Modifier.size(17.dp)) }
+    ) { Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Change picture", tint = Babyfur.ink, modifier = Modifier.size(17.dp)) }
 }
 
 @Composable
@@ -589,15 +589,15 @@ fun EditField(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label.uppercase(), color = tint.let { lerp(it, Color.White, 0.45f) }, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-            if (counter != null) Text(counter, color = Color.White.copy(0.4f), fontSize = 10.sp)
+            if (counter != null) Text(counter, color = Babyfur.ink.copy(0.4f), fontSize = 10.sp)
         }
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Top) {
             // Same text style as the field itself, so the prefix ("@") sits
             // on the handle's own baseline instead of dropping below it.
-            if (prefix != null) Text(prefix, style = TextStyle(color = Color.White.copy(0.5f), fontSize = 14.sp, lineHeight = 19.sp))
+            if (prefix != null) Text(prefix, style = TextStyle(color = Babyfur.ink.copy(0.5f), fontSize = 14.sp, lineHeight = 19.sp))
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 19.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+            val fieldStyle = TextStyle(color = Babyfur.ink, fontSize = 14.sp, lineHeight = 19.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
             BasicTextField(
                 value = value, onValueChange = onValue, singleLine = singleLine, enabled = enabled,
                 textStyle = fieldStyle,

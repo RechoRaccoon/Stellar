@@ -15,7 +15,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "rechoraccoon.stellar"
+        // Babyfur prototype: its own app id, so it installs next to the
+        // regular Stellar instead of over it.
+        applicationId = "rechoraccoon.stellar.babyfur"
         minSdk = 26
         targetSdk = 34
         // A.B.C.D (see CLAUDE.md) → A·1000000 + B·10000 + C·100 + D, e.g.
