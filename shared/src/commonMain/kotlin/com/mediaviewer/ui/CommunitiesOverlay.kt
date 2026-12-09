@@ -1013,11 +1013,11 @@ private fun Composer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 @Composable
-                fun RoundButton(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, alpha: Float = 1f) {
+                fun RoundButton(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, alpha: Float = 1f, iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
                     @Composable
                     fun Content() {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(20.dp))
+                            Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(iconSize))
                         }
                     }
                     if (liquidGlass) LiquidGlassSurface(modifier, shape = CircleShape, tint = tint, backdrop = backdrop) { Content() }
@@ -1107,7 +1107,9 @@ private fun Composer(
                             }
                         }
                     },
-                    Icons.Default.Gif, "GIF", alpha = if (editing == null) 1f else 0.4f
+                    // The GIF glyph is mostly empty space inside its box, so it's
+                    // drawn larger to read at the same size as its neighbors.
+                    Icons.Default.Gif, "GIF", alpha = if (editing == null) 1f else 0.4f, iconSize = 32.dp
                 )
 
                 val sendModifier = Modifier.size(46.dp).clickable(enabled = canSend) { tap(); send() }
