@@ -32,7 +32,10 @@ import com.mediaviewer.platform.ConcurrentHashMap
  *     "Title (album)", "Title (novel)", …) and then the bare title. A
  *     title match only counts when the article's short description agrees
  *     with the type (and the year, for films/games/albums), so a movie never
- *     gets an unrelated page's picture.
+ *     gets an unrelated page's picture. Season names are shortened to the
+ *     show ("Show - Name - Season 4" → "Show"), a "movie" that Wikipedia
+ *     has as a TV series still counts, and Wikipedia's own search is the
+ *     last try.
  *
  * Text is CC BY-SA 4.0 (attributed on the title page). The lead image
  * (a poster, cover or title card) is used only as a fallback cover when the
@@ -42,6 +45,7 @@ import com.mediaviewer.platform.ConcurrentHashMap
 object WikipediaRepository {
 
     private const val WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+    private const val WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
     private const val WIKIPEDIA_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
     /** Wikimedia's API policy asks every client to identify itself. */
     private const val USER_AGENT = BlockedHosts.WIKIMEDIA_USER_AGENT
@@ -74,7 +78,9 @@ object WikipediaRepository {
     // Gentle on Wikimedia: at most two lookups at a time, app-wide.
     private val gate = Semaphore(2)
 
-    private const val PREFS = "wiki_title_covers"
+    // v2: lookups now also find seasons and mislabelled series, so the
+    // old "nothing found" answers are dropped rather than kept for days.
+    private const val PREFS = "wiki_title_covers_v2"
     private const val POSITIVE_TTL_MS = 60L * 24 * 60 * 60 * 1000
     private const val NEGATIVE_TTL_MS = 3L * 24 * 60 * 60 * 1000
     private var prefs: SharedPreferences? = null
@@ -189,10 +195,21 @@ object WikipediaRepository {
         }
         // 2. By title, checked against the type (and year).
         val year = releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+        val tried = HashSet<String>()
         for (candidate in candidateTitles(title.trim(), bucket, year, creator)) {
+            if (!tried.add(candidate.lowercase())) continue
             val s = fetchSummary(candidate, ctx) ?: continue
             if (bucket == null) return s.toInfo(withImage = false)
-            if (matches(s.description, bucket, year)) return s.toInfo(withImage = true)
+            if (matchesLoosely(s.description, bucket, year)) return s.toInfo(withImage = true)
+        }
+        // 3. Wikipedia's own search, for names that aren't an article title
+        //    as written ("Show - Subtitle - Season 4", odd punctuation).
+        if (bucket != null) {
+            for (hit in search(baseTitles(title.trim(), bucket).first(), ctx)) {
+                if (!tried.add(hit.lowercase())) continue
+                val s = fetchSummary(hit, ctx) ?: continue
+                if (matchesLoosely(s.description, bucket, year)) return s.toInfo(withImage = true)
+            }
         }
         return null
     }
@@ -213,9 +230,31 @@ object WikipediaRepository {
         }
     }
 
-    private fun candidateTitles(t: String, bucket: Bucket?, year: String?, creator: String?): List<String> {
+    /**
+     * The record's title, then shorter forms of it that Wikipedia is more
+     * likely to have an article for: Popfeed names seasons like
+     * "Show - Season Name - Season 4", and Wikipedia covers the show as a
+     * whole, so the season part (and then everything after the first
+     * " - " or ": ") is dropped.
+     */
+    private fun baseTitles(t: String, bucket: Bucket?): List<String> {
+        val out = ArrayList<String>()
+        out += t
+        if (bucket == Bucket.TV) {
+            val noSeason = t.replace(seasonSuffix, "").trim()
+            if (noSeason.isNotBlank()) out += noSeason
+        }
+        for (sep in listOf(" - ", " – ", " — ", ": ")) {
+            val head = t.substringBefore(sep, "").trim()
+            if (head.length >= 2) out += head
+        }
+        return out.distinct()
+    }
+    private val seasonSuffix = Regex("""(\s*[-–—:,]\s*|\s+)(\(?(season|series|part|volume|vol\.?)\s*\d+\)?)\s*$""", RegexOption.IGNORE_CASE)
+
+    private fun candidateTitles(full: String, bucket: Bucket?, year: String?, creator: String?): List<String> {
         val c = creator?.trim()?.takeIf { it.isNotBlank() && it.length < 60 }
-        val list = when (bucket) {
+        fun forms(t: String) = when (bucket) {
             Bucket.MOVIE -> listOfNotNull(year?.let { "$t ($it film)" }, "$t (film)", t)
             Bucket.TV -> listOf("$t (TV series)", t)
             Bucket.GAME -> listOfNotNull("$t (video game)", year?.let { "$t ($it video game)" }, t)
@@ -224,7 +263,16 @@ object WikipediaRepository {
             Bucket.BOOK -> listOf("$t (novel)", "$t (book)", t)
             null -> listOf(t)
         }
-        return list.distinct().take(3)
+        val bases = baseTitles(full, bucket)
+        val list = ArrayList<String>()
+        // Popfeed sometimes files a series as a movie; Wikipedia then has
+        // it as "Title (TV series)", tried before the bare title (often the
+        // manga or book it's based on).
+        val first = forms(bases.first())
+        list += if (bucket == Bucket.MOVIE) first.dropLast(1) + "${bases.first()} (TV series)" + first.last() else first
+        bases.drop(1).forEach { list += forms(it) }
+        // Missing pages answer quickly, but keep it to a handful per title.
+        return list.distinct().take(8)
     }
 
     private val keywords = mapOf(
@@ -237,9 +285,15 @@ object WikipediaRepository {
     )
     private val yearRegex = Regex("\\b(1[89]\\d\\d|20\\d\\d)\\b")
 
+    // "Japanese manga series", "book series", "video game series": a
+    // series, but not one you watch.
+    private val notScreen = Regex("\\b(manga|novel|light novel|book|comic|comics|video game|game|film|franchise|media franchise)\\b")
+    private val screen = Regex("\\b(television|tv|anime|animated|web series|sitcom|miniseries|cartoon|show)\\b")
+
     private fun matches(description: String?, bucket: Bucket, year: String?): Boolean {
         val d = description?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
         if (keywords[bucket]?.containsMatchIn(d) != true) return false
+        if (bucket == Bucket.TV && notScreen.containsMatchIn(d) && !screen.containsMatchIn(d)) return false
         if (year != null && bucket in setOf(Bucket.MOVIE, Bucket.GAME, Bucket.ALBUM)) {
             val y = yearRegex.find(d)?.value?.toIntOrNull()
             if (y != null && kotlin.math.abs(y - year.toInt()) > 1) return false
@@ -247,13 +301,40 @@ object WikipediaRepository {
         return true
     }
 
+    /** [matches], also taking a TV article for a title filed as a movie
+     *  (the record's type is sometimes wrong; a film's year still has to
+     *  agree, a series' doesn't). */
+    private fun matchesLoosely(description: String?, bucket: Bucket, year: String?): Boolean =
+        matches(description, bucket, year) || (bucket == Bucket.MOVIE && matches(description, Bucket.TV, null))
+
+    /** Up to three article titles from Wikipedia's search for [q]. */
+    private suspend fun search(q: String, ctx: Ctx): List<String> = runCatching {
+        val resp = PlainHttp.get(
+            WIKIPEDIA_API,
+            query = listOf(
+                "action" to "query", "list" to "search", "srsearch" to q, "srlimit" to "3",
+                "srnamespace" to "0", "format" to "json", "origin" to "*"
+            ),
+            headers = listOf("User-Agent" to USER_AGENT)
+        )
+        if (!resp.isSuccessful) { ctx.failed = true; return@runCatching emptyList<String>() }
+        val hits = JSONObject(resp.bodyString()).optJSONObject("query")?.optJSONArray("search")
+            ?: return@runCatching emptyList<String>()
+        (0 until hits.length()).mapNotNull { hits.optJSONObject(it)?.optString("title")?.takeIf { t -> t.isNotBlank() } }
+    }.onFailure { if (it is com.mediaviewer.platform.IOException) ctx.failed = true }.getOrNull().orEmpty()
+
     /** Wikidata properties for the IDs Popfeed records carry. */
     private fun idProperties(ids: JSONObject, bucket: Bucket?): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         fun v(k: String) = ids.optString(k).trim().takeIf { it.isNotBlank() && it != "null" }?.replace("\"", "")
         v("imdbId")?.let { out += "P345" to it }
         v("tmdbTvSeriesId")?.let { out += "P4983" to it }
-        v("tmdbId")?.let { out += (if (bucket == Bucket.TV) "P4983" else "P4947") to it }
+        // A season's tmdbId is the season's own number, not the series' —
+        // only the series id (when there is one) is a TV id Wikidata knows.
+        v("tmdbId")?.let {
+            if (bucket != Bucket.TV) out += "P4947" to it
+            else if (v("tmdbTvSeriesId") == null) out += "P4983" to it
+        }
         v("mbReleaseId")?.let { out += "P5813" to it; out += "P436" to it }
         return out
     }

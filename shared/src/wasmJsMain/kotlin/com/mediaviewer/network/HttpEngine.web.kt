@@ -53,7 +53,7 @@ private class FetchHttpEngine(private val profile: HttpProfile) : HttpEngine {
         }
         // Wikimedia asks every client to say who it is; in a browser that's
         // this header (its API allows it).
-        if (host != null && host != "upload.wikimedia.org" && BlockedHosts.isWikimediaHost(host)) {
+        if (host != null && !BlockedHosts.isWikimediaImageHost(host) && BlockedHosts.isWikimediaHost(host)) {
             header("Api-User-Agent", BlockedHosts.WIKIMEDIA_USER_AGENT)
         }
         val body = request.body

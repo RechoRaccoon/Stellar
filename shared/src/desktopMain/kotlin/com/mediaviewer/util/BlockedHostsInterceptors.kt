@@ -12,7 +12,7 @@ object BlockedHostsInterceptors {
     val wikimediaUserAgent = Interceptor { chain ->
         val request = chain.request()
         val h = request.url.host
-        if (h == "upload.wikimedia.org" || h.endsWith(".wikipedia.org") || h.endsWith(".wikidata.org")) {
+        if (BlockedHosts.isWikimediaHost(h)) {
             chain.proceed(request.newBuilder().header("User-Agent", BlockedHosts.WIKIMEDIA_USER_AGENT).build())
         } else chain.proceed(request)
     }
