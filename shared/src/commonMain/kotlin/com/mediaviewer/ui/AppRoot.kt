@@ -760,7 +760,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onLoadMoreLive            = viewModel::loadMoreLiveNow,
             onLoadBlueskyLiveNow      = viewModel::loadBlueskyLiveNowIfNeeded,
             onOpenLivePlayer          = viewModel::openLivePlayer,
-            onEnsureFriends           = viewModel::ensureDmConversationsLoaded,
+            onEnsureFriends           = { viewModel.ensureDmConversationsLoaded(); viewModel.ensureFeedsLoaded() },
             selfAvatarUrl             = selfProfile?.author?.avatarUrl,
             liveLinkState             = liveLinkState,
             onSaveLiveTwitchUrl       = viewModel::saveLiveTwitchUrl,

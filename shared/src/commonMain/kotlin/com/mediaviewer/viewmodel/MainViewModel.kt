@@ -4821,7 +4821,10 @@ class MainViewModel(
                 _feedsListReady.value = true
             }
         }
-        viewModelScope.launch(ioDispatcher) {
+        // The newest call wins: an older one still waiting can't put back
+        // an older list over it.
+        feedsLoadJob?.cancel()
+        feedsLoadJob = viewModelScope.launch(ioDispatcher) {
             // Adult content follows the account's own Bluesky moderation
             // settings (adult content on/off, and porn / sexual / nudity's
             // Show / Warn / Hide) — see AdultContentPolicy.
@@ -4831,21 +4834,28 @@ class MainViewModel(
                 // again, filtered the new way.
                 if (com.mediaviewer.util.AdultContentPolicy.update(allowed, labels) && _mediaItems.value.isNotEmpty()) withContext(Dispatchers.Main) { loadFeed(reset = true) }
             }
-            var result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
-            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
-                if (refreshBskyTokenIfPossible()) result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
+            // A cold start often fails the first reads: keep trying, further
+            // apart each time, rather than leaving the Feeds row empty until
+            // a restart (and a Hub visit tries again after that, see
+            // ensureFeedsLoaded).
+            val did = _bskyDid.value
+            var result = fetchSavedFeeds()
+            var wait = 3000L
+            var tries = 1
+            while (result.isFailure && tries < 6 && _bskyLoggedIn.value && _bskyDid.value == did) {
+                com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your feeds (try $tries): ${result.exceptionOrNull()?.message}")
+                // Let the launch screen lift meanwhile (whatever's on this
+                // device is already showing).
+                _feedsListReady.value = true
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(30_000L)
+                tries++
+                result = fetchSavedFeeds()
             }
-            // A cold start often fails the first read: one more try shortly,
-            // rather than leaving the feeds list empty until a restart.
-            if (result.isFailure) {
-                delay(3000)
-                result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
-                if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
-                    result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
-                }
-            }
+            if (_bskyDid.value != did) return@launch
             result.onFailure { com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your feeds: ${it.message}"); _feedsListReady.value = true }
             result.onSuccess { feeds ->
+                feedsLoadedFor = did
                 if (feeds != _availableFeeds.value) platform.preloadImages(feeds.mapNotNull { it.avatarUrl })
                 _availableFeeds.value = feeds
                 _feedsListReady.value = true
@@ -4889,6 +4899,28 @@ class MainViewModel(
     }
     // Bug fix: see loadAvailableFeeds()'s doc comment above.
     private var hasAutoSelectedFeed = false
+    private var feedsLoadJob: kotlinx.coroutines.Job? = null
+    /** The account whose feed list Bluesky last gave us (this device's
+     *  copy doesn't count). */
+    @kotlin.concurrent.Volatile private var feedsLoadedFor: String? = null
+
+    private suspend fun fetchSavedFeeds(): Result<List<BskyFeedInfo>> {
+        var result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
+        if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
+            result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
+        }
+        return result
+    }
+
+    /** Each Hub visit: if your feed list never arrived from Bluesky (every
+     *  launch try failed), try again, so the Feeds row fills in without a
+     *  restart. Does nothing while a load is already running. */
+    fun ensureFeedsLoaded() {
+        if (!_bskyLoggedIn.value) return
+        if (feedsLoadedFor == _bskyDid.value) return
+        if (feedsLoadJob?.isActive == true) return
+        loadAvailableFeeds()
+    }
 
     /** Opens an author's posts as an overlay, saving current feed state to restore later. */
     fun showAuthorFeed(item: MediaItem) {

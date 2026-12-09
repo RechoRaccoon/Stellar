@@ -573,7 +573,13 @@ class BlueskyRepository {
         // meaningfully — so we use V2 if present, otherwise fall back to V1.
         var prefsError: String? = null
         runCatching {
-            val resp = api.getPreferences("Bearer $token")
+            val resp = try { api.getPreferences("Bearer $token") } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // No connection yet (a cold start, waking up): a failure, not
+                // "no saved feeds" — which used to come back as an empty list
+                // that stuck in the Hub's Feeds row until a restart.
+                prefsError = "Prefs: ${e.message ?: e::class.simpleName}"; return@runCatching
+            }
             if (!resp.isSuccessful) { prefsError = "Prefs HTTP ${resp.code()}"; return@runCatching }
             val body = resp.body() ?: run { prefsError = "Prefs: empty body"; return@runCatching }
 
@@ -655,6 +661,10 @@ class BlueskyRepository {
             if (info != null && seen.add(info.uri)) allFeeds.add(info.copy(pinned = slot.pinned))
         }
 
+        // Couldn't read the saved list at all: a failure, never the
+        // fallback below standing in for it.
+        prefsError?.let { error(it) }
+
         // Fallback: feeds the user created themself (only if they have no saved feeds at all)
         if (allFeeds.isEmpty()) {
             runCatching { api.getActorFeeds("Bearer $token", did, 30) }
@@ -663,7 +673,10 @@ class BlueskyRepository {
                 }
         }
 
-        if (allFeeds.isEmpty() && prefsError != null) error(prefsError!!)
+        // Saved feeds, but none of them could be looked up (the connection
+        // dropped part way): a failure too, so it's tried again instead of
+        // the row showing only "Following".
+        if (feedUris.isNotEmpty() && feedUris.none { it in infoByUri }) error("Feeds: couldn't look up any saved feed")
 
         allFeeds
     }
