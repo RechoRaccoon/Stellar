@@ -672,14 +672,29 @@ private fun MessageRow(
             .padding(start = 12.dp, end = 12.dp, top = if (head) 10.dp else 1.dp, bottom = 1.dp)
     ) {
         Box(Modifier.width(38.dp)) {
-            if (head) Box(
-                Modifier.size(38.dp).clip(AvatarShape).background(lerp(nameTint, Color.Black, 0.3f))
-                    .clickable { onOpenProfile(m.author.did) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(name.take(1).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(AvatarShape))
+            if (head) {
+                // Their Stellar style (video icon, square icon), read once
+                // when their message first comes on screen (see glance).
+                LaunchedEffect(m.author.did) { com.mediaviewer.util.ProfileStyles.glance(m.author.did) }
+                val style = com.mediaviewer.util.ProfileStyles.of(m.author.did)
+                val shape = profileIconShape(m.author.did)
+                Box(
+                    Modifier.size(38.dp).clip(shape).background(lerp(nameTint, Color.Black, 0.3f))
+                        .clickable { onOpenProfile(m.author.did) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(name.take(1).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(shape))
+                    // (Over the picture, which shows until the video starts.
+                    // Only rows on screen are composed, so only they play.)
+                    style?.iconVideo?.cid?.let { cid ->
+                        ProfileBannerVideo(
+                            m.author.did, cid, Modifier.fillMaxSize().clip(shape),
+                            cornerPercent = if (shape == AvatarShape) 50 else if (com.mediaviewer.util.UiToggles.squareCorners) 0 else 24
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
