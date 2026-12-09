@@ -183,6 +183,8 @@ class CommunitiesController(
             loading = true; problem = null
             try {
                 runCatching { ensureAccount() }.onFailure { if (it is ColibriException && it.needsPermission) throw it }
+                // (Your Colibri settings alongside: the order you keep your spaces in.)
+                val settingsRead = async { runCatching { authed { t, d -> repo.settings(t, d) } }.getOrNull() }
                 val list = authed { t, d -> repo.listSpaces(t, d) }
                 // A Raccoon Army yes from before Communities was allowed.
                 val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first
@@ -194,8 +196,22 @@ class CommunitiesController(
                 } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
                 // The Raccoon Army always comes first, joined or not (not
                 // joined: a stand-in from its invite, offering to join).
-                val shown = (list.filter { it.did == army }.ifEmpty { listOfNotNull(armyStandIn()) } + list.filter { it.did != army })
+                val read = settingsRead.await()
+                if (read != null) settings = read
+                val order = read?.let(repo::communityOrder).orEmpty()
+                val shown = if (order.isEmpty()) {
+                    list.filter { it.did == army }.ifEmpty { listOfNotNull(armyStandIn()) } + list.filter { it.did != army }
+                } else {
+                    // The order you dragged them into (here or in Colibri),
+                    // as Colibri lays it out: spaces it doesn't name yet
+                    // (newest first) above the rest. The Raccoon Army,
+                    // before you've joined, still comes first.
+                    val rank = order.withIndex().associate { it.value to it.index }
+                    val sorted = list.filter { it.did !in rank }.reversed() + list.filter { it.did in rank }.sortedBy { rank[it.did] }
+                    (if (list.none { it.did == army }) listOfNotNull(armyStandIn()) else emptyList()) + sorted
+                }
                 spaces = shown
+                savedOrder = shown.filter { it.isMember }.map { it.did }
                 needsSignIn = false
                 loaded = true
                 val keep = selectedSpace?.takeIf { s -> shown.any { it.did == s } }
@@ -209,6 +225,38 @@ class CommunitiesController(
                 opening = false
             } finally {
                 loading = false
+            }
+        }
+    }
+
+    private var orderSave: Job? = null
+    /** The order last read or saved (a drag that ends where it began saves nothing). */
+    private var savedOrder: List<String>? = null
+
+    /** A space dragged in the rail from [from] to [to] (spaces you're in
+     *  only: a space you haven't joined stays where it is). */
+    fun moveSpace(from: Int, to: Int) {
+        val list = spaces
+        if (from !in list.indices || to !in list.indices || from == to) return
+        if (!list[from].isMember || !list[to].isMember) return
+        spaces = list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** The drag let go: the new order saved to your Colibri settings (as
+     *  Colibri saves it, so Colibri shows the same order), once. */
+    fun saveSpaceOrder() {
+        val order = spaces.filter { it.isMember }.map { it.did }
+        if (order == savedOrder) return
+        savedOrder = order
+        orderSave?.cancel()
+        orderSave = scope.launch(ioDispatcher) {
+            delay(400)
+            try {
+                val s = settings ?: authed { t, d -> repo.settings(t, d) }
+                settings = authed { t, d -> repo.saveCommunityOrder(t, d, s, order) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't save") }
             }
         }
     }
@@ -293,6 +341,7 @@ class CommunitiesController(
                 try {
                     val page = authed { t, d -> repo.listMessages(t, d, c.space, limit = if (first) 50 else 30) }
                     if (channel?.space != c.space) break
+                    if (first) preloadEmoji(page.messages)
                     merge(page.messages)
                     if (first) olderCursor = page.cursor
                     first = false
@@ -329,6 +378,7 @@ class CommunitiesController(
                 val page = authed { t, d -> repo.listMessages(t, d, c.space, cursor = cursor) }
                 if (channel?.space != c.space) return@launch
                 olderCursor = page.cursor?.takeIf { page.messages.isNotEmpty() }
+                preloadEmoji(page.messages)
                 merge(page.messages)
             } catch (e: Throwable) {
                 failed(e)
@@ -480,7 +530,7 @@ class CommunitiesController(
             val list = gifFavorites ?: return@launch
             try {
                 val s = settings ?: authed { t, d -> repo.settings(t, d) }.also { settings = it }
-                authed { t, d -> repo.saveGifFavorites(t, d, s, list) }
+                settings = authed { t, d -> repo.saveGifFavorites(t, d, s, list) }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is ColibriException && e.needsPermission) gifFavoritesNeedSignIn = true
@@ -726,14 +776,33 @@ class CommunitiesController(
     /** Reads the emoji library of everyone whose emoji appear in [list]
      *  (once a session each), then redraws. */
     private fun loadEmoji(list: List<ColibriMessage>) {
-        val owners = list.flatMap { m -> (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } }
-            .filter { com.mediaviewer.platform.synchronizedCompat(emojiAsked) { emojiAsked.add(it) } }
-            .distinct()
+        val owners = newEmojiOwners(list)
         if (owners.isEmpty()) return
-        scope.launch(ioDispatcher) {
-            owners.forEach { runCatching { EmojiCloud.libraryOf(it) } }
-            emojiVersion++
+        scope.launch(ioDispatcher) { readLibraries(owners) }
+    }
+
+    /** Whose emoji in [list] haven't been asked for yet (marked asked). */
+    private fun newEmojiOwners(list: List<ColibriMessage>): List<String> =
+        list.flatMap { m -> (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } }
+            .distinct()
+            .filter { com.mediaviewer.platform.synchronizedCompat(emojiAsked) { emojiAsked.add(it) } }
+
+    /** Reads [owners]' libraries all at once (not one after another), then redraws. */
+    private suspend fun readLibraries(owners: List<String>) {
+        kotlinx.coroutines.coroutineScope {
+            owners.map { o -> async { runCatching { EmojiCloud.libraryOf(o) } } }.forEach { it.await() }
         }
+        emojiVersion++
+    }
+
+    /** Before messages first show: their emoji's libraries, so they come in
+     *  with their pictures rather than their names. (Capped, so a slow
+     *  library never holds the messages back for long.) */
+    private suspend fun preloadEmoji(list: List<ColibriMessage>) {
+        val owners = newEmojiOwners(list)
+        if (owners.isEmpty()) return
+        val done = kotlinx.coroutines.withTimeoutOrNull(2_500) { readLibraries(owners) }
+        if (done == null) scope.launch(ioDispatcher) { readLibraries(owners) }
     }
 
     /** (owner, record key) of a Colibri custom-emoji facet pointing at a
@@ -756,9 +825,17 @@ class CommunitiesController(
      */
     suspend fun displayFacets(m: ColibriMessage): List<JsonElement> = withContext(ioDispatcher) {
         if (m.pending) return@withContext m.facets
-        m.facets.mapNotNull { f ->
+        m.facets.mapNotNull { emojiRef(it)?.first }.distinct().forEach { EmojiCloud.libraryOf(it) }
+        displayFacetsNow(m)
+    }
+
+    /** [displayFacets] from the emoji libraries already read, at once (so
+     *  a message whose emoji are known never shows their names first). */
+    fun displayFacetsNow(m: ColibriMessage): List<JsonElement> {
+        if (m.pending) return m.facets
+        return m.facets.mapNotNull { f ->
             val (owner, key) = emojiRef(f) ?: return@mapNotNull null
-            val lib = EmojiCloud.libraryOf(owner) ?: return@mapNotNull null
+            val lib = EmojiCloud.cachedLibraryOf(owner) ?: return@mapNotNull null
             val e = lib.firstOrNull { it.rkey == key } ?: return@mapNotNull null
             val index = (f as JsonObject)["index"] as? JsonObject ?: return@mapNotNull null
             buildJsonObject {

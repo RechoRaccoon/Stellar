@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
@@ -78,9 +79,10 @@ data class ProfileStatus(
  * Everyone's profile customizations, as far as they've been needed.
  *
  * Kept deliberately light on the network (see [refresh]):
- *  - a record is only ever read when someone's PROFILE is opened — never
- *    for authors scrolling past in a feed (hundreds of reads would hit PDS
- *    rate limits); the square icon is only shown on profile pages anyway;
+ *  - a record is read when someone's PROFILE is opened, or when their
+ *    message comes on screen in Communities ([glance]: a chat has a few
+ *    dozen people, not hundreds) — never for authors scrolling past in a
+ *    feed (hundreds of reads would hit PDS rate limits);
  *  - each account is read at most ONCE per session — one unauthenticated
  *    read of one record straight from that account's PDS (it never touches
  *    your own account's rate limits) — and the answer, including "they have
@@ -167,7 +169,7 @@ object ProfileStyles {
      * so whatever shows it redraws when a lookup lands). Never looks
      * anything up: scrolling a feed must not fire a request per author
      * (that hits PDS rate limits). Lookups happen only in [refresh], when
-     * a profile is opened.
+     * a profile is opened, and [glance], for Communities senders.
      */
     fun of(did: String?): ProfileStyle? {
         if (did.isNullOrBlank() || !lookupAllowed(did)) return null
@@ -197,6 +199,41 @@ object ProfileStyles {
             }
         }
     }
+
+    /**
+     * A Communities message's sender came on screen: their style (video
+     * icon, square icon) is read the same once-per-10-minutes way as
+     * [refresh]. It's bounded by how many PEOPLE are in a chat, not how many
+     * messages, and each read goes to that person's own PDS — so even a busy
+     * channel costs a few dozen small requests once. At most [GLANCE_AT_ONCE]
+     * run together (opening a channel doesn't fire them all in one burst),
+     * and a failed read waits [GLANCE_RETRY_MS] before scrolling past them
+     * tries again.
+     */
+    fun glance(did: String?) {
+        if (did.isNullOrBlank() || !lookupAllowed(did)) return
+        val fetch = fetcher ?: return
+        val now = com.mediaviewer.platform.currentTimeMillis()
+        val failedAt = com.mediaviewer.platform.synchronizedCompat(glanceFailed) { glanceFailed[did] }
+        if (failedAt != null && now - failedAt < GLANCE_RETRY_MS) return
+        if (!synchronizedAdd(did)) return
+        com.mediaviewer.platform.synchronizedCompat(inFlight) { inFlight.add(did) }
+        scope.launch {
+            try {
+                val result = glanceGate.withPermit { runCatching { fetch(did) } }
+                com.mediaviewer.platform.synchronizedCompat(glanceFailed) {
+                    if (result.isFailure) glanceFailed.put(did, com.mediaviewer.platform.currentTimeMillis()) else glanceFailed.remove(did)
+                }
+                withContext(Dispatchers.Main) { deliver(did, result) }
+            } finally {
+                com.mediaviewer.platform.synchronizedCompat(inFlight) { inFlight.remove(did) }
+            }
+        }
+    }
+    private const val GLANCE_AT_ONCE = 4
+    private const val GLANCE_RETRY_MS = 2 * 60 * 1000L
+    private val glanceGate = kotlinx.coroutines.sync.Semaphore(GLANCE_AT_ONCE)
+    private val glanceFailed = HashMap<String, Long>()
 
     /** [did]'s style is being read right now (a profile's loading screen
      *  waits for it, so its colors and videos don't pop in after). */

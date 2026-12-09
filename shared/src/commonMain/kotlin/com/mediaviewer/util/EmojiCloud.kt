@@ -983,8 +983,11 @@ object EmojiCloud {
      *  reads again). Empty when they have none or it can't be read. */
     /** [did]'s library (remembered this session; [fresh] reads it again).
      *  Null when it couldn't be read. */
-    suspend fun libraryOf(did: String, fresh: Boolean = false): List<RemoteEmoji>? {
-        if (!fresh) com.mediaviewer.platform.synchronizedCompat(others) { others[did] }?.let { return it }
+    suspend fun libraryOf(did: String, fresh: Boolean = false): List<RemoteEmoji>? = kotlinx.coroutines.coroutineScope {
+        if (!fresh) cachedLibraryOf(did)?.let { return@coroutineScope it }
+        // (Their packs are asked for alongside the emoji, not after, so a
+        // message's emoji show up sooner.)
+        val packsRead = async { runCatching { readPacks(did) }.getOrNull() }
         // Straight from their PDS; if that fails or finds nothing, the same
         // records read through your own signed-in server (which reaches
         // every PDS) — the route profile styles fall back to as well.
@@ -994,11 +997,11 @@ object EmojiCloud {
         val list = direct?.takeIf { it.isNotEmpty() }
             ?: runCatching { remote?.list(did)?.filter { !it.legacy } }.getOrNull()?.takeIf { it.isNotEmpty() || direct == null }
             ?: direct
-            ?: return com.mediaviewer.platform.synchronizedCompat(others) { others[did] }
+            ?: return@coroutineScope cachedLibraryOf(did).also { packsRead.cancel() }
         // Their folders: their Bluemoji packs (as Moji.blue and Colibri show
         // them). Only an owner without any packs yet falls back to the
         // folder Stellar used to write into each emoji's record.
-        val packs = runCatching { readPacks(did) }.getOrNull()
+        val packs = packsRead.await()
         val withFolders = if (packs.isNullOrEmpty()) list else list.map { e ->
             val names = packs.filter { e.rkey in it.second }.map { it.first }
             e.copy(folder = names.firstOrNull(), folders = names)
@@ -1008,8 +1011,12 @@ object EmojiCloud {
         // (emoji and folders), not the reverse of it.
         val ordered = withFolders.sortedBy { it.rkey }
         com.mediaviewer.platform.synchronizedCompat(others) { others[did] = ordered }
-        return ordered
+        ordered
     }
+
+    /** [did]'s library if it was already read this session (no waiting). */
+    fun cachedLibraryOf(did: String): List<RemoteEmoji>? =
+        com.mediaviewer.platform.synchronizedCompat(others) { others[did] }
 
     private suspend fun readPublic(did: String): List<RemoteEmoji> {
         val pds = com.mediaviewer.worker.BlueskyBlobResolver.pdsEndpoint(did)

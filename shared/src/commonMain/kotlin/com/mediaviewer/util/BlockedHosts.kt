@@ -38,7 +38,7 @@ object BlockedHosts {
         if (isBlocked(host)) return false
         if (uri.scheme?.lowercase() != "https") return false
         return host == "cdn.bsky.app" ||
-            host == "upload.wikimedia.org" ||
+            isWikimediaImageHost(host) ||
             uri.path.orEmpty().startsWith("/xrpc/com.atproto.sync.getBlob")
     }
 
@@ -46,12 +46,18 @@ object BlockedHosts {
     fun isWikimediaUrl(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         val host = runCatching { parseUriComponents(url.trim()).host?.lowercase() }.getOrNull() ?: return false
-        return host == "upload.wikimedia.org" || host.endsWith(".wikipedia.org")
+        return isWikimediaImageHost(host) || host.endsWith(".wikipedia.org")
     }
+
+    /** Wikipedia's image hosts: original files on upload., and resized
+     *  copies (what article summaries now link to, e.g. a PNG of an SVG
+     *  logo) on thumb. */
+    fun isWikimediaImageHost(h: String): Boolean =
+        h == "upload.wikimedia.org" || h == "thumb.wikimedia.org"
 
     const val WIKIMEDIA_USER_AGENT = "Stellar/1.0 (Android app; RechoRaccoonBusiness@proton.me)"
 
     /** Wikimedia asks every client to identify itself. */
     fun isWikimediaHost(h: String): Boolean =
-        h == "upload.wikimedia.org" || h.endsWith(".wikipedia.org") || h.endsWith(".wikidata.org")
+        isWikimediaImageHost(h) || h.endsWith(".wikipedia.org") || h.endsWith(".wikidata.org")
 }

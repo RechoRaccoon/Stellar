@@ -341,21 +341,36 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
     fun gifFavorites(settings: JsonObject): List<ColibriGif> =
         settings.arr("gifFavorites").mapNotNull { (it as? JsonObject)?.let(::gif) }
 
+    /** Your space order as Colibri keeps it (space DIDs; empty: none saved). */
+    fun communityOrder(settings: JsonObject): List<String> =
+        settings.arr("communityOrder").mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+
     /**
      * Saves [favorites] as your favorite GIFs, the way Colibri's own app
-     * does: your settings record (in your private Colibri preferences
-     * space, its other settings kept as they are), then Colibri's server
-     * told at once. The record is best effort: the server's copy is what
-     * Colibri reads.
+     * does (see [saveSettings]).
      */
-    suspend fun saveGifFavorites(token: String, did: String, settings: JsonObject, favorites: List<ColibriGif>) {
-        val list = favorites.map { it.raw }
+    suspend fun saveGifFavorites(token: String, did: String, settings: JsonObject, favorites: List<ColibriGif>): JsonObject =
+        saveSettings(token, did, settings, "gifFavorites", favorites.map { it.raw })
+
+    /** Saves the order your spaces are in (space DIDs), as Colibri does
+     *  when you drag them (see [saveSettings]). */
+    suspend fun saveCommunityOrder(token: String, did: String, settings: JsonObject, order: List<String>): JsonObject =
+        saveSettings(token, did, settings, "communityOrder", order)
+
+    /**
+     * Changes one of your Colibri settings the way Colibri's own app does:
+     * your settings record (in your private Colibri preferences space, its
+     * other settings kept as they are), then Colibri's server told at once.
+     * The record is best effort: the server's copy is what Colibri reads.
+     * Returns [settings] with the change in, to save the next change from.
+     */
+    private suspend fun saveSettings(token: String, did: String, settings: JsonObject, key: String, value: Any?): JsonObject {
         val record = buildMap<String, Any?> {
             put("\$type", "social.colibri.beta.actor.settings")
-            for (k in listOf("notificationLevel", "communityOrder", "shareActivity", "listeningSource")) {
-                settings[k]?.let { put(k, com.mediaviewer.json.kxJsonToAny(it)) }
+            for (k in listOf("notificationLevel", "communityOrder", "shareActivity", "listeningSource", "gifFavorites")) {
+                if (k == key) put(k, value)
+                else settings[k]?.let { put(k, com.mediaviewer.json.kxJsonToAny(it)) }
             }
-            put("gifFavorites", list)
         }
         val space = "at:space/$did/social.colibri.beta.actor.preferences/self"
         runCatching {
@@ -366,7 +381,8 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
                 write(token, did, space, "create", "social.colibri.beta.actor.settings", "self", record)
             }
         }
-        call(token, did, "POST", "social.colibri.beta.actor.putSettings", body = mapOf("gifFavorites" to list))
+        call(token, did, "POST", "social.colibri.beta.actor.putSettings", body = mapOf(key to value))
+        return JsonObject(settings + (key to com.mediaviewer.json.anyToKxJson(value)))
     }
 
     /** Sends a message; its record key. [facets] in Colibri's own form;
