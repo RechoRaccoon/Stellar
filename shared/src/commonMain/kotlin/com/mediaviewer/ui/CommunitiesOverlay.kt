@@ -1006,122 +1006,76 @@ private fun Composer(
                 AttachedThumb(uri, motion = false, tint = tint) { state.pictures = state.pictures - uri }
             }
         }
-        Box {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // The shared message box: pictures on the left (not while editing:
+        // an edit keeps the message's own), emoji, GIFs and Send on the right.
+        MessageInputBox(
+            liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+            canSend = canSend, sending = c.sending, onSend = { send() },
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            onMedia = {
+                picker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(com.mediaviewer.ui.compat.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            mediaEnabled = editing == null && !c.sending,
+            onEmoji = {
+                if (emojiOpen) {
+                    emojiOpen = false; emojiEditing = false
+                    runCatching { focus.requestFocus() }
+                    keyboard?.show()
+                } else {
+                    emojiOpen = true
+                    gifOpen = false
+                    // (The popup leaves the field typing, as Discord's
+                    // does, where there's no on-screen keyboard to hide.)
+                    if (!emojiFloating || !enterSends) {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                    }
+                }
+            },
+            onGif = {
+                if (gifOpen) gifOpen = false
+                else {
+                    gifOpen = true
+                    emojiOpen = false; emojiEditing = false
+                    if (!emojiFloating || !enterSends) {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
+                    }
+                }
+            },
+            gifEnabled = editing == null && !c.sending
+        ) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 132.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 13.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                @Composable
-                fun RoundButton(modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, alpha: Float = 1f, iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
-                    @Composable
-                    fun Content() {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = alpha), modifier = Modifier.size(iconSize))
-                        }
-                    }
-                    if (liquidGlass) LiquidGlassSurface(modifier, shape = CircleShape, tint = tint, backdrop = backdrop) { Content() }
-                    else Box(modifier.clip(CircleShape).background(Color.White.copy(0.14f))) { Content() }
-                }
-                // Pictures (not while editing: an edit keeps the message's own).
-                RoundButton(
-                    Modifier.size(46.dp).clickable(enabled = editing == null && !c.sending) {
-                        tap()
-                        picker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(com.mediaviewer.ui.compat.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                    Icons.Default.Image, "Add media", alpha = if (editing == null) 1f else 0.4f
-                )
-                RoundButton(
-                    Modifier.size(46.dp).clickable {
-                        tap()
-                        if (emojiOpen) {
-                            emojiOpen = false; emojiEditing = false
-                            runCatching { focus.requestFocus() }
-                            keyboard?.show()
-                        } else {
-                            emojiOpen = true
-                            gifOpen = false
-                            // (The popup leaves the field typing, as Discord's
-                            // does, where there's no on-screen keyboard to hide.)
-                            if (!emojiFloating || !enterSends) {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
+                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                val emojiState = emojiStore.state
+                val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
+                Box(Modifier.fillMaxWidth()) {
+                    val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
+                    val style = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it }
+                    BasicTextField(
+                        value = field, onValueChange = { field = it },
+                        textStyle = style,
+                        cursorBrush = SolidColor(Color.White),
+                        visualTransformation = transformation,
+                        onTextLayout = { layout = it },
+                        keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                            .onPreviewKeyEvent { e ->
+                                if (enterSends && e.type == KeyEventType.KeyDown &&
+                                    (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed
+                                ) { send(); true } else false
                             }
-                        }
-                    },
-                    Icons.Default.Star, "Emoji"
-                )
-
-                val fieldShape = RoundedCornerShape(24.dp)
-                @Composable
-                fun FieldContent() {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 46.dp, max = 132.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-                        val emojiState = emojiStore.state
-                        val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
-                        Box(Modifier.fillMaxWidth()) {
-                            val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                            val style = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it }
-                            BasicTextField(
-                                value = field, onValueChange = { field = it },
-                                textStyle = style,
-                                cursorBrush = SolidColor(Color.White),
-                                visualTransformation = transformation,
-                                onTextLayout = { layout = it },
-                                keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
-                                keyboardActions = KeyboardActions(onSend = { send() }),
-                                modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                                    .onPreviewKeyEvent { e ->
-                                        if (enterSends && e.type == KeyEventType.KeyDown &&
-                                            (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed
-                                        ) { send(); true } else false
-                                    }
-                            )
-                            EmojiFieldOverlay(field.text, layout, emojiStore)
-                        }
-                        if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                    }
+                    )
+                    EmojiFieldOverlay(field.text, layout, emojiStore)
                 }
-                if (liquidGlass) LiquidGlassSurface(Modifier.weight(1f).heightIn(min = 46.dp), shape = fieldShape, tint = tint, backdrop = backdrop) { FieldContent() }
-                else Box(Modifier.weight(1f).heightIn(min = 46.dp).clip(fieldShape).background(Color.White.copy(0.08f))) { FieldContent() }
-
-                // GIFs (Colibri's picker), on the right before Send.
-                RoundButton(
-                    Modifier.size(46.dp).clickable(enabled = editing == null && !c.sending) {
-                        tap()
-                        if (gifOpen) gifOpen = false
-                        else {
-                            gifOpen = true
-                            emojiOpen = false; emojiEditing = false
-                            if (!emojiFloating || !enterSends) {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                            }
-                        }
-                    },
-                    // The GIF glyph is mostly empty space inside its box, so it's
-                    // drawn larger to read at the same size as its neighbors.
-                    Icons.Default.Gif, "GIF", alpha = if (editing == null) 1f else 0.4f, iconSize = 32.dp
-                )
-
-                val sendModifier = Modifier.size(46.dp).clickable(enabled = canSend) { tap(); send() }
-                @Composable
-                fun SendContent() {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (c.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
-                        else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                }
-                if (liquidGlass) LiquidGlassSurface(sendModifier, shape = CircleShape, tint = tint, backdrop = backdrop) { SendContent() }
-                else Box(sendModifier.clip(CircleShape).background(Color.White.copy(0.14f))) { SendContent() }
+                if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
         // Portrait: the GIF picker where the keyboard was (above the

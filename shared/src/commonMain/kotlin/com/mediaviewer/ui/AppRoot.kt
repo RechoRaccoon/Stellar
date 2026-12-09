@@ -805,6 +805,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onToggleFollow            = viewModel::toggleFollow,
             onE621Vote                = viewModel::e621Vote,
             onPostComment             = { text, replyTo, media, labels -> viewModel.postComment(text, replyTo, media, labels) },
+            commentGifs               = viewModel.communities,
+            onPostCommentGif          = { gif, replyTo -> viewModel.postComment("", replyTo, gif = gif) },
+            onGifSignIn               = { viewModel.loginBluesky(viewModel.bskyHandle) },
             onLikeComment             = viewModel::likeComment,
             onVoteComment             = viewModel::voteComment,
             // All feed-chip selections route through selectFeedFromAnyContext so that
@@ -1263,7 +1266,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onToggleReaction     = viewModel::toggleDmReaction,
                 selfDid              = bskyDid,
                 onNewChat            = { viewModel.openNewChat() },
-                onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) }
+                onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) },
+                gifs                 = viewModel.communities,
+                onGifSignIn          = { viewModel.loginBluesky(viewModel.bskyHandle) }
             )
         }
 

@@ -6828,36 +6828,24 @@ private fun LikeReviewCommentBar(
 @Composable
 private fun CommentComposerRow(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onSubmit: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
-    // Fix 9: the shared light tap, via the shared helper.
-    val tap = rememberHapticTap()
-    val shape = RoundedCornerShape(20.dp)
-    @Composable
-    fun Content() {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
-            BasicTextField(
-                value = text, onValueChange = { text = it },
-                textStyle = fieldStyle,
-                cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    if (text.isEmpty()) Text("Add a comment…", color = Color.White.copy(0.4f), fontSize = 14.sp)
-                    inner()
-                }
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Post", color = if (text.isNotBlank()) Color.White else Color.White.copy(0.3f),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = text.isNotBlank()) { tap(); onSubmit(text); text = "" }
-            )
-        }
-    }
-    if (liquidGlass) {
-        LiquidGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), shape = shape, tint = tint, backdrop = backdrop) { Content() }
-    } else {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).clip(shape).background(Color.White.copy(0.08f))) { Content() }
+    // The shared message box (DMs', Communities' and comments'), with just Send.
+    MessageInputBox(
+        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+        canSend = text.isNotBlank(), sending = false, onSend = { onSubmit(text); text = "" },
+        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)
+    ) {
+        val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
+        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        BasicTextField(
+            value = text, onValueChange = { text = it },
+            textStyle = fieldStyle,
+            cursorBrush = SolidColor(Color.White),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+            decorationBox = { inner ->
+                if (text.isEmpty()) Text("Add a comment…", color = Color.White.copy(0.4f), fontSize = 14.sp)
+                inner()
+            }
+        )
     }
 }
 

@@ -3762,7 +3762,8 @@ class BlueskyRepository {
         rootUri: String, rootCid: String,
         parentUri: String, parentCid: String,
         text: String,
-        emojiStore: com.mediaviewer.util.EmojiStore? = null
+        emojiStore: com.mediaviewer.util.EmojiStore? = null,
+        gif: GifLink? = null
     ): Result<String> {
         // @mentions, links and #tags become real ones, as in a post —
         // plus custom emoji, when the comment was typed with the menu.
@@ -3777,8 +3778,21 @@ class BlueskyRepository {
             "createdAt" to com.mediaviewer.platform.nowIsoString()
         )
         if (facets.isNotEmpty()) record["facets"] = facets
+        // A GIF goes as Bluesky's own GIF picker sends one: a link card to
+        // the GIF (its size in the link), its title as the alt text.
+        if (gif != null) record["embed"] = mapOf(
+            "\$type" to "app.bsky.embed.external",
+            "external" to mapOf(
+                "uri" to gif.uri,
+                "title" to gif.title,
+                "description" to if (gif.title.isNotBlank()) "Alt: ${gif.title}" else ""
+            )
+        )
         return createRecord(token, did, "app.bsky.feed.post", record)
     }
+
+    /** A GIF from the picker, for [replyToPost]. */
+    class GifLink(val uri: String, val title: String)
 
     /**
      * A comment with pictures, a video or a GIF attached. The media goes

@@ -8800,7 +8800,9 @@ class MainViewModel(
     fun postComment(
         text: String, replyTo: CommentItem? = null, media: List<com.mediaviewer.platform.PlatformUri> = emptyList(),
         /** Content-warning self-labels for the attached media (Bluesky's). */
-        selfLabels: List<String> = emptyList()
+        selfLabels: List<String> = emptyList(),
+        /** A GIF from the picker, posted as Bluesky's own GIF comments are. */
+        gif: com.mediaviewer.repository.ColibriGif? = null
     ) {
         val item = currentItem.value ?: return
         if (media.isNotEmpty()) com.mediaviewer.util.CommentSend.sending = true
@@ -8832,7 +8834,8 @@ class MainViewModel(
                 // its thread's root, not the post.
                 val root = bskyRepo.threadRootOf(item.postUri)
                 suspend fun send() = if (media.isEmpty()) bskyRepo.replyToPost(bskyToken, _bskyDid.value,
-                    root?.uri ?: item.postUri, root?.cid?.takeIf { it.isNotBlank() } ?: postCid, parentUri, parentCid, text, emojiStore = emojiStore)
+                    root?.uri ?: item.postUri, root?.cid?.takeIf { it.isNotBlank() } ?: postCid, parentUri, parentCid, text, emojiStore = emojiStore,
+                    gif = gif?.let { com.mediaviewer.repository.BlueskyRepository.GifLink(com.mediaviewer.ui.gifLinkWithSize(it.url, it.width, it.height), it.title) })
                 else bskyRepo.replyToPostWithMedia(bskyToken, _bskyDid.value, platform.context,
                     root?.uri ?: item.postUri, root?.cid?.takeIf { it.isNotBlank() } ?: postCid, parentUri, parentCid, text, media, selfLabels, emojiStore = emojiStore)
                 var result = send()

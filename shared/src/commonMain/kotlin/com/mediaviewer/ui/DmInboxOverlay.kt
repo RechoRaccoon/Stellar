@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -127,7 +128,11 @@ fun DmInboxOverlay(
     /** The big + button: start a new chat or group. */
     onNewChat: () -> Unit = {},
     /** 1:1 chat header: start a group with this person. */
-    onNewGroupWith: (com.mediaviewer.model.AuthorInfo) -> Unit = {}
+    onNewGroupWith: (com.mediaviewer.model.AuthorInfo) -> Unit = {},
+    /** The GIF picker (Colibri's, as Communities uses); null hides GIFs. */
+    gifs: com.mediaviewer.viewmodel.CommunitiesController? = null,
+    /** The GIF picker's favorites need Colibri's permission: sign in again. */
+    onGifSignIn: () -> Unit = {}
 ) {
     val profileCards = remember(resolveProfileCard, onTapAuthor) { DmProfileCards(resolveProfileCard, onTapAuthor) }
     androidx.compose.runtime.CompositionLocalProvider(LocalDmProfileCards provides profileCards) {
@@ -312,7 +317,8 @@ fun DmInboxOverlay(
                 profileTint = profileTint,
                 backdrop = dmBackdrop, onSendReply = onSendReply,
                 onLoadMoreMessages = onLoadMoreMessages, onOpenSharedPostsFeed = onOpenSharedPostsFeed,
-                onToggleReaction = onToggleReaction, selfDid = selfDid
+                onToggleReaction = onToggleReaction, selfDid = selfDid,
+                gifs = gifs, onGifSignIn = onGifSignIn
             )
         }
         if (!twoPane) {
@@ -499,7 +505,9 @@ private fun DmThreadView(
     onLoadMoreMessages: () -> Unit,
     onOpenSharedPostsFeed: () -> Unit,
     onToggleReaction: (String, String) -> Unit,
-    selfDid: String
+    selfDid: String,
+    gifs: com.mediaviewer.viewmodel.CommunitiesController? = null,
+    onGifSignIn: () -> Unit = {}
 ) {
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
@@ -540,6 +548,10 @@ private fun DmThreadView(
         else com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid, force = true)
     }
     com.mediaviewer.ui.compat.BackHandler(enabled = emojiPanelOpen) { emojiPanelOpen = false; emojiTabEditing = false }
+    // The GIF picker: where the keyboard was, like the emoji menu (riding
+    // on the keyboard while its search is typed in).
+    var gifPanelOpen by remember { mutableStateOf(false) }
+    com.mediaviewer.ui.compat.BackHandler(enabled = gifPanelOpen) { gifPanelOpen = false }
     val emojiPanelHeight = with(imeDensity) { if (keyboardPx > 0) keyboardPx.toDp() else 300.dp }.coerceIn(240.dp, 480.dp)
     fun insertEmoji(entry: com.mediaviewer.util.EmojiEntry) {
         val t = field
@@ -612,6 +624,14 @@ private fun DmThreadView(
         if (text.isBlank() || thread.sending) return
         onSendReply(text.trim(), replyTarget?.id)
         field = androidx.compose.ui.text.input.TextFieldValue("")
+        replyTarget = null
+    }
+    /** A GIF goes as its link, sized the way Bluesky's own GIF links are
+     *  (?hh=…&ww=…), so the chat shows it at its shape before it loads. */
+    fun sendGif(gif: com.mediaviewer.repository.ColibriGif) {
+        gifPanelOpen = false
+        if (thread.sending) return
+        onSendReply(gifLinkWithSize(gif.url, gif.width, gif.height), replyTarget?.id)
         replyTarget = null
     }
 
@@ -897,7 +917,7 @@ private fun DmThreadView(
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onSizeChanged { barHeightPx = it.height }
-                .then(if (emojiPanelOpen && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
+                .then(if ((emojiPanelOpen || gifPanelOpen) && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
                 .padding(horizontal = 10.dp, vertical = 10.dp)
         ) {
             // "Replying to …" — slides in above the field while a reply is set.
@@ -923,104 +943,75 @@ private fun DmThreadView(
                     )
                 }
             }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // The raccoon: keyboard ⇄ custom emoji menu.
-            val emojiShape = CircleShape
-            val emojiModifier = Modifier.size(46.dp).clickable {
-                tap()
+        // The shared message box: emoji, GIFs and Send on the right. (No
+        // media button: Bluesky's chats can't carry pictures.)
+        MessageInputBox(
+            liquidGlass = liquidGlass, tint = profileTint, backdrop = barBackdrop,
+            canSend = text.isNotBlank(), sending = thread.sending, onSend = { send() },
+            onEmoji = {
                 if (emojiPanelOpen) {
                     emojiPanelOpen = false; emojiTabEditing = false
                     runCatching { inputFocus.requestFocus() }
                     keyboardController?.show()
                 } else {
                     emojiPanelOpen = true
+                    gifPanelOpen = false
                     // (The field lets go of focus, not just the keyboard: still
                     // focused, the keyboard came back whenever something in the
                     // menu took focus for a moment — and closed the menu.)
                     dmFocusManager.clearFocus()
                     keyboardController?.hide()
                 }
-            }
-            @Composable
-            fun EmojiButtonContent() {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    // (A star: custom emoji.)
-                    androidx.compose.material3.Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(22.dp))
+            },
+            onGif = if (gifs == null) null else ({
+                if (gifPanelOpen) gifPanelOpen = false
+                else {
+                    gifPanelOpen = true
+                    emojiPanelOpen = false; emojiTabEditing = false
+                    dmFocusManager.clearFocus()
+                    keyboardController?.hide()
                 }
-            }
-            if (liquidGlass) {
-                LiquidGlassSurface(emojiModifier, shape = emojiShape, tint = profileTint, backdrop = barBackdrop) { EmojiButtonContent() }
-            } else {
-                Box(emojiModifier.clip(emojiShape).background(Color.White.copy(0.14f))) { EmojiButtonContent() }
-            }
-
-            val fieldShape = RoundedCornerShape(24.dp)
-            @Composable
-            fun MessageFieldContent() {
-                // Grows to a few lines, then scrolls (the emoji pictures move with the text).
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 46.dp, max = 132.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-                    val emojiState = emojiStore.state
-                    val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
-                    // (The pictures are placed from the field's own top-left,
-                    // so they line up on every row.)
-                    Box(Modifier.fillMaxWidth()) {
-                        val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                        val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
-                        BasicTextField(
-                            value = field, onValueChange = { field = it },
-                            textStyle = fieldStyle,
-                            cursorBrush = SolidColor(Color.White),
-                            visualTransformation = transformation,
-                            onTextLayout = { fieldLayout = it },
-                            // Phones: Enter is a new line (the send button sends).
-                            // Computers and the web: Enter sends, Shift+Enter is a
-                            // new line.
-                            keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
-                            keyboardActions = KeyboardActions(onSend = { send() }),
-                            modifier = Modifier.fillMaxWidth().focusRequester(inputFocus)
-                                .onPreviewKeyEvent { e ->
-                                    if (enterSends && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
-                                        (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) &&
-                                        !e.isShiftPressed
-                                    ) { send(); true } else false
-                                }
-                        )
-                        EmojiFieldOverlay(text, fieldLayout, emojiStore)
-                    }
-                    if (text.isEmpty()) Text(if (replyTarget != null) "Reply…" else "Message…", color = DimGray, fontSize = 14.sp)
+            }),
+            gifEnabled = !thread.sending
+        ) {
+            // Grows to a few lines, then scrolls (the emoji pictures move with the text).
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 132.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                val emojiState = emojiStore.state
+                val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
+                // (The pictures are placed from the field's own top-left,
+                // so they line up on every row.)
+                Box(Modifier.fillMaxWidth()) {
+                    val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
+                    val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+                    BasicTextField(
+                        value = field, onValueChange = { field = it },
+                        textStyle = fieldStyle,
+                        cursorBrush = SolidColor(Color.White),
+                        visualTransformation = transformation,
+                        onTextLayout = { fieldLayout = it },
+                        // Phones: Enter is a new line (the send button sends).
+                        // Computers and the web: Enter sends, Shift+Enter is a
+                        // new line.
+                        keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(inputFocus)
+                            .onFocusChanged { if (it.isFocused) gifPanelOpen = false }
+                            .onPreviewKeyEvent { e ->
+                                if (enterSends && e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                    (e.key == androidx.compose.ui.input.key.Key.Enter || e.key == androidx.compose.ui.input.key.Key.NumPadEnter) &&
+                                    !e.isShiftPressed
+                                ) { send(); true } else false
+                            }
+                    )
+                    EmojiFieldOverlay(text, fieldLayout, emojiStore)
                 }
-            }
-            if (liquidGlass) {
-                LiquidGlassSurface(Modifier.weight(1f).heightIn(min = 46.dp), shape = fieldShape, tint = profileTint, backdrop = barBackdrop) { MessageFieldContent() }
-            } else {
-                Box(Modifier.weight(1f).heightIn(min = 46.dp).clip(fieldShape).background(Color.White.copy(0.08f))) { MessageFieldContent() }
-            }
-
-            val sendShape = CircleShape
-            @Composable
-            fun SendButtonContent() {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (thread.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
-                    else Icon(Icons.Default.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-            }
-            val sendModifier = Modifier.size(46.dp).clickable(enabled = text.isNotBlank() && !thread.sending) {
-                tap(); send()
-            }
-            if (liquidGlass) {
-                LiquidGlassSurface(sendModifier, shape = sendShape, tint = profileTint, backdrop = barBackdrop) { SendButtonContent() }
-            } else {
-                Box(sendModifier.clip(sendShape).background(Color.White.copy(0.14f))) { SendButtonContent() }
+                if (text.isEmpty()) Text(if (replyTarget != null) "Reply…" else "Message…", color = DimGray, fontSize = 14.sp)
             }
         }
         }
@@ -1037,6 +1028,24 @@ private fun DmThreadView(
                 partner = if (isGroup) null else thread.convo.member, floating = true
             )
         }
+        // Landscape: the GIF picker as a card at the right, above its button.
+        if (gifPanelOpen && emojiFloating && gifs != null) {
+            CommunityGifPanel(
+                gifs, height = 420.dp, tint = profileTint, floating = true,
+                onPick = { sendGif(it) }, onSignInAgain = onGifSignIn,
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = with(density) { barHeightPx.toDp() } + 4.dp)
+            )
+        }
+        }
+        // Portrait: the GIF picker where the keyboard was (above the
+        // keyboard while its search is being typed in).
+        if (gifPanelOpen && !emojiFloating && gifs != null) {
+            CommunityGifPanel(
+                gifs, height = if (imeBottomPx > 0) 280.dp else 340.dp, tint = profileTint, floating = false,
+                onPick = { sendGif(it) }, onSignInAgain = onGifSignIn,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.ime)
+            )
         }
         // The emoji menu, where the keyboard was (riding on top of the
         // keyboard while a tab is being renamed).
@@ -1274,6 +1283,9 @@ private fun DmBubble(
         msg.replyTo == null && embedded == null &&
             com.mediaviewer.util.EmojiCloud.isOnlyEmoji(msg.text, com.mediaviewer.util.EmojiCloud.emojiSpans(msg.text, kxFacets))
     }
+    // A message that's only a GIF's link (the GIF picker's): the GIF plays
+    // in a snug bubble instead of the link showing.
+    val gif = remember(msg.id, msg.text, embedded) { if (embedded == null) gifOnlyLink(msg.text) else null }
     Column(
         Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(dragX.value.toInt(), 0) },
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
@@ -1302,8 +1314,8 @@ private fun DmBubble(
                     onLongClick = { bubbleBounds[0]?.let(onLongPress) }
                 )
                 .padding(
-                    horizontal = (if (emojiOnly) 6.dp else 12.dp) * scale,
-                    vertical = (if (emojiOnly) 6.dp else 8.dp) * scale
+                    horizontal = (if (gif != null) 4.dp else if (emojiOnly) 6.dp else 12.dp) * scale,
+                    vertical = (if (gif != null) 4.dp else if (emojiOnly) 6.dp else 8.dp) * scale
                 )
         ) {
             // A reply: a compact quote of the message it answers — tap it to
@@ -1358,7 +1370,18 @@ private fun DmBubble(
             val sharedFeed = remember(msg.text) { sharedFeedLink(msg.text) }
             val sharedProfile = remember(msg.text) { if (sharedFeed != null) null else sharedProfileActor(msg.text) }
             val shownText = sharedFeed?.rest ?: if (sharedProfile != null) sharedProfile.second else msg.text
-            if (shownText.isNotBlank()) {
+            if (gif != null) {
+                val (link, w, h) = gif
+                val aspect = (if (w > 0 && h > 0) w.toFloat() / h else 4f / 3f).coerceIn(0.5f, 2.5f)
+                Box(
+                    Modifier.widthIn(max = 240.dp * scale).fillMaxWidth().aspectRatio(aspect)
+                        .clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.06f))
+                ) {
+                    // (The size added to the link is Stellar's; the bare link
+                    // is tried too, for a host that minds it.)
+                    ColibriGifImage(listOf(link, link.substringBefore('?')), null, Modifier.fillMaxSize())
+                }
+            } else if (shownText.isNotBlank()) {
                 // Custom emoji drawn as pictures. With the link stripped
                 // out, only facets at or before the link still line up
                 // with the shortened text — later facets belong to text
