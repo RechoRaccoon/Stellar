@@ -771,7 +771,9 @@ private fun liftedForFill(c: Color): Color {
 fun Modifier.glassPanel(
     liquidGlass: Boolean,
     tint: Color = NeutralGlassTint,
-    shape: Shape = RoundedCornerShape(12.dp)
+    shape: Shape = RoundedCornerShape(12.dp),
+    /** False: no rim (the caller draws its own, e.g. to match a neighbour's). */
+    rim: Boolean = true
 ): Modifier = composed {
     // (Gradient Buttons: the filled popups' gradient, glass or not.)
     if (gradientGlassHere()) return@composed this.popupButtonFill(tint, shape)
@@ -800,11 +802,11 @@ fun Modifier.glassPanel(
             )
         )
         .then(if (scrimAlpha > 0f) Modifier.background(Color.Black.copy(alpha = scrimAlpha)) else Modifier)
-        .border(
+        .then(if (!rim) Modifier else Modifier.border(
             width = 1.dp,
             brush = glassRimBrush(tint, rimIntensity, rimVibrantSecondary, edgeAlpha = 0.85f, midAlpha = 0.5f),
             shape = shape
-        )
+        ))
 }
 
 /**

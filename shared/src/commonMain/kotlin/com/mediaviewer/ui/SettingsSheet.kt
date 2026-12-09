@@ -1577,16 +1577,25 @@ private fun AtProtocolPageContent(
 
     // ── Landscape: the side list ──
     @Composable
-    fun SidebarFeeds() {
+    fun SidebarFeeds() = BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The Launchpad above is laid out at HUB_SIDEBAR_NORMAL_WIDTH and drawn
+        // smaller to fit (fitMinWidth), so its 6dp edge and 12dp corners shrink
+        // with it. The feeds use the same, shrunk the same way, so their edges
+        // line up with the buttons' and their corners match.
+        val lpScale = (maxWidth / HUB_SIDEBAR_NORMAL_WIDTH).coerceAtMost(1f)
+        val edge = 6.dp * lpScale
+        val corner = 12.dp * lpScale
+        val rim = 1.2.dp * lpScale
+        Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically) {
             HorizontalDivider(modifier = Modifier.weight(1f), color = dominantColor.copy(alpha = 0.6f))
             Text("Feeds", color = hubDividerLabel(dominantColor), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 10.dp))
             HorizontalDivider(modifier = Modifier.weight(1f), color = dominantColor.copy(alpha = 0.6f))
         }
         Spacer(Modifier.height(6.dp))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             // Press and hold a feed to drag it to a new place (as the row of
             // feed chips does in portrait).
             // Dragged onto the Remove / Pin bubbles above the bottom bar, it's
@@ -1619,14 +1628,14 @@ private fun AtProtocolPageContent(
                     }
                 }
             ) { feed ->
-                Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     // The Hub's own feed chip (the size the feeds are
                     // everywhere else), a whole row wide.
                     FeedChip(
                         feed.displayName, feed.avatarUrl, isSelected = feed.uri == highlightedFeedUri && !authorChipSelected,
                         liquidGlass = liquidGlass, dominantColor = dominantColor, modifier = Modifier.fillMaxWidth(),
                         // (Clear of the pin button drawn over the chip's right end.)
-                        nameFills = true, endSpace = 22.dp
+                        nameFills = true, endSpace = 22.dp, corner = corner, launchpadRim = rim
                     ) { onSelectFeed(feed.uri) }
                     // Pin / unpin, at the far right.
                     val pinned = feed.pinned
@@ -1650,17 +1659,18 @@ private fun AtProtocolPageContent(
             // them — same shape, width and spacing. (It was a SideListButton:
             // the nav lists' shape, wider and taller than the feeds.)
             val supporter = com.mediaviewer.util.Supporter.active
-            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 FeedChip(
                     "Create Feed", avatarUrl = null, isSelected = false,
                     liquidGlass = liquidGlass, dominantColor = dominantColor,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(), corner = corner, launchpadRim = rim,
                     icon = Icons.Default.Add, locked = !supporter
                 ) {
                     if (supporter) LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                     else com.mediaviewer.util.Supporter.openPage()
                 }
             }
+        }
         }
     }
     Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -3372,15 +3382,27 @@ fun AuthorChip(
 fun FeedChip(name: String, avatarUrl: String?, isSelected: Boolean, liquidGlass: Boolean = false, dominantColor: Color = NeutralGlassTint, modifier: Modifier = Modifier, pinned: Boolean = false, icon: ImageVector? = null, locked: Boolean = false,
     /** A whole-row-wide chip (the Hub's side list): the name takes the rest
      *  of the row, ending [endSpace] short of the edge (the pin button). */
-    nameFills: Boolean = false, endSpace: Dp = 0.dp, onClick: (() -> Unit)?) {
+    nameFills: Boolean = false, endSpace: Dp = 0.dp,
+    /** The chip's corner radius (the side list matches its Launchpad's). */
+    corner: Dp = 20.dp,
+    /** Set: the Launchpad buttons' rim (their outline color, at this
+     *  thickness) in place of the chip's own fainter one (the side list). */
+    launchpadRim: Dp? = null, onClick: (() -> Unit)?) {
+    val ownRim = launchpadRim != null && liquidGlass && !gradientGlassHere()
+    val rimIntensity = LocalGlassRimIntensity.current
+    val rimVibrantSecondary = LocalGlassRimVibrantSecondary.current
     Row(
         modifier = modifier
             .then(
                 if (liquidGlass) Modifier.glassPanel(
                     true, tint = if (isSelected) dominantColor else dominantColor.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(20.dp)
-                )
-                else Modifier.clip(RoundedCornerShape(20.dp))
+                    shape = RoundedCornerShape(corner), rim = !ownRim
+                ).then(if (ownRim) Modifier.border(
+                    // (As LiquidGlassSurface draws the Launchpad's rim.)
+                    launchpadRim!!, glassRimBrush(dominantColor, rimIntensity, rimVibrantSecondary, edgeAlpha = 0.95f, midAlpha = 0.55f),
+                    RoundedCornerShape(corner)
+                ) else Modifier)
+                else Modifier.clip(RoundedCornerShape(corner))
                     .background(if (isSelected) Color.White.copy(0.15f) else Color.White.copy(0.06f))
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
