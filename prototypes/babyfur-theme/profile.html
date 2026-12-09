@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css">
+<style>
+  body { background: #E2F6EC; }
+  .edge { padding: 0 16px; }
+  .banner { position: relative; height: 178px; border-radius: 32px; overflow: hidden; background: #BFE0FF; margin-top: 4px;
+            box-shadow: 0 6px 0 var(--blue-d), 0 14px 18px rgba(90,72,112,.18); }
+  .banner .sky { position: absolute; inset: 0; }
+  .banner .rb { position: absolute; left: 150px; top: 18px; width: 230px; height: 190px; }
+  .banner .cl1 { position: absolute; left: 20px; top: 70px; width: 92px; height: 92px; }
+  .banner .mn { position: absolute; left: 330px; top: 8px; width: 60px; height: 60px; }
+  .back { position: absolute; left: 12px; top: 12px; width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 3; }
+  .back .ico { width: 34px; height: 34px; }
+  .idrow { display: flex; align-items: flex-end; justify-content: space-between; margin-top: -54px; padding: 0 6px 0 10px; position: relative; z-index: 2; }
+  .idrow .avatar { width: 112px; height: 112px; box-shadow: 0 0 0 6px #fff, 0 6px 0 6px #CFE9DC, 0 14px 18px 6px rgba(90,72,112,.2); }
+  .follow { height: 56px; padding: 0 26px 0 14px; border-radius: 28px; display: flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .follow .ico { width: 40px; height: 40px; }
+  h1 { font-size: 32px; font-weight: 700; margin-top: 14px; line-height: 1.1; }
+  .handle { font-size: 16px; color: var(--plum-soft); font-weight: 600; }
+  .bio { font-size: 17px; font-weight: 500; margin-top: 8px; line-height: 1.35; }
+  .stats { display: flex; gap: 10px; margin-top: 14px; }
+  .stat { flex: 1; border-radius: 22px; padding: 9px 0 11px; text-align: center; }
+  .stat b { display: block; font-size: 21px; font-weight: 700; line-height: 1.1; }
+  .stat small { font-size: 13px; font-weight: 600; opacity: .8; }
+  .tabs { display: flex; gap: 8px; margin-top: 22px; }
+  .tab { flex: 1; height: 48px; border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; }
+  .tab.off { --c: #F4FFF9; --d: #CDE9DA; color: var(--plum-soft); }
+  .tab.on { transform: translateY(-3px); }
+  .beads { position: relative; display: flex; gap: 10px; margin-top: 16px; }
+  .beads::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -4px; background: repeating-linear-gradient(90deg, #C9B6FF 0 8px, transparent 8px 12px); border-radius: 2px; }
+  .bead { position: relative; height: 38px; padding: 0 18px; border-radius: 19px; display: flex; align-items: center; font-size: 15px; font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
+  .tile { aspect-ratio: 1; border-radius: 22px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .tile .ico { width: 78%; height: 78%; }
+</style></head>
+<body>
+<div class="doodles" style="opacity:.6" data-doodles="33" data-count="11" data-big="4"></div>
+<div class="screen">
+  <div class="status"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+  <div class="edge">
+    <div class="banner">
+      <div class="sky" data-doodles="5" data-count="6" data-big="2" data-palette="#FFFFFF,#FFE38A,#FFB8D2"></div>
+      <span class="ico rb" data-toy="rainbow"></span>
+      <span class="ico cl1" data-toy="cloud"></span>
+      <span class="ico mn" data-toy="moon"></span>
+      <div class="back toy c-cream"><span class="ico" data-toy="back"></span></div>
+    </div>
+    <div class="idrow">
+      <span class="avatar" data-animal="raccoon" data-bg="#FFD6E6"></span>
+      <div class="follow toy plush c-pink"><span class="ico" data-toy="heart" data-args="#FF8FB8"></span>Follow</div>
+    </div>
+    <h1>Pip the Raccoon</h1>
+    <div class="handle">@pip.bsky.social</div>
+    <div class="bio">Soft blankets, crayons and very long naps. Collector of plushies ☁️</div>
+    <div class="stats">
+      <div class="stat toy flat c-butter"><b>906</b><small>Posts</small></div>
+      <div class="stat toy flat c-blue"><b>1.2k</b><small>Followers</small></div>
+      <div class="stat toy flat c-lilac"><b>384</b><small>Following</small></div>
+    </div>
+    <div class="tabs">
+      <div class="tab toy c-peach on">Posts</div>
+      <div class="tab toy flat off">Reposts</div>
+      <div class="tab toy flat off">Likes</div>
+      <div class="tab toy flat off">Blogs</div>
+    </div>
+    <div class="beads">
+      <div class="bead toy flat c-mint">All</div>
+      <div class="bead toy flat c-cream">Media</div>
+      <div class="bead toy flat c-cream">Text</div>
+      <div class="bead toy flat c-cream">Replies</div>
+    </div>
+    <div class="grid">
+      <div class="tile toy flat c-pink"><span class="ico" data-toy="teddy"></span></div>
+      <div class="tile toy flat c-blue"><span class="ico" data-toy="duck"></span></div>
+      <div class="tile toy flat c-butter"><span class="ico" data-toy="balloon" data-args="#A8EBCB"></span></div>
+      <div class="tile toy flat c-lilac"><span class="ico" data-toy="starPlush"></span></div>
+      <div class="tile toy flat c-mint"><span class="ico" data-toy="blocks"></span></div>
+      <div class="tile toy flat c-peach"><span class="ico" data-toy="chest"></span></div>
+    </div>
+  </div>
+</div>
+<script src="toys.js"></script><script>mountToys()</script>
+</body></html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="theme.css">
+<style>
+  body { background: #EFE6FF; }
+  .pad { padding: 0 16px; }
+  .search { height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 8px; border-radius: 31px; margin-top: 6px; }
+  .search .ico { width: 50px; height: 50px; }
+  .search .q { flex: 1; font-size: 19px; color: var(--plum-soft); font-weight: 600; }
+  .search .avatar { width: 44px; height: 44px; box-shadow: 0 0 0 3px #fff; }
+  .hdr { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 0 12px; }
+  .hdr small { font-size: 15px; color: var(--plum-soft); }
+  .feeds { display: flex; gap: 12px; overflow: visible; }
+  .feed { width: 104px; height: 116px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 28px; }
+  .feed .ico { width: 64px; height: 64px; }
+  .feed b { font-size: 16px; font-weight: 700; }
+  .mutuals { display: flex; gap: 14px; padding: 4px 6px 0; }
+  .mutual { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 62px; }
+  .mutual .avatar { width: 58px; height: 58px; }
+  .mutual b { font-size: 14px; font-weight: 600; }
+  .events { padding: 12px 12px 14px; border-radius: 30px; display: flex; flex-direction: column; gap: 10px; }
+  .event { display: flex; align-items: center; gap: 12px; border-radius: 22px; padding: 4px 14px 4px 6px; }
+  .event .ico { width: 46px; height: 46px; }
+  .event div { flex: 1; }
+  .event b { display: block; font-size: 17px; font-weight: 700; }
+  .event small { font-size: 14px; color: var(--plum-soft); font-weight: 600; }
+  .event .when { font-size: 14px; font-weight: 700; padding: 6px 12px; border-radius: 16px; }
+  .blogs { display: flex; gap: 12px; }
+  .blog { flex: 1; height: 80px; border-radius: 26px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 8px; }
+  .blog .ico { width: 60px; height: 60px; }
+  .blog b { font-size: 16px; font-weight: 700; line-height: 1.15; }
+  .bottom { display: flex; gap: 12px; margin-top: 22px; }
+  .bigbtn { flex: 1; height: 70px; border-radius: 35px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 17px; font-weight: 700; }
+  .bigbtn .ico { width: 50px; height: 50px; }
+</style></head>
+<body>
+<div class="doodles" data-doodles="7" data-count="13" data-big="5"></div>
+<div class="screen">
+  <div class="status"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+  <div class="pad">
+    <div class="search toy plush c-cream"><span class="ico" data-toy="rattle"></span><span class="q">Search Stellar</span><span class="avatar" data-animal="raccoon" data-bg="#B9D9FF"></span></div>
+
+    <div class="hdr"><span class="rowtitle">Feeds</span></div>
+    <div class="feeds">
+      <div class="feed toy plush c-pink"><span class="ico" data-toy="teddy"></span><b>Following</b></div>
+      <div class="feed toy plush c-blue"><span class="ico" data-toy="balloon" data-args="#FFB8D2"></span><b>Discover</b></div>
+      <div class="feed toy plush c-butter"><span class="ico" data-toy="crayon" data-args="#9FD3FF"></span><b>Art</b></div>
+      <div class="feed toy plush c-mint"><span class="ico" data-toy="starPlush"></span><b>Cozy</b></div>
+    </div>
+
+    <div class="hdr"><span class="rowtitle">Mutuals</span></div>
+    <div class="mutuals">
+      <div class="mutual"><span class="avatar" data-animal="fox" data-bg="#FFE9A8"></span><b>Maple</b></div>
+      <div class="mutual"><span class="avatar" data-animal="bunny" data-bg="#C8F2DC"></span><b>Bun</b></div>
+      <div class="mutual"><span class="avatar" data-animal="pup" data-bg="#D9CCFF"></span><b>Biscuit</b></div>
+      <div class="mutual"><span class="avatar" data-animal="kitty" data-bg="#BFE0FF"></span><b>Mochi</b></div>
+      <div class="mutual"><span class="avatar" data-animal="lamb" data-bg="#FFC9DC"></span><b>Puff</b></div>
+    </div>
+
+    <div class="hdr"><span class="rowtitle">Upcoming Events</span></div>
+    <div class="events toy c-butter">
+      <div class="event toy flat c-cream"><span class="ico" data-toy="balloon" data-args="#FFB8D2"></span><div><b>Maple's birthday</b><small>Party at the playroom</small></div><span class="when toy flat c-pink">Sat</span></div>
+      <div class="event toy flat c-cream"><span class="ico" data-toy="crayon" data-args="#A8EBCB"></span><div><b>Doodle stream</b><small>with Bun &amp; Mochi</small></div><span class="when toy flat c-blue">Sun</span></div>
+    </div>
+
+    <div class="hdr"><span class="rowtitle">Blogs</span></div>
+    <div class="blogs">
+      <div class="blog toy plush c-mint"><span class="ico" data-toy="moon"></span><b>Bedtime story club</b></div>
+      <div class="blog toy plush c-peach"><span class="ico" data-toy="chest"></span><b>My comfy toy shelf</b></div>
+    </div>
+
+  <div class="bottom">
+    <div class="bigbtn toy plush c-lilac"><span class="ico" data-toy="crayon" data-args="#FFB8D2"></span>Customize Hub</div>
+    <div class="bigbtn toy c-pink"><span class="ico" data-toy="duck"></span>Return to Feed</div>
+  </div>
+  </div>
+</div>
+<script src="toys.js"></script><script>mountToys()</script>
+</body></html>

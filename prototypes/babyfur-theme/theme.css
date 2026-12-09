@@ -1,0 +1,65 @@
+/* Babyfur theme prototype: soft, chunky, toy-like UI pieces. */
+@font-face { font-family: 'Fredoka'; font-weight: 500; src: url(fonts/fredoka-500.ttf); }
+@font-face { font-family: 'Fredoka'; font-weight: 600; src: url(fonts/fredoka-600.ttf); }
+@font-face { font-family: 'Fredoka'; font-weight: 700; src: url(fonts/fredoka-700.ttf); }
+
+:root {
+  --plum: #5A4870;
+  --plum-soft: #8C7BA3;
+  --pink: #FFB8D2; --pink-d: #F08DB4;
+  --blue: #B9D9FF; --blue-d: #8DBCF2;
+  --butter: #FFE38A; --butter-d: #EFC85C;
+  --mint: #A8EBCB; --mint-d: #74D1A8;
+  --lilac: #D3C2FF; --lilac-d: #AE97F0;
+  --peach: #FFC9A8; --peach-d: #F5A77E;
+  --cream: #FFF8EE;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 412px; height: 915px; overflow: hidden; }
+body { font-family: 'Fredoka', sans-serif; font-weight: 600; color: var(--plum); position: relative; }
+.doodles { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.screen { position: relative; z-index: 1; height: 100%; }
+
+.status { height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 15px; font-weight: 700; }
+.status .dots { display: flex; gap: 5px; }
+.status .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--plum); display: block; opacity: .75; }
+
+/* The core "toy" surface: a solid pastel body with a darker lip under it
+   (so it looks like a pressable plastic toy), a gloss band on top and a
+   soft drop shadow. */
+.toy {
+  --c: var(--pink); --d: var(--pink-d);
+  position: relative; background: var(--c); border-radius: 26px;
+  box-shadow: 0 6px 0 var(--d), 0 14px 18px rgba(90, 72, 112, .18),
+              inset 0 3px 0 rgba(255,255,255,.75), inset 0 -6px 10px rgba(90,72,112,.07);
+}
+.toy::after { /* gloss */
+  content: ''; position: absolute; left: 14px; right: 40%; top: 6px; height: 9px;
+  border-radius: 10px; background: rgba(255,255,255,.6); pointer-events: none;
+}
+.toy.plush::before { /* stitching */
+  content: ''; position: absolute; inset: 6px; border-radius: inherit;
+  border: 2.5px dashed rgba(255,255,255,.9); pointer-events: none;
+}
+.toy.flat { box-shadow: 0 4px 0 var(--d), inset 0 3px 0 rgba(255,255,255,.6); }
+.toy.flat::after { display: none; }
+.c-pink { --c: var(--pink); --d: var(--pink-d); }
+.c-blue { --c: var(--blue); --d: var(--blue-d); }
+.c-butter { --c: var(--butter); --d: var(--butter-d); }
+.c-mint { --c: var(--mint); --d: var(--mint-d); }
+.c-lilac { --c: var(--lilac); --d: var(--lilac-d); }
+.c-peach { --c: var(--peach); --d: var(--peach-d); }
+.c-cream { --c: #FFFDF8; --d: #EADFD2; }
+
+.ico { display: inline-block; flex: none; }
+.ico svg { width: 100%; height: 100%; display: block; }
+
+/* Row names: chunky, with a scribbled underline. */
+.rowtitle { font-size: 24px; font-weight: 700; display: inline-block; position: relative; letter-spacing: .2px; }
+.rowtitle::after {
+  content: ''; position: absolute; left: -2px; right: -4px; bottom: -5px; height: 9px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 10' preserveAspectRatio='none'><path d='M2 6 Q10 1 18 6 T34 6 T50 6 T66 6 T82 6 T98 5' fill='none' stroke='%23FF9EC4' stroke-width='3.2' stroke-linecap='round'/></svg>") no-repeat center/100% 100%;
+}
+
+.avatar { border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 0 0 5px #fff, 0 5px 0 5px #EADFD2, 0 12px 16px 4px rgba(90,72,112,.18); }
+.avatar svg { width: 100%; height: 100%; display: block; }
