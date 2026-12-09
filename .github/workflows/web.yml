@@ -11,9 +11,13 @@ on:
   push:
   workflow_dispatch:
 
+# On main a build that's running always finishes and publishes (the newest
+# push waits its turn, replacing any older one still waiting): with several
+# pushes a few minutes apart, cancelling left the site without any of them
+# for an hour. Other branches still cancel their older builds.
 concurrency:
   group: web-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   web:
