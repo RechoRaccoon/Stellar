@@ -137,13 +137,25 @@ internal class WebPreferences(private val path: String) : SharedPreferences {
         override fun putBoolean(key: String, value: Boolean) = apply { changes[key] = value }
         override fun remove(key: String) = apply { changes[key] = null }
         override fun clear() = apply { clearAll = true }
-        override fun commit(): Boolean {
+        private fun merge() {
             ensureLoaded()
             if (clearAll) values.clear()
             for ((k, v) in changes) if (v == null) values.remove(k) else values[k] = v
-            scheduleSave()
-            return true
         }
-        override fun apply() { commit() }
+        // commit() is written to the browser's storage straight away (the
+        // sign-in's state is committed just before the page leaves for the
+        // sign-in server, and has to be there when it comes back); apply()
+        // is saved a moment later, with whatever else changed meanwhile.
+        override fun commit(): Boolean {
+            merge()
+            saveScheduled = false
+            val ok = save()
+            WebFiles.flush()
+            return ok
+        }
+        override fun apply() {
+            merge()
+            scheduleSave()
+        }
     }
 }
