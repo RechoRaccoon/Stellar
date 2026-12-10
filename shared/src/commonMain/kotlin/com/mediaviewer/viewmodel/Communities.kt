@@ -186,7 +186,7 @@ class CommunitiesController(
                 // (Your Colibri settings alongside: the order you keep your spaces in.)
                 val settingsRead = async { runCatching { authed { t, d -> repo.settings(t, d) } }.getOrNull() }
                 val list = authed { t, d -> repo.listSpaces(t, d) }
-                // A Raccoon Army yes from before Communities was allowed.
+                // A Stellar Space Station yes from before Communities was allowed.
                 val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first
                 if (com.mediaviewer.util.Onboarding.armyJoinPending(did()) && list.none { it.did == army }) {
                     if (joinInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) == null) {
@@ -194,7 +194,7 @@ class CommunitiesController(
                         return@launch reload()
                     }
                 } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
-                // The Raccoon Army always comes first, joined or not (not
+                // Stellar Space Station always comes first, joined or not (not
                 // joined: a stand-in from its invite, offering to join).
                 val read = settingsRead.await()
                 if (read != null) settings = read
@@ -204,7 +204,7 @@ class CommunitiesController(
                 } else {
                     // The order you dragged them into (here or in Colibri),
                     // as Colibri lays it out: spaces it doesn't name yet
-                    // (newest first) above the rest. The Raccoon Army,
+                    // (newest first) above the rest. Stellar Space Station,
                     // before you've joined, still comes first.
                     val rank = order.withIndex().associate { it.value to it.index }
                     val sorted = list.filter { it.did !in rank }.reversed() + list.filter { it.did in rank }.sortedBy { rank[it.did] }
@@ -261,13 +261,13 @@ class CommunitiesController(
         }
     }
 
-    /** The selected space is The Raccoon Army and you're not in it yet. */
+    /** The selected space is Stellar Space Station and you're not in it yet. */
     val joinArmyShowing: Boolean
         get() = spaces.firstOrNull { it.did == selectedSpace }?.isMember == false
 
     private var armyCache: ColibriSpace? = null
 
-    /** The Raccoon Army as its invite describes it (null if that can't be read). */
+    /** Stellar Space Station as its invite describes it (null if that can't be read). */
     private suspend fun armyStandIn(): ColibriSpace? {
         armyCache?.let { return it }
         val (hint, code) = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) ?: return null
@@ -278,7 +278,7 @@ class CommunitiesController(
     }
 
     /**
-     * Whether you're in The Raccoon Army, asked of Colibri itself (you may
+     * Whether you're in Stellar Space Station, asked of Colibri itself (you may
      * have joined from Colibri or another app). Null when it can't tell
      * (no Colibri permission yet, or no connection).
      */
@@ -744,7 +744,7 @@ class CommunitiesController(
     }
 
     /**
-     * Joins The Raccoon Army (the welcome popup, or the one-time prompt).
+     * Joins Stellar Space Station (the welcome popup, or the one-time prompt).
      * Before this sign-in has Colibri's permission, the yes is remembered
      * and carried out once Communities is allowed; [openIfNeeded] then
      * opens Communities, where that's one tap.

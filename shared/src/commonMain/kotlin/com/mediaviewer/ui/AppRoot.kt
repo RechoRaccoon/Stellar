@@ -1285,7 +1285,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // spaces, channels (and, wide, the first channel's messages) are in.
         // The page itself appears once the animation covers the screen.
         var communitiesRevealed by remember { mutableStateOf(false) }
-        var communitiesProfile by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(communities.open) {
             if (!communities.open) { communitiesRevealed = false; return@LaunchedEffect }
             if (!com.mediaviewer.util.UiToggles.loadingScreens) { communitiesRevealed = true; return@LaunchedEffect }
@@ -1300,29 +1299,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 if (pixelController.phase != PixelPhase.HIDDEN) pixelController.finish()
             }
         }
-        if (communities.open && communitiesRevealed) {
-            com.mediaviewer.ui.CommunitiesOverlay(
-                c = communities,
-                liquidGlass = liquidGlass,
-                selfAvatarUrl = selfProfile?.author?.avatarUrl,
-                selfDid = bskyDid,
-                onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
-                onOpenProfile = { did -> communitiesProfile = did; viewModel.openProfileFromLink(did) }
-            )
-        }
-        // A profile tapped in Communities: Communities stays up while it
-        // loads, and closes only once the profile is behind the loading
-        // animation (or showing, with loading screens off), so the Hub is
-        // never seen in between.
-        LaunchedEffect(communitiesProfile, communities.open) {
-            val did = communitiesProfile ?: return@LaunchedEffect
-            if (!communities.open) { communitiesProfile = null; return@LaunchedEffect }
-            val shown = kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                androidx.compose.runtime.snapshotFlow { did in revealedProfileDids }.first { it }
-            }
-            if (shown != null) communities.close()
-            communitiesProfile = null
-        }
+        if (communities.open && communitiesRevealed) CommunitiesPage(
+            viewModel, communities, liquidGlass, selfProfile?.author?.avatarUrl, bskyDid
+        ) { revealedProfileDids }
 
         // The Hub's Inbox: Bluesky notifications (likes, follows, replies…).
         if (inboxOpen) {
@@ -1720,7 +1699,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 viewModel.openWelcome()
             }
         }
-        // Accounts welcomed before the Raccoon Army was in the welcome popup:
+        // Accounts welcomed before Stellar Space Station was in the welcome popup:
         // asked once, on its own.
         LaunchedEffect(hubShowing, bskyDid, welcomeState != null, tutorialOpen) {
             if (hubShowing && welcomeState == null && !tutorialOpen &&
@@ -1737,7 +1716,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 }
                 com.mediaviewer.util.Onboarding.markArmyAsked(bskyDid)
                 com.mediaviewer.ui.LocalOverlays.confirm = com.mediaviewer.ui.ConfirmRequest(
-                    "Join The Raccoon Army Colibri space? (18+)", "", "Join", selfProfileTint, destructive = false
+                    "Join the Stellar Space Station Colibri space? (18+)", "", "Join", selfProfileTint, destructive = false
                 ) { viewModel.communities.joinRaccoonArmy(openIfNeeded = true) }
             }
         }
@@ -1842,3 +1821,61 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         }
     }
 }
+
+/**
+ * The Communities page over the app, with what its taps open. (Its own
+ * function: the app's main one is at the size limit for a single method.)
+ * [revealed]: the profiles shown so far behind the loading animation.
+ */
+@Composable
+private fun CommunitiesPage(
+    viewModel: MainViewModel,
+    communities: com.mediaviewer.viewmodel.CommunitiesController,
+    liquidGlass: Boolean,
+    selfAvatarUrl: String?,
+    selfDid: String,
+    revealed: () -> Set<String>
+) {
+    // A profile tapped (its DID), or a Bluesky link ("*": its profile isn't
+    // known until it opens, so the next one shown).
+    var opening by remember { mutableStateOf<String?>(null) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    com.mediaviewer.ui.CommunitiesOverlay(
+        c = communities,
+        liquidGlass = liquidGlass,
+        selfAvatarUrl = selfAvatarUrl,
+        selfDid = selfDid,
+        onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
+        onOpenProfile = { did -> opening = did; viewModel.openProfileFromLink(did) },
+        // A Bluesky profile or post link opens in Stellar (Communities
+        // staying up until it's shown, like a tapped profile); a feed link
+        // opens its feed; anything else, the browser.
+        onOpenLink = { url ->
+            val link = url.trim()
+            val bsky = COMMUNITIES_BSKY_LINK.matchEntire(link)
+            val kind = bsky?.groupValues?.get(2)?.lowercase().orEmpty()
+            when {
+                bsky != null && kind != "feed" && viewModel.openBlueskyLink(link.substringBefore('?').substringBefore('#')) -> opening = "*"
+                bsky != null && viewModel.openBlueskyLink(link) -> communities.close()
+                else -> runCatching { uriHandler.openUri(url) }
+            }
+        }
+    )
+    // Communities stays up while the profile loads, and closes only once
+    // it's behind the loading animation (or showing, with loading screens
+    // off), so the Hub is never seen in between.
+    LaunchedEffect(opening) {
+        val did = opening ?: return@LaunchedEffect
+        val before = revealed()
+        val shown = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+            androidx.compose.runtime.snapshotFlow {
+                if (did == "*") (revealed() - before).isNotEmpty() else did in revealed()
+            }.first { it }
+        }
+        if (shown != null) communities.close()
+        opening = null
+    }
+}
+
+private val COMMUNITIES_BSKY_LINK =
+    Regex("""(?:https?://)?(?:www\.)?bsky\.app/profile/([^/\s?#]+)(?:/(post|feed)/([^/\s?#]+))?.*""", RegexOption.IGNORE_CASE)

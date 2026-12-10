@@ -117,8 +117,36 @@ data class ColibriGif(
 
 data class ColibriGifCategory(val name: String, val previewUrl: String?)
 
-/** A link preview on a message (only what Communities shows: a GIF). */
-data class ColibriEmbed(val uri: String, val imageUrl: String?, val width: Int, val height: Int, val gifvPoster: String?)
+/**
+ * A link preview on a message, as Colibri's server resolves it (its
+ * linkEmbed): [imageUrl]/[width]/[height] and [gifvPoster] are what a GIF
+ * message shows; the rest is the preview card Colibri draws for a link.
+ */
+data class ColibriEmbed(
+    val uri: String, val imageUrl: String?, val width: Int, val height: Int, val gifvPoster: String?,
+    val title: String? = null,
+    val description: String? = null,
+    val siteName: String? = null,
+    /** "#rrggbb", the site's own color for the card's edge. */
+    val themeColor: String? = null,
+    /** "summary" (a small picture at the side), "largeImage" or "player". */
+    val layout: String? = null,
+    /** The picture's own size (0 when not given); [width]/[height] fall back to the media's. */
+    val imageWidth: Int = 0, val imageHeight: Int = 0,
+    val providerName: String? = null, val providerUrl: String? = null, val providerIcon: String? = null,
+    val authorName: String? = null, val authorHandle: String? = null,
+    val authorUrl: String? = null, val authorAvatar: String? = null,
+    val videoUrl: String? = null,
+    val media: List<ColibriEmbedMedia> = emptyList(),
+    /** A social post (Bluesky, Mastodon…): its text, a paragraph each. */
+    val postBody: List<String>? = null,
+    val publishedAt: String? = null
+)
+
+/** A picture, video or GIF in a link preview. */
+data class ColibriEmbedMedia(
+    val kind: String, val url: String, val previewUrl: String?, val width: Int, val height: Int, val alt: String?
+)
 
 /** A picture uploaded for a message: the blob reference, as the server
  *  gave it, and its size in pixels. */
@@ -140,6 +168,8 @@ data class ColibriMessage(
     val attachments: List<ColibriAttachment> = emptyList(),
     val reactions: List<ColibriReaction> = emptyList(),
     val embeds: List<ColibriEmbed> = emptyList(),
+    /** Links whose preview the author chose not to show. */
+    val suppressedEmbeds: List<String> = emptyList(),
     /** Sent from this device and not yet confirmed by Colibri's server. */
     val pending: Boolean = false
 )
@@ -588,14 +618,41 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
                 val x = e as? JsonObject ?: return@mapNotNull null
                 val image = x["image"] as? JsonObject
                 val media = x.arr("media").singleOrNull() as? JsonObject
+                val provider = x["provider"] as? JsonObject
+                val writer = x["author"] as? JsonObject
+                fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.intOrNull
                 ColibriEmbed(
                     uri = x.str("uri") ?: return@mapNotNull null,
                     imageUrl = image?.str("url"),
-                    width = (image?.get("width") as? JsonPrimitive)?.intOrNull ?: (media?.get("width") as? JsonPrimitive)?.intOrNull ?: 0,
-                    height = (image?.get("height") as? JsonPrimitive)?.intOrNull ?: (media?.get("height") as? JsonPrimitive)?.intOrNull ?: 0,
-                    gifvPoster = media?.takeIf { it.str("kind") == "gifv" }?.let { it.str("previewUrl") ?: image?.str("url") }
+                    width = image?.int("width") ?: media?.int("width") ?: 0,
+                    height = image?.int("height") ?: media?.int("height") ?: 0,
+                    gifvPoster = media?.takeIf { it.str("kind") == "gifv" }?.let { it.str("previewUrl") ?: image?.str("url") },
+                    title = x.str("title")?.takeIf { it.isNotBlank() },
+                    description = x.str("description")?.takeIf { it.isNotBlank() },
+                    siteName = x.str("siteName")?.takeIf { it.isNotBlank() },
+                    themeColor = x.str("themeColor"),
+                    layout = x.str("layout"),
+                    imageWidth = image?.int("width") ?: 0, imageHeight = image?.int("height") ?: 0,
+                    providerName = provider?.str("name")?.takeIf { it.isNotBlank() },
+                    providerUrl = provider?.str("url"), providerIcon = provider?.str("icon"),
+                    authorName = writer?.str("name")?.takeIf { it.isNotBlank() }, authorHandle = writer?.str("handle"),
+                    authorUrl = writer?.str("url"), authorAvatar = writer?.str("avatar"),
+                    videoUrl = (x["video"] as? JsonObject)?.str("url"),
+                    media = x.arr("media").mapNotNull { me ->
+                        val mo = me as? JsonObject ?: return@mapNotNull null
+                        ColibriEmbedMedia(
+                            kind = mo.str("kind") ?: return@mapNotNull null, url = mo.str("url") ?: return@mapNotNull null,
+                            previewUrl = mo.str("previewUrl"), width = mo.int("width") ?: 0, height = mo.int("height") ?: 0,
+                            alt = mo.str("alt")
+                        )
+                    },
+                    postBody = (x["post"] as? JsonObject)?.arr("body")?.mapNotNull { b ->
+                        (b as? JsonObject)?.arr("spans")?.joinToString("") { sp -> (sp as? JsonObject)?.str("text").orEmpty() }
+                    },
+                    publishedAt = x.str("publishedAt")
                 )
             },
+            suppressedEmbeds = o.arr("suppressedEmbeds").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content },
             reactions = o.arr("reactions").mapNotNull { e ->
                 val r = e as? JsonObject ?: return@mapNotNull null
                 ColibriReaction(

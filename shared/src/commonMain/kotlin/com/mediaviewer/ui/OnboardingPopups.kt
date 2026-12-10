@@ -248,7 +248,7 @@ private fun WelcomeContent(
         state.accounts.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
         if (state.spaces.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            WelcomeQuestion("Would you like to join The Raccoon Army Colibri space?", tint)
+            WelcomeQuestion("Would you like to join the Stellar Space Station Colibri space?", tint)
             state.spaces.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
         }
         Spacer(Modifier.height(10.dp))

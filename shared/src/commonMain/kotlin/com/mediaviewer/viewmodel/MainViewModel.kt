@@ -10713,7 +10713,7 @@ class MainViewModel(
     data class WelcomeState(
         val feeds: List<WelcomeEntry>,
         val accounts: List<WelcomeEntry>,
-        /** Colibri spaces to join (the Raccoon Army). */
+        /** Colibri spaces to join (Stellar Space Station). */
         val spaces: List<WelcomeEntry> = emptyList(),
         /** "Continue" was pressed: adding/following in progress. */
         val applying: Boolean = false

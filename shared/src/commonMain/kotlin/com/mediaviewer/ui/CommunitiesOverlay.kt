@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -133,7 +134,9 @@ fun CommunitiesOverlay(
     selfAvatarUrl: String?,
     selfDid: String,
     onSignInAgain: () -> Unit,
-    onOpenProfile: (String) -> Unit
+    onOpenProfile: (String) -> Unit,
+    /** A link in a message's preview: Bluesky's open in Stellar, the rest in the browser. */
+    onOpenLink: (String) -> Unit = {}
 ) {
     val tint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     val wide = rememberLandscapeWidthDp() >= 760
@@ -204,7 +207,7 @@ fun CommunitiesOverlay(
                         SideListEdge(tint)
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
-                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile, onOpenLink = onOpenLink)
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
                             }
@@ -212,7 +215,7 @@ fun CommunitiesOverlay(
                     } else {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
-                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile, onOpenLink = onOpenLink)
                             else ChannelList(c, liquidGlass, tint)
                         }
                     }
@@ -226,12 +229,12 @@ fun CommunitiesOverlay(
     }
 }
 
-/** The Raccoon Army, selected before joining it: join right here. */
+/** Stellar Space Station, selected before joining it: join right here. */
 @Composable
 private fun JoinArmyNote(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Join the Raccoon Army?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text("Join Stellar Space Station?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
             GlassPill("Join Space", liquidGlass, tint, busy = c.joining) {
                 c.joinFromField(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) { problem ->
@@ -270,14 +273,14 @@ private fun GlassPill(label: String, liquidGlass: Boolean, tint: Color, busy: Bo
     }
 }
 
-/** In no space yet: the Raccoon Army, or any invite link. */
+/** In no space yet: Stellar Space Station, or any invite link. */
 @Composable
 private fun NoSpaces(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(44.dp))
             Spacer(Modifier.height(14.dp))
-            GlassPill("Join The Raccoon Army", liquidGlass, tint, busy = c.joining) {
+            GlassPill("Join Stellar Space Station", liquidGlass, tint, busy = c.joining) {
                 c.joinFromField(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE) { problem ->
                     problem?.let { com.mediaviewer.ui.compat.showPlatformToast(it) }
                 }
@@ -500,7 +503,8 @@ private fun ChannelPane(
     selfDid: String,
     showName: Boolean,
     onSignInAgain: () -> Unit,
-    onOpenProfile: (String) -> Unit
+    onOpenProfile: (String) -> Unit,
+    onOpenLink: (String) -> Unit
 ) {
     val ch = c.channel ?: return
     val tap = rememberHapticTap()
@@ -551,7 +555,8 @@ private fun ChannelPane(
                         onReply = { startReply(m) },
                         onEdit = { startEdit(m) },
                         onLongPress = { bounds -> picker = m to bounds },
-                        onOpenProfile = onOpenProfile
+                        onOpenProfile = onOpenProfile,
+                        onOpenLink = onOpenLink
                     )
                 }
             }
@@ -621,7 +626,8 @@ private fun MessageRow(
     selfAvatarUrl: String?, selfDid: String,
     onReply: () -> Unit, onEdit: () -> Unit,
     onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit,
-    onOpenProfile: (String) -> Unit
+    onOpenProfile: (String) -> Unit,
+    onOpenLink: (String) -> Unit
 ) {
     val mine = m.author.did == selfDid
     val avatar = m.author.avatar ?: if (mine) selfAvatarUrl else null
@@ -749,6 +755,13 @@ private fun MessageRow(
                 Text(com.mediaviewer.util.formatRelativeTime(m.createdAt), color = DimGray, fontSize = 11.sp, maxLines = 1)
             }
             val gif = remember(m) { gifOf(m) }
+            // Link previews, as Colibri shows them: the ones the author
+            // didn't hide. A message that's only a link to a picture or
+            // video shows that instead of the link (as a GIF link does).
+            val embeds = remember(m) { if (gif != null) emptyList() else m.embeds.filter { it.uri !in m.suppressedEmbeds } }
+            val loneMedia = remember(m, embeds) {
+                embeds.singleOrNull { it.uri == m.text.trim() }?.let { inlineMediaOf(it) }
+            }
             if (gif != null) {
                 val link = m.text.trim()
                 val favorite = remember(link, gif) { gifFavoriteOf(link, gif) }
@@ -765,7 +778,7 @@ private fun MessageRow(
                     onLongPress = { bounds[0]?.let(onLongPress) }
                 )
             }
-            else if (m.text.isNotBlank()) DmMessageText(
+            else if (m.text.isNotBlank() && loneMedia == null) DmMessageText(
                 m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
                 fontSize = 14.sp, lineHeight = 20.sp
             )
@@ -785,6 +798,16 @@ private fun MessageRow(
                             )
                         } to i
                     },
+                    onLongPress = { bounds[0]?.let(onLongPress) }
+                )
+            }
+            embeds.forEach { e ->
+                val inline = inlineMediaOf(e)
+                if (inline != null) InlineEmbedMedia(inline, onOpen = { c.viewer = listOf(inline.asViewerMedia()) to 0 },
+                    onLongPress = { bounds[0]?.let(onLongPress) })
+                else LinkEmbedCard(
+                    e, tint = nameTint, onOpenLink = onOpenLink,
+                    onOpenMedia = { list, i -> c.viewer = list to i },
                     onLongPress = { bounds[0]?.let(onLongPress) }
                 )
             }
@@ -884,6 +907,224 @@ private fun MessagePictures(
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
             groups.forEach { Group(it, Modifier.weight(1f).fillMaxWidth(), across = true) }
         }
+    }
+}
+
+/** (Short for the full-screen viewer's kinds of media.) */
+private typealias MediaKind = com.mediaviewer.model.CommentMedia.Kind
+
+/** A link preview's picture, video or GIF shown on its own, in place of a
+ *  card (Colibri's inline media). */
+private data class InlineMedia(
+    val kind: com.mediaviewer.model.CommentMedia.Kind, val url: String, val width: Int, val height: Int, val alt: String
+) {
+    val aspect get() = if (width > 0 && height > 0) width.toFloat() / height else 0f
+    fun asViewerMedia() = com.mediaviewer.model.CommentMedia(
+        kind, thumbUrl = if (kind == com.mediaviewer.model.CommentMedia.Kind.VIDEO) "" else url, fullUrl = url,
+        videoUrl = url.takeIf { kind == com.mediaviewer.model.CommentMedia.Kind.VIDEO }, aspect = aspect, alt = alt
+    )
+}
+
+/** Colibri's rule for which previews are really just media: a GIF site's
+ *  picture, or a link straight to a picture or video file. Null: a card. */
+private fun inlineMediaOf(e: com.mediaviewer.repository.ColibriEmbed): InlineMedia? {
+    val rest = e.uri.substringAfter("://", "")
+    if (rest.isEmpty()) return null
+    val host = rest.substringBefore('/').substringBefore('?').substringBefore(':').lowercase()
+    val path = rest.substringAfter('/', "").substringBefore('?').substringBefore('#').lowercase()
+    val gifHost = GIF_HOSTS.any { host == it || host.endsWith(".$it") }
+    val alt = e.title.orEmpty()
+    val image = e.imageUrl
+    return when {
+        image != null && gifHost -> InlineMedia(MediaKind.GIF, image, e.width, e.height, alt)
+        image != null && (path.endsWith(".gif") || path.endsWith(".webp")) -> InlineMedia(MediaKind.GIF, image, e.imageWidth, e.imageHeight, alt)
+        image != null && listOf(".png", ".jpg", ".jpeg", ".avif").any { path.endsWith(it) } ->
+            InlineMedia(MediaKind.IMAGE, image, e.imageWidth, e.imageHeight, alt)
+        e.videoUrl != null && listOf(".mp4", ".m4v", ".webm").any { path.endsWith(it) } ->
+            InlineMedia(MediaKind.VIDEO, e.videoUrl, e.width, e.height, alt)
+        else -> null
+    }
+}
+
+/** [InlineMedia] in a message, sized as a single picture is. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun InlineEmbedMedia(media: InlineMedia, onOpen: () -> Unit, onLongPress: () -> Unit) {
+    val aspect = (media.aspect.takeIf { it > 0f } ?: (4f / 3f)).coerceIn(0.5f, 2.5f)
+    Box(
+        Modifier.padding(top = 6.dp).widthIn(max = minOf(416f, 320f * aspect).dp).fillMaxWidth()
+            .aspectRatio(aspect).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress),
+        contentAlignment = Alignment.Center
+    ) {
+        when (media.kind) {
+            com.mediaviewer.model.CommentMedia.Kind.GIF -> ColibriGifImage(listOf(media.url), null, Modifier.fillMaxSize())
+            com.mediaviewer.model.CommentMedia.Kind.IMAGE -> AsyncImage(
+                model = media.url, contentDescription = media.alt.ifBlank { null }, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // (No picture for a bare video file: it plays once opened.)
+            com.mediaviewer.model.CommentMedia.Kind.VIDEO -> Icon(
+                Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(40.dp)
+            )
+        }
+    }
+}
+
+/** Colibri's link preview colors: the site's own (#rrggbb) for the edge. */
+private fun embedAccent(hex: String?): Color? {
+    val h = hex?.removePrefix("#")?.takeIf { it.length == 6 } ?: return null
+    val v = h.toLongOrNull(16) ?: return null
+    return Color(0xFF000000 or v)
+}
+
+/** A domain for a link with no site name ("www." dropped). */
+private fun domainOf(url: String): String =
+    url.substringAfter("://").substringBefore('/').substringBefore('?').removePrefix("www.")
+
+/**
+ * A link's preview card, laid out as Colibri's: a colored edge on the left,
+ * the site (with its icon), the author, the title (the link) and a two-line
+ * description, then its picture (small at the side for a "summary", large
+ * underneath otherwise) or its pictures and videos. A social post (Bluesky,
+ * Mastodon…) shows its author and text instead of a title. A tap opens the
+ * link; a picture opens full screen.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LinkEmbedCard(
+    e: com.mediaviewer.repository.ColibriEmbed,
+    tint: Color,
+    onOpenLink: (String) -> Unit,
+    onOpenMedia: (List<com.mediaviewer.model.CommentMedia>, Int) -> Unit,
+    onLongPress: () -> Unit
+) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(6.dp)
+    val accent = embedAccent(e.themeColor) ?: vividAccent(tint)
+    val label = e.providerName ?: e.siteName ?: domainOf(e.uri)
+    val post = e.postBody?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+    // Pictures and videos of the preview: its own media, or a player's video.
+    val media = e.media.map { x ->
+        val kind = when (x.kind) { "video" -> MediaKind.VIDEO; "gifv" -> MediaKind.GIF; else -> MediaKind.IMAGE }
+        com.mediaviewer.model.CommentMedia(
+            kind, thumbUrl = x.previewUrl ?: x.url,
+            fullUrl = if (kind == MediaKind.IMAGE) x.url else (x.previewUrl ?: x.url),
+            videoUrl = x.url.takeIf { kind != MediaKind.IMAGE },
+            aspect = if (x.width > 0 && x.height > 0) x.width.toFloat() / x.height else 0f, alt = x.alt.orEmpty()
+        )
+    }
+    val image = e.imageUrl?.takeIf { media.isEmpty() }
+    // Small at the side when the site says so, or the picture isn't wide.
+    val thumbnail = image != null && when (e.layout) {
+        "summary" -> true
+        "largeImage", "player" -> false
+        else -> e.imageWidth > 0 && e.imageHeight > 0 && e.imageWidth.toFloat() / e.imageHeight < 1.4f
+    }
+    val imageAspect = if (e.imageWidth > 0 && e.imageHeight > 0) e.imageWidth.toFloat() / e.imageHeight else 1.91f
+    val imageMedia = image?.let {
+        com.mediaviewer.model.CommentMedia(
+            if (e.videoUrl != null) MediaKind.VIDEO else MediaKind.IMAGE, thumbUrl = it, fullUrl = it,
+            videoUrl = e.videoUrl, aspect = imageAspect, alt = e.title.orEmpty()
+        )
+    }
+    Row(
+        Modifier.padding(top = 6.dp).widthIn(max = 416.dp).fillMaxWidth()
+            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+            .clip(shape).background(Color.White.copy(alpha = 0.06f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .combinedClickable(onClick = { tap(); onOpenLink(e.uri) }, onLongClick = onLongPress)
+    ) {
+        Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!e.providerIcon.isNullOrBlank()) {
+                            AsyncImage(model = e.providerIcon, contentDescription = null, contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(label, color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (e.authorName != null) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        if (!e.authorAvatar.isNullOrBlank()) {
+                            AsyncImage(model = e.authorAvatar, contentDescription = null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(20.dp).clip(AvatarShape))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(e.authorName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (post != null && !e.authorHandle.isNullOrBlank()) Text(
+                            "  @" + e.authorHandle.removePrefix("@"), color = DimGray, fontSize = 13.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (post != null) Text(
+                        post.joinToString("\n\n"), color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
+                        maxLines = 12, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
+                    ) else if (e.title != null) Text(
+                        e.title, color = lerp(accent, Color.White, 0.55f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    if (post == null && e.description != null) Text(
+                        e.description, color = DimGray, fontSize = 14.sp, lineHeight = 19.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (thumbnail && imageMedia != null) AsyncImage(
+                    model = image, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.06f))
+                        .combinedClickable(onClick = { onOpenMedia(listOf(imageMedia), 0) }, onLongClick = onLongPress)
+                )
+            }
+            if (!thumbnail && imageMedia != null) Box(
+                Modifier.widthIn(max = (320f * imageAspect).dp).fillMaxWidth().aspectRatio(imageAspect.coerceIn(0.5f, 3f))
+                    .clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.06f))
+                    .combinedClickable(onClick = { onOpenMedia(listOf(imageMedia), 0) }, onLongClick = onLongPress),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(model = image, contentDescription = e.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                if (imageMedia.kind == MediaKind.VIDEO) PlayBadge()
+            }
+            // Its pictures and videos: up to four, in a grid.
+            if (media.isNotEmpty()) {
+                val shown = media.take(4)
+                val rows = if (shown.size == 1) listOf(shown) else shown.chunked(2)
+                Column(
+                    Modifier.fillMaxWidth().then(if (shown.size == 1) Modifier.aspectRatio((shown[0].aspect.takeIf { it > 0f } ?: 1.5f).coerceIn(0.6f, 2.5f)) else Modifier.aspectRatio(if (shown.size == 2) 2f else 1.5f))
+                        .clip(RoundedCornerShape(2.dp)),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    var index = 0
+                    rows.forEach { row ->
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            row.forEach { item ->
+                                val i = index++
+                                Box(
+                                    Modifier.weight(1f).fillMaxHeight().background(Color.White.copy(alpha = 0.06f))
+                                        .combinedClickable(onClick = { onOpenMedia(media, i) }, onLongClick = onLongPress),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (item.kind == MediaKind.GIF && item.videoUrl == null) ColibriGifImage(listOf(item.thumbUrl), null, Modifier.fillMaxSize())
+                                    else AsyncImage(model = item.thumbUrl, contentDescription = item.alt.ifBlank { null },
+                                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    if (item.kind == MediaKind.VIDEO) PlayBadge()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A round play mark over a video's picture. */
+@Composable
+private fun PlayBadge() {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(24.dp))
     }
 }
 
