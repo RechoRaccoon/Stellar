@@ -182,6 +182,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val liveFriendsLoading    by viewModel.liveFriendsLoading.collectAsState()
     val blueskyLiveNow        by viewModel.blueskyLiveNow.collectAsState()
     val blueskyLiveNowLoading by viewModel.blueskyLiveNowLoading.collectAsState()
+    val liveMoreLoading       by viewModel.liveMoreLoading.collectAsState()
     val playingLive           by viewModel.playingLive.collectAsState()
     val subscribedReviewDids  by viewModel.subscribedReviewDids.collectAsState()
     val subscribedBlogDids    by viewModel.subscribedBlogDids.collectAsState()
@@ -1086,7 +1087,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onOpenTrending     = viewModel::openTrendingTopic,
                 liveFriends        = liveFriends,
                 blueskyLiveNow     = blueskyLiveNow,
-                liveLoading        = blueskyLiveNowLoading || liveFriendsLoading,
+                liveLoading        = blueskyLiveNowLoading || liveFriendsLoading || liveMoreLoading,
                 onLoadLive         = { viewModel.loadLiveFriendsIfNeeded(); viewModel.loadBlueskyLiveNowIfNeeded() },
                 onLoadMoreLive     = viewModel::loadMoreLiveNow,
                 onRefreshLive      = { viewModel.refreshLiveFriends(); viewModel.refreshBlueskyLiveNow() },
