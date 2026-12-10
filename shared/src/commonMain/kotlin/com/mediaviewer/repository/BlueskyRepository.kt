@@ -2559,7 +2559,8 @@ class BlueskyRepository {
             type.contains("external") -> {
                 val ext = embed.external ?: return emptyList()
                 val path = ext.uri.substringBefore('?').lowercase()
-                if (!path.endsWith(".gif")) emptyList()
+                // (.webp too: some GIF pickers hand out their GIFs as WebP.)
+                if (!path.endsWith(".gif") && !path.endsWith(".webp")) emptyList()
                 else {
                     // GIF-picker GIFs (Tenor) carry their size in the link.
                     val w = Regex("[?&]ww=(\\d+)").find(ext.uri)?.groupValues?.get(1)?.toFloatOrNull()

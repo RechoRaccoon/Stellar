@@ -24,6 +24,15 @@ object GifPick {
     /** True when [uri] is a video made here from a GIF. */
     fun wasGif(uri: PlatformUri): Boolean = uri.toString() in fromGifs
 
+    /** An animated GIF's bytes (one fetched from a GIF picker) as the video
+     *  Bluesky takes, remembered as a GIF; null if it can't be made here. */
+    suspend fun fromBytes(context: PlatformContext, bytes: ByteArray): PlatformUri? = withContext(ioDispatcher) {
+        if (!GifInfo.isAnimated(bytes)) return@withContext null
+        runCatching { MediaBridge.videoFromGif(context, bytes) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()?.also { remember(it) }
+    }
+
     suspend fun prepare(context: PlatformContext, uri: PlatformUri): Picked = withContext(ioDispatcher) {
         val type = MediaBridge.mimeTypeOf(context, uri)?.lowercase().orEmpty()
         if (type.startsWith("video/")) return@withContext Picked(uri, true)

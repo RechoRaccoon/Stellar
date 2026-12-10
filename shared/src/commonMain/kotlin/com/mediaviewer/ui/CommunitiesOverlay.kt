@@ -1165,7 +1165,7 @@ private fun MessageGif(
             .hoverable(hover)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
     ) {
-        ColibriGifImage(listOf(url), null, Modifier.fillMaxSize())
+        ColibriGifImage(listOf(url, link), null, Modifier.fillMaxSize())
         // Colibri's star, to keep it as a favorite (once your favorites are in).
         if (starred != null) HoverGifStar(starred, hover, Modifier.align(Alignment.TopEnd), onStar)
     }
@@ -1205,7 +1205,11 @@ private fun gifFavoriteOf(a: com.mediaviewer.repository.ColibriAttachment): com.
 /** The GIF in a message, as a favorite would hold it (Colibri's own way:
  *  the link is its id). */
 private fun gifFavoriteOf(link: String, gif: Triple<String, Int, Int>): com.mediaviewer.repository.ColibriGif {
-    val (preview, w, h) = gif
+    val (shown, w, h) = gif
+    // A link straight to the GIF's file is its own preview: the server's
+    // copy of a preview can stop loading later, which left favorites black.
+    val path = link.substringBefore('?').substringBefore('#').lowercase()
+    val preview = if (path.endsWith(".gif") || path.endsWith(".webp")) link else shown
     return com.mediaviewer.repository.ColibriGif(
         id = link, url = link, previewUrl = preview, width = w, height = h, title = "",
         raw = buildMap {

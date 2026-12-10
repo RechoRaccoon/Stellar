@@ -550,7 +550,10 @@ class CommunitiesController(
 
     /** Sends [gif] the way Colibri does: its link as the message, which
      *  Colibri (and Communities) show as the GIF itself. */
-    fun sendGif(gif: com.mediaviewer.repository.ColibriGif) {
+    fun sendGif(picked: com.mediaviewer.repository.ColibriGif) {
+        // The GIF's file itself, so it shows as the GIF here and in Colibri
+        // even before (or without) the server's link preview.
+        val gif = picked.copy(url = picked.fileLink)
         val c = channel ?: return
         if (sending) return
         val reply = replyTo

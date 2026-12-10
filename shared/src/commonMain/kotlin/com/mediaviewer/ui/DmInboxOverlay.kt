@@ -631,7 +631,7 @@ private fun DmThreadView(
     fun sendGif(gif: com.mediaviewer.repository.ColibriGif) {
         gifPanelOpen = false
         if (thread.sending) return
-        onSendReply(gifLinkWithSize(gif.url, gif.width, gif.height), replyTarget?.id)
+        onSendReply(gifLinkWithSize(gif.fileLink, gif.width, gif.height), replyTarget?.id)
         replyTarget = null
     }
 

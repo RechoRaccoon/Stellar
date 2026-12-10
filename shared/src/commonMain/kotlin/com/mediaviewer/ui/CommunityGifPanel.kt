@@ -223,7 +223,7 @@ private fun GifGrid(gifs: List<ColibriGif>, c: CommunitiesController, onPick: (C
                     .background(Color.White.copy(alpha = 0.06f))
                     .clickable { onPick(gif) }
             ) {
-                ColibriGifImage(listOf(gif.previewUrl, gif.url), gif.title.ifBlank { null }, Modifier.fillMaxSize())
+                ColibriGifImage(listOf(gif.previewUrl, gif.url, gif.fileLink), gif.title.ifBlank { null }, Modifier.fillMaxSize())
                 if (c.gifFavorites != null) GifStar(c.isFavorite(gif), Modifier.align(Alignment.TopEnd)) { c.toggleFavorite(gif) }
             }
         }
@@ -260,9 +260,34 @@ private suspend fun loadGifBytes(urls: List<String>): ByteArray? {
     val headers = if (web) emptyList() else listOf("User-Agent" to GIF_USER_AGENT, "Accept" to "image/webp,image/gif,image/*,*/*;q=0.8")
     for (u in urls) {
         val resp = runCatching { com.mediaviewer.network.PlainHttp.get(u, headers = headers) }.getOrNull() ?: continue
-        if (resp.code in 200..299 && resp.body.isNotEmpty()) return resp.body
+        // Only a picture counts: a GIF site can answer an old or moved link
+        // with a web page (or a video), which drew as a black box.
+        if (resp.code in 200..299 && pictureKind(resp.body) != null) return resp.body
     }
     return null
+}
+
+/** A picked GIF fetched and made ready to upload as a comment's GIF (see
+ *  GifPick.fromBytes); null when it can't be (not a GIF file, or no video
+ *  maker on this platform). */
+internal suspend fun gifForUpload(
+    context: com.mediaviewer.platform.PlatformContext, gif: ColibriGif
+): com.mediaviewer.platform.PlatformUri? {
+    val bytes = loadGifBytes(listOf(gif.fileLink, gif.url)) ?: return null
+    if (pictureKind(bytes) != "gif") return null
+    return com.mediaviewer.util.GifPick.fromBytes(context, bytes)
+}
+
+/** "gif", "webp" or "still" (PNG/JPEG) from a file's first bytes; null
+ *  for anything that isn't a picture. */
+private fun pictureKind(b: ByteArray): String? {
+    fun at(i: Int, text: String) = b.size >= i + text.length && text.indices.all { b[i + it] == text[it].code.toByte() }
+    return when {
+        at(0, "GIF8") -> "gif"
+        at(0, "RIFF") && at(8, "WEBP") -> "webp"
+        (b.isNotEmpty() && b[0] == 0x89.toByte() && at(1, "PNG")) || (b.size > 2 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()) -> "still"
+        else -> null
+    }
 }
 
 /** A Colibri GIF (in the picker or a message), playing: fetched the way a
@@ -272,13 +297,29 @@ internal fun ColibriGifImage(urls: List<String>, contentDescription: String?, mo
     val list = remember(urls) { urls.filter { it.isNotBlank() }.distinct() }
     val first = list.firstOrNull() ?: return
     var failed by remember(list) { mutableStateOf(false) }
+    // A picture the GIF player here can't play (a WebP or a still, off
+    // Android): shown as a picture instead of a black box.
+    var still by remember(list) { mutableStateOf<ByteArray?>(null) }
     if (failed) {
         AsyncImage(model = first, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = modifier)
         return
     }
+    still?.let {
+        AsyncImage(model = it, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = modifier)
+        return
+    }
+    val android = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.ANDROID
     AnimatedGifBytes(
         key = "colibri-gif:$first",
-        load = { loadGifBytes(list).also { if (it == null) failed = true } },
+        load = {
+            val bytes = loadGifBytes(list)
+            when {
+                bytes == null -> { failed = true; null }
+                // (Android's player takes WebP too.)
+                pictureKind(bytes) == "gif" || (android && pictureKind(bytes) == "webp") -> bytes
+                else -> { still = bytes; null }
+            }
+        },
         contentDescription = contentDescription, modifier = modifier, contentScale = ContentScale.Crop
     )
 }

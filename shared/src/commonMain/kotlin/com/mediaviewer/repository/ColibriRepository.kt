@@ -113,7 +113,18 @@ data class ColibriGif(
     val id: String, val url: String, val previewUrl: String,
     val width: Int, val height: Int, val title: String,
     val raw: Map<String, Any?>
-)
+) {
+    /** The GIF's own file (a .gif, else a .webp), for sending it somewhere
+     *  that shows a link to a picture as that picture. Colibri's [url] can
+     *  be a GIF site's page rather than the file; then the preview, or any
+     *  other file link Colibri gave, is used. */
+    val fileLink: String get() {
+        fun ext(u: String) = u.substringBefore('?').substringBefore('#').lowercase().substringAfterLast('.', "")
+        val links = (listOf(url, previewUrl) + raw.values.filterIsInstance<String>())
+            .filter { it.startsWith("https://") }.distinct()
+        return links.firstOrNull { ext(it) == "gif" } ?: links.firstOrNull { ext(it) == "webp" } ?: url
+    }
+}
 
 data class ColibriGifCategory(val name: String, val previewUrl: String?)
 
