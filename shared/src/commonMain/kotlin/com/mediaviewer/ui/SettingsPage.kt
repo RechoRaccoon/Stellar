@@ -2402,7 +2402,7 @@ internal fun AboutPageContent() {
             )
 
             Header("Special thanks")
-            Line("Rose (SomeDudeGT)", "publishing builds on GitHub", rose)
+            Line("Rose (SomeDudeGT)", "designing and creating the Stellar logo, and help with publishing builds on GitHub", rose)
 
             Header("Agents")
             Small("Claude Opus 5.5, Claude Sonnet, and Muse by Meta (RJ).")
