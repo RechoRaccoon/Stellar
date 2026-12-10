@@ -23,7 +23,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -116,6 +119,8 @@ object PrivateSync {
      *  so a big move goes in steps that survive closing the app, instead
      *  of one write at the very end. */
     private const val BATCH_BYTES = 40L * 1024 * 1024
+    /** Files sent or fetched at the same time. */
+    private const val PARALLEL = 4
     /** Blobs the record may list (about 2.8 GB of files). */
     private const val MAX_RECORD_BLOBS = 700
 
@@ -356,7 +361,7 @@ object PrivateSync {
             // vault's, if this device can open it) goes in, unsealed.
             encrypted = false
             dek = null
-            prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
+            prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.remove(k("set"))?.commit()
             state = State.READY
             runLoop()
             return
@@ -401,7 +406,7 @@ object PrivateSync {
         if (did != account) return null
         prefs?.edit()?.putString(k("space_secret"), formatSecret(secret))
             // (A first sync on this device: the merge keeps everything from both sides.)
-            ?.remove(k("base"))?.remove(k("cid"))?.commit()
+            ?.remove(k("base"))?.remove(k("cid"))?.remove(k("set"))?.commit()
         dek = key
         encrypted = true
         keyChangedElsewhere = false
@@ -418,11 +423,11 @@ object PrivateSync {
         val ctx = context ?: return "Not ready"
         return lock.withLock {
             try {
-                prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.remove(k("space_secret"))?.commit()
+                prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.remove(k("set"))?.remove(k("space_secret"))?.commit()
                 val bundle = withFiles(ctx, null, Sections.collect(ctx, account), null).bundle
                 if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
-                val cid = writeSpace(account, null, null, bundle)
-                prefs?.edit()?.putString(k("base"), bundle.toString())?.putString(k("cid"), cid)?.commit()
+                val (cid, set) = writeSpace(account, null, null, bundle)
+                prefs?.edit()?.putString(k("base"), bundle.toString())?.putString(k("cid"), cid)?.putString(k("set"), set)?.commit()
                 dek = null; encrypted = false; keyChangedElsewhere = false
                 markSynced()
                 state = State.READY
@@ -544,15 +549,17 @@ object PrivateSync {
                     val key = dek
                     val base = prefs?.getString(k("base"), null)?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
                     val knownCid = prefs?.getString(k("cid"), null)
+                    val knownSet = prefs?.getString(k("set"), null)
                     val remoteBundle: JsonObject? = when {
                         rec == null -> null
-                        rec.cid == knownCid && base != null -> base
+                        // (Still this device's last write: nothing to read.)
+                        base != null && (rec.cid == knownCid || knownSet != null && (rec.value["set"] as? JsonPrimitive)?.contentOrNull == knownSet) -> base
                         else -> {
                             // Sealed (or unsealed, or re-keyed) on another device.
                             val sealedNow = rec.value.isSealed()
                             if (sealedNow != (key != null) || (sealedNow && unwrap(rec.value, spaceSecret() ?: ByteArray(0), account)?.contentEquals(key) != true)) {
                                 withContext(Dispatchers.Main) { loop?.cancel(); state = State.CHECKING }
-                                prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.commit()
+                                prefs?.edit()?.remove(k("base"))?.remove(k("cid"))?.remove(k("set"))?.commit()
                                 scope.launch { open() }
                                 return@withLock Pass.DONE
                             }
@@ -622,16 +629,37 @@ object PrivateSync {
                     // since this sync read it.)
                     val now = r.spaceGet(space, account, COLLECTION, RKEY)
                     if (now?.cid != rec?.cid) { if (attempt == 2) throw SwapFailed(); return@repeat }
-                    val cid = writeSpace(account, key, rec?.value, final)
-                    prefs?.edit()?.putString(k("base"), final.toString())?.putString(k("cid"), cid)?.commit()
-                    lastPush = currentTimeMillis()
-                    markSynced()
+                    var bundleNow = final
+                    var nextNow = next
+                    while (true) {
+                        val (cid, set) = writeSpace(account, key, rec?.value, bundleNow)
+                        prefs?.edit()?.putString(k("base"), bundleNow.toString())?.putString(k("cid"), cid)?.putString(k("set"), set)?.commit()
+                        lastPush = currentTimeMillis()
+                        markSynced()
+                        // During the move the next batch goes up straight
+                        // from here: no pulling, merging and re-reading the
+                        // old copy between batches (most of a move's time
+                        // went there), and no reading back a just-written
+                        // record that might still show the one before it.
+                        if (!moving || nextNow != Pass.MORE) break
+                        val more = withFiles(ctx, key, sectionsOf(merged), bundleNow["files"] as? JsonObject,
+                            onBytes = onBytes, onFile = { moveFile() })
+                        nextNow = when {
+                            more.slowed -> Pass.RETRY
+                            more.pending > 0 -> Pass.MORE
+                            else -> Pass.DONE
+                        }
+                        // (Nothing new went up: whatever's left waits for a later sync.)
+                        if (more.bundle == bundleNow) { if (nextNow == Pass.MORE) nextNow = Pass.DONE; break }
+                        bundleNow = more.bundle
+                        if (!WriteBudget.take(2)) { moveWaiting = true; return@withLock Pass.RETRY }
+                    }
                     StatusHistory.retirePublic(account)
-                    if (legacy != null && next == Pass.DONE) {
+                    if (legacy != null && nextNow == Pass.DONE) {
                         // Every file is in the space now (or stays only here
                         // because it's too big): the old copy can go. Not
                         // before: until then it's the one other copy.
-                        val stuck = packed.failed + failedFiles.size + legacyMissing
+                        val stuck = failedFiles.size + legacyMissing
                         if (stuck > 0) {
                             if (moving) {
                                 legacyMoveError = "Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens."
@@ -644,8 +672,8 @@ object PrivateSync {
                             if (!legacyMoveTold) { legacyMove = Move.MOVED; legacyMoveTold = true }
                             moveFinished()
                         }
-                    } else if (moving && next == Pass.RETRY) moveWaiting = true
-                    return@withLock next
+                    } else if (moving && nextNow == Pass.RETRY) moveWaiting = true
+                    return@withLock nextNow
                 }
                 Pass.DONE
             } catch (e: Exception) {
@@ -708,10 +736,10 @@ object PrivateSync {
                     progress = 0.3f + 0.6f * (if (total == 0) 1f else done.toFloat() / total)
                 }).bundle
                 if (!WriteBudget.take(2)) return@withLock "Try again in a little while"
-                val cid = writeSpace(account, key, null, bundle, kek = newSecret?.let { kek(it, account) })
+                val (cid, set) = writeSpace(account, key, null, bundle, kek = newSecret?.let { kek(it, account) })
                 prefs?.edit()?.apply {
                     if (newSecret != null) putString(k("space_secret"), formatSecret(newSecret)) else remove(k("space_secret"))
-                    putString(k("base"), bundle.toString()); putString(k("cid"), cid)
+                    putString(k("base"), bundle.toString()); putString(k("cid"), cid); putString(k("set"), set)
                 }?.commit()
                 oldKey?.fill(0)
                 dek = key
@@ -751,8 +779,10 @@ object PrivateSync {
 
     /** Writes [bundle] into the space. Sealed when [key] is set: with
      *  [kek] a new data key is sealed into the record, otherwise the old
-     *  record's ([keep]) sealed key stays as it is. */
-    private suspend fun writeSpace(account: String, key: ByteArray?, keep: JsonObject?, bundle: JsonObject, kek: ByteArray? = null): String {
+     *  record's ([keep]) sealed key stays as it is. The new record's CID
+     *  and its "set" (random for every write, so a later read can tell
+     *  it's still this device's own write, whatever CID the PDS reports). */
+    private suspend fun writeSpace(account: String, key: ByteArray?, keep: JsonObject?, bundle: JsonObject, kek: ByteArray? = null): Pair<String, String> {
         val r = remote ?: error("Not signed in")
         val set = b64(secureRandomBytes(12))
         val chunks = packPieces(bundle.toString().encodeToByteArray(), key) { i, n -> "stellar-sync-data|v1|$account|$set|$i|$n" }
@@ -775,7 +805,7 @@ object PrivateSync {
                 mapOf("nonce" to (o["nonce"]?.jsonPrimitive?.content ?: ""), "wrapped" to (o["wrapped"]?.jsonPrimitive?.content ?: ""))
             }
         }
-        return r.spacePut(spaceOf(account), account, COLLECTION, RKEY, record)
+        return r.spacePut(spaceOf(account), account, COLLECTION, RKEY, record) to set
     }
 
     private suspend fun readSpace(account: String, key: ByteArray?, rec: Rec): JsonObject {
@@ -969,46 +999,49 @@ object PrivateSync {
         val refs = referencedFiles(sections)
         val files = keptFiles(refs, known)
         val plan = uploadPlan(ctx, refs, files)
-        var sent = 0L
+        // This step's files: about [batchBytes] of them (at least one).
+        val batch = mutableListOf<Pair<String, Long>>()
+        var planned = 0L
+        for ((token, size) in plan) {
+            if (planned > 0L && planned + size > batchBytes) break
+            batch += token to size
+            planned += size
+        }
+        // A few files go up at once: most are small pictures, where the
+        // wait for each answer, not the bytes, is what took the time.
+        val guard = Mutex()
+        val gate = Semaphore(PARALLEL)
         var done = 0
         var failed = 0
         var slowed = false
-        for ((token, size) in plan) {
-            onProgress(done, plan.size)
-            if (sent > 0L && sent + size > batchBytes) break
-            val uri = localUri(ctx, token) ?: continue
-            val n = ((size + CHUNK - 1) / CHUNK).toInt()
-            val set = b64(secureRandomBytes(12))
-            val blobs = mutableListOf<JsonElement>()
-            var ok = true
-            try {
-                for (i in 0 until n) {
-                    val part = PrivateFiles.readRange(ctx, uri, i.toLong() * CHUNK, CHUNK)
-                    if (part == null || (part.size != CHUNK && i < n - 1)) { ok = false; break }
-                    val up = r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
-                    val cid = ((up["ref"] as? Map<*, *>)?.get("\$link") as? String) ?: run { ok = false; null } ?: break
-                    blobs += buildJsonObject {
-                        put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L)
-                        (up["mimeType"] as? String)?.let { put("m", it) }
+        onProgress(0, batch.size)
+        coroutineScope {
+            for ((token, size) in batch) launch {
+                gate.withPermit {
+                    if (guard.withLock { slowed }) return@withPermit
+                    var passing = false
+                    val entry = try {
+                        uploadFile(ctx, r, key, token, size) { n -> guard.withLock { onBytes(n) } }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        // Slowed down or a passing hiccup: what's up so far
+                        // is kept and the rest goes on a later sync.
+                        // Anything else is this one file's trouble: it
+                        // waits for the next run, and the others carry on.
+                        passing = isPassing(e)
+                        null
                     }
-                    sent += part.size
-                    onBytes(part.size.toLong())
+                    guard.withLock {
+                        when {
+                            entry != null -> { files[token] = entry; done++; onFile(); onProgress(done, batch.size) }
+                            passing -> slowed = true
+                            else -> { failedFiles += token; failed++ }
+                        }
+                    }
                 }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                // Slowed down or a passing hiccup: what's up so far is
-                // kept and the rest goes on a later sync. Anything else is
-                // this one file's trouble: it waits for the next run, and
-                // the others carry on.
-                if (isPassing(e)) { slowed = true; break }
-                ok = false
             }
-            if (!ok) { failedFiles += token; failed++; continue }
-            files[token] = buildJsonObject { put("set", set); put("blobs", JsonArray(blobs)) }
-            done++
-            onFile()
         }
-        onProgress(plan.size, plan.size)
+        onProgress(batch.size, batch.size)
         return Packed(
             buildJsonObject {
                 put("v", VERSION)
@@ -1019,52 +1052,95 @@ object PrivateSync {
         )
     }
 
+    /** Uploads one file, piece by piece: its bundle entry, or null when
+     *  it can't be read whole. */
+    private suspend fun uploadFile(
+        ctx: PlatformContext, r: Remote, key: ByteArray?, token: String, size: Long, onBytes: suspend (Long) -> Unit
+    ): JsonObject? {
+        val uri = localUri(ctx, token) ?: return null
+        val n = ((size + CHUNK - 1) / CHUNK).toInt()
+        val set = b64(secureRandomBytes(12))
+        val blobs = mutableListOf<JsonElement>()
+        for (i in 0 until n) {
+            val part = PrivateFiles.readRange(ctx, uri, i.toLong() * CHUNK, CHUNK)
+            if (part == null || (part.size != CHUNK && i < n - 1)) return null
+            val up = r.upload(pack(key, part, "stellar-sync-file|v1|$set|$i|$n"))
+            val cid = (up["ref"] as? Map<*, *>)?.get("\$link") as? String ?: return null
+            blobs += buildJsonObject {
+                put("c", cid); put("z", (up["size"] as? Number)?.toLong() ?: 0L)
+                (up["mimeType"] as? String)?.let { put("m", it) }
+            }
+            onBytes(part.size.toLong())
+        }
+        return buildJsonObject { put("set", set); put("blobs", JsonArray(blobs)) }
+    }
+
+    /** Files being brought down right now (one per line): one still listed
+     *  at the next start was cut short when the app closed, and is fetched
+     *  again. */
+    private fun partialDownloads(): Set<String> =
+        prefs?.getString(k("downloading"), null)?.split('\n')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
+    private fun setPartialDownloads(tokens: Set<String>) {
+        prefs?.edit()?.apply { if (tokens.isEmpty()) remove(k("downloading")) else putString(k("downloading"), tokens.joinToString("\n")) }?.commit()
+    }
+
     /** The files [bundle] lists that this device doesn't have, with the
      *  bytes to bring down (stored pieces, [overhead] each beyond the plain
      *  bytes when sealed: what was saved before counts). */
     private fun missingFiles(ctx: PlatformContext, bundle: JsonObject?, overhead: Int): Map<String, Long> {
         val files = bundle?.get("files") as? JsonObject ?: return emptyMap()
-        val partial = prefs?.getString(k("downloading"), null)
+        val partial = partialDownloads()
         return files.mapNotNull { (token, entry) ->
             val uri = localUri(ctx, token) ?: return@mapNotNull null
-            if (token != partial && PrivateFiles.ownSize(ctx, uri) >= 0L) return@mapNotNull null
+            if (token !in partial && PrivateFiles.ownSize(ctx, uri) >= 0L) return@mapNotNull null
             val blobs = entryBlobs(entry).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             token to blobs.sumOf { (it.second - overhead).coerceAtLeast(0L) }
         }.toMap()
     }
 
     /** Brings to this device the files [bundle] lists that it doesn't
-     *  have; [read] gives one piece's plain bytes, [onBytes] hears each.
-     *  How many couldn't be brought. */
+     *  have, a few at once; [read] gives one piece's plain bytes,
+     *  [onBytes] hears each. How many couldn't be brought. */
     private suspend fun fetchMissingFiles(
         ctx: PlatformContext, bundle: JsonObject, onBytes: (Long) -> Unit = {},
         read: suspend (cid: String, i: Int, n: Int, set: String) -> ByteArray
     ): Int {
         val files = bundle["files"] as? JsonObject ?: return 0
+        val partial = partialDownloads().toMutableSet()
+        val todo = files.mapNotNull { (token, entry) ->
+            val uri = localUri(ctx, token) ?: return@mapNotNull null
+            if (token !in partial && PrivateFiles.ownSize(ctx, uri) >= 0L) return@mapNotNull null
+            val set = ((entry as? JsonObject)?.get("set") as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val blobs = entryBlobs(entry).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            Triple(token, uri, set to blobs)
+        }
+        if (todo.isEmpty()) return 0
+        val guard = Mutex()
+        val gate = Semaphore(PARALLEL)
         var missing = 0
-        for ((token, entry) in files) {
-            val uri = localUri(ctx, token) ?: continue
-            // (A file cut short when the app closed mid-way is fetched again.)
-            val partial = prefs?.getString(k("downloading"), null) == token
-            if (!partial && PrivateFiles.ownSize(ctx, uri) >= 0L) continue
-            val set = ((entry as? JsonObject)?.get("set") as? JsonPrimitive)?.contentOrNull ?: continue
-            val blobs = entryBlobs(entry)
-            if (blobs.isEmpty()) continue
-            prefs?.edit()?.putString(k("downloading"), token)?.commit()
-            try {
-                var ok = true
-                blobs.forEachIndexed { i, (cid, _) ->
-                    val part = read(cid, i, blobs.size, set)
-                    if (!PrivateFiles.appendBytes(ctx, uri, part, restart = i == 0)) ok = false
-                    onBytes(part.size.toLong())
+        coroutineScope {
+            for ((token, uri, sb) in todo) launch {
+                val (set, blobs) = sb
+                gate.withPermit {
+                    guard.withLock { partial += token; setPartialDownloads(partial) }
+                    var ok = true
+                    try {
+                        blobs.forEachIndexed { i, (cid, _) ->
+                            val part = read(cid, i, blobs.size, set)
+                            if (!PrivateFiles.appendBytes(ctx, uri, part, restart = i == 0)) ok = false
+                            guard.withLock { onBytes(part.size.toLong()) }
+                        }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        ok = false
+                    }
+                    if (!ok) runCatching { PrivateFiles.delete(ctx, uri) }
+                    guard.withLock {
+                        if (!ok) missing++
+                        partial -= token; setPartialDownloads(partial)
+                    }
                 }
-                if (!ok) { PrivateFiles.delete(ctx, uri); missing++ }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                runCatching { PrivateFiles.delete(ctx, uri) }
-                missing++
-            } finally {
-                prefs?.edit()?.remove(k("downloading"))?.commit()
             }
         }
         return missing
