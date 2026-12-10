@@ -3,6 +3,7 @@ package com.mediaviewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.BoxScope
@@ -80,24 +81,33 @@ internal fun MessageInputBox(
             topEnd = if (last) outer else cut, bottomEnd = if (last) outer else cut
         )
         val size = with(rowScope) {
-            if (width != null) Modifier.width(width).height(MESSAGE_BOX_HEIGHT)
+            // (Buttons take the text's height, so every segment is the same
+            // height: a line of text in the app's font is a little taller
+            // than the buttons alone were.)
+            if (width != null) Modifier.width(width).fillMaxHeight().heightIn(min = MESSAGE_BOX_HEIGHT)
             else Modifier.weight(1f).then(if (singleLine) Modifier.height(MESSAGE_BOX_HEIGHT) else Modifier.heightIn(min = MESSAGE_BOX_HEIGHT))
         }
         MessageBoxSurface(size, liquidGlass, tint, backdrop, shape) {
-            Box(Modifier.fillMaxWidth().then(if (width != null) Modifier.height(MESSAGE_BOX_HEIGHT) else Modifier), contentAlignment = if (width != null) Alignment.Center else Alignment.CenterStart, content = content)
+            Box(Modifier.fillMaxWidth().then(if (width != null) Modifier.fillMaxHeight() else Modifier), contentAlignment = if (width != null) Alignment.BottomCenter else Alignment.CenterStart, content = content)
         }
     }
 
     @Composable
     fun Button(rowScope: androidx.compose.foundation.layout.RowScope, icon: ImageVector, label: String, enabled: Boolean, iconSize: Dp, first: Boolean, onClick: () -> Unit) {
         Segment(46.dp, first = first, last = false, rowScope = rowScope) {
-            Box(Modifier.fillMaxSize().clickable(enabled = enabled) { tap(); onClick() }, contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(iconSize))
+            // (The icon stays on the bottom line while the message grows.)
+            Box(Modifier.fillMaxSize().clickable(enabled = enabled) { tap(); onClick() }, contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().height(MESSAGE_BOX_HEIGHT), contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(iconSize))
+                }
             }
         }
     }
 
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(gap)) {
+    Row(
+        modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+        verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(gap)
+    ) {
         val row = this
         if (onMedia != null) Button(row, Icons.Default.Image, "Add media", mediaEnabled, 20.dp, first = true, onClick = onMedia)
         Segment(null, first = !hasMedia, last = false, rowScope = row, content = field)
@@ -106,12 +116,14 @@ internal fun MessageInputBox(
         // larger to read at the same size as its neighbors.
         if (onGif != null) Button(row, Icons.Default.Gif, "GIF", gifEnabled, 32.dp, first = false, onClick = onGif)
         Segment(46.dp, first = false, last = true, rowScope = row) {
-            Box(Modifier.fillMaxSize().clickable(enabled = canSend && !sending) { tap(); onSend() }, contentAlignment = Alignment.Center) {
-                if (sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
-                else Icon(
-                    Icons.AutoMirrored.Filled.Send, contentDescription = "Send",
-                    tint = Color.White.copy(alpha = if (canSend) 1f else 0.5f), modifier = Modifier.size(18.dp)
-                )
+            Box(Modifier.fillMaxSize().clickable(enabled = canSend && !sending) { tap(); onSend() }, contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxWidth().height(MESSAGE_BOX_HEIGHT), contentAlignment = Alignment.Center) {
+                    if (sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    else Icon(
+                        Icons.AutoMirrored.Filled.Send, contentDescription = "Send",
+                        tint = Color.White.copy(alpha = if (canSend) 1f else 0.5f), modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
