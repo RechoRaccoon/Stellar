@@ -293,7 +293,7 @@ fun MainFeedScreen(
     onPostComment: (String, CommentItem?, List<com.mediaviewer.platform.PlatformUri>, List<String>) -> Unit,
     /** The comment box's GIF picker (Colibri's); null hides GIFs. */
     commentGifs: com.mediaviewer.viewmodel.CommunitiesController? = MessageGifs.controller,
-    onPostCommentGif: (com.mediaviewer.repository.ColibriGif, CommentItem?) -> Unit = MessageGifs.postComment,
+    onPostCommentGif: (String, com.mediaviewer.repository.ColibriGif, CommentItem?) -> Unit = MessageGifs.postComment,
     onGifSignIn: () -> Unit = MessageGifs.signIn,
     onLikeComment: (CommentItem) -> Unit,
     onVoteComment: (CommentItem, Int) -> Unit,

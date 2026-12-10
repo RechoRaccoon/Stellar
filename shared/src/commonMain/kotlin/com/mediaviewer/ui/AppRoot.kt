@@ -1274,7 +1274,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // The message boxes' GIF picker (DMs and comments use Communities').
             MessageGifs.controller = communities
             MessageGifs.signIn = { viewModel.loginBluesky(viewModel.bskyHandle) }
-            MessageGifs.postComment = { gif, replyTo -> viewModel.postComment("", replyTo, gif = gif) }
+            MessageGifs.postComment = { text, gif, replyTo -> viewModel.postComment(text, replyTo, gif = gif) }
         }
         // Known before the page shows, so a wide page can open its first
         // channel while the loading animation is still up.

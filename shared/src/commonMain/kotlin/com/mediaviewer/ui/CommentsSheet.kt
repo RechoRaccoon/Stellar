@@ -124,8 +124,8 @@ fun CommentsSheet(
     selfAvatarUrl: String? = null,
     /** The GIF picker (Colibri's, as Communities uses); null hides GIFs. */
     gifs: com.mediaviewer.viewmodel.CommunitiesController? = null,
-    /** A GIF picked: posted as a comment (a reply to the comment given). */
-    onPostGif: (com.mediaviewer.repository.ColibriGif, CommentItem?) -> Unit = { _, _ -> },
+    /** A comment with a GIF: its words, the GIF, and the comment it replies to. */
+    onPostGif: (String, com.mediaviewer.repository.ColibriGif, CommentItem?) -> Unit = { _, _, _ -> },
     /** The GIF picker's favorites need Colibri's permission: sign in again. */
     onGifSignIn: () -> Unit = {}
 ) {
@@ -179,6 +179,9 @@ fun CommentsSheet(
     // video / GIF (the same rule as Bluesky posts).
     val platformContext = LocalContext.current
     var attached by remember(currentItem?.id) { mutableStateOf(listOf<PlatformUri>()) }
+    // Or a GIF from the GIF picker, attached the same way (Bluesky takes one
+    // or the other on a post, so each replaces the other).
+    var attachedGif by remember(currentItem?.id) { mutableStateOf<com.mediaviewer.repository.ColibriGif?>(null) }
     // Content warnings on the attached media (the same menu as posting).
     var adultLabel by remember(currentItem?.id) { mutableStateOf<AdultContentLabel?>(null) }
     var graphicMedia by remember(currentItem?.id) { mutableStateOf(false) }
@@ -192,6 +195,7 @@ fun CommentsSheet(
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val motion = uris.firstOrNull { isMotion(it) }
+        attachedGif = null
         attached = when {
             motion != null -> listOf(motion)
             attached.any { isMotion(it) } -> uris.take(4)
@@ -563,6 +567,11 @@ fun CommentsSheet(
                             )
                         }
                     }
+                    attachedGif?.let { gif ->
+                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp)) {
+                            AttachedGifThumb(gif) { attachedGif = null }
+                        }
+                    }
                     if (attached.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
@@ -592,9 +601,13 @@ fun CommentsSheet(
                         // While a comment with media is uploading, the box shows
                         // its progress and can't take another comment.
                         val sending = com.mediaviewer.util.CommentSend.sending
-                        val canSend = (commentText.isNotBlank() || attached.isNotEmpty()) && !sending
+                        val canSend = (commentText.isNotBlank() || attached.isNotEmpty() || attachedGif != null) && !sending
                         fun send() {
-                            if (canSend) {
+                            val gif = attachedGif
+                            if (canSend && gif != null) {
+                                onPostGif(commentText.trim(), gif, replyTarget)
+                                commentText = ""; replyTarget = null; attachedGif = null
+                            } else if (canSend) {
                                 val labels = if (attached.isEmpty()) emptyList()
                                     else listOfNotNull(adultLabel?.value, if (graphicMedia) GRAPHIC_MEDIA_LABEL else null)
                                 onPostComment(commentText.trim(), replyTarget, attached, labels)
@@ -786,10 +799,14 @@ fun CommentsSheet(
                         CommunityGifPanel(
                             gifs, height = if (commentImeBottomPx > 0) 280.dp else emojiPanelHeight.coerceAtMost(340.dp),
                             tint = dominantColor, floating = false,
+                            // The GIF goes in the box like a picture, ready
+                            // for words to go with it before Send.
                             onPick = { gif ->
                                 gifPanelOpen = false
-                                onPostGif(gif, replyTarget)
-                                replyTarget = null
+                                attachedGif = gif
+                                attached = emptyList()
+                                runCatching { commentFocus.requestFocus() }
+                                keyboardController?.show()
                             },
                             onSignInAgain = onGifSignIn,
                             modifier = Modifier.padding(bottom = commentImeDp),
@@ -889,6 +906,25 @@ fun CommentsSheet(
         }
         }
 }
+}
+
+/** A GIF from the GIF picker attached to the comment being written: the
+ *  same tile and X as a picture, playing. */
+@Composable
+private fun AttachedGifThumb(gif: com.mediaviewer.repository.ColibriGif, onRemove: () -> Unit) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(10.dp)
+    val aspect = (if (gif.width > 0 && gif.height > 0) gif.width.toFloat() / gif.height else 1f).coerceIn(0.6f, 2f)
+    Box(Modifier.height(58.dp).width(58.dp * aspect).clip(shape).background(Color.White.copy(alpha = 0.10f))) {
+        ColibriGifImage(listOf(gif.previewUrl, gif.url), gif.title.ifBlank { null }, Modifier.fillMaxSize())
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f)).clickable { tap(); onRemove() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(12.dp))
+        }
+    }
 }
 
 /** A picture / video attached to the comment being written, with an X to

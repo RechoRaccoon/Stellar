@@ -158,5 +158,5 @@ internal object MessageGifs {
     // (State, so screens drawn before the root sets it pick it up.)
     var controller by androidx.compose.runtime.mutableStateOf<com.mediaviewer.viewmodel.CommunitiesController?>(null)
     var signIn: () -> Unit = {}
-    var postComment: (com.mediaviewer.repository.ColibriGif, com.mediaviewer.model.CommentItem?) -> Unit = { _, _ -> }
+    var postComment: (String, com.mediaviewer.repository.ColibriGif, com.mediaviewer.model.CommentItem?) -> Unit = { _, _, _ -> }
 }
