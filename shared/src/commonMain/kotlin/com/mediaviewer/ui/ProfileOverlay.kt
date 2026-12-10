@@ -6148,11 +6148,14 @@ fun TitleDetailOverlay(
 ) {
     // Covers: the Popfeed record's own images (stored on AT Protocol) first;
     // Wikipedia's lead image only when the record has none. A landscape
-    // Wikipedia image (e.g. a TV title card) goes in the banner only.
+    // Wikipedia image (e.g. a TV logo) fills both the banner and the poster.
     val ownPoster = title.posterUrl?.takeIf { com.mediaviewer.util.BlockedHosts.isAllowedCoverUrl(it) }
     val ownBackdrop = title.backdropUrl?.takeIf { com.mediaviewer.util.BlockedHosts.isAllowedCoverUrl(it) }
     val wikiCover = title.wikipediaCoverUrl?.takeIf { ownPoster == null && ownBackdrop == null }
-    val posterImage = ownPoster ?: wikiCover?.takeIf { !title.wikipediaCoverWide }
+    val posterImage = ownPoster ?: wikiCover
+    // A landscape Wikipedia image (often the show's logo) is shown whole in
+    // the poster box rather than cropped to its middle.
+    val posterFits = ownPoster == null && wikiCover != null && title.wikipediaCoverWide
     val coverSource = when {
         ownPoster != null || ownBackdrop != null -> CoverSource.POPFEED
         wikiCover != null -> CoverSource.WIKIPEDIA
@@ -6284,7 +6287,11 @@ fun TitleDetailOverlay(
                     @Composable
                     fun PosterImage() {
                         if (posterImage != null) {
-                            AsyncImage(model = posterImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            AsyncImage(
+                                model = posterImage, contentDescription = null,
+                                contentScale = if (posterFits) ContentScale.Fit else ContentScale.Crop,
+                                modifier = if (posterFits) Modifier.fillMaxSize().padding(8.dp) else Modifier.fillMaxSize()
+                            )
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
