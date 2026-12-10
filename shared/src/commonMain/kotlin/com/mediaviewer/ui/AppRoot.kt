@@ -182,6 +182,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val liveFriendsLoading    by viewModel.liveFriendsLoading.collectAsState()
     val blueskyLiveNow        by viewModel.blueskyLiveNow.collectAsState()
     val blueskyLiveNowLoading by viewModel.blueskyLiveNowLoading.collectAsState()
+    val liveMoreLoading       by viewModel.liveMoreLoading.collectAsState()
     val playingLive           by viewModel.playingLive.collectAsState()
     val subscribedReviewDids  by viewModel.subscribedReviewDids.collectAsState()
     val subscribedBlogDids    by viewModel.subscribedBlogDids.collectAsState()
@@ -394,6 +395,22 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     LaunchedEffect(appInitialized, bskyLoggedIn, selfProfile) {
         if (!appInitialized) return@LaunchedEffect
         if (!bskyLoggedIn) { selfColorReady = true; return@LaunchedEffect }
+        // Your color from last time, when this device has it: the launch
+        // screen takes it straight away instead of waiting for your profile
+        // and both its pictures to download (several round trips, slowest
+        // right after launch while everything else loads too). The real
+        // fetch below still runs once your profile arrives and keeps the
+        // stored color up to date for next time.
+        if (selfProfile == null && !selfColorReady) {
+            val saved = ProfileColorStore.get(bskyDid)?.blended
+            if (saved != null) {
+                selfThemeColor = saved
+                if (pixelController.phase == PixelPhase.WIPE_IN || pixelController.phase == PixelPhase.LOADING) {
+                    pixelController.updateColor(saved)
+                }
+                selfColorReady = true
+            }
+        }
         val profile = selfProfile ?: return@LaunchedEffect // still loading — wait for the real fetch
         val url = profile.author.avatarUrl
         if (!url.isNullOrBlank()) {
@@ -744,7 +761,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onLoadMoreLive            = viewModel::loadMoreLiveNow,
             onLoadBlueskyLiveNow      = viewModel::loadBlueskyLiveNowIfNeeded,
             onOpenLivePlayer          = viewModel::openLivePlayer,
-            onEnsureFriends           = viewModel::ensureDmConversationsLoaded,
+            onEnsureFriends           = { viewModel.ensureDmConversationsLoaded(); viewModel.ensureFeedsLoaded() },
             selfAvatarUrl             = selfProfile?.author?.avatarUrl,
             liveLinkState             = liveLinkState,
             onSaveLiveTwitchUrl       = viewModel::saveLiveTwitchUrl,
@@ -1068,6 +1085,12 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 trendingTopics     = trendingTopics,
                 onLoadTrending     = viewModel::loadTrendingTopics,
                 onOpenTrending     = viewModel::openTrendingTopic,
+                liveFriends        = liveFriends,
+                blueskyLiveNow     = blueskyLiveNow,
+                liveLoading        = blueskyLiveNowLoading || liveFriendsLoading || liveMoreLoading,
+                onLoadLive         = { viewModel.loadLiveFriendsIfNeeded(); viewModel.loadBlueskyLiveNowIfNeeded() },
+                onLoadMoreLive     = viewModel::loadMoreLiveNow,
+                onRefreshLive      = { viewModel.refreshLiveFriends(); viewModel.refreshBlueskyLiveNow() },
                 onAddFeed          = viewModel::addSavedFeedFromSearch,
                 savedFeedUris      = savedFeedUris,
                 listActions        = listActions,
@@ -1247,16 +1270,58 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         // Communities: Colibri spaces, channels and messages.
         val communities = viewModel.communities
-        androidx.compose.runtime.SideEffect { LocalOverlays.openCommunities = { communities.openPage() } }
-        if (communities.open) {
+        androidx.compose.runtime.SideEffect {
+            LocalOverlays.openCommunities = { communities.openPage() }
+            // The message boxes' GIF picker (DMs and comments use Communities').
+            MessageGifs.controller = communities
+            MessageGifs.signIn = { viewModel.loginBluesky(viewModel.bskyHandle) }
+            MessageGifs.postComment = { text, gif, replyTo -> viewModel.postComment(text, replyTo, gif = gif) }
+        }
+        // Known before the page shows, so a wide page can open its first
+        // channel while the loading animation is still up.
+        val communitiesWide = com.mediaviewer.ui.rememberLandscapeWidthDp() >= 760
+        androidx.compose.runtime.SideEffect { communities.wide = communitiesWide }
+        // Opening it plays the loading animation, which stays until its
+        // spaces, channels (and, wide, the first channel's messages) are in.
+        // The page itself appears once the animation covers the screen.
+        var communitiesRevealed by remember { mutableStateOf(false) }
+        var communitiesProfile by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(communities.open) {
+            if (!communities.open) { communitiesRevealed = false; return@LaunchedEffect }
+            if (!com.mediaviewer.util.UiToggles.loadingScreens) { communitiesRevealed = true; return@LaunchedEffect }
+            rootScope.launch {
+                pixelController.start(selfThemeColor)
+                if (communities.open) communitiesRevealed = true
+                // (Capped: a stalled request mustn't keep it covered; the
+                // page shows its own spinner from there.)
+                kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                    androidx.compose.runtime.snapshotFlow { communities.opening }.first { !it }
+                }
+                if (pixelController.phase != PixelPhase.HIDDEN) pixelController.finish()
+            }
+        }
+        if (communities.open && communitiesRevealed) {
             com.mediaviewer.ui.CommunitiesOverlay(
                 c = communities,
                 liquidGlass = liquidGlass,
                 selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 selfDid = bskyDid,
                 onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
-                onOpenProfile = { did -> communities.close(); viewModel.openProfileFromLink(did) }
+                onOpenProfile = { did -> communitiesProfile = did; viewModel.openProfileFromLink(did) }
             )
+        }
+        // A profile tapped in Communities: Communities stays up while it
+        // loads, and closes only once the profile is behind the loading
+        // animation (or showing, with loading screens off), so the Hub is
+        // never seen in between.
+        LaunchedEffect(communitiesProfile, communities.open) {
+            val did = communitiesProfile ?: return@LaunchedEffect
+            if (!communities.open) { communitiesProfile = null; return@LaunchedEffect }
+            val shown = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                androidx.compose.runtime.snapshotFlow { did in revealedProfileDids }.first { it }
+            }
+            if (shown != null) communities.close()
+            communitiesProfile = null
         }
 
         // The Hub's Inbox: Bluesky notifications (likes, follows, replies…).

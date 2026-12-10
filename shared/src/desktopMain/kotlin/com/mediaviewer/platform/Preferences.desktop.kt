@@ -125,12 +125,48 @@ internal class FilePreferences(private val file: File) : SharedPreferences {
         override fun putBoolean(key: String, value: Boolean) = apply { changes[key] = value }
         override fun remove(key: String) = apply { changes[key] = null }
         override fun clear() = apply { clearAll = true }
-        override fun commit(): Boolean = lock.withLock {
+        private fun merge() {
             ensureLoaded()
             if (clearAll) values.clear()
             for ((k, v) in changes) if (v == null) values.remove(k) else values[k] = v
+        }
+        override fun commit(): Boolean = lock.withLock {
+            merge()
             save()
         }
-        override fun apply() { commit() }
+        // Like Android's apply(): the change is seen at once, and the file is
+        // written a moment later on a background thread (changes close
+        // together are written once). It used to write the whole file, on
+        // whatever thread asked — usually the one drawing the window.
+        override fun apply() {
+            lock.withLock { merge() }
+            PrefsWriter.later(this@FilePreferences)
+        }
+    }
+
+    /** Writes the file now if a change is waiting (see [PrefsWriter]). */
+    internal fun saveIfPending() = lock.withLock { save() }
+}
+
+/** The background writer behind [SharedPreferences.Editor.apply]. */
+private object PrefsWriter {
+    private val pending = java.util.LinkedHashSet<FilePreferences>()
+    private val executor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "Stellar-prefs").apply { isDaemon = true }
+    }
+
+    init {
+        // Closing the app writes whatever is still waiting.
+        Runtime.getRuntime().addShutdownHook(Thread { flush() })
+    }
+
+    fun later(prefs: FilePreferences) {
+        val first = synchronized(pending) { pending.isEmpty().also { pending.add(prefs) } }
+        if (first) executor.schedule({ flush() }, 300, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    fun flush() {
+        val todo = synchronized(pending) { pending.toList().also { pending.clear() } }
+        todo.forEach { runCatching { it.saveIfPending() } }
     }
 }

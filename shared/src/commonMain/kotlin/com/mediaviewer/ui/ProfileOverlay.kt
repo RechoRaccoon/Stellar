@@ -6148,11 +6148,14 @@ fun TitleDetailOverlay(
 ) {
     // Covers: the Popfeed record's own images (stored on AT Protocol) first;
     // Wikipedia's lead image only when the record has none. A landscape
-    // Wikipedia image (e.g. a TV title card) goes in the banner only.
+    // Wikipedia image (e.g. a TV logo) fills both the banner and the poster.
     val ownPoster = title.posterUrl?.takeIf { com.mediaviewer.util.BlockedHosts.isAllowedCoverUrl(it) }
     val ownBackdrop = title.backdropUrl?.takeIf { com.mediaviewer.util.BlockedHosts.isAllowedCoverUrl(it) }
     val wikiCover = title.wikipediaCoverUrl?.takeIf { ownPoster == null && ownBackdrop == null }
-    val posterImage = ownPoster ?: wikiCover?.takeIf { !title.wikipediaCoverWide }
+    val posterImage = ownPoster ?: wikiCover
+    // A landscape Wikipedia image (often the show's logo) is shown whole in
+    // the poster box rather than cropped to its middle.
+    val posterFits = ownPoster == null && wikiCover != null && title.wikipediaCoverWide
     val coverSource = when {
         ownPoster != null || ownBackdrop != null -> CoverSource.POPFEED
         wikiCover != null -> CoverSource.WIKIPEDIA
@@ -6284,7 +6287,11 @@ fun TitleDetailOverlay(
                     @Composable
                     fun PosterImage() {
                         if (posterImage != null) {
-                            AsyncImage(model = posterImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            AsyncImage(
+                                model = posterImage, contentDescription = null,
+                                contentScale = if (posterFits) ContentScale.Fit else ContentScale.Crop,
+                                modifier = if (posterFits) Modifier.fillMaxSize().padding(8.dp) else Modifier.fillMaxSize()
+                            )
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
@@ -6828,36 +6835,24 @@ private fun LikeReviewCommentBar(
 @Composable
 private fun CommentComposerRow(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onSubmit: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
-    // Fix 9: the shared light tap, via the shared helper.
-    val tap = rememberHapticTap()
-    val shape = RoundedCornerShape(20.dp)
-    @Composable
-    fun Content() {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-            val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
-            BasicTextField(
-                value = text, onValueChange = { text = it },
-                textStyle = fieldStyle,
-                cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.weight(1f),
-                decorationBox = { inner ->
-                    if (text.isEmpty()) Text("Add a comment…", color = Color.White.copy(0.4f), fontSize = 14.sp)
-                    inner()
-                }
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Post", color = if (text.isNotBlank()) Color.White else Color.White.copy(0.3f),
-                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = text.isNotBlank()) { tap(); onSubmit(text); text = "" }
-            )
-        }
-    }
-    if (liquidGlass) {
-        LiquidGlassSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), shape = shape, tint = tint, backdrop = backdrop) { Content() }
-    } else {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).clip(shape).background(Color.White.copy(0.08f))) { Content() }
+    // The shared message box (DMs', Communities' and comments'), with just Send.
+    MessageInputBox(
+        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+        canSend = text.isNotBlank(), sending = false, onSend = { onSubmit(text); text = "" },
+        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)
+    ) {
+        val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
+        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        BasicTextField(
+            value = text, onValueChange = { text = it },
+            textStyle = fieldStyle,
+            cursorBrush = SolidColor(Color.White),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+            decorationBox = { inner ->
+                if (text.isEmpty()) Text("Add a comment…", color = Color.White.copy(0.4f), fontSize = 14.sp)
+                inner()
+            }
+        )
     }
 }
 

@@ -69,6 +69,32 @@ internal class WebPreferences(private val path: String) : SharedPreferences {
         }
     }
 
+    // Every change used to write the whole file out again on the page's
+    // only thread (a profile color worked out for each avatar on the Hub
+    // rewrote every stored color). Changes close together are now saved
+    // once, a moment later — and straight away when the page is hidden or
+    // closed. Reads always see the change at once.
+    private var saveScheduled = false
+    private var hiddenHook = false
+
+    private fun scheduleSave() {
+        if (!hiddenHook) {
+            hiddenHook = true
+            onPageHidden { saveNow() }
+        }
+        if (saveScheduled) return
+        saveScheduled = true
+        setTimeoutMs(500) { saveNow() }
+    }
+
+    private fun saveNow() {
+        if (!saveScheduled) return
+        saveScheduled = false
+        save()
+        // (Hidden: the file goes to the browser's storage now, not later.)
+        WebFiles.flush()
+    }
+
     private fun save(): Boolean {
         val root = buildJsonObject {
             for ((k, v) in values) {
@@ -111,12 +137,25 @@ internal class WebPreferences(private val path: String) : SharedPreferences {
         override fun putBoolean(key: String, value: Boolean) = apply { changes[key] = value }
         override fun remove(key: String) = apply { changes[key] = null }
         override fun clear() = apply { clearAll = true }
-        override fun commit(): Boolean {
+        private fun merge() {
             ensureLoaded()
             if (clearAll) values.clear()
             for ((k, v) in changes) if (v == null) values.remove(k) else values[k] = v
-            return save()
         }
-        override fun apply() { commit() }
+        // commit() is written to the browser's storage straight away (the
+        // sign-in's state is committed just before the page leaves for the
+        // sign-in server, and has to be there when it comes back); apply()
+        // is saved a moment later, with whatever else changed meanwhile.
+        override fun commit(): Boolean {
+            merge()
+            saveScheduled = false
+            val ok = save()
+            WebFiles.flush()
+            return ok
+        }
+        override fun apply() {
+            merge()
+            scheduleSave()
+        }
     }
 }

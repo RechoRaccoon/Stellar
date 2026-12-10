@@ -291,6 +291,10 @@ fun MainFeedScreen(
     onToggleFollow: () -> Unit,
     onE621Vote: (Int) -> Unit,
     onPostComment: (String, CommentItem?, List<com.mediaviewer.platform.PlatformUri>, List<String>) -> Unit,
+    /** The comment box's GIF picker (Colibri's); null hides GIFs. */
+    commentGifs: com.mediaviewer.viewmodel.CommunitiesController? = MessageGifs.controller,
+    onPostCommentGif: (String, com.mediaviewer.repository.ColibriGif, CommentItem?) -> Unit = MessageGifs.postComment,
+    onGifSignIn: () -> Unit = MessageGifs.signIn,
     onLikeComment: (CommentItem) -> Unit,
     onVoteComment: (CommentItem, Int) -> Unit,
     onSelectFeed: (String?) -> Unit,
@@ -882,6 +886,9 @@ fun MainFeedScreen(
                 appMode         = appMode,
                 liquidGlass     = liquidGlass,
                 onPostComment   = onPostComment,
+                gifs            = commentGifs,
+                onPostGif       = onPostCommentGif,
+                onGifSignIn     = onGifSignIn,
                 onLikeComment   = onLikeComment,
                 onVoteComment   = onVoteComment,
                 onSwipeDown     = { onSetScreen(ScreenState.FEED) },
@@ -2441,7 +2448,7 @@ private fun PostContent(
             }
             }
             if (landscape) {
-                // Round fullscreen button, bottom right: hides the UI
+                // Round hide-UI button, bottom right: hides the UI
                 // (landscape only); a tap anywhere brings it back.
                 Box(
                     Modifier.align(Alignment.BottomEnd)
@@ -5118,14 +5125,14 @@ private object FeedKeys {
     var imageStepDir = 0
 }
 
-/** Landscape's round buttons at the bottom right: fullscreen (hide the
- *  UI), and Explore above it. */
+/** Landscape's round buttons at the bottom right: hide the UI (the
+ *  crossed-out eye people know as "hide"), and Explore above it. */
 @Composable
 private fun LandscapeFullscreenButton(
     liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     onClick: () -> Unit, modifier: Modifier = Modifier,
-    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.Fullscreen,
-    contentDescription: String = "Fullscreen"
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.VisibilityOff,
+    contentDescription: String = "Hide UI"
 ) {
     val tap = rememberHapticTap()
     val m = modifier.size(46.dp).clip(CircleShape).clickable { tap(); onClick() }

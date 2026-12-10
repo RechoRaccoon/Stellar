@@ -278,6 +278,22 @@ class BlueskyApi(baseUrl: String = "https://bsky.social/", profile: HttpProfile 
         query = query,
         body = jsonText?.let { jsonBody(it) }
     )
+    /** [xrpcVia] with raw bytes instead of JSON: a file upload sent on
+     *  through the PDS (Colibri's blob upload). */
+    suspend fun xrpcRawVia(
+        token: String,
+        nsid: String,
+        proxy: String?,
+        query: List<Pair<String, Any?>>,
+        contentType: String,
+        body: RequestBody
+    ): Response<ResponseBody> = call(
+        "POST",
+        "xrpc/$nsid",
+        headers = listOf("Authorization" to token, "atproto-proxy" to proxy, "Content-Type" to contentType),
+        query = query,
+        body = body
+    )
     // Profile editing: changing your handle.
     suspend fun updateHandle(
         token: String,

@@ -573,7 +573,13 @@ class BlueskyRepository {
         // meaningfully — so we use V2 if present, otherwise fall back to V1.
         var prefsError: String? = null
         runCatching {
-            val resp = api.getPreferences("Bearer $token")
+            val resp = try { api.getPreferences("Bearer $token") } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // No connection yet (a cold start, waking up): a failure, not
+                // "no saved feeds" — which used to come back as an empty list
+                // that stuck in the Hub's Feeds row until a restart.
+                prefsError = "Prefs: ${e.message ?: e::class.simpleName}"; return@runCatching
+            }
             if (!resp.isSuccessful) { prefsError = "Prefs HTTP ${resp.code()}"; return@runCatching }
             val body = resp.body() ?: run { prefsError = "Prefs: empty body"; return@runCatching }
 
@@ -655,6 +661,10 @@ class BlueskyRepository {
             if (info != null && seen.add(info.uri)) allFeeds.add(info.copy(pinned = slot.pinned))
         }
 
+        // Couldn't read the saved list at all: a failure, never the
+        // fallback below standing in for it.
+        prefsError?.let { error(it) }
+
         // Fallback: feeds the user created themself (only if they have no saved feeds at all)
         if (allFeeds.isEmpty()) {
             runCatching { api.getActorFeeds("Bearer $token", did, 30) }
@@ -663,7 +673,10 @@ class BlueskyRepository {
                 }
         }
 
-        if (allFeeds.isEmpty() && prefsError != null) error(prefsError!!)
+        // Saved feeds, but none of them could be looked up (the connection
+        // dropped part way): a failure too, so it's tried again instead of
+        // the row showing only "Following".
+        if (feedUris.isNotEmpty() && feedUris.none { it in infoByUri }) error("Feeds: couldn't look up any saved feed")
 
         allFeeds
     }
@@ -3655,6 +3668,25 @@ class BlueskyRepository {
         resp.code() to text
     }
 
+    /** [pdsCall] for a file: raw [bytes] posted to [nsid] through the PDS
+     *  (on to [proxy] when given). */
+    suspend fun pdsUpload(
+        token: String, myDid: String, nsid: String, proxy: String?,
+        query: List<Pair<String, Any?>>, mimeType: String, bytes: ByteArray
+    ): Pair<Int, String> = withContext(ioDispatcher) {
+        ensureChatApi(myDid)
+        val resp = chatApi.xrpcRawVia("Bearer $token", nsid, proxy, query, mimeType, bytes.toRequestBody(mimeType.toMediaType()))
+        val text = if (resp.isSuccessful) resp.body()?.string().orEmpty() else errorBodyText(resp)
+        resp.code() to text
+    }
+
+    /** A picture made ready to upload (as for posts: at most 2 MB and
+     *  4000 px), with its size in pixels. */
+    fun preparePicture(context: com.mediaviewer.platform.PlatformContext, uri: com.mediaviewer.platform.PlatformUri): Triple<ByteArray, String, Pair<Int, Int>> {
+        val (bytes, mime) = prepareImageForUpload(context, uri)
+        return Triple(bytes, mime, MediaBridge.imageSize(bytes))
+    }
+
     private fun errorBodyText(resp: com.mediaviewer.network.Response<*>): String =
         runCatching { resp.errorBody()?.string() }.getOrNull()?.takeIf { it.isNotBlank() } ?: resp.message()
 
@@ -3666,7 +3698,11 @@ class BlueskyRepository {
     // posts" feed include posts *I* shared too, not just ones the other
     // person shared with me — the "From Friends" feed (default false) still
     // only wants what friends shared with you, unchanged.
-    suspend fun getFriendsSharedPosts(token: String, myDid: String, convos: List<DmConversation>, includeSelfSent: Boolean = false, selfAuthor: AuthorInfo? = null): Result<List<MediaItem>> = runCatching {
+    suspend fun getFriendsSharedPosts(token: String, myDid: String, convos: List<DmConversation>, includeSelfSent: Boolean = false, selfAuthor: AuthorInfo? = null, maxChatsAtOnce: Int = Int.MAX_VALUE): Result<List<MediaItem>> = runCatching {
+        // (A background warmup reads a few chats at a time rather than every
+        // chat's pages at once, so it never floods the network, or the web's
+        // one thread, while someone is using the app.)
+        val gate = if (maxChatsAtOnce < Int.MAX_VALUE) Semaphore(maxChatsAtOnce) else null
         ensureChatApi(myDid)
         // Never surface posts shared by an account the user has blocked.
         val blockedDids = getBlockedDids(token).getOrDefault(emptySet())
@@ -3676,6 +3712,8 @@ class BlueskyRepository {
         coroutineScope {
             convos.map { convo ->
                 async {
+                    gate?.acquire()
+                    try {
                     var cursor: String? = null
                     var pages = 0
                     do {
@@ -3709,6 +3747,7 @@ class BlueskyRepository {
                         // on a very long-lived conversation, while still reaching well back
                         // in time for posts shared a while ago.
                     } while (!cursor.isNullOrBlank() && pages < 10)
+                    } finally { gate?.release() }
                 }
             }.awaitAll()
         }
@@ -3736,7 +3775,8 @@ class BlueskyRepository {
         rootUri: String, rootCid: String,
         parentUri: String, parentCid: String,
         text: String,
-        emojiStore: com.mediaviewer.util.EmojiStore? = null
+        emojiStore: com.mediaviewer.util.EmojiStore? = null,
+        gif: GifLink? = null
     ): Result<String> {
         // @mentions, links and #tags become real ones, as in a post —
         // plus custom emoji, when the comment was typed with the menu.
@@ -3751,8 +3791,21 @@ class BlueskyRepository {
             "createdAt" to com.mediaviewer.platform.nowIsoString()
         )
         if (facets.isNotEmpty()) record["facets"] = facets
+        // A GIF goes as Bluesky's own GIF picker sends one: a link card to
+        // the GIF (its size in the link), its title as the alt text.
+        if (gif != null) record["embed"] = mapOf(
+            "\$type" to "app.bsky.embed.external",
+            "external" to mapOf(
+                "uri" to gif.uri,
+                "title" to gif.title,
+                "description" to if (gif.title.isNotBlank()) "Alt: ${gif.title}" else ""
+            )
+        )
         return createRecord(token, did, "app.bsky.feed.post", record)
     }
+
+    /** A GIF from the picker, for [replyToPost]. */
+    class GifLink(val uri: String, val title: String)
 
     /**
      * A comment with pictures, a video or a GIF attached. The media goes
@@ -5000,15 +5053,11 @@ class BlueskyRepository {
      * "_3"…). Returns (record key, blob cid, alias).
      */
     suspend fun createEmojiRecord(token: String, did: String, name: String, png: ByteArray, hash: String, folder: String?): Triple<String, String, String> = withContext(ioDispatcher) {
-        // (An animated emoji is a GIF or an animated WebP.)
-        val gif = com.mediaviewer.util.GifInfo.isGif(png)
-        val webp = !gif && com.mediaviewer.util.EmojiMedia.isAnimatedWebP(png)
-        val mime = if (gif) "image/gif" else if (webp) "image/webp" else "image/png"
-        val up = api.uploadBlob("Bearer $token", mime, png.toRequestBody(mime.toMediaType()))
-        val blob = up.body()?.blob ?: error("Emoji upload ${up.code()}: ${errorBodyText(up).take(120)}")
         val base = com.mediaviewer.util.EmojiCloud.aliasOf(name)
         var alias = base
         var n = 1
+        // (The name is settled before the picture goes up: one already saved
+        // with this picture needs no upload at all.)
         while (true) {
             val existing = syncGetRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, com.mediaviewer.util.EmojiCloud.mojiKey(alias))
                 ?: break
@@ -5021,26 +5070,37 @@ class BlueskyRepository {
             if (++n > 50) error("Too many emoji named $base")
             alias = "${base}_$n"
         }
-        val formatKey = if (gif) "gif_128" else if (webp) "webp_128" else "png_128"
-        val record = linkedMapOf<String, Any>(
-            "\$type" to com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION,
-            "name" to ":$alias:",
-            "alt" to name,
-            "createdAt" to com.mediaviewer.platform.nowIsoString(),
-            "adultOnly" to false,
-            "formats" to mapOf(
-                "\$type" to "${com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION}#formats_v0",
-                formatKey to blob,
-                "original" to blob
-            ),
-            // (Stellar's own: tells devices' pictures apart, and the folder
-            // for libraries without a saved arrangement. Other apps skip them.)
-            "hash" to hash
-        )
-        if (!folder.isNullOrBlank()) record["folder"] = folder
+        val blob = uploadEmojiBlob(token, png)
         val rkey = com.mediaviewer.util.EmojiCloud.mojiKey(alias)
-        syncPutRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, rkey, record, swap = null)
+        syncPutRecord(token, did, com.mediaviewer.util.EmojiCloud.MOJI_COLLECTION, rkey,
+            com.mediaviewer.util.EmojiCloud.mojiRecord(name, alias, blob, hash, folder), swap = null)
         Triple(rkey, blob.ref.link, alias)
+    }
+
+    /** Uploads one emoji's picture (a GIF or animated WebP stays one). */
+    suspend fun uploadEmojiBlob(token: String, png: ByteArray): BskyBlob = withContext(ioDispatcher) {
+        val gif = com.mediaviewer.util.GifInfo.isGif(png)
+        val webp = !gif && com.mediaviewer.util.EmojiMedia.isAnimatedWebP(png)
+        val mime = if (gif) "image/gif" else if (webp) "image/webp" else "image/png"
+        val up = api.uploadBlob("Bearer $token", mime, png.toRequestBody(mime.toMediaType()))
+        if (up.code() == 429) throw com.mediaviewer.util.EmojiCloud.RateLimited(rateLimitWait(up))
+        up.body()?.blob?.takeIf { up.isSuccessful } ?: error("Emoji upload ${up.code()}: ${errorBodyText(up).take(120)}")
+    }
+
+    /** Several emoji record writes as one commit (applyWrites entries). */
+    suspend fun applyEmojiWrites(token: String, did: String, writes: List<Map<String, Any>>) = withContext(ioDispatcher) {
+        val resp = api.applyWrites("Bearer $token", BskyApplyWritesRequest(did, writes))
+        if (resp.code() == 429) throw com.mediaviewer.util.EmojiCloud.RateLimited(rateLimitWait(resp))
+        if (!resp.isSuccessful) error("Emoji ${resp.code()}: ${errorBodyText(resp).take(120)}")
+    }
+
+    /** How long the server asks to wait after a 429, in milliseconds (its
+     *  reset time, or a minute when it doesn't say). */
+    private fun rateLimitWait(resp: com.mediaviewer.network.Response<*>): Long {
+        val h = resp.headers()
+        h["retry-after"]?.trim()?.toLongOrNull()?.let { return it * 1000 }
+        val reset = h["ratelimit-reset"]?.trim()?.toLongOrNull() ?: return 60_000L
+        return (reset * 1000 - com.mediaviewer.platform.currentTimeMillis()).coerceIn(1_000L, 24 * 3_600_000L)
     }
 
     /** How the emoji library is arranged (EmojiCloud.Layout as JSON text), or null when none is saved. */

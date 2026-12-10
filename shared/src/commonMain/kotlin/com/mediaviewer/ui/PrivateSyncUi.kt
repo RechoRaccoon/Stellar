@@ -166,7 +166,14 @@ object PrivateDataPopups {
                     confirmLabel = "Hide",
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                     destructive = false, showCancel = false, dismissOnOutsideTap = false,
+                    // (The bar is the bytes moved so far out of all of
+                    // them; under it, the files, or that it's waiting on
+                    // the PDS rather than stuck.)
                     progress = PrivateSync.moveProgress,
+                    progressLabel = when {
+                        PrivateSync.moveWaiting -> "Waiting for your PDS"
+                        else -> PrivateSync.moveFiles?.let { (done, total) -> "$done of $total files" }
+                    },
                     onConfirm = { moveHidden = true }, onDismiss = { moveHidden = true }
                 )
                 PrivateSync.Move.MOVED, PrivateSync.Move.FAILED -> {

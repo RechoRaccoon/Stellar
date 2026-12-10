@@ -9,6 +9,11 @@
     <link rel="icon" type="image/png" href="favicon.png">
     <link rel="apple-touch-icon" href="icon-192.png">
     <link rel="manifest" href="manifest.webmanifest">
+    <!-- The app's two binaries, asked for at once as the page opens: the
+         loader would otherwise fetch the second only after the first had
+         fully arrived. (The site build renames both after the commit.) -->
+    <link rel="preload" href="skiko.wasm" as="fetch" type="application/wasm" crossorigin>
+    <link rel="preload" href="stellar.wasm" as="fetch" type="application/wasm" crossorigin>
     <style>
         html, body {
             margin: 0;
@@ -107,8 +112,9 @@
             Stellar needs a newer browser (Chrome or Edge 119+, Firefox 120+, Safari 18.2+).
         </div>
     </div>
-    <!-- Bluesky's videos are HLS streams; hls.js plays them where the browser can't by itself. -->
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
+    <!-- Bluesky's videos are HLS streams; hls.js plays them where the browser can't by itself.
+         (async: it's only needed once a video plays, so the app no longer waits for it to start.) -->
+    <script async src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
     <script>
         // Kotlin/Wasm needs WebAssembly garbage collection (and exception handling).
         (function () {

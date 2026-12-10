@@ -106,7 +106,7 @@ class SpaceTransitionController(private val scope: CoroutineScope) {
             spaceAlpha.snapTo(1f)
         } else {
             spaceAlpha.snapTo(0f)
-            image = runCatching { v.captureScreen() }.getOrNull()
+            image = runCatching { v.captureScreenForFade() }.getOrNull()
             if (image == null) spaceAlpha.snapTo(1f)
         }
         visible = true

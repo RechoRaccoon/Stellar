@@ -2361,5 +2361,16 @@
 "Couldn't update how your data is handled": "Não foi possível atualizar como seus dados são tratados",
 "Edit Message": "Editar mensagem",
 "Copy Text": "Copiar texto",
-"Delete Message": "Excluir mensagem"
+"Delete Message": "Excluir mensagem",
+"{0} of {1} files": "{0} de {1} arquivos",
+"Waiting for your PDS": "Aguardando seu PDS",
+"Some files couldn't be moved yet. Your old private data is safe where it was, and Stellar will try again next time it opens.": "Alguns arquivos ainda não puderam ser movidos. Seus dados privados antigos estão seguros onde estavam, e o Stellar tentará de novo na próxima vez que abrir.",
+"{0} of {1} converted": "{0} de {1} convertidos",
+"{0} of {1} converted. Bluesky needs a break: convert the rest in {2} min": "{0} de {1} convertidos. O Bluesky precisa de uma pausa: converta o resto em {2} min",
+"{0} of {1} converted. Convert again to finish": "{0} de {1} convertidos. Converta de novo para terminar",
+"Search GIFs": "Buscar GIFs",
+"Trending": "Em alta",
+"Favorites": "Favoritos",
+"Categories": "Categorias",
+"Favorite": "Favorito"
 }

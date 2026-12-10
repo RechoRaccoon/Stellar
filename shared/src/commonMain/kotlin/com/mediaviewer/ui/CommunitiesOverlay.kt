@@ -24,10 +24,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -38,6 +44,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,6 +55,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -65,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -127,6 +138,8 @@ fun CommunitiesOverlay(
     val tint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     val wide = rememberLandscapeWidthDp() >= 760
     val channelOpen = c.channel != null
+    // Turned sideways (or the channels just arrived): the first channel opens.
+    LaunchedEffect(wide, c.channels, c.selectedSpace) { c.openFirstChannelIfWide() }
     com.mediaviewer.ui.compat.BackHandler { if (channelOpen && !wide) c.closeChannel() else c.close() }
 
     // The page's own sky, recorded so the glass on it can show it through.
@@ -174,9 +187,9 @@ fun CommunitiesOverlay(
                 // Once per account: the same account's sign-in page, now
                 // also listing Colibri's permissions (no new account).
                 c.needsSignIn -> CenterNote(null, "Allow Communities", liquidGlass, tint, onSignInAgain)
-                !c.loaded && c.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(26.dp), color = Color.White, strokeWidth = 2.dp)
-                }
+                // (Still loading: nothing yet, no spinner. The loading
+                // animation covers this part when it's on.)
+                !c.loaded && c.loading -> Box(Modifier.fillMaxSize())
                 !c.loaded && c.problem != null -> CenterNote(c.problem!!, "Try Again", liquidGlass, tint) { c.reload() }
                 c.loaded && c.spaces.isEmpty() -> NoSpaces(c, liquidGlass, tint)
                 else -> Row(Modifier.fillMaxSize()) {
@@ -191,7 +204,7 @@ fun CommunitiesOverlay(
                         SideListEdge(tint)
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
-                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onOpenProfile = onOpenProfile)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = true, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(44.dp))
                             }
@@ -199,12 +212,16 @@ fun CommunitiesOverlay(
                     } else {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             if (c.joinArmyShowing) JoinArmyNote(c, liquidGlass, tint)
-                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onOpenProfile = onOpenProfile)
+                            else if (channelOpen) ChannelPane(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, showName = false, onSignInAgain = onSignInAgain, onOpenProfile = onOpenProfile)
                             else ChannelList(c, liquidGlass, tint)
                         }
                     }
                 }
             }
+        }
+        // A message's picture or GIF, full screen (the comments' viewer).
+        c.viewer?.let { (list, start) ->
+            CommentMediaViewer(list, start, tint, liquidGlass, backdrop) { c.viewer = null }
         }
     }
 }
@@ -325,6 +342,13 @@ private fun askForInvite(c: CommunitiesController, tint: Color, link: String = "
 @Composable
 private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
     val tap = rememberHapticTap()
+    val view = com.mediaviewer.ui.compat.rememberPlatformView()
+    fun buzz() { runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) } }
+    // Holding a space lifts it; dragging moves it among the others, as in
+    // Colibri (one icon and its gap per step).
+    val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { (46.dp + 10.dp).toPx() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
     LazyColumn(
         Modifier.width(68.dp).fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -333,7 +357,33 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
     ) {
         items(c.spaces, key = { it.did }) { s ->
             val selected = s.did == c.selectedSpace
-            Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.fillMaxWidth()) {
+            val lifted = dragging == s.did
+            val lift by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1.08f else 1f, label = "spaceLift")
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (lifted) Modifier else Modifier.animateItem())
+                    .zIndex(if (lifted) 1f else 0f)
+                    .graphicsLayer { translationY = if (lifted) dragOffset else 0f; scaleX = lift; scaleY = lift }
+                    .then(if (!s.isMember) Modifier else Modifier.pointerInput(s.did) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragging = s.did; dragOffset = 0f; buzz() },
+                            onDragEnd = { dragging = null; dragOffset = 0f; c.saveSpaceOrder() },
+                            onDragCancel = { dragging = null; dragOffset = 0f; c.saveSpaceOrder() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffset += amount.y
+                                val i = c.spaces.indexOfFirst { it.did == s.did }
+                                if (i < 0) return@detectDragGesturesAfterLongPress
+                                if (dragOffset > stepPx / 2f && i < c.spaces.lastIndex && c.spaces[i + 1].isMember) {
+                                    c.moveSpace(i, i + 1); dragOffset -= stepPx; buzz()
+                                } else if (dragOffset < -stepPx / 2f && i > 0 && c.spaces[i - 1].isMember) {
+                                    c.moveSpace(i, i - 1); dragOffset += stepPx; buzz()
+                                }
+                            }
+                        )
+                    })
+            ) {
                 // The selected space's marker, at the rail's left edge.
                 if (selected) Box(
                     Modifier.width(4.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(vividAccent(tint))
@@ -404,11 +454,6 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp)
             )
         }
-        if (c.channelsLoading && c.channels.isEmpty()) item(key = "loading") {
-            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
-            }
-        }
         // Channels without a category first, then each category's.
         val known = c.categories.map { it.rkey }.toSet()
         val loose = c.channels.filter { it.category == null || it.category !in known }
@@ -454,6 +499,7 @@ private fun ChannelPane(
     selfAvatarUrl: String?,
     selfDid: String,
     showName: Boolean,
+    onSignInAgain: () -> Unit,
     onOpenProfile: (String) -> Unit
 ) {
     val ch = c.channel ?: return
@@ -465,6 +511,14 @@ private fun ChannelPane(
     val listBlur by androidx.compose.animation.core.animateDpAsState(if (picker != null) 8.dp else 0.dp, label = "communitiesBlur")
     fun startReply(m: ColibriMessage) { tap(); c.editing = null; c.replyTo = m }
     fun startEdit(m: ColibriMessage) { tap(); c.replyTo = null; c.editing = m }
+    val context = com.mediaviewer.ui.compat.LocalContext.current
+    val composer = remember { ComposerState(com.mediaviewer.util.EmojiStore.get(context)) }
+    // Landscape: the emoji menu is a popup above the field (like Discord's),
+    // not a panel across the whole bottom.
+    val emojiFloating = rememberLandscapeWidthDp() >= 760
+    // (Your favorite GIFs, for the stars on GIFs in messages.)
+    LaunchedEffect(Unit) { c.loadGifFavorites() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().then(if (listBlur > 0.dp) Modifier.blur(listBlur) else Modifier)) {
         if (showName) {
@@ -480,10 +534,9 @@ private fun ChannelPane(
         // Near the top (oldest shown): the page before.
         val nearEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 } }
         LaunchedEffect(nearEnd, messages.size) { if (messages.isNotEmpty() && nearEnd >= messages.size - 5) c.loadOlder() }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (c.messagesLoading && messages.isEmpty()) {
-                CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.Center), color = Color.White, strokeWidth = 2.dp)
-            }
+        // (Clipped: a message swiped aside slides under the channel list's
+        // edge, not over it.)
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             LazyColumn(
                 Modifier.fillMaxSize(), state = list, reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 8.dp)
@@ -503,7 +556,33 @@ private fun ChannelPane(
                 }
             }
         }
-        Composer(c, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid)
+        Composer(c, composer, emojiFloating, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, onSignInAgain)
+    }
+    val composerHeight = with(density) { composer.heightPx.toDp() }
+    if ((composer.emojiOpen || composer.gifOpen) && emojiFloating) {
+        // A tap on the messages closes it, as in Discord.
+        Box(
+            Modifier.fillMaxSize().padding(bottom = composerHeight)
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                    composer.emojiOpen = false; composer.emojiEditing = false; composer.gifOpen = false
+                }
+        )
+    }
+    // The GIF popup sits at the right, above the field's GIF button.
+    if (composer.gifOpen && emojiFloating) CommunityGifPanel(
+        c, height = 420.dp, tint = tint, floating = true,
+        onPick = { composer.gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = composerHeight + 4.dp),
+        liquidGlass = liquidGlass
+    )
+    if (composer.emojiOpen && emojiFloating) {
+        EmojiPanel(
+            store = composer.store, height = 380.dp, compact = false,
+            liquidGlass = liquidGlass, tint = tint,
+            onPickEmoji = { composer.insertEmoji(it) }, onEditingChange = { composer.emojiEditing = it },
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = composerHeight + 4.dp),
+            showAccounts = true, selfDid = selfDid, selfAvatarUrl = selfAvatarUrl, floating = true
+        )
     }
     // Long press: Colibri's message menu (quick reactions, Edit and Reply,
     // Copy, Delete), from the bottom over the blurred messages.
@@ -548,7 +627,8 @@ private fun MessageRow(
     val avatar = m.author.avatar ?: if (mine) selfAvatarUrl else null
     val nameTint = rememberAuthorProfileTint(m.author.did, avatar)
     val name = m.author.displayName.ifBlank { m.author.handle }.ifBlank { if (mine) "You" else "" }
-    val facets by produceState(m.facets.takeIf { m.pending }, m, c.emojiVersion) { value = c.displayFacets(m) }
+    // (Emoji already read show at once; the rest once their library is in.)
+    val facets by produceState(remember(m, c.emojiVersion) { c.displayFacetsNow(m) }, m, c.emojiVersion) { value = c.displayFacets(m) }
     // Swipe right to left: past the first mark, letting go replies (as in
     // Colibri); on your own messages, pulling on past a second mark edits
     // instead (as in Discord). The row follows the finger, the icon for
@@ -624,14 +704,29 @@ private fun MessageRow(
             .padding(start = 12.dp, end = 12.dp, top = if (head) 10.dp else 1.dp, bottom = 1.dp)
     ) {
         Box(Modifier.width(38.dp)) {
-            if (head) Box(
-                Modifier.size(38.dp).clip(AvatarShape).background(lerp(nameTint, Color.Black, 0.3f))
-                    .clickable { onOpenProfile(m.author.did) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(name.take(1).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(AvatarShape))
+            if (head) {
+                // Their Stellar style (video icon, square icon), read once
+                // when their message first comes on screen (see glance).
+                LaunchedEffect(m.author.did) { com.mediaviewer.util.ProfileStyles.glance(m.author.did) }
+                val style = com.mediaviewer.util.ProfileStyles.of(m.author.did)
+                val shape = profileIconShape(m.author.did)
+                Box(
+                    Modifier.size(38.dp).clip(shape).background(lerp(nameTint, Color.Black, 0.3f))
+                        .clickable { onOpenProfile(m.author.did) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(name.take(1).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(shape))
+                    // (Over the picture, which shows until the video starts.
+                    // Only rows on screen are composed, so only they play.)
+                    style?.iconVideo?.cid?.let { cid ->
+                        ProfileBannerVideo(
+                            m.author.did, cid, Modifier.fillMaxSize().clip(shape),
+                            cornerPercent = if (shape == AvatarShape) 50 else if (com.mediaviewer.util.UiToggles.squareCorners) 0 else 24
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -653,16 +748,44 @@ private fun MessageRow(
                 Spacer(Modifier.width(8.dp))
                 Text(com.mediaviewer.util.formatRelativeTime(m.createdAt), color = DimGray, fontSize = 11.sp, maxLines = 1)
             }
-            if (m.text.isNotBlank()) DmMessageText(
+            val gif = remember(m) { gifOf(m) }
+            if (gif != null) {
+                val link = m.text.trim()
+                val favorite = remember(link, gif) { gifFavoriteOf(link, gif) }
+                MessageGif(
+                    gif, link,
+                    starred = if (c.gifFavorites != null && !m.pending) c.isFavorite(favorite) else null,
+                    onStar = { c.toggleFavorite(favorite) },
+                    onOpen = {
+                        c.viewer = listOf(com.mediaviewer.model.CommentMedia(
+                            com.mediaviewer.model.CommentMedia.Kind.GIF, thumbUrl = gif.first, fullUrl = gif.first,
+                            aspect = if (gif.second > 0 && gif.third > 0) gif.second.toFloat() / gif.third else 0f
+                        )) to 0
+                    },
+                    onLongPress = { bounds[0]?.let(onLongPress) }
+                )
+            }
+            else if (m.text.isNotBlank()) DmMessageText(
                 m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
                 fontSize = 14.sp, lineHeight = 20.sp
             )
-            m.attachments.filter { it.mimeType.startsWith("image/") }.forEach { a ->
-                val ratio = if (a.width > 0 && a.height > 0) a.width.toFloat() / a.height else 1.4f
-                AsyncImage(
-                    model = a.previewUrl ?: a.url, contentDescription = a.name, contentScale = ContentScale.Crop,
-                    modifier = Modifier.padding(top = 6.dp).widthIn(max = 320.dp).fillMaxWidth()
-                        .aspectRatio(ratio.coerceIn(0.5f, 2.5f)).clip(RoundedCornerShape(14.dp))
+            m.attachments.filter { it.mimeType.startsWith("image/") }.takeIf { it.isNotEmpty() }?.let { pics ->
+                MessagePictures(
+                    pics,
+                    // An uploaded GIF gets Colibri's star too, alone or among others.
+                    starredOf = { a -> if (c.gifFavorites != null && !m.pending && a.local == null) c.isFavorite(gifFavoriteOf(a)) else null },
+                    onStar = { a -> c.toggleFavorite(gifFavoriteOf(a)) },
+                    onOpen = { i ->
+                        c.viewer = pics.map { a ->
+                            val full = a.local?.toString() ?: a.url
+                            com.mediaviewer.model.CommentMedia(
+                                com.mediaviewer.model.CommentMedia.Kind.IMAGE,
+                                thumbUrl = a.local?.toString() ?: a.previewUrl ?: a.url, fullUrl = full,
+                                aspect = if (a.width > 0 && a.height > 0) a.width.toFloat() / a.height else 0f, alt = a.name
+                            )
+                        } to i
+                    },
+                    onLongPress = { bounds[0]?.let(onLongPress) }
                 )
             }
             if (m.reactions.isNotEmpty()) Row(
@@ -687,40 +810,238 @@ private fun MessageRow(
     }
 }
 
-/** The message field: custom emoji (the star), the text, Send — the DMs'
- *  own field, so it works the same way here. */
+/** How a message's pictures sit together, as in Colibri: one on its own
+ *  at its own shape; two to ten in rows (three: one tall beside two) inside
+ *  a 3:2 frame; past ten, the last shows how many more there are. */
+private val PICTURE_ROWS = mapOf(
+    1 to listOf(1), 2 to listOf(2), 3 to listOf(1, 2), 4 to listOf(2, 2), 5 to listOf(2, 3),
+    6 to listOf(3, 3), 7 to listOf(3, 4), 8 to listOf(4, 4), 9 to listOf(3, 3, 3), 10 to listOf(4, 3, 3)
+)
+private const val PICTURES_MAX = 10
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessagePictures(
+    pictures: List<com.mediaviewer.repository.ColibriAttachment>,
+    /** A GIF's star: whether it's a favorite (null: no star on it). */
+    starredOf: (com.mediaviewer.repository.ColibriAttachment) -> Boolean?,
+    onStar: (com.mediaviewer.repository.ColibriAttachment) -> Unit,
+    onOpen: (Int) -> Unit, onLongPress: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val shown = pictures.take(PICTURES_MAX)
+    val more = pictures.size - shown.size
+    @Composable
+    fun Tile(a: com.mediaviewer.repository.ColibriAttachment, modifier: Modifier, extra: Int = 0) {
+        // A tap opens it full screen (the rest of the message's pictures a
+        // swipe away); holding still opens the message's menu.
+        val index = pictures.indexOf(a)
+        val hover = remember { MutableInteractionSource() }
+        Box(
+            modifier.background(Color.White.copy(alpha = 0.06f))
+                .hoverable(hover)
+                .combinedClickable(onClick = { onOpen(index) }, onLongClick = onLongPress)
+        ) {
+            AsyncImage(
+                model = a.local ?: a.previewUrl ?: a.url, contentDescription = a.name,
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+            if (extra > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.Text("+$extra", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (extra == 0 && a.mimeType.equals("image/gif", ignoreCase = true)) {
+                starredOf(a)?.let { starred -> HoverGifStar(starred, hover, Modifier.align(Alignment.TopEnd)) { onStar(a) } }
+            }
+        }
+    }
+    if (shown.size == 1) {
+        val a = shown[0]
+        val natural = if (a.width > 0 && a.height > 0) a.width.toFloat() / a.height else 4f / 3f
+        val aspect = natural.coerceIn(0.5f, 2.5f)
+        // (No wider than 416, no taller than 320, as Colibri shows it.)
+        Tile(a, Modifier.padding(top = 6.dp).widthIn(max = minOf(416f, 320f * aspect).dp).fillMaxWidth()
+            .aspectRatio(aspect).clip(shape))
+        return
+    }
+    val rows = PICTURE_ROWS[shown.size] ?: listOf(shown.size)
+    var taken = 0
+    val groups = rows.map { n -> shown.subList(taken, taken + n).also { taken += n } }
+    val gap = 2.dp
+    @Composable
+    fun Group(group: List<com.mediaviewer.repository.ColibriAttachment>, modifier: Modifier, across: Boolean) {
+        val tiles: @Composable (Modifier) -> Unit = { m ->
+            group.forEach { a ->
+                val last = a === shown.last() && more > 0
+                Tile(a, m, extra = if (last) more + 1 else 0)
+            }
+        }
+        if (across) Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) { tiles(Modifier.weight(1f).fillMaxHeight()) }
+        else Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) { tiles(Modifier.weight(1f).fillMaxWidth()) }
+    }
+    Box(Modifier.padding(top = 6.dp).widthIn(max = 416.dp).fillMaxWidth().aspectRatio(1.5f).clip(shape)) {
+        if (shown.size == 3) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            groups.forEach { Group(it, Modifier.weight(1f).fillMaxHeight(), across = false) }
+        } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+            groups.forEach { Group(it, Modifier.weight(1f).fillMaxWidth(), across = true) }
+        }
+    }
+}
+
+/** Where GIFs come from, as Colibri counts them. */
+private val GIF_HOSTS = listOf("tenor.com", "giphy.com", "klipy.com")
+
+/** A message that is only a GIF's link (how Colibri sends one): the GIF to
+ *  show instead of the link (its picture, width, height), or null. */
+private fun gifOf(m: ColibriMessage): Triple<String, Int, Int>? {
+    val t = m.text.trim()
+    if (!t.startsWith("http") || t.any { it.isWhitespace() }) return null
+    val rest = t.substringAfter("://")
+    val host = rest.substringBefore('/').substringBefore('?').lowercase()
+    val path = rest.substringAfter('/', "").substringBefore('?').substringBefore('#').lowercase()
+    val gifHost = GIF_HOSTS.any { host == it || host.endsWith(".$it") }
+    val animated = path.endsWith(".gif") || path.endsWith(".webp")
+    val e = m.embeds.firstOrNull { it.uri == t } ?: m.embeds.singleOrNull()
+    if (e != null) {
+        if ((gifHost || animated) && e.imageUrl != null) return Triple(e.imageUrl, e.width, e.height)
+        if (e.gifvPoster != null) return Triple(e.gifvPoster, e.width, e.height)
+    }
+    return if (animated) Triple(t, 0, 0) else null
+}
+
+/** A GIF message: the GIF on its own, sized as a single picture is. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageGif(
+    gif: Triple<String, Int, Int>, link: String,
+    starred: Boolean?, onStar: () -> Unit, onOpen: () -> Unit, onLongPress: () -> Unit
+) {
+    val (url, w, h) = gif
+    val aspect = (if (w > 0 && h > 0) w.toFloat() / h else 4f / 3f).coerceIn(0.5f, 2.5f)
+    val hover = remember { MutableInteractionSource() }
+    Box(
+        Modifier.padding(top = 2.dp).widthIn(max = minOf(416f, 320f * aspect).dp).fillMaxWidth()
+            .aspectRatio(aspect).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f))
+            .hoverable(hover)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
+    ) {
+        ColibriGifImage(listOf(url), null, Modifier.fillMaxSize())
+        // Colibri's star, to keep it as a favorite (once your favorites are in).
+        if (starred != null) HoverGifStar(starred, hover, Modifier.align(Alignment.TopEnd), onStar)
+    }
+}
+
+/**
+ * A GIF's star in a message, as Colibri shows it: with a mouse, only while
+ * the pointer is over the GIF (always once it's a favorite); on a phone
+ * there's no hovering, so it's always there.
+ */
+@Composable
+private fun HoverGifStar(starred: Boolean, hover: MutableInteractionSource, modifier: Modifier, onStar: () -> Unit) {
+    val touch = com.mediaviewer.platform.currentPlatform.let {
+        it == com.mediaviewer.platform.PlatformKind.ANDROID || it == com.mediaviewer.platform.PlatformKind.IOS
+    }
+    val hovered by hover.collectIsHoveredAsState()
+    val shown by androidx.compose.animation.core.animateFloatAsState(
+        if (touch || starred || hovered) 1f else 0f, label = "gifStar"
+    )
+    if (shown > 0f) GifStar(starred, modifier.graphicsLayer { alpha = shown }, onStar)
+}
+
+/** An uploaded GIF, as a favorite would hold it (Colibri's own way: its
+ *  address is its id, its name without ".gif" its title). */
+private fun gifFavoriteOf(a: com.mediaviewer.repository.ColibriAttachment): com.mediaviewer.repository.ColibriGif {
+    val title = a.name.removeSuffix(".gif").removeSuffix(".GIF")
+    return com.mediaviewer.repository.ColibriGif(
+        id = a.url, url = a.url, previewUrl = a.url, width = a.width, height = a.height, title = title,
+        raw = buildMap {
+            put("id", a.url); put("url", a.url); put("previewUrl", a.url)
+            put("width", a.width.coerceAtLeast(1)); put("height", a.height.coerceAtLeast(1))
+            if (title.isNotBlank()) put("title", title)
+        }
+    )
+}
+
+/** The GIF in a message, as a favorite would hold it (Colibri's own way:
+ *  the link is its id). */
+private fun gifFavoriteOf(link: String, gif: Triple<String, Int, Int>): com.mediaviewer.repository.ColibriGif {
+    val (preview, w, h) = gif
+    return com.mediaviewer.repository.ColibriGif(
+        id = link, url = link, previewUrl = preview, width = w, height = h, title = "",
+        raw = buildMap {
+            put("id", link); put("url", link); put("previewUrl", preview)
+            put("width", w.coerceAtLeast(1)); put("height", h.coerceAtLeast(1))
+        }
+    )
+}
+
+/** What's being written in a channel: kept by the channel pane, so the
+ *  landscape emoji popup (drawn over the messages) can type into it. */
+private class ComposerState(val store: com.mediaviewer.util.EmojiStore) {
+    var field by mutableStateOf(TextFieldValue(""))
+    var emojiOpen by mutableStateOf(false)
+    var emojiEditing by mutableStateOf(false)
+    var gifOpen by mutableStateOf(false)
+    /** Pictures picked to go with the next message. */
+    var pictures by mutableStateOf(listOf<com.mediaviewer.platform.PlatformUri>())
+    /** The field's whole height (the popup sits just above it). */
+    var heightPx by mutableStateOf(0)
+
+    fun insertEmoji(entry: com.mediaviewer.util.EmojiEntry) {
+        val t = field
+        val start = t.selection.min.coerceIn(0, t.text.length)
+        val end = t.selection.max.coerceIn(start, t.text.length)
+        val token = store.charFor(entry).toString()
+        field = TextFieldValue(t.text.substring(0, start) + token + t.text.substring(end), androidx.compose.ui.text.TextRange(start + token.length))
+    }
+}
+
+/** The message field: pictures, custom emoji (the star), the text, Send —
+ *  the comment box's buttons, in Colibri's order. */
 @Composable
 private fun Composer(
-    c: CommunitiesController, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
-    selfAvatarUrl: String?, selfDid: String
+    c: CommunitiesController, state: ComposerState, emojiFloating: Boolean,
+    liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
+    selfAvatarUrl: String?, selfDid: String, onSignInAgain: () -> Unit
 ) {
     val tap = rememberHapticTap()
     val context = com.mediaviewer.ui.compat.LocalContext.current
-    val emojiStore = remember { com.mediaviewer.util.EmojiStore.get(context) }
+    val emojiStore = state.store
     LaunchedEffect(Unit) { emojiStore.load() }
-    var field by remember { mutableStateOf(TextFieldValue("")) }
-    var emojiOpen by remember { mutableStateOf(false) }
-    var emojiEditing by remember { mutableStateOf(false) }
+    var field by state::field
+    var emojiOpen by state::emojiOpen
+    var emojiEditing by state::emojiEditing
     val focus = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val imePx = WindowInsets.ime.getBottom(density)
+    // The keyboard's full height, once seen (it animates through smaller
+    // ones): the emoji menu takes its place at that height, as in DMs.
+    var keyboardPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(imePx) { if (imePx > keyboardPx) keyboardPx = imePx }
     val wide = rememberLandscapeWidthDp() >= 760
     val enterSends = com.mediaviewer.platform.currentPlatform.let {
         it != com.mediaviewer.platform.PlatformKind.ANDROID && it != com.mediaviewer.platform.PlatformKind.IOS
     }
+    val picker = com.mediaviewer.ui.compat.rememberLauncherForActivityResult(
+        com.mediaviewer.ui.compat.ActivityResultContracts.PickMultipleVisualMedia(PICTURES_MAX)
+    ) { uris ->
+        if (uris.isNotEmpty()) state.pictures = (state.pictures + uris.filterNot { it in state.pictures }).take(PICTURES_MAX)
+    }
+    var gifOpen by state::gifOpen
     com.mediaviewer.ui.compat.BackHandler(enabled = emojiOpen) { emojiOpen = false; emojiEditing = false }
-    com.mediaviewer.ui.compat.BackHandler(enabled = !emojiOpen && c.editing != null) { c.editing = null }
+    com.mediaviewer.ui.compat.BackHandler(enabled = gifOpen) { gifOpen = false }
+    com.mediaviewer.ui.compat.BackHandler(enabled = !emojiOpen && !gifOpen && c.editing != null) { c.editing = null }
     LaunchedEffect(emojiOpen) {
         if (emojiOpen) com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid)
         else com.mediaviewer.util.EmojiCloud.requestSync(emojiStore, selfDid, force = true)
     }
+    val canSend = (field.text.isNotBlank() || (c.editing == null && state.pictures.isNotEmpty())) && !c.sending
     fun send() {
         val text = field.text
-        if (text.isBlank() || c.sending) return
+        if (!canSend) return
         if (c.editing != null) c.saveEdit(text, emojiStore) { field = TextFieldValue("") }
-        else c.send(text, emojiStore) { field = TextFieldValue("") }
+        else c.send(text, emojiStore, onSent = { field = TextFieldValue(""); state.pictures = emptyList() }, pictures = state.pictures, context = context)
     }
     // Editing one of your messages: its words go in the field, ready to
     // change; leaving the edit empties the field again.
@@ -737,21 +1058,21 @@ private fun Composer(
             field = TextFieldValue("")
         }
     }
-    fun insertEmoji(entry: com.mediaviewer.util.EmojiEntry) {
-        val t = field
-        val start = t.selection.min.coerceIn(0, t.text.length)
-        val end = t.selection.max.coerceIn(start, t.text.length)
-        val token = emojiStore.charFor(entry).toString()
-        field = TextFieldValue(t.text.substring(0, start) + token + t.text.substring(end), androidx.compose.ui.text.TextRange(start + token.length))
-    }
 
     // The keyboard pushes the field (and the messages above it) up: the
     // larger of the keyboard and the nav bar, as the DMs do. (With the
-    // emoji menu open, the menu sits in the keyboard's place instead.)
+    // emoji menu open below the field, the menu sits in the keyboard's
+    // place instead.)
     Column(
-        Modifier.fillMaxWidth().windowInsetsPadding(
-            if (emojiOpen) WindowInsets.navBarSpace else WindowInsets.ime.union(WindowInsets.navBarSpace)
-        )
+        Modifier.fillMaxWidth()
+            .onSizeChanged { state.heightPx = it.height }
+            .windowInsetsPadding(
+                // (The emoji menu keeps itself clear of the nav bar, inside
+                // its own height, so it isn't counted twice.)
+                if (emojiOpen && !emojiFloating) WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
+                else if (gifOpen && !emojiFloating) WindowInsets.navBarSpace
+                else WindowInsets.ime.union(WindowInsets.navBarSpace)
+            )
     ) {
         if (editing != null) Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 6.dp),
@@ -774,91 +1095,111 @@ private fun Composer(
                     modifier = Modifier.size(18.dp).clickable { tap(); c.replyTo = null })
             }
         }
-        Box {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val emojiModifier = Modifier.size(46.dp).clickable {
-                    tap()
-                    if (emojiOpen) {
-                        emojiOpen = false; emojiEditing = false
-                        runCatching { focus.requestFocus() }
-                        keyboard?.show()
-                    } else {
-                        emojiOpen = true
+        // The pictures going with the message, each with an X (the
+        // comment box's own), lined up with the media button.
+        if (state.pictures.isNotEmpty() && editing == null) Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            state.pictures.forEach { uri ->
+                AttachedThumb(uri, motion = false, tint = tint) { state.pictures = state.pictures - uri }
+            }
+        }
+        // The shared message box: pictures on the left (not while editing:
+        // an edit keeps the message's own), emoji, GIFs and Send on the right.
+        MessageInputBox(
+            liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+            canSend = canSend, sending = c.sending, onSend = { send() },
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            onMedia = {
+                picker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(com.mediaviewer.ui.compat.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            mediaEnabled = editing == null && !c.sending,
+            onEmoji = {
+                if (emojiOpen) {
+                    emojiOpen = false; emojiEditing = false
+                    runCatching { focus.requestFocus() }
+                    keyboard?.show()
+                } else {
+                    emojiOpen = true
+                    gifOpen = false
+                    // (The popup leaves the field typing, as Discord's
+                    // does, where there's no on-screen keyboard to hide.)
+                    if (!emojiFloating || !enterSends) {
                         focusManager.clearFocus()
                         keyboard?.hide()
                     }
                 }
-                if (liquidGlass) LiquidGlassSurface(emojiModifier, shape = CircleShape, tint = tint, backdrop = backdrop) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                } else Box(emojiModifier.clip(CircleShape).background(Color.White.copy(0.14f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(22.dp))
-                }
-
-                val fieldShape = RoundedCornerShape(24.dp)
-                @Composable
-                fun FieldContent() {
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 46.dp, max = 132.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-                        val emojiState = emojiStore.state
-                        val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
-                        Box(Modifier.fillMaxWidth()) {
-                            val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                            val style = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it }
-                            BasicTextField(
-                                value = field, onValueChange = { field = it },
-                                textStyle = style,
-                                cursorBrush = SolidColor(Color.White),
-                                visualTransformation = transformation,
-                                onTextLayout = { layout = it },
-                                keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
-                                keyboardActions = KeyboardActions(onSend = { send() }),
-                                modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                                    .onPreviewKeyEvent { e ->
-                                        if (enterSends && e.type == KeyEventType.KeyDown &&
-                                            (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed
-                                        ) { send(); true } else false
-                                    }
-                            )
-                            EmojiFieldOverlay(field.text, layout, emojiStore)
-                        }
-                        if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1)
+            },
+            onGif = {
+                if (gifOpen) gifOpen = false
+                else {
+                    gifOpen = true
+                    emojiOpen = false; emojiEditing = false
+                    if (!emojiFloating || !enterSends) {
+                        focusManager.clearFocus()
+                        keyboard?.hide()
                     }
                 }
-                if (liquidGlass) LiquidGlassSurface(Modifier.weight(1f).heightIn(min = 46.dp), shape = fieldShape, tint = tint, backdrop = backdrop) { FieldContent() }
-                else Box(Modifier.weight(1f).heightIn(min = 46.dp).clip(fieldShape).background(Color.White.copy(0.08f))) { FieldContent() }
-
-                val sendModifier = Modifier.size(46.dp).clickable(enabled = field.text.isNotBlank() && !c.sending) { tap(); send() }
-                @Composable
-                fun SendContent() {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (c.sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
-                        else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
+            },
+            gifEnabled = editing == null && !c.sending
+        ) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 132.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 13.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                val emojiState = emojiStore.state
+                val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
+                Box(Modifier.fillMaxWidth()) {
+                    val family = androidx.compose.material3.LocalTextStyle.current.fontFamily
+                    val style = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp).let { if (it.fontFamily == null) it.copy(fontFamily = family) else it }
+                    BasicTextField(
+                        value = field, onValueChange = { field = it },
+                        textStyle = style,
+                        cursorBrush = SolidColor(Color.White),
+                        visualTransformation = transformation,
+                        onTextLayout = { layout = it },
+                        keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                            .onPreviewKeyEvent { e ->
+                                if (enterSends && e.type == KeyEventType.KeyDown &&
+                                    (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed
+                                ) { send(); true } else false
+                            }
+                    )
+                    EmojiFieldOverlay(field.text, layout, emojiStore)
                 }
-                if (liquidGlass) LiquidGlassSurface(sendModifier, shape = CircleShape, tint = tint, backdrop = backdrop) { SendContent() }
-                else Box(sendModifier.clip(CircleShape).background(Color.White.copy(0.14f))) { SendContent() }
+                if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
-        // The emoji menu where the keyboard was (a card over the messages
-        // on a wide window is the DMs' way too; here it simply sits below).
-        if (emojiOpen) {
-            val height = if (wide) 340.dp else with(density) { if (imePx > 0) imePx.toDp() else 300.dp }.coerceIn(240.dp, 420.dp)
+        // Portrait: the GIF picker where the keyboard was (above the
+        // keyboard while its search is being typed in).
+        if (gifOpen && !emojiFloating) {
+            val height = with(density) { if (imePx > 0) 280.dp else 340.dp }
+            CommunityGifPanel(
+                c, height = height, tint = tint, floating = false,
+                onPick = { gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navBarSpace)),
+                liquidGlass = liquidGlass
+            )
+        }
+        // Portrait: the emoji menu where the keyboard was. (Landscape's
+        // popup is drawn by the channel pane, over the messages.)
+        if (emojiOpen && !emojiFloating) {
+            // Where the keyboard was, at its height (the DM menu's), riding
+            // on the keyboard while a tab is being renamed.
+            val height = if (wide) 340.dp else with(density) { if (keyboardPx > 0) keyboardPx.toDp() else 300.dp }.coerceIn(240.dp, 480.dp)
             EmojiPanel(
                 store = emojiStore, height = height, compact = emojiEditing,
                 liquidGlass = liquidGlass, tint = tint,
-                onPickEmoji = { insertEmoji(it) }, onEditingChange = { emojiEditing = it },
-                modifier = Modifier.fillMaxWidth(),
+                onPickEmoji = { state.insertEmoji(it) }, onEditingChange = { emojiEditing = it },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(bottom = if (emojiEditing) with(density) { imePx.toDp() } else 0.dp),
                 showAccounts = true, selfDid = selfDid, selfAvatarUrl = selfAvatarUrl
             )
         }

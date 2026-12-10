@@ -15,7 +15,7 @@
   "response_types": [
     "code"
   ],
-  "scope": "atproto transition:generic transition:chat.bsky space:com.rechoraccoon.stellar.private?collection=*&manage=create&manage=update include:social.colibri.beta.permissionMessaging?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.actor.listCommunities?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.polyfill.getStatus?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.polyfill.applyWrites?aud=did:web:api.colibri.social#colibri_appview",
+  "scope": "atproto transition:generic transition:chat.bsky space:com.rechoraccoon.stellar.private?collection=*&manage=create&manage=update include:social.colibri.beta.permissionMessaging?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.actor.listCommunities?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.polyfill.getStatus?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.polyfill.applyWrites?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.polyfill.uploadBlob?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.actor.getPreferences?aud=did:web:api.colibri.social#colibri_appview rpc:social.colibri.beta.actor.putSettings?aud=did:web:api.colibri.social#colibri_appview space:social.colibri.beta.actor.preferences?collection=social.colibri.beta.actor.settings",
   "token_endpoint_auth_method": "none",
   "dpop_bound_access_tokens": true
 }

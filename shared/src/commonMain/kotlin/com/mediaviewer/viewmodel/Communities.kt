@@ -15,6 +15,9 @@ import com.mediaviewer.util.EmojiCloud
 import com.mediaviewer.util.EmojiStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -102,17 +105,43 @@ class CommunitiesController(
 
     private var lastDid: String? = null
 
+    /** The page is wide enough to show a channel beside the list (set by
+     *  the app); then a channel is always open, the first one to start. */
+    var wide by mutableStateOf(false)
+
+    /** Just opened and its first results aren't in yet: the loading
+     *  animation stays up until this goes false. */
+    var opening by mutableStateOf(false)
+        private set
+
     fun openPage() {
         // (Another account since last time: nothing of the last one stays.)
         if (lastDid != null && lastDid != did()) reset()
         lastDid = did()
         open = true
+        opening = true
         reload()
     }
 
     fun close() {
         open = false
+        opening = false
         poll?.cancel()
+    }
+
+    /** The first channel, in the order the list shows them (uncategorized
+     *  first, then each category's), skipping voice channels. */
+    private fun firstChannel(): ColibriChannel? {
+        val known = categories.map { it.rkey }.toSet()
+        val loose = channels.filter { it.category == null || it.category !in known }
+        val ordered = loose + categories.flatMap { cat -> channels.filter { it.category == cat.rkey } }
+        return ordered.firstOrNull { !it.voice }
+    }
+
+    /** Wide pages open the first channel when none is open yet. */
+    fun openFirstChannelIfWide() {
+        if (!open || !wide || channel != null || joinArmyShowing) return
+        firstChannel()?.let { selectChannel(it) }
     }
 
     /** Signed out, or another account: nothing of the last one stays. */
@@ -122,6 +151,8 @@ class CommunitiesController(
         selectedSpace = null; categories = emptyList(); channels = emptyList()
         channel = null; messages = emptyList(); replyTo = null; editing = null
         accountReadyFor = null
+        gifs = null; gifQuery = ""; gifCategories = null; gifFavorites = null
+        gifFavoritesNeedSignIn = false; settings = null; viewer = null
     }
 
     private suspend fun <T> authed(block: suspend (String, String) -> T): T = try {
@@ -147,11 +178,13 @@ class CommunitiesController(
     }
 
     fun reload() {
-        if (did().isBlank()) return
+        if (did().isBlank()) { opening = false; return }
         scope.launch(ioDispatcher) {
             loading = true; problem = null
             try {
                 runCatching { ensureAccount() }.onFailure { if (it is ColibriException && it.needsPermission) throw it }
+                // (Your Colibri settings alongside: the order you keep your spaces in.)
+                val settingsRead = async { runCatching { authed { t, d -> repo.settings(t, d) } }.getOrNull() }
                 val list = authed { t, d -> repo.listSpaces(t, d) }
                 // A Raccoon Army yes from before Communities was allowed.
                 val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first
@@ -163,19 +196,67 @@ class CommunitiesController(
                 } else com.mediaviewer.util.Onboarding.setArmyJoinPending(did(), false)
                 // The Raccoon Army always comes first, joined or not (not
                 // joined: a stand-in from its invite, offering to join).
-                val shown = (list.filter { it.did == army }.ifEmpty { listOfNotNull(armyStandIn()) } + list.filter { it.did != army })
+                val read = settingsRead.await()
+                if (read != null) settings = read
+                val order = read?.let(repo::communityOrder).orEmpty()
+                val shown = if (order.isEmpty()) {
+                    list.filter { it.did == army }.ifEmpty { listOfNotNull(armyStandIn()) } + list.filter { it.did != army }
+                } else {
+                    // The order you dragged them into (here or in Colibri),
+                    // as Colibri lays it out: spaces it doesn't name yet
+                    // (newest first) above the rest. The Raccoon Army,
+                    // before you've joined, still comes first.
+                    val rank = order.withIndex().associate { it.value to it.index }
+                    val sorted = list.filter { it.did !in rank }.reversed() + list.filter { it.did in rank }.sortedBy { rank[it.did] }
+                    (if (list.none { it.did == army }) listOfNotNull(armyStandIn()) else emptyList()) + sorted
+                }
                 spaces = shown
+                savedOrder = shown.filter { it.isMember }.map { it.did }
                 needsSignIn = false
                 loaded = true
                 val keep = selectedSpace?.takeIf { s -> shown.any { it.did == s } }
                 // (Opens on a space you're in, when there is one.)
                 val pick = keep ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
                 if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
-                else if (channel != null) startPolling()
+                else if (channel != null) { startPolling(); opening = false }
+                else { openFirstChannelIfWide(); if (channel == null) opening = false }
             } catch (e: Throwable) {
                 failed(e)
+                opening = false
             } finally {
                 loading = false
+            }
+        }
+    }
+
+    private var orderSave: Job? = null
+    /** The order last read or saved (a drag that ends where it began saves nothing). */
+    private var savedOrder: List<String>? = null
+
+    /** A space dragged in the rail from [from] to [to] (spaces you're in
+     *  only: a space you haven't joined stays where it is). */
+    fun moveSpace(from: Int, to: Int) {
+        val list = spaces
+        if (from !in list.indices || to !in list.indices || from == to) return
+        if (!list[from].isMember || !list[to].isMember) return
+        spaces = list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** The drag let go: the new order saved to your Colibri settings (as
+     *  Colibri saves it, so Colibri shows the same order), once. */
+    fun saveSpaceOrder() {
+        val order = spaces.filter { it.isMember }.map { it.did }
+        if (order == savedOrder) return
+        savedOrder = order
+        orderSave?.cancel()
+        orderSave = scope.launch(ioDispatcher) {
+            delay(400)
+            try {
+                val s = settings ?: authed { t, d -> repo.settings(t, d) }
+                settings = authed { t, d -> repo.saveCommunityOrder(t, d, s, order) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't save") }
             }
         }
     }
@@ -214,15 +295,19 @@ class CommunitiesController(
             poll?.cancel()
         }
         // (Not joined yet: nothing to list, the page offers to join.)
-        if (spaces.firstOrNull { it.did == space }?.isMember == false) return
+        if (spaces.firstOrNull { it.did == space }?.isMember == false) { opening = false; return }
         scope.launch(ioDispatcher) {
             channelsLoading = true
             try {
                 val (cats, chans) = authed { t, d -> repo.listChannels(t, d, space) }
                 if (selectedSpace != space) return@launch
                 categories = cats; channels = chans
+                // (When a channel opens, the animation waits for its messages too.)
+                openFirstChannelIfWide()
+                if (channel == null) opening = false
             } catch (e: Throwable) {
                 failed(e)
+                opening = false
             } finally {
                 channelsLoading = false
             }
@@ -256,6 +341,7 @@ class CommunitiesController(
                 try {
                     val page = authed { t, d -> repo.listMessages(t, d, c.space, limit = if (first) 50 else 30) }
                     if (channel?.space != c.space) break
+                    if (first) preloadEmoji(page.messages)
                     merge(page.messages)
                     if (first) olderCursor = page.cursor
                     first = false
@@ -264,6 +350,7 @@ class CommunitiesController(
                     failed(e)
                 } finally {
                     messagesLoading = false
+                    opening = false
                 }
                 delay(if (problem != null) 15_000 else 4_000)
             }
@@ -291,6 +378,7 @@ class CommunitiesController(
                 val page = authed { t, d -> repo.listMessages(t, d, c.space, cursor = cursor) }
                 if (channel?.space != c.space) return@launch
                 olderCursor = page.cursor?.takeIf { page.messages.isNotEmpty() }
+                preloadEmoji(page.messages)
                 merge(page.messages)
             } catch (e: Throwable) {
                 failed(e)
@@ -307,9 +395,13 @@ class CommunitiesController(
      * uses. The message shows straight away and is confirmed by the next
      * fetch.
      */
-    fun send(text: String, store: EmojiStore, onSent: () -> Unit) {
+    fun send(
+        text: String, store: EmojiStore, onSent: () -> Unit,
+        pictures: List<com.mediaviewer.platform.PlatformUri> = emptyList(),
+        context: com.mediaviewer.platform.PlatformContext? = null
+    ) {
         val c = channel ?: return
-        if (text.isBlank() || sending) return
+        if ((text.isBlank() && pictures.isEmpty()) || sending) return
         val reply = replyTo
         sending = true
         scope.launch(ioDispatcher) {
@@ -318,7 +410,18 @@ class CommunitiesController(
                 val prepared = EmojiCloud.prepareMessage(store, me, text.trim())
                 val facets = colibriFacets(prepared, me)
                 ensureAccount()
-                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, prepared.text, facets, reply) }
+                // Pictures first (up to three at a time, kept in order), as
+                // Colibri's own app sends them: uploaded, then the message
+                // naming them.
+                val uploads = if (pictures.isEmpty() || context == null) emptyList() else {
+                    val gate = kotlinx.coroutines.sync.Semaphore(3)
+                    kotlinx.coroutines.coroutineScope {
+                        pictures.map { uri ->
+                            async { gate.withPermit { authed { t, d -> repo.uploadPicture(t, d, c.space, context, uri) } } }
+                        }.awaitAll()
+                    }
+                }
+                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, prepared.text, facets, reply, uploads) }
                 val echo = ColibriMessage(
                     rkey = rkey, uri = "", pending = true,
                     author = messages.firstOrNull { it.author.did == me && !it.pending }?.author
@@ -326,11 +429,142 @@ class CommunitiesController(
                     text = prepared.text,
                     // (Shown with Stellar's own emoji facets until the real one arrives.)
                     facets = prepared.facets.map { com.mediaviewer.json.anyToKxJson(it) },
-                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply
+                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply,
+                    attachments = uploads.mapIndexed { i, u ->
+                        com.mediaviewer.repository.ColibriAttachment("", null, u.mimeType, u.width, u.height, u.name, local = pictures[i])
+                    }
                 )
                 if (channel?.space == c.space) messages = listOf(echo) + messages
                 replyTo = null
                 withContext(kotlinx.coroutines.Dispatchers.Main) { onSent() }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) needsSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't send that message") }
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    // ── GIFs: Colibri's picker, and your favorites from your Colibri settings ──
+
+    /** Trending (blank) or a search's GIFs; null while loading. */
+    var gifs by mutableStateOf<List<com.mediaviewer.repository.ColibriGif>?>(null)
+        private set
+    var gifQuery by mutableStateOf("")
+        private set
+    var gifCategories by mutableStateOf<List<com.mediaviewer.repository.ColibriGifCategory>?>(null)
+        private set
+    /** Null until read (or when they couldn't be). */
+    var gifFavorites by mutableStateOf<List<com.mediaviewer.repository.ColibriGif>?>(null)
+        private set
+    /** This sign-in can't read your favorites yet (sign in again). */
+    var gifFavoritesNeedSignIn by mutableStateOf(false)
+        private set
+    var gifsFailed by mutableStateOf(false)
+        private set
+    private var gifSearch: Job? = null
+    private var settings: JsonObject? = null
+    private var favoritesSave: Job? = null
+    private var favoritesLoading = false
+
+    /** The picker opened: trending, categories and favorites, once each. */
+    fun openGifs() {
+        if (gifs == null || gifsFailed) searchGifs(gifQuery, debounce = false)
+        if (gifCategories == null) scope.launch(ioDispatcher) {
+            runCatching { authed { t, d -> repo.gifCategories(t, d) } }.onSuccess { gifCategories = it }
+        }
+        loadGifFavorites()
+    }
+
+    /** Your Colibri favorite GIFs, once (the picker's Favorites, and the
+     *  stars on GIFs in messages). */
+    fun loadGifFavorites() {
+        if (gifFavorites != null || favoritesLoading) return
+        favoritesLoading = true
+        scope.launch(ioDispatcher) {
+            try {
+                val s = authed { t, d -> repo.settings(t, d) }
+                settings = s
+                gifFavorites = repo.gifFavorites(s)
+                gifFavoritesNeedSignIn = false
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) gifFavoritesNeedSignIn = true
+            } finally {
+                favoritesLoading = false
+            }
+        }
+    }
+
+    /** A picture or GIF opened full screen: the message's media and which. */
+    var viewer by mutableStateOf<Pair<List<com.mediaviewer.model.CommentMedia>, Int>?>(null)
+
+    /** Typing in the GIF search: asks once the typing pauses. */
+    fun searchGifs(query: String, debounce: Boolean = true) {
+        gifQuery = query
+        gifSearch?.cancel()
+        gifSearch = scope.launch(ioDispatcher) {
+            if (debounce) delay(350)
+            gifs = null; gifsFailed = false
+            try {
+                gifs = authed { t, d -> repo.gifs(t, d, query.ifBlank { null }) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                gifsFailed = true
+            }
+        }
+    }
+
+    fun isFavorite(gif: com.mediaviewer.repository.ColibriGif): Boolean = gifFavorites.orEmpty().any { it.url == gif.url }
+
+    /** Stars or unstars [gif] (added at the end, as Colibri does); saved
+     *  once the taps settle. */
+    fun toggleFavorite(gif: com.mediaviewer.repository.ColibriGif) {
+        val current = gifFavorites ?: return
+        gifFavorites = if (current.any { it.url == gif.url }) current.filterNot { it.url == gif.url } else current + gif
+        favoritesSave?.cancel()
+        favoritesSave = scope.launch(ioDispatcher) {
+            delay(800)
+            val list = gifFavorites ?: return@launch
+            try {
+                val s = settings ?: authed { t, d -> repo.settings(t, d) }.also { settings = it }
+                settings = authed { t, d -> repo.saveGifFavorites(t, d, s, list) }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is ColibriException && e.needsPermission) gifFavoritesNeedSignIn = true
+                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't save") }
+            }
+        }
+    }
+
+    /** Sends [gif] the way Colibri does: its link as the message, which
+     *  Colibri (and Communities) show as the GIF itself. */
+    fun sendGif(gif: com.mediaviewer.repository.ColibriGif) {
+        val c = channel ?: return
+        if (sending) return
+        val reply = replyTo
+        sending = true
+        scope.launch(ioDispatcher) {
+            try {
+                val me = did()
+                val facets = listOf(mapOf<String, Any?>(
+                    "index" to mapOf("byteStart" to 0, "byteEnd" to gif.url.encodeToByteArray().size),
+                    "features" to listOf(mapOf("\$type" to "social.colibri.beta.richtext.facet#link", "uri" to gif.url))
+                ))
+                ensureAccount()
+                val rkey = authed { t, d -> repo.sendMessage(t, d, c.space, gif.url, facets, reply) }
+                val echo = ColibriMessage(
+                    rkey = rkey, uri = "", pending = true,
+                    author = messages.firstOrNull { it.author.did == me && !it.pending }?.author
+                        ?: com.mediaviewer.repository.ColibriAuthor(me, "", "", null),
+                    text = gif.url, facets = emptyList(),
+                    createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply,
+                    embeds = listOf(com.mediaviewer.repository.ColibriEmbed(gif.url, gif.url, gif.width, gif.height, null))
+                )
+                if (channel?.space == c.space) messages = listOf(echo) + messages
+                replyTo = null
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is ColibriException && e.needsPermission) needsSignIn = true
@@ -542,14 +776,33 @@ class CommunitiesController(
     /** Reads the emoji library of everyone whose emoji appear in [list]
      *  (once a session each), then redraws. */
     private fun loadEmoji(list: List<ColibriMessage>) {
-        val owners = list.flatMap { m -> (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } }
-            .filter { com.mediaviewer.platform.synchronizedCompat(emojiAsked) { emojiAsked.add(it) } }
-            .distinct()
+        val owners = newEmojiOwners(list)
         if (owners.isEmpty()) return
-        scope.launch(ioDispatcher) {
-            owners.forEach { runCatching { EmojiCloud.libraryOf(it) } }
-            emojiVersion++
+        scope.launch(ioDispatcher) { readLibraries(owners) }
+    }
+
+    /** Whose emoji in [list] haven't been asked for yet (marked asked). */
+    private fun newEmojiOwners(list: List<ColibriMessage>): List<String> =
+        list.flatMap { m -> (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } }
+            .distinct()
+            .filter { com.mediaviewer.platform.synchronizedCompat(emojiAsked) { emojiAsked.add(it) } }
+
+    /** Reads [owners]' libraries all at once (not one after another), then redraws. */
+    private suspend fun readLibraries(owners: List<String>) {
+        kotlinx.coroutines.coroutineScope {
+            owners.map { o -> async { runCatching { EmojiCloud.libraryOf(o) } } }.forEach { it.await() }
         }
+        emojiVersion++
+    }
+
+    /** Before messages first show: their emoji's libraries, so they come in
+     *  with their pictures rather than their names. (Capped, so a slow
+     *  library never holds the messages back for long.) */
+    private suspend fun preloadEmoji(list: List<ColibriMessage>) {
+        val owners = newEmojiOwners(list)
+        if (owners.isEmpty()) return
+        val done = kotlinx.coroutines.withTimeoutOrNull(2_500) { readLibraries(owners) }
+        if (done == null) scope.launch(ioDispatcher) { readLibraries(owners) }
     }
 
     /** (owner, record key) of a Colibri custom-emoji facet pointing at a
@@ -572,9 +825,17 @@ class CommunitiesController(
      */
     suspend fun displayFacets(m: ColibriMessage): List<JsonElement> = withContext(ioDispatcher) {
         if (m.pending) return@withContext m.facets
-        m.facets.mapNotNull { f ->
+        m.facets.mapNotNull { emojiRef(it)?.first }.distinct().forEach { EmojiCloud.libraryOf(it) }
+        displayFacetsNow(m)
+    }
+
+    /** [displayFacets] from the emoji libraries already read, at once (so
+     *  a message whose emoji are known never shows their names first). */
+    fun displayFacetsNow(m: ColibriMessage): List<JsonElement> {
+        if (m.pending) return m.facets
+        return m.facets.mapNotNull { f ->
             val (owner, key) = emojiRef(f) ?: return@mapNotNull null
-            val lib = EmojiCloud.libraryOf(owner) ?: return@mapNotNull null
+            val lib = EmojiCloud.cachedLibraryOf(owner) ?: return@mapNotNull null
             val e = lib.firstOrNull { it.rkey == key } ?: return@mapNotNull null
             val index = (f as JsonObject)["index"] as? JsonObject ?: return@mapNotNull null
             buildJsonObject {

@@ -9,7 +9,10 @@ import com.mediaviewer.platform.ioDispatcher
 import com.mediaviewer.platform.sharedPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -144,6 +147,36 @@ object EmojiCloud {
         suspend fun records(did: String, collection: String): List<Pair<String, JsonObject>>
         suspend fun putRecord(did: String, collection: String, rkey: String, record: Map<String, Any>)
         suspend fun deleteRecord(did: String, collection: String, rkey: String)
+        /** Uploads one emoji's picture (for [mojiRecord]). */
+        suspend fun uploadBlob(did: String, png: ByteArray): com.mediaviewer.model.BskyBlob
+        /** Several writes as one commit (com.atproto.repo.applyWrites entries). */
+        suspend fun applyWrites(did: String, writes: List<Map<String, Any>>)
+    }
+
+    /** The PDS asked to wait [waitMillis] before writing again (its hourly
+     *  write limit). */
+    class RateLimited(val waitMillis: Long) : Exception("Rate limited")
+
+    /** A Bluemoji record for a picture already uploaded as [blob]. */
+    fun mojiRecord(name: String, alias: String, blob: com.mediaviewer.model.BskyBlob, hash: String, folder: String?): Map<String, Any> {
+        val formatKey = when (blob.mimeType) { "image/gif" -> "gif_128"; "image/webp" -> "webp_128"; else -> "png_128" }
+        val record = linkedMapOf<String, Any>(
+            "\$type" to MOJI_COLLECTION,
+            "name" to ":$alias:",
+            "alt" to name,
+            "createdAt" to com.mediaviewer.platform.nowIsoString(),
+            "adultOnly" to false,
+            "formats" to mapOf(
+                "\$type" to "$MOJI_COLLECTION#formats_v0",
+                formatKey to blob,
+                "original" to blob
+            ),
+            // (Stellar's own: tells devices' pictures apart, and the folder
+            // for libraries without a saved arrangement. Other apps skip them.)
+            "hash" to hash
+        )
+        if (!folder.isNullOrBlank()) record["folder"] = folder
+        return record
     }
     var remote: Remote? = null
 
@@ -290,15 +323,23 @@ object EmojiCloud {
         val cidHash = cidHashes(did)
         val fetched = HashMap<String, ByteArray>()
         val worked = HashSet<String>()
+        // (Six pictures at a time: one by one, a big Colibri library held
+        // the emoji menu, and a Convert waiting on it, for minutes.)
+        val unknown = listed.filter { !it.legacy && it.hash.isBlank() && it.cid !in cidHash }.map { it.cid }.distinct()
+        if (unknown.isNotEmpty()) {
+            val gate = kotlinx.coroutines.sync.Semaphore(6)
+            kotlinx.coroutines.coroutineScope {
+                unknown.map { cid -> async { gate.withPermit { cid to runCatching { r.fetch(did, cid) }.getOrNull() } } }.awaitAll()
+            }.forEach { (cid, png) -> if (png != null) { fetched[cid] = png; cidHash[cid] = hashOf(png) } }
+        }
         val records = listed.map { rec ->
             if (rec.hash.isNotBlank() || rec.legacy) return@map rec
-            val h = cidHash[rec.cid] ?: runCatching { r.fetch(did, rec.cid) }.getOrNull()?.let { png ->
-                fetched[rec.cid] = png
-                hashOf(png).also { cidHash[rec.cid] = it }
-            } ?: return@map rec
+            val h = cidHash[rec.cid] ?: return@map rec
             worked += rec.rkey
             rec.copy(hash = h)
         }
+        // Old records this sync deletes (so they don't count as still there).
+        val gone = HashSet<String>()
         saveCidHashes(did, cidHash.filterKeys { cid -> listed.any { it.cid == cid } })
         val byHash = records.filter { it.hash.isNotBlank() }.groupBy { it.hash }
         val localByHash = LinkedHashMap<String, EmojiEntry>()
@@ -330,7 +371,7 @@ object EmojiCloud {
         for ((hash, recs) in byHash) {
             if (hash in localByHash) continue
             if (hash in before) {
-                recs.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
+                recs.forEach { if (runCatching { r.delete(did, it.rkey, it.legacy) }.isSuccess) gone += it.rkey }
                 up.remove(hash)
             } else {
                 // (Only Bluemoji ones: emoji from before Bluemoji show up
@@ -352,19 +393,27 @@ object EmojiCloud {
                 ?: recs.firstOrNull { !it.legacy }
                 ?: recs.firstOrNull { it.rkey == up[hash]?.rkey }
                 ?: recs.first()
-            recs.filter { it.rkey != keep.rkey && it.rkey !in worked }.forEach { runCatching { r.delete(did, it.rkey, it.legacy) } }
+            recs.filter { it.rkey != keep.rkey && it.rkey !in worked }.forEach {
+                if (runCatching { r.delete(did, it.rkey, it.legacy) }.isSuccess) gone += it.rkey
+            }
             if (hash in localByHash && up[hash]?.rkey != keep.rkey) up[hash] = keep.uploaded()
         }
-        // Here but with no Bluemoji record: uploaded as one.
+        // Here but with no Bluemoji record: uploaded as one. (Not one that
+        // still has its record from before Bluemoji: that's Convert's job,
+        // which counts them as it goes. Done here, a big library kept
+        // the sync busy for many minutes while Convert waited behind it.)
         val folders = store.state.index.folders
         for ((hash, entry) in localByHash) {
             if (byHash[hash]?.any { !it.legacy } == true && up[hash] != null) continue
+            if (byHash[hash]?.any { it.legacy && it.rkey !in gone } == true) continue
             val png = store.pngBytes(entry) ?: continue
             val folder = folders.firstOrNull { entry.id in it.emojiIds }?.name
             val (rkey, cid, alias) = runCatching { r.create(did, entry.name, png, hash, folder) }.getOrNull() ?: continue
             up[hash] = Uploaded(rkey, cid, moji = true, alias = alias)
         }
-        legacyFound = if (records.any { it.legacy }) did else legacyFound?.takeIf { it != did }
+        // (Only old records still there: ones this sync just deleted, as
+        // copies of a Bluemoji one, kept the Convert question coming back.)
+        legacyFound = if (records.any { it.legacy && it.rkey !in gone }) did else legacyFound?.takeIf { it != did }
         saveUploaded(did, up.filterKeys { it in localByHash })
         // (Only emoji that do have a record: one whose upload failed must not
         // later look like something another device deleted.)
@@ -524,21 +573,6 @@ object EmojiCloud {
         saveLastPacks(did, result)
     }
 
-    /** Puts [emojiKey] (one of [did]'s Bluemoji records) into the pack named
-     *  [folder], making the pack if there isn't one: an old emoji converted
-     *  keeps its folder. */
-    private suspend fun addToPack(r: Remote, did: String, folder: String, emojiKey: String) {
-        val now = com.mediaviewer.platform.nowIsoString()
-        val pack = packsFrom(did, r.records(did, MOJI_PACK), emptyList()).firstOrNull { it.name == folder }?.rkey ?: newTid().also { key ->
-            r.putRecord(did, MOJI_PACK, key, mapOf("\$type" to MOJI_PACK, "name" to folder, "createdAt" to now))
-        }
-        r.putRecord(did, MOJI_PACK_ITEM, newTid(), mapOf(
-            "\$type" to MOJI_PACK_ITEM,
-            "subject" to "at://$did/$MOJI_COLLECTION/$emojiKey",
-            "pack" to "at://$did/$MOJI_PACK/$pack", "createdAt" to now
-        ))
-    }
-
     /** [entry]'s record on [did]'s PDS, uploaded now if it isn't yet. */
     private suspend fun ensureUploaded(store: EmojiStore, did: String, entry: EmojiEntry): Uploaded? {
         val hash = hashFor(store, entry) ?: return null
@@ -561,69 +595,200 @@ object EmojiCloud {
     var convertProgress by androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null)
         private set
 
+    /** How a [convertToMoji] went: [converted] of [total] old emoji;
+     *  [waitMinutes] > 0 when the PDS's hourly write limit stopped it. */
+    data class Converted(val converted: Int, val total: Int, val waitMinutes: Int = 0)
+
     /**
      * "Convert legacy Stellar emoji to Moji.blue" (Settings, and the emoji
      * menu's question): every old Stellar emoji record of [did]'s becomes a
-     * Bluemoji record (same picture, same name), and the old record is
-     * deleted. Four at a time, with the picture taken from this device when
-     * it has it, and [convertProgress] counting up. How many were converted.
+     * Bluemoji record (same picture, same name, same folder), and the old
+     * record is deleted, with [convertProgress] counting up.
+     *
+     * In batches of [BATCH]: the pictures are read and uploaded side by side,
+     * then each one's new record, its folder entry and the old record's
+     * deletion are saved together in one write, so an emoji is never left
+     * half-converted and a library of hundreds takes a few dozen writes, not
+     * thousands. (One by one, with a lookup per name and a list of every
+     * folder per emoji, a big library took well over an hour and ran into
+     * the PDS's write limit, failing quietly.)
      */
-    suspend fun convertToMoji(store: EmojiStore, did: String): Int {
-        // (Shown as "starting" while a sync still holds the library.)
+    suspend fun convertToMoji(store: EmojiStore, did: String): Converted {
+        if (convertProgress != null) return Converted(0, 0)
         convertProgress = 0 to 0
-        return try { convertLocked(store, did) } finally { convertProgress = null }
+        return try {
+            // (Counted before waiting for a sync that may still be running,
+            // so the counter shows straight away.)
+            runCatching { remote?.list(did) }.getOrNull()?.count { it.legacy }?.let { convertProgress = 0 to it }
+            mutex.withLock { convertLocked(store, did) }
+        } finally {
+            convertProgress = null
+        }
     }
 
-    private suspend fun convertLocked(store: EmojiStore, did: String): Int = mutex.withLock {
-        val r = remote ?: return@withLock 0
-        run {
-            val records = r.list(did)
-            val legacy = records.filter { it.legacy }.sortedBy { it.rkey }
-            convertProgress = 0 to legacy.size
-            val mojiHashes = records.filter { !it.legacy && it.hash.isNotBlank() }.map { it.hash }.toHashSet()
-            val localByHash = HashMap<String, EmojiEntry>()
-            for (e in store.state.index.emojis) hashFor(store, e)?.let { h -> if (h !in localByHash) localByHash[h] = e }
-            val up = uploaded(did)
-            val lock = Mutex()
-            // (One pack per folder name, even with four converting at once.)
-            val packLock = Mutex()
-            val gate = kotlinx.coroutines.sync.Semaphore(4)
-            var done = 0
-            kotlinx.coroutines.coroutineScope {
-                // (Emoji that would share a name go one after another, so
-                // two never claim the same record key at once.)
-                legacy.groupBy { aliasOf(it.name) }.values.forEach { group ->
-                    launch { for (rec in group) {
-                        gate.acquire()
-                        try {
-                            val png = (rec.hash.takeIf { it.isNotBlank() }?.let { localByHash[it] }?.let { store.pngBytes(it) })
-                                ?: runCatching { r.fetch(did, rec.cid) }.getOrNull() ?: continue
-                            val hash = rec.hash.ifBlank { hashOf(png) }
-                            val have = lock.withLock { hash in mojiHashes }
-                            if (!have) {
-                                val (rkey, cid, alias) = runCatching { r.create(did, rec.name, png, hash, rec.folder) }.getOrNull() ?: continue
-                                lock.withLock { mojiHashes += hash; up[hash] = Uploaded(rkey, cid, moji = true, alias = alias) }
-                                // (Its folder comes along, as a Bluemoji pack.)
-                                rec.folder?.takeIf { it.isNotBlank() }?.let { f -> packLock.withLock { runCatching { addToPack(r, did, f, rkey) } } }
-                            }
-                            // (The old record goes only once its Bluemoji copy is saved.)
-                            if (runCatching { r.delete(did, rec.rkey, legacy = true) }.isSuccess) lock.withLock {
-                                done++
-                                convertProgress = done to legacy.size
-                            }
-                        } finally {
-                            gate.release()
-                        }
-                    } }
+    private const val BATCH = 25
+
+    /** Thrown inside [convertLocked] to stop for the PDS's write limit. */
+    private class StopForLimit(val waitMillis: Long) : Exception()
+
+    private suspend fun convertLocked(store: EmojiStore, did: String): Converted {
+        val r = remote ?: return Converted(0, 0)
+        val records = r.list(did)
+        val legacy = records.filter { it.legacy }.sortedBy { it.rkey }
+        val total = legacy.size
+        convertProgress = 0 to total
+        if (total == 0) { legacyFound = null; return Converted(0, 0) }
+
+        // Bluemoji records already there, by picture (Colibri's and
+        // Moji.blue's carry no hash: theirs is the one the sync worked out).
+        val cidHash = cidHashes(did)
+        val keyOfHash = HashMap<String, String>()
+        val taken = HashSet<String>()
+        for (rec in records) if (!rec.legacy) {
+            taken += rec.rkey
+            val h = rec.hash.ifBlank { cidHash[rec.cid].orEmpty() }
+            if (h.isNotBlank() && h !in keyOfHash) keyOfHash[h] = rec.rkey
+        }
+        val localByHash = HashMap<String, EmojiEntry>()
+        for (e in store.state.index.emojis) hashFor(store, e)?.let { h -> if (h !in localByHash) localByHash[h] = e }
+        val packKey = HashMap<String, String>()
+        runCatching { packsFrom(did, r.records(did, MOJI_PACK), emptyList()) }.getOrNull()
+            ?.forEach { if (it.name !in packKey) packKey[it.name] = it.rkey }
+        val up = uploaded(did)
+        var done = 0
+
+        fun delete(collection: String, rkey: String) =
+            mapOf<String, Any>("\$type" to "com.atproto.repo.applyWrites#delete", "collection" to collection, "rkey" to rkey)
+        fun create(collection: String, rkey: String, value: Map<String, Any>) =
+            mapOf("\$type" to "com.atproto.repo.applyWrites#create", "collection" to collection, "rkey" to rkey, "value" to value)
+
+        // One commit; a short wait for the write limit is sat out, a long one
+        // stops the conversion (what's done stays done). False if it failed.
+        suspend fun commit(writes: List<Map<String, Any>>): Boolean {
+            if (writes.isEmpty()) return true
+            repeat(3) { attempt ->
+                try { r.applyWrites(did, writes); return true } catch (e: RateLimited) {
+                    if (e.waitMillis > 90_000L) throw StopForLimit(e.waitMillis)
+                    kotlinx.coroutines.delay(e.waitMillis.coerceAtLeast(2_000L))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (attempt == 2) return false
+                    kotlinx.coroutines.delay(1_500L)
                 }
             }
-            saveUploaded(did, up)
-            if (done == legacy.size) legacyFound = null
-            com.mediaviewer.platform.synchronizedCompat(others) { others.remove(did) }
-            // (Brings the converted ones into this device's menu.)
-            requestSync(store, did, force = true)
-            done
+            return false
         }
+
+        // A converted emoji: its writes, and what to remember once saved.
+        class Job(val writes: List<Map<String, Any>>, val hash: String, val made: Uploaded?)
+
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        var waitMillis = 0L
+        try {
+            // 1. Already Bluemoji (the same picture has a record): the old
+            // record only has to go.
+            val (copies, rest) = legacy.partition { it.hash.isNotBlank() && it.hash in keyOfHash }
+            for (chunk in copies.chunked(100)) {
+                if (commit(chunk.map { delete(COLLECTION, it.rkey) })) { done += chunk.size; convertProgress = done to total }
+            }
+            // 2. The rest, a batch at a time.
+            for (chunk in rest.chunked(BATCH)) {
+                // Each picture: from this device when it has it, otherwise
+                // from the PDS.
+                val pictures = kotlinx.coroutines.coroutineScope {
+                    chunk.map { rec -> async { gate.withPermit {
+                        rec.hash.takeIf { it.isNotBlank() }?.let { localByHash[it] }?.let { store.pngBytes(it) }
+                            ?: runCatching { r.fetch(did, rec.cid) }.getOrNull()
+                    } } }.awaitAll()
+                }
+                // Each new one's record key: its alias, or "_2", "_3"… when a
+                // different picture has it. (Worked out here from the list
+                // already read, not asked of the PDS name by name.)
+                val alias = arrayOfNulls<String>(chunk.size)
+                val hashes = Array(chunk.size) { i -> pictures[i]?.let { chunk[i].hash.ifBlank { hashOf(it) } }.orEmpty() }
+                for (i in chunk.indices) {
+                    if (pictures[i] == null || hashes[i] in keyOfHash) continue
+                    val base = aliasOf(chunk[i].name)
+                    var a = base
+                    var n = 1
+                    while (mojiKey(a) in taken) a = "${base}_${++n}"
+                    taken += mojiKey(a)
+                    keyOfHash[hashes[i]] = mojiKey(a)
+                    alias[i] = a
+                }
+                val blobs = kotlinx.coroutines.coroutineScope {
+                    chunk.indices.map { i -> async { gate.withPermit {
+                        val png = pictures[i] ?: return@withPermit null
+                        if (alias[i] == null) return@withPermit null
+                        try { r.uploadBlob(did, png) } catch (e: RateLimited) {
+                            if (e.waitMillis > 90_000L) throw StopForLimit(e.waitMillis)
+                            kotlinx.coroutines.delay(e.waitMillis.coerceAtLeast(2_000L))
+                            runCatching { r.uploadBlob(did, png) }.getOrNull()
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException || e is StopForLimit) throw e
+                            null
+                        }
+                    } } }.awaitAll()
+                }
+                // Folders (packs) first made in this batch: pack key → its write.
+                val packsMade = LinkedHashMap<String, Map<String, Any>>()
+                val jobs = chunk.indices.mapNotNull { i ->
+                    val rec = chunk[i]
+                    if (pictures[i] == null) return@mapNotNull null
+                    val a = alias[i] ?: return@mapNotNull Job(listOf(delete(COLLECTION, rec.rkey)), hashes[i], null)
+                    val blob = blobs[i] ?: return@mapNotNull null
+                    val key = mojiKey(a)
+                    val writes = ArrayList<Map<String, Any>>()
+                    writes += create(MOJI_COLLECTION, key, mojiRecord(rec.name, a, blob, hashes[i], rec.folder))
+                    // (Its folder comes along, as a Bluemoji pack.)
+                    rec.folder?.takeIf { it.isNotBlank() }?.let { f ->
+                        val pack = packKey[f] ?: newTid().also { k ->
+                            packKey[f] = k
+                            packsMade[k] = create(MOJI_PACK, k, mapOf("\$type" to MOJI_PACK, "name" to f, "createdAt" to com.mediaviewer.platform.nowIsoString()))
+                        }
+                        writes += create(MOJI_PACK_ITEM, newTid(), mapOf(
+                            "\$type" to MOJI_PACK_ITEM,
+                            "subject" to "at://$did/$MOJI_COLLECTION/$key",
+                            "pack" to "at://$did/$MOJI_PACK/$pack", "createdAt" to com.mediaviewer.platform.nowIsoString()
+                        ))
+                    }
+                    // (The old record goes in the same write as its copy.)
+                    writes += delete(COLLECTION, rec.rkey)
+                    Job(writes, hashes[i], Uploaded(key, blob.ref.link, moji = true, alias = a))
+                }
+                fun saved(js: List<Job>) {
+                    js.forEach { j -> j.made?.let { up[j.hash] = it } }
+                    done += js.size
+                    convertProgress = done to total
+                }
+                if (commit(packsMade.values.toList() + jobs.flatMap { it.writes })) saved(jobs)
+                else {
+                    // One bad record fails the whole batch: each on its own,
+                    // so only that one is left for next time. (A folder new
+                    // in this batch is made along with its first emoji saved.)
+                    for (j in jobs) {
+                        val packs = j.writes.mapNotNull { w ->
+                            val pack = ((w["value"] as? Map<*, *>)?.get("pack") as? String)?.substringAfterLast('/')
+                            pack?.let { packsMade[it] }
+                        }.distinct()
+                        if (commit(packs + j.writes)) {
+                            saved(listOf(j))
+                            packs.forEach { w -> packsMade.remove(w["rkey"] as String) }
+                        }
+                    }
+                    // (A folder none of them got into wasn't made after all.)
+                    packKey.entries.removeAll { it.value in packsMade }
+                }
+            }
+        } catch (e: StopForLimit) {
+            waitMillis = e.waitMillis
+        }
+        saveUploaded(did, up)
+        if (done == total) legacyFound = null
+        com.mediaviewer.platform.synchronizedCompat(others) { others.remove(did) }
+        // (Brings the converted ones into this device's menu.)
+        requestSync(store, did, force = true)
+        return Converted(done, total, if (waitMillis > 0) ((waitMillis + 59_999) / 60_000).toInt() else 0)
     }
 
     /** A message ready to send: [text] with [facets]; [fallback] is the
@@ -818,8 +983,11 @@ object EmojiCloud {
      *  reads again). Empty when they have none or it can't be read. */
     /** [did]'s library (remembered this session; [fresh] reads it again).
      *  Null when it couldn't be read. */
-    suspend fun libraryOf(did: String, fresh: Boolean = false): List<RemoteEmoji>? {
-        if (!fresh) com.mediaviewer.platform.synchronizedCompat(others) { others[did] }?.let { return it }
+    suspend fun libraryOf(did: String, fresh: Boolean = false): List<RemoteEmoji>? = kotlinx.coroutines.coroutineScope {
+        if (!fresh) cachedLibraryOf(did)?.let { return@coroutineScope it }
+        // (Their packs are asked for alongside the emoji, not after, so a
+        // message's emoji show up sooner.)
+        val packsRead = async { runCatching { readPacks(did) }.getOrNull() }
         // Straight from their PDS; if that fails or finds nothing, the same
         // records read through your own signed-in server (which reaches
         // every PDS) — the route profile styles fall back to as well.
@@ -829,11 +997,11 @@ object EmojiCloud {
         val list = direct?.takeIf { it.isNotEmpty() }
             ?: runCatching { remote?.list(did)?.filter { !it.legacy } }.getOrNull()?.takeIf { it.isNotEmpty() || direct == null }
             ?: direct
-            ?: return com.mediaviewer.platform.synchronizedCompat(others) { others[did] }
+            ?: return@coroutineScope cachedLibraryOf(did).also { packsRead.cancel() }
         // Their folders: their Bluemoji packs (as Moji.blue and Colibri show
         // them). Only an owner without any packs yet falls back to the
         // folder Stellar used to write into each emoji's record.
-        val packs = runCatching { readPacks(did) }.getOrNull()
+        val packs = packsRead.await()
         val withFolders = if (packs.isNullOrEmpty()) list else list.map { e ->
             val names = packs.filter { e.rkey in it.second }.map { it.first }
             e.copy(folder = names.firstOrNull(), folders = names)
@@ -843,8 +1011,12 @@ object EmojiCloud {
         // (emoji and folders), not the reverse of it.
         val ordered = withFolders.sortedBy { it.rkey }
         com.mediaviewer.platform.synchronizedCompat(others) { others[did] = ordered }
-        return ordered
+        ordered
     }
+
+    /** [did]'s library if it was already read this session (no waiting). */
+    fun cachedLibraryOf(did: String): List<RemoteEmoji>? =
+        com.mediaviewer.platform.synchronizedCompat(others) { others[did] }
 
     private suspend fun readPublic(did: String): List<RemoteEmoji> {
         val pds = com.mediaviewer.worker.BlueskyBlobResolver.pdsEndpoint(did)

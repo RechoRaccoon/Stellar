@@ -121,7 +121,13 @@ fun CommentsSheet(
      *  over the comments. */
     onOpenMedia: ((List<com.mediaviewer.model.CommentMedia>, Int) -> Unit)? = null,
     /** The signed-in user's picture, for the emoji menu's accounts row. */
-    selfAvatarUrl: String? = null
+    selfAvatarUrl: String? = null,
+    /** The GIF picker (Colibri's, as Communities uses); null hides GIFs. */
+    gifs: com.mediaviewer.viewmodel.CommunitiesController? = null,
+    /** A comment with a GIF: its words, the GIF, and the comment it replies to. */
+    onPostGif: (String, com.mediaviewer.repository.ColibriGif, CommentItem?) -> Unit = { _, _, _ -> },
+    /** The GIF picker's favorites need Colibri's permission: sign in again. */
+    onGifSignIn: () -> Unit = {}
 ) {
     // Comment media waits a moment after switching to another post (see
     // LocalCommentMediaReady), so a swipe stays smooth.
@@ -173,6 +179,9 @@ fun CommentsSheet(
     // video / GIF (the same rule as Bluesky posts).
     val platformContext = LocalContext.current
     var attached by remember(currentItem?.id) { mutableStateOf(listOf<PlatformUri>()) }
+    // Or a GIF from the GIF picker, attached the same way (Bluesky takes one
+    // or the other on a post, so each replaces the other).
+    var attachedGif by remember(currentItem?.id) { mutableStateOf<com.mediaviewer.repository.ColibriGif?>(null) }
     // Content warnings on the attached media (the same menu as posting).
     var adultLabel by remember(currentItem?.id) { mutableStateOf<AdultContentLabel?>(null) }
     var graphicMedia by remember(currentItem?.id) { mutableStateOf(false) }
@@ -186,6 +195,7 @@ fun CommentsSheet(
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val motion = uris.firstOrNull { isMotion(it) }
+        attachedGif = null
         attached = when {
             motion != null -> listOf(motion)
             attached.any { isMotion(it) } -> uris.take(4)
@@ -232,6 +242,9 @@ fun CommentsSheet(
     val commentFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // The GIF picker, in the same place as the emoji menu (riding on the
+    // keyboard while its search is typed in).
+    var gifPanelOpen by remember { mutableStateOf(false) }
     fun toggleEmojiPanel() {
         if (emojiPanelOpen) {
             emojiPanelOpen = false
@@ -240,6 +253,16 @@ fun CommentsSheet(
             keyboardController?.show()
         } else {
             emojiPanelOpen = true
+            gifPanelOpen = false
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
+    fun toggleGifPanel() {
+        if (gifPanelOpen) gifPanelOpen = false
+        else {
+            gifPanelOpen = true
+            emojiPanelOpen = false; emojiTabEditing = false
             focusManager.clearFocus()
             keyboardController?.hide()
         }
@@ -523,7 +546,7 @@ fun CommentsSheet(
                         // it sits directly on the menu, as in DMs. (The
                         // insets plus the column's own padding were the gap
                         // under the row.)
-                        .then(if (emojiPanelOpen) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
+                        .then(if (emojiPanelOpen || gifPanelOpen) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
                         .padding(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     replyTarget?.let { target ->
@@ -542,6 +565,11 @@ fun CommentsSheet(
                                     replyTarget = null
                                 }
                             )
+                        }
+                    }
+                    attachedGif?.let { gif ->
+                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp)) {
+                            AttachedGifThumb(gif) { attachedGif = null }
                         }
                     }
                     if (attached.isNotEmpty()) {
@@ -570,62 +598,32 @@ fun CommentsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val fieldShape = RoundedCornerShape(24.dp)
                         // While a comment with media is uploading, the box shows
                         // its progress and can't take another comment.
                         val sending = com.mediaviewer.util.CommentSend.sending
-                        val canSend = (commentText.isNotBlank() || attached.isNotEmpty()) && !sending
+                        val canSend = (commentText.isNotBlank() || attached.isNotEmpty() || attachedGif != null) && !sending
                         fun send() {
-                            if (canSend) {
+                            val gif = attachedGif
+                            if (canSend && gif != null) {
+                                onPostGif(commentText.trim(), gif, replyTarget)
+                                commentText = ""; replyTarget = null; attachedGif = null
+                            } else if (canSend) {
                                 val labels = if (attached.isEmpty()) emptyList()
                                     else listOfNotNull(adultLabel?.value, if (graphicMedia) GRAPHIC_MEDIA_LABEL else null)
                                 onPostComment(commentText.trim(), replyTarget, attached, labels)
                                 commentText = ""; replyTarget = null; attached = emptyList()
                             }
                         }
-                        if (appMode == AppMode.BLUESKY) {
-                            val mediaModifier = Modifier.size(46.dp).clickable(enabled = !sending) {
-                                tap()
-                                mediaPicker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                            }
-                            @Composable
-                            fun MediaContent() {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Image, contentDescription = "Add media", tint = Color.White, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            if (liquidGlass) {
-                                LiquidGlassSurface(mediaModifier, shape = CircleShape, tint = dominantColor, backdrop = backdrop) { MediaContent() }
-                            } else {
-                                Box(mediaModifier.clip(CircleShape).background(Color.White.copy(0.14f))) { MediaContent() }
-                            }
-                        }
-                        if (appMode == AppMode.BLUESKY) {
-                            // Custom emoji, as in DMs: the same star
-                            // button, right after the media button.
-                            val emojiModifier = Modifier.size(46.dp).clickable { tap(); toggleEmojiPanel() }
-                            @Composable
-                            fun EmojiContent() {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Star, contentDescription = "Emoji", tint = Color.White, modifier = Modifier.size(20.dp))
-                                }
-                            }
-                            if (liquidGlass) {
-                                LiquidGlassSurface(emojiModifier, shape = CircleShape, tint = dominantColor, backdrop = backdrop) { EmojiContent() }
-                            } else {
-                                Box(emojiModifier.clip(CircleShape).background(Color.White.copy(0.14f))) { EmojiContent() }
-                            }
-                        }
                         @Composable
                         fun FieldContent() {
                             if (sending) {
-                                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                                     Text(
                                         com.mediaviewer.util.VideoUpload.label.ifBlank { "Uploading…" },
                                         color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, maxLines = 1
                                     )
                                 }
-                            } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                            } else Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
                                 // @mention autocomplete, as in the composer: the rest
                                 // of the likely handle shows dimmed after the caret;
                                 // Tab, a swipe right across the box, or the Send
@@ -692,6 +690,7 @@ fun CommentsSheet(
                                             // closes the menu (the keyboard
                                             // takes its place again).
                                             if (it.isFocused && emojiPanelOpen) { emojiPanelOpen = false; emojiTabEditing = false }
+                                            if (it.isFocused) gifPanelOpen = false
                                         }
                                         .onPreviewKeyEvent { e ->
                                             e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Tab && ghost != null && acceptGhost()
@@ -743,30 +742,27 @@ fun CommentsSheet(
                                 }
                             }
                         }
-                        if (liquidGlass) {
-                            LiquidGlassSurface(Modifier.weight(1f).height(46.dp).keyboardRegion(0.dp), shape = fieldShape, tint = dominantColor, backdrop = backdrop) { FieldContent() }
-                        } else {
-                            Box(Modifier.weight(1f).height(46.dp).keyboardRegion(0.dp).clip(fieldShape).background(Color.White.copy(0.08f))) { FieldContent() }
-                        }
-                        val sendModifier = Modifier.size(46.dp).clickable(enabled = canSend) { tap(); send() }
-                        @Composable
-                        fun SendContent() {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Send, contentDescription = "Send",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        if (liquidGlass) {
-                            LiquidGlassSurface(sendModifier, shape = CircleShape, tint = dominantColor, backdrop = backdrop) { SendContent() }
-                        } else {
-                            Box(sendModifier.clip(CircleShape).background(Color.White.copy(0.14f))) { SendContent() }
-                        }
+                        // The shared message box: media on the left, emoji,
+                        // GIFs and Send on the right (Bluesky only; e621's
+                        // comments are words).
+                        val bluesky = appMode == AppMode.BLUESKY
+                        MessageInputBox(
+                            liquidGlass = liquidGlass, tint = dominantColor, backdrop = backdrop,
+                            canSend = canSend, sending = false, onSend = { send() },
+                            modifier = Modifier.weight(1f).keyboardRegion(0.dp),
+                            onMedia = if (!bluesky) null else ({
+                                mediaPicker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            }),
+                            mediaEnabled = !sending,
+                            onEmoji = if (!bluesky) null else ({ toggleEmojiPanel() }),
+                            onGif = if (!bluesky || gifs == null) null else ({ toggleGifPanel() }),
+                            gifEnabled = !sending,
+                            singleLine = true
+                        ) { FieldContent() }
                     }
                     // Back closes the menu first, not the sheet.
                     if (emojiPanelOpen) BackHandler { emojiPanelOpen = false; emojiTabEditing = false }
+                    if (gifPanelOpen) BackHandler { gifPanelOpen = false }
                 }
                 // The emoji menu, under the input row but outside its padded
                 // column, so it runs edge to edge like the posting page's
@@ -795,6 +791,26 @@ fun CommentsSheet(
                             showAccounts = true, selfDid = selfDidForEmoji, selfAvatarUrl = selfAvatarUrl,
                             modifier = Modifier.fillMaxWidth()
                                 .padding(bottom = if (emojiTabEditing) commentImeDp else 0.dp)
+                        )
+                    }
+                    // The GIF picker, in the same place (above the keyboard
+                    // while its search is being typed in).
+                    if (gifPanelOpen && gifs != null) {
+                        CommunityGifPanel(
+                            gifs, height = if (commentImeBottomPx > 0) 280.dp else emojiPanelHeight.coerceAtMost(340.dp),
+                            tint = dominantColor, floating = false,
+                            // The GIF goes in the box like a picture, ready
+                            // for words to go with it before Send.
+                            onPick = { gif ->
+                                gifPanelOpen = false
+                                attachedGif = gif
+                                attached = emptyList()
+                                runCatching { commentFocus.requestFocus() }
+                                keyboardController?.show()
+                            },
+                            onSignInAgain = onGifSignIn,
+                            modifier = Modifier.padding(bottom = commentImeDp),
+                            liquidGlass = liquidGlass
                         )
                     }
                     // (The first time the emoji menu opens: custom emoji are public.)
@@ -892,10 +908,29 @@ fun CommentsSheet(
 }
 }
 
+/** A GIF from the GIF picker attached to the comment being written: the
+ *  same tile and X as a picture, playing. */
+@Composable
+private fun AttachedGifThumb(gif: com.mediaviewer.repository.ColibriGif, onRemove: () -> Unit) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(10.dp)
+    val aspect = (if (gif.width > 0 && gif.height > 0) gif.width.toFloat() / gif.height else 1f).coerceIn(0.6f, 2f)
+    Box(Modifier.height(58.dp).width(58.dp * aspect).clip(shape).background(Color.White.copy(alpha = 0.10f))) {
+        ColibriGifImage(listOf(gif.previewUrl, gif.url), gif.title.ifBlank { null }, Modifier.fillMaxSize())
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.6f)).clickable { tap(); onRemove() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(12.dp))
+        }
+    }
+}
+
 /** A picture / video attached to the comment being written, with an X to
  *  take it off. */
 @Composable
-private fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRemove: () -> Unit) {
+internal fun AttachedThumb(uri: PlatformUri, motion: Boolean, tint: Color, onRemove: () -> Unit) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(10.dp)
     Box(Modifier.size(58.dp).clip(shape).background(Color.White.copy(alpha = 0.10f))) {

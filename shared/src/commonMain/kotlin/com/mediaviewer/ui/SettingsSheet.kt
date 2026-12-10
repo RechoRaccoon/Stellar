@@ -1382,12 +1382,7 @@ private fun AtProtocolPageContent(
         // network), the people followed first. A Streamplace streamer's own
         // Go Live link would be the same stream twice: only its Streamplace
         // card shows.
-        val combinedLive: List<LiveCardSource> = remember(liveFriends, blueskyLiveNow) {
-            val onStreamplace = liveFriends.map { it.authorDid }.toSet()
-            val all = liveFriends.map { LiveCardSource.Streamplace(it) to it.followed } +
-                blueskyLiveNow.filter { it.author.did !in onStreamplace }.map { LiveCardSource.BlueskyLive(it) to it.followed }
-            all.sortedByDescending { it.second }.map { it.first }
-        }
+        val combinedLive: List<LiveCardSource> = remember(liveFriends, blueskyLiveNow) { combineLiveSources(liveFriends, blueskyLiveNow) }
         // (Only someone followed being live moves the row to the front.)
         val hasCurrentLive = liveFriends.any { it.followed } || blueskyLiveNow.any { it.followed }
         val reviewsRecency = friendsReviews.firstOrNull { it.author.did != selfDid }?.review?.createdAt ?: ""
@@ -1582,16 +1577,25 @@ private fun AtProtocolPageContent(
 
     // ── Landscape: the side list ──
     @Composable
-    fun SidebarFeeds() {
+    fun SidebarFeeds() = BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The Launchpad above is laid out at HUB_SIDEBAR_NORMAL_WIDTH and drawn
+        // smaller to fit (fitMinWidth), so its 6dp edge and 12dp corners shrink
+        // with it. The feeds use the same, shrunk the same way, so their edges
+        // line up with the buttons' and their corners match.
+        val lpScale = (maxWidth / HUB_SIDEBAR_NORMAL_WIDTH).coerceAtMost(1f)
+        val edge = 6.dp * lpScale
+        val corner = 12.dp * lpScale
+        val rim = 1.2.dp * lpScale
+        Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically) {
             HorizontalDivider(modifier = Modifier.weight(1f), color = dominantColor.copy(alpha = 0.6f))
             Text("Feeds", color = hubDividerLabel(dominantColor), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 10.dp))
             HorizontalDivider(modifier = Modifier.weight(1f), color = dominantColor.copy(alpha = 0.6f))
         }
         Spacer(Modifier.height(6.dp))
-        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             // Press and hold a feed to drag it to a new place (as the row of
             // feed chips does in portrait).
             // Dragged onto the Remove / Pin bubbles above the bottom bar, it's
@@ -1624,12 +1628,14 @@ private fun AtProtocolPageContent(
                     }
                 }
             ) { feed ->
-                Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                     // The Hub's own feed chip (the size the feeds are
                     // everywhere else), a whole row wide.
                     FeedChip(
                         feed.displayName, feed.avatarUrl, isSelected = feed.uri == highlightedFeedUri && !authorChipSelected,
-                        liquidGlass = liquidGlass, dominantColor = dominantColor, modifier = Modifier.fillMaxWidth()
+                        liquidGlass = liquidGlass, dominantColor = dominantColor, modifier = Modifier.fillMaxWidth(),
+                        // (Clear of the pin button drawn over the chip's right end.)
+                        nameFills = true, endSpace = 22.dp, corner = corner, launchpadRim = rim
                     ) { onSelectFeed(feed.uri) }
                     // Pin / unpin, at the far right.
                     val pinned = feed.pinned
@@ -1653,17 +1659,18 @@ private fun AtProtocolPageContent(
             // them — same shape, width and spacing. (It was a SideListButton:
             // the nav lists' shape, wider and taller than the feeds.)
             val supporter = com.mediaviewer.util.Supporter.active
-            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 FeedChip(
                     "Create Feed", avatarUrl = null, isSelected = false,
                     liquidGlass = liquidGlass, dominantColor = dominantColor,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(), corner = corner, launchpadRim = rim,
                     icon = Icons.Default.Add, locked = !supporter
                 ) {
                     if (supporter) LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                     else com.mediaviewer.util.Supporter.openPage()
                 }
             }
+        }
         }
     }
     Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -2237,6 +2244,32 @@ internal sealed class LiveCardSource {
     data class BlueskyLive(val stream: com.mediaviewer.model.BlueskyLiveNowStream) : LiveCardSource()
 }
 
+/** Everyone live (Streamplace, and Go Live links anywhere on the network),
+ *  the people followed first. A Streamplace streamer's own Go Live link
+ *  would be the same stream twice: only its Streamplace card shows. (The
+ *  Hub's Livestreams row and Search's Livestreams tab both list this.) */
+internal fun combineLiveSources(
+    liveFriends: List<com.mediaviewer.model.StreamplaceLiveStream>,
+    blueskyLiveNow: List<com.mediaviewer.model.BlueskyLiveNowStream>
+): List<LiveCardSource> {
+    val onStreamplace = liveFriends.map { it.authorDid }.toSet()
+    val all = liveFriends.map { LiveCardSource.Streamplace(it) to it.followed } +
+        blueskyLiveNow.filter { it.author.did !in onStreamplace }.map { LiveCardSource.BlueskyLive(it) to it.followed }
+    return all.sortedByDescending { it.second }.map { it.first }
+}
+
+/** What a search on Search's Livestreams tab matches: the stream's title,
+ *  the streamer's name and handle, and where it's streamed. */
+internal fun LiveCardSource.matches(query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    val words = when (this) {
+        is LiveCardSource.Streamplace -> listOf(stream.title, stream.authorDisplayName.orEmpty(), stream.authorHandle, "Streamplace")
+        is LiveCardSource.BlueskyLive -> listOf(stream.title, stream.author.displayName, stream.author.handle, stream.platform.name)
+    }
+    return words.any { it.contains(q, ignoreCase = true) }
+}
+
 /** How wide a livestream card is in a row: the horizontal video card's
  *  shape (16:9 picture, the words under it), a little wider than the
  *  200.dp "Horizontal" feed tiles so a title has room. */
@@ -2307,7 +2340,9 @@ internal fun LiveCard(
     source: LiveCardSource, liquidGlass: Boolean,
     @Suppress("UNUSED_PARAMETER") onOpenLivePlayer: (String, String, String) -> Unit,
     onOpenProfile: (com.mediaviewer.model.AuthorInfo) -> Unit,
-    width: Dp = LIVE_CARD_WIDTH
+    // (Dp.Unspecified: as wide as its slot, for Search's Livestreams tab.)
+    width: Dp = LIVE_CARD_WIDTH,
+    modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
     val tap = rememberHapticTap()
@@ -2345,7 +2380,7 @@ internal fun LiveCard(
     // Same bubble as the Mutuals row: the streamer's own picture tint.
     val bubbleTint = if (accountAvatarUrl != null) rememberDominantColor(accountAvatarUrl) else tint
     val thumbShape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(width).clip(thumbShape).clickable { tap(); onClick() }) {
+    Column(modifier.liveCardWidth(width).clip(thumbShape).clickable { tap(); onClick() }) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(thumbShape)
                 .background(tint.copy(0.18f))
@@ -2389,6 +2424,9 @@ internal fun LiveCard(
     }
 }
 
+private fun Modifier.liveCardWidth(width: Dp): Modifier =
+    if (width == Dp.Unspecified) this.fillMaxWidth() else this.width(width)
+
 private val LIVE_TITLE_SIZE = 13.sp
 private val LIVE_TITLE_LINE = 16.sp
 private val LIVE_NAME_LINE = 12.sp
@@ -2397,13 +2435,13 @@ private val LIVE_NAME_LINE = 12.sp
  *  lines and name line, at exactly their sizes and places (the text
  *  lines' bars sit inside boxes as tall as those lines). */
 @Composable
-internal fun LiveCardPlaceholder(width: Dp = LIVE_CARD_WIDTH) {
+internal fun LiveCardPlaceholder(width: Dp = LIVE_CARD_WIDTH, modifier: Modifier = Modifier) {
     val thumbShape = RoundedCornerShape(12.dp)
     val bar = RoundedCornerShape(3.dp)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val titleLine = with(density) { LIVE_TITLE_LINE.toDp() }
     val nameLine = with(density) { LIVE_NAME_LINE.toDp() }
-    Column(Modifier.width(width)) {
+    Column(modifier.liveCardWidth(width)) {
         ShimmerBox(thumbShape, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ShimmerBox(AvatarShape, Modifier.size(32.dp))
@@ -3341,15 +3379,30 @@ fun AuthorChip(
 }
 
 @Composable
-fun FeedChip(name: String, avatarUrl: String?, isSelected: Boolean, liquidGlass: Boolean = false, dominantColor: Color = NeutralGlassTint, modifier: Modifier = Modifier, pinned: Boolean = false, icon: ImageVector? = null, locked: Boolean = false, onClick: (() -> Unit)?) {
+fun FeedChip(name: String, avatarUrl: String?, isSelected: Boolean, liquidGlass: Boolean = false, dominantColor: Color = NeutralGlassTint, modifier: Modifier = Modifier, pinned: Boolean = false, icon: ImageVector? = null, locked: Boolean = false,
+    /** A whole-row-wide chip (the Hub's side list): the name takes the rest
+     *  of the row, ending [endSpace] short of the edge (the pin button). */
+    nameFills: Boolean = false, endSpace: Dp = 0.dp,
+    /** The chip's corner radius (the side list matches its Launchpad's). */
+    corner: Dp = 20.dp,
+    /** Set: the Launchpad buttons' rim (their outline color, at this
+     *  thickness) in place of the chip's own fainter one (the side list). */
+    launchpadRim: Dp? = null, onClick: (() -> Unit)?) {
+    val ownRim = launchpadRim != null && liquidGlass && !gradientGlassHere()
+    val rimIntensity = LocalGlassRimIntensity.current
+    val rimVibrantSecondary = LocalGlassRimVibrantSecondary.current
     Row(
         modifier = modifier
             .then(
                 if (liquidGlass) Modifier.glassPanel(
                     true, tint = if (isSelected) dominantColor else dominantColor.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(20.dp)
-                )
-                else Modifier.clip(RoundedCornerShape(20.dp))
+                    shape = RoundedCornerShape(corner), rim = !ownRim
+                ).then(if (ownRim) Modifier.border(
+                    // (As LiquidGlassSurface draws the Launchpad's rim.)
+                    launchpadRim!!, glassRimBrush(dominantColor, rimIntensity, rimVibrantSecondary, edgeAlpha = 0.95f, midAlpha = 0.55f),
+                    RoundedCornerShape(corner)
+                ) else Modifier)
+                else Modifier.clip(RoundedCornerShape(corner))
                     .background(if (isSelected) Color.White.copy(0.15f) else Color.White.copy(0.06f))
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -3367,9 +3420,15 @@ fun FeedChip(name: String, avatarUrl: String?, isSelected: Boolean, liquidGlass:
             Icon(icon, contentDescription = null, tint = Color.White,
                 modifier = Modifier.size(16.dp).supporterShine(locked))
         }
+        // One line, cut short with "…" if long. In a whole-row chip the name
+        // is given the row's width outright rather than its own measured
+        // width: on the web a Japanese name measured before its font had
+        // loaded kept that too-narrow width and broke into a tall block.
         Text(name, color = if (isSelected || locked) Color.White else DimGray, fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.supporterShine(locked))
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = (if (nameFills) Modifier.weight(1f) else Modifier).supporterShine(locked))
+        if (endSpace > 0.dp) Spacer(Modifier.width(endSpace))
         // A pinned feed (Bluesky's pinned feeds): a small pin at its right.
         if (pinned) Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = Color.White.copy(alpha = if (isSelected) 0.9f else 0.6f), modifier = Modifier.size(12.dp))
     }

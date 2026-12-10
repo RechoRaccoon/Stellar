@@ -19,10 +19,22 @@ import kotlinx.serialization.json.put
 
 /**
  * The web version's settings file ("media_viewer_prefs"): one JSON file in
- * the browser's storage (WebFiles), every value with its type.
+ * the browser's storage (WebFiles), every value with its type. Long text
+ * values (History, profiles' posts, the Hub's caches) are kept in files of
+ * their own beside it: the settings file stays small, and a change writes
+ * only what changed instead of escaping every cache into one big JSON
+ * file again — which, on the page's one thread, was a hitch after every
+ * post looked at (History) and a slow read at every start.
  */
 internal object WebSettings : SettingsStore {
     private const val PATH = "${WebPaths.FILES}/media_viewer_prefs.json"
+    private const val BIG_DIR = "${WebPaths.FILES}/media_viewer_prefs"
+    /** Text longer than this goes in a file of its own. */
+    private const val BIG = 8 * 1024
+    /** What each long value's file holds now (by key), so only changed ones are written. */
+    private val written = HashMap<String, String>()
+
+    private fun bigPath(name: String) = "$BIG_DIR/" + name.map { if (it.isLetterOrDigit() || it == '_' || it == '-') it else '_' }.joinToString("") + ".txt"
     private val mutex = Mutex()
     private val state = MutableStateFlow<Map<PreferenceKey<*>, Any>>(emptyMap())
     private var loaded = false
@@ -91,6 +103,10 @@ internal object WebSettings : SettingsStore {
             runCatching {
                 when (t) {
                     "s" -> out[stringPreferencesKey(name)] = v.jsonPrimitive.content
+                    "sf" -> readLocalFile(bigPath(name))?.decodeToString()?.let {
+                        out[stringPreferencesKey(name)] = it
+                        written[name] = it
+                    }
                     "b" -> v.jsonPrimitive.booleanOrNull?.let { out[booleanPreferencesKey(name)] = it }
                     "i" -> out[intPreferencesKey(name)] = v.jsonPrimitive.content.toInt()
                     "l" -> out[longPreferencesKey(name)] = v.jsonPrimitive.content.toLong()
@@ -104,11 +120,25 @@ internal object WebSettings : SettingsStore {
     }
 
     private fun save(values: Map<PreferenceKey<*>, Any>) {
+        val big = HashSet<String>()
         val root = buildJsonObject {
             for ((k, v) in values) {
                 put(k.name, buildJsonObject {
                     when (k.type) {
-                        PreferenceType.STRING -> { put("t", "s"); put("v", v as String) }
+                        PreferenceType.STRING -> {
+                            val text = v as String
+                            if (text.length > BIG) {
+                                big += k.name
+                                val before = written[k.name]
+                                if (before !== text && before != text) {
+                                    writeLocalFile(bigPath(k.name), text.encodeToByteArray())
+                                    written[k.name] = text
+                                }
+                                put("t", "sf"); put("v", k.name)
+                            } else {
+                                put("t", "s"); put("v", text)
+                            }
+                        }
                         PreferenceType.BOOLEAN -> { put("t", "b"); put("v", v as Boolean) }
                         PreferenceType.INT -> { put("t", "i"); put("v", v as Int) }
                         PreferenceType.LONG -> { put("t", "l"); put("v", v as Long) }
@@ -120,6 +150,11 @@ internal object WebSettings : SettingsStore {
             }
         }
         writeLocalFile(PATH, root.toString().encodeToByteArray())
+        // (A value that's gone, or short again, no longer needs its file.)
+        for (name in written.keys.filter { it !in big }) {
+            written.remove(name)
+            com.mediaviewer.platform.deleteLocalFile(bigPath(name))
+        }
     }
 }
 

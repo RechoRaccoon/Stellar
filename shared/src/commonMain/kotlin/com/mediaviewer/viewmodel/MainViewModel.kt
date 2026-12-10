@@ -2164,7 +2164,7 @@ class MainViewModel(
     // renaming the Kotlin identifiers too, to keep this diff scoped to
     // what's user-visible; .label() below is what actually says "People".
     // ALL (the default): a little of every kind at once — see runSearch.
-    enum class SearchFilter { ALL, ACCOUNTS, POSTS, LIKED_TAGS, FEEDS, STARTER_PACKS, E621, WEB }
+    enum class SearchFilter { ALL, ACCOUNTS, POSTS, LIKED_TAGS, FEEDS, STARTER_PACKS, LIVESTREAMS, E621, WEB }
 
     data class SearchState(
         val query: String = "",
@@ -2308,6 +2308,9 @@ class MainViewModel(
                 // submitE621SearchFromOverlay instead, never through here.
                 SearchFilter.E621 -> {}
                 SearchFilter.WEB -> { _searchState.value = _searchState.value.copy(loading = false) }
+                // Livestreams: the Hub's list of who's live, narrowed on
+                // the page itself as you type (nothing to ask the network).
+                SearchFilter.LIVESTREAMS -> { _searchState.value = _searchState.value.copy(loading = false, hasSearched = true) }
                 SearchFilter.ACCOUNTS -> {
                     bskyRepo.searchActors(bskyToken, query).onSuccess { (accounts, _) ->
                         _searchState.value = _searchState.value.copy(accounts = accounts, loading = false, hasSearched = true)
@@ -3045,6 +3048,8 @@ class MainViewModel(
         const val PROFILE_SHARE_PREFIX = "profile-share:"
         private const val SCAN_CONCURRENCY = 2
         private const val SCAN_STAGGER_MS = 350L
+        /** How long after launch the reads nothing on the Hub needs wait. */
+        private const val LAUNCH_SETTLE_MS = 4_000L
     }
 
     /** Loads (or reloads) the Hub's Reviews/Blogs sections from the current
@@ -3701,9 +3706,21 @@ class MainViewModel(
      *  accounts from across the network. */
     fun loadMoreLiveNow() { viewModelScope.launch(ioDispatcher) { loadNextLivePage() } }
 
+    /** A page of [loadMoreLiveNow] is being looked up (Search's
+     *  Livestreams tab shows placeholder cards at its end meanwhile). */
+    private val _liveMoreLoading = MutableStateFlow(false)
+    val liveMoreLoading: StateFlow<Boolean> = _liveMoreLoading
+
     private suspend fun loadNextLivePage() {
         if (liveMoreMutex.isLocked) return
         liveMoreMutex.withLock {
+            if (liveCandidatePos < liveCandidates.size) _liveMoreLoading.value = true
+            try { loadNextLivePageLocked() } finally { _liveMoreLoading.value = false }
+        }
+    }
+
+    private suspend fun loadNextLivePageLocked() {
+        run {
             // (A page with nobody live after all goes straight on to the next.)
             while (liveCandidatePos < liveCandidates.size) {
                 val batch = liveCandidates.subList(liveCandidatePos, minOf(liveCandidatePos + 25, liveCandidates.size))
@@ -3712,7 +3729,7 @@ class MainViewModel(
                 val order = batch.withIndex().associate { it.value to it.index }
                 val shown = _blueskyLiveNow.value.map { it.author.did }.toSet()
                 val more = enrichLive(found.filter { it.author.did !in shown }.sortedBy { order[it.author.did] ?: Int.MAX_VALUE })
-                if (more.isNotEmpty()) { _blueskyLiveNow.value = _blueskyLiveNow.value + more; return@withLock }
+                if (more.isNotEmpty()) { _blueskyLiveNow.value = _blueskyLiveNow.value + more; return@run }
             }
         }
     }
@@ -4087,15 +4104,24 @@ class MainViewModel(
             try {
                 if (_bskyLoggedIn.value) {
                     _appMode.value = AppMode.BLUESKY
+                    renewSessionIfExpired()
                     loadFeed()
                     startLiveWarmup()     // Livestreams row first: a few small reads, in parallel with the rest
                     loadAvailableFeeds()
-                    prefetchUserLists()   // preload so list picker opens instantly
                     startHubBackgroundWarmup() // item 6/this session: Mutuals/Reviews/Livestreams, see its own comment
+                    loadSelfProfile()     // Settings Update: warm the Profile button's avatar/banner preview
                     startDmLivePolling()
                     startInboxPolling()
-                    preloadFriendsFeed()  // item 7: warm the From Friends feed in the background too
-                    loadSelfProfile()     // Settings Update: warm the Profile button's avatar/banner preview
+                    // What nothing on the Hub shows (your lists for the
+                    // picker, From Friends' posts — a read per chat) waits
+                    // until the launch's own reads are in, so they don't
+                    // queue behind it or, on the web, parse on the one
+                    // thread while the Hub is first being drawn.
+                    viewModelScope.launch {
+                        delay(LAUNCH_SETTLE_MS)
+                        prefetchUserLists()   // preload so list picker opens instantly
+                        preloadFriendsFeed()  // item 7: warm the From Friends feed in the background too
+                    }
                 }
             } finally {
                 // Stay on SETTINGS (the Hub) either way — and always flip
@@ -4491,6 +4517,43 @@ class MainViewModel(
         )
     }
 
+    /**
+     * At launch: when the saved sign-in has already run out (it lasts a
+     * couple of hours), it's renewed once, before the launch's dozen reads
+     * go out. Otherwise every one of them is refused first, waits for the
+     * renewal, and is sent again: a whole extra round trip on the way to
+     * the Hub. Anything unexpected (a sign-in that isn't a readable token,
+     * no network) just leaves things as they were — the usual
+     * renew-when-refused still covers it, and nobody is signed out here.
+     */
+    private suspend fun renewSessionIfExpired() {
+        val exp = jwtExpirySeconds(bskyToken) ?: return
+        if (exp - com.mediaviewer.platform.currentTimeMillis() / 1000 > 60) return
+        tokenRefreshLock.withLock {
+            if (bskyRefreshToken.isBlank()) return
+            val expNow = jwtExpirySeconds(bskyToken) ?: return
+            if (expNow - com.mediaviewer.platform.currentTimeMillis() / 1000 > 60) return
+            bskyRepo.refreshToken(bskyRefreshToken).onSuccess { refreshed ->
+                bskyToken        = refreshed.accessJwt
+                bskyRefreshToken = refreshed.refreshJwt
+                _bskyDid.value   = refreshed.did
+                bskyHandle       = refreshed.handle
+                prefs.saveBskySession(refreshed.accessJwt, refreshed.refreshJwt, refreshed.did, refreshed.handle)
+            }
+        }
+    }
+
+    /** A JWT's "exp" (seconds), or null when [token] isn't one. */
+    private fun jwtExpirySeconds(token: String): Long? = runCatching {
+        val parts = token.removePrefix("Bearer ").removePrefix("DPoP ").split('.')
+        if (parts.size != 3) return null
+        val body = parts[1]
+        val padded = body + "=".repeat((4 - body.length % 4) % 4)
+        val json = kotlin.io.encoding.Base64.UrlSafe.decode(padded).decodeToString()
+        val obj = com.mediaviewer.json.StellarJson.default.parseToJsonElement(json) as? kotlinx.serialization.json.JsonObject
+        (obj?.get("exp") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+    }.getOrNull()
+
     private fun isAuthError(message: String?): Boolean {
         if (message == null) return false
         return message.contains("400") || message.contains("401") || message.contains("ExpiredToken", true) || message.contains("InvalidToken", true)
@@ -4770,7 +4833,10 @@ class MainViewModel(
                 _feedsListReady.value = true
             }
         }
-        viewModelScope.launch(ioDispatcher) {
+        // The newest call wins: an older one still waiting can't put back
+        // an older list over it.
+        feedsLoadJob?.cancel()
+        feedsLoadJob = viewModelScope.launch(ioDispatcher) {
             // Adult content follows the account's own Bluesky moderation
             // settings (adult content on/off, and porn / sexual / nudity's
             // Show / Warn / Hide) — see AdultContentPolicy.
@@ -4780,21 +4846,28 @@ class MainViewModel(
                 // again, filtered the new way.
                 if (com.mediaviewer.util.AdultContentPolicy.update(allowed, labels) && _mediaItems.value.isNotEmpty()) withContext(Dispatchers.Main) { loadFeed(reset = true) }
             }
-            var result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
-            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
-                if (refreshBskyTokenIfPossible()) result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
+            // A cold start often fails the first reads: keep trying, further
+            // apart each time, rather than leaving the Feeds row empty until
+            // a restart (and a Hub visit tries again after that, see
+            // ensureFeedsLoaded).
+            val did = _bskyDid.value
+            var result = fetchSavedFeeds()
+            var wait = 3000L
+            var tries = 1
+            while (result.isFailure && tries < 6 && _bskyLoggedIn.value && _bskyDid.value == did) {
+                com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your feeds (try $tries): ${result.exceptionOrNull()?.message}")
+                // Let the launch screen lift meanwhile (whatever's on this
+                // device is already showing).
+                _feedsListReady.value = true
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(30_000L)
+                tries++
+                result = fetchSavedFeeds()
             }
-            // A cold start often fails the first read: one more try shortly,
-            // rather than leaving the feeds list empty until a restart.
-            if (result.isFailure) {
-                delay(3000)
-                result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
-                if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
-                    result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
-                }
-            }
+            if (_bskyDid.value != did) return@launch
             result.onFailure { com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your feeds: ${it.message}"); _feedsListReady.value = true }
             result.onSuccess { feeds ->
+                feedsLoadedFor = did
                 if (feeds != _availableFeeds.value) platform.preloadImages(feeds.mapNotNull { it.avatarUrl })
                 _availableFeeds.value = feeds
                 _feedsListReady.value = true
@@ -4838,6 +4911,28 @@ class MainViewModel(
     }
     // Bug fix: see loadAvailableFeeds()'s doc comment above.
     private var hasAutoSelectedFeed = false
+    private var feedsLoadJob: kotlinx.coroutines.Job? = null
+    /** The account whose feed list Bluesky last gave us (this device's
+     *  copy doesn't count). */
+    @kotlin.concurrent.Volatile private var feedsLoadedFor: String? = null
+
+    private suspend fun fetchSavedFeeds(): Result<List<BskyFeedInfo>> {
+        var result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
+        if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
+            result = bskyRepo.getSavedFeeds(bskyToken, _bskyDid.value)
+        }
+        return result
+    }
+
+    /** Each Hub visit: if your feed list never arrived from Bluesky (every
+     *  launch try failed), try again, so the Feeds row fills in without a
+     *  restart. Does nothing while a load is already running. */
+    fun ensureFeedsLoaded() {
+        if (!_bskyLoggedIn.value) return
+        if (feedsLoadedFor == _bskyDid.value) return
+        if (feedsLoadJob?.isActive == true) return
+        loadAvailableFeeds()
+    }
 
     /** Opens an author's posts as an overlay, saving current feed state to restore later. */
     fun showAuthorFeed(item: MediaItem) {
@@ -6460,13 +6555,13 @@ class MainViewModel(
     /** Warms the From Friends feed in the background on app open so opening it
      *  from Settings is instant instead of waiting on a fresh DM scan every time. */
     private fun preloadFriendsFeed() {
-        if (friendsFeedPreloadStarted) return
+        if (friendsFeedPreloadStarted || _friendsFeedCache.value != null) return
         friendsFeedPreloadStarted = true
         viewModelScope.launch(ioDispatcher) {
             ensureDmConversationsLoadedSuspend(silent = true)
             val realConvos = _dmConversations.value.filter { it.convoId.isNotBlank() }
-            bskyRepo.getFriendsSharedPosts(bskyToken, _bskyDid.value, realConvos)
-                .onSuccess { _friendsFeedCache.value = it }
+            bskyRepo.getFriendsSharedPosts(bskyToken, _bskyDid.value, realConvos, maxChatsAtOnce = 4)
+                .onSuccess { if (_friendsFeedCache.value == null) _friendsFeedCache.value = it }
             // On failure the cache just stays null — showFriendsFeed() below will
             // fall back to a live (loading-screen) fetch instead of silently failing.
         }
@@ -6907,6 +7002,9 @@ class MainViewModel(
             }
             override suspend fun deleteRecord(did: String, collection: String, rkey: String) =
                 signedIn { bskyRepo.syncDeleteRecord(bskyToken, did, collection, rkey) }
+            override suspend fun uploadBlob(did: String, png: ByteArray) = signedIn { bskyRepo.uploadEmojiBlob(bskyToken, png) }
+            override suspend fun applyWrites(did: String, writes: List<Map<String, Any>>) =
+                signedIn { bskyRepo.applyEmojiWrites(bskyToken, did, writes) }
         }
         // The shared tag dataset: downloaded into the tagging service as
         // one more imported dataset (see tagging/SharedTagDataset).
@@ -8746,7 +8844,9 @@ class MainViewModel(
     fun postComment(
         text: String, replyTo: CommentItem? = null, media: List<com.mediaviewer.platform.PlatformUri> = emptyList(),
         /** Content-warning self-labels for the attached media (Bluesky's). */
-        selfLabels: List<String> = emptyList()
+        selfLabels: List<String> = emptyList(),
+        /** A GIF from the picker, posted as Bluesky's own GIF comments are. */
+        gif: com.mediaviewer.repository.ColibriGif? = null
     ) {
         val item = currentItem.value ?: return
         if (media.isNotEmpty()) com.mediaviewer.util.CommentSend.sending = true
@@ -8778,7 +8878,8 @@ class MainViewModel(
                 // its thread's root, not the post.
                 val root = bskyRepo.threadRootOf(item.postUri)
                 suspend fun send() = if (media.isEmpty()) bskyRepo.replyToPost(bskyToken, _bskyDid.value,
-                    root?.uri ?: item.postUri, root?.cid?.takeIf { it.isNotBlank() } ?: postCid, parentUri, parentCid, text, emojiStore = emojiStore)
+                    root?.uri ?: item.postUri, root?.cid?.takeIf { it.isNotBlank() } ?: postCid, parentUri, parentCid, text, emojiStore = emojiStore,
+                    gif = gif?.let { com.mediaviewer.repository.BlueskyRepository.GifLink(com.mediaviewer.ui.gifLinkWithSize(it.url, it.width, it.height), it.title) })
                 else bskyRepo.replyToPostWithMedia(bskyToken, _bskyDid.value, platform.context,
                     root?.uri ?: item.postUri, root?.cid?.takeIf { it.isNotBlank() } ?: postCid, parentUri, parentCid, text, media, selfLabels, emojiStore = emojiStore)
                 var result = send()

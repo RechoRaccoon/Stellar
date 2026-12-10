@@ -1,6 +1,7 @@
 package com.mediaviewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,7 +92,7 @@ val SIDE_LIST_LAYOUT_WIDTH: Dp = 280.dp
  * sideways — every split page's side list follows. While it's held, a line
  * in the page's [tint] runs the whole height of the edge (like resizing
  * split windows). Takes no room in its row: place it right after the side
- * list.
+ * list. A double click puts it back to its usual width.
  */
 @Composable
 fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
@@ -116,6 +117,12 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
                             dragDp += dx / density.density
                             com.mediaviewer.util.UiToggles.updateSideListWidth(dragDp.toInt(), save = false)
                         }
+                    }
+                    // A double click (or double tap) puts it back to its usual width.
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            com.mediaviewer.util.UiToggles.updateSideListWidth(com.mediaviewer.util.UiToggles.SIDE_LIST_DEFAULT_DP, save = true)
+                        })
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -151,14 +158,22 @@ fun SideListButton(
     onClick: () -> Unit
 ) {
     val tap = rememberHapticTap()
-    val shape = RoundedCornerShape(if (small) 11.dp else 13.dp)
+    // The Launchpad buttons' corners and rim (see SettingsGridButtonBody and
+    // LiquidGlassSurface), so the side lists look like the Hub's.
+    val shape = RoundedCornerShape(12.dp)
+    val ownRim = liquidGlass && !gradientGlassHere()
+    val rimIntensity = LocalGlassRimIntensity.current
+    val rimVibrantSecondary = LocalGlassRimVibrantSecondary.current
     // (The same size as the portrait buttons — the Launchpad's, Timeline /
     // Explore's — so a page reads the same either way round.)
     Row(
         modifier.then(if (fitWidth) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 36.dp else 40.dp)
             .then(if (trailing != null) Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min) else Modifier)
             .then(
-                if (liquidGlass) Modifier.glassPanel(true, tint = if (selected) tint else tint.copy(alpha = 0.4f), shape = shape)
+                if (liquidGlass) Modifier.glassPanel(true, tint = if (selected) tint else tint.copy(alpha = 0.4f), shape = shape, rim = !ownRim)
+                    .then(if (ownRim) Modifier.border(
+                        1.2.dp, glassRimBrush(tint, rimIntensity, rimVibrantSecondary, edgeAlpha = 0.95f, midAlpha = 0.55f), shape
+                    ) else Modifier)
                 else Modifier.clip(shape).background(if (selected) Color.White.copy(0.15f) else Color.White.copy(0.06f))
             )
             .then(if (trailing != null) Modifier.clip(shape) else Modifier)
@@ -211,7 +226,9 @@ fun LandscapeSideList(
 ) {
     Column(
         modifier.width(rememberSideListWidth()).fillMaxHeight().sideListScaled()
-            .padding(start = 12.dp, end = 12.dp, top = rememberTopCutoutClearance(), bottom = 12.dp)
+            // (6dp at the sides: the Hub's side list's edge, where its Launchpad
+            // and feeds start, so the lists line up from page to page.)
+            .padding(start = 6.dp, end = 6.dp, top = rememberTopCutoutClearance(), bottom = 12.dp)
     ) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (title != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

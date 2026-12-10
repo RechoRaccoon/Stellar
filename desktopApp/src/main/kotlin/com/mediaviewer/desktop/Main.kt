@@ -23,6 +23,8 @@ import com.mediaviewer.platform.DesktopNotifications
 import com.mediaviewer.platform.DesktopPaths
 import com.mediaviewer.platform.sharedPreferences
 import com.mediaviewer.ui.SharedAppHost
+import com.mediaviewer.ui.captureForTransitions
+import androidx.compose.foundation.layout.fillMaxSize
 import com.mediaviewer.ui.compat.DesktopBack
 import com.mediaviewer.ui.compat.DesktopPickers
 import com.mediaviewer.util.DesktopImageLoading
@@ -119,12 +121,18 @@ fun main() {
                     }
             }
             remember { com.mediaviewer.platform.DesktopNotifications.sync(); true }
-            SharedAppHost(
-                context = DesktopContext,
-                createPlatform = { bsky, e621 -> DesktopAppPlatform(bsky, e621) },
-                crashLog = crash,
-                onCrashLogDismissed = { CrashLog.clear() }
-            )
+            // (Where the loading animations' screenshot of the page comes
+            // from: nothing extra is drawn until one is taken.)
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.fillMaxSize().captureForTransitions()
+            ) {
+                SharedAppHost(
+                    context = DesktopContext,
+                    createPlatform = { bsky, e621 -> DesktopAppPlatform(bsky, e621) },
+                    crashLog = crash,
+                    onCrashLogDismissed = { CrashLog.clear() }
+                )
+            }
         }
     }
 }
