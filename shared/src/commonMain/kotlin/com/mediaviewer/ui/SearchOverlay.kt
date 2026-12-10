@@ -1124,7 +1124,17 @@ private fun LivestreamsResults(
     onOpenProfile: (AuthorInfo) -> Unit, onLoadMore: () -> Unit
 ) {
     val shown = remember(all, query) { all.filter { it.matches(query) } }
-    val placeholders = shown.isEmpty() && loading
+    // Placeholders until the first look has finished: the tab opens a
+    // moment before its load starts, and "No results" shouldn't flash up
+    // first. (Already loaded, e.g. by the Hub, it settles straight away.)
+    var sawLoading by remember { mutableStateOf(false) }
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) sawLoading = true
+        else if (sawLoading) settled = true
+        else { kotlinx.coroutines.delay(400); settled = true }
+    }
+    val placeholders = shown.isEmpty() && (loading || !settled)
     if (shown.isEmpty() && !placeholders) { EmptyResultsText(); return }
     val columns = if (rememberLandscape()) Landscape.videoCardLanes(rememberLandscapeWidthDp()).coerceAtLeast(2) else 1
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1144,8 +1154,14 @@ private fun LivestreamsResults(
     ) {
         if (placeholders) landscapeGridRows((0 until columns * 2).toList(), columns, key = { "live_placeholder_$it" }) { _, cell ->
             LiveCardPlaceholder(width = Dp.Unspecified, modifier = cell)
-        } else landscapeGridRows(shown, columns, key = { it.liveKey() }) { source, cell ->
-            LiveCard(source, liquidGlass, { _, _, _ -> }, onOpenProfile, width = Dp.Unspecified, modifier = cell)
+        } else {
+            landscapeGridRows(shown, columns, key = { it.liveKey() }) { source, cell ->
+                LiveCard(source, liquidGlass, { _, _, _ -> }, onOpenProfile, width = Dp.Unspecified, modifier = cell)
+            }
+            // More still being looked up: a row of placeholders at the end.
+            if (loading) landscapeGridRows((0 until columns).toList(), columns, key = { "live_more_$it" }) { _, cell ->
+                LiveCardPlaceholder(width = Dp.Unspecified, modifier = cell)
+            }
         }
     }
 }

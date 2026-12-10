@@ -3706,9 +3706,21 @@ class MainViewModel(
      *  accounts from across the network. */
     fun loadMoreLiveNow() { viewModelScope.launch(ioDispatcher) { loadNextLivePage() } }
 
+    /** A page of [loadMoreLiveNow] is being looked up (Search's
+     *  Livestreams tab shows placeholder cards at its end meanwhile). */
+    private val _liveMoreLoading = MutableStateFlow(false)
+    val liveMoreLoading: StateFlow<Boolean> = _liveMoreLoading
+
     private suspend fun loadNextLivePage() {
         if (liveMoreMutex.isLocked) return
         liveMoreMutex.withLock {
+            if (liveCandidatePos < liveCandidates.size) _liveMoreLoading.value = true
+            try { loadNextLivePageLocked() } finally { _liveMoreLoading.value = false }
+        }
+    }
+
+    private suspend fun loadNextLivePageLocked() {
+        run {
             // (A page with nobody live after all goes straight on to the next.)
             while (liveCandidatePos < liveCandidates.size) {
                 val batch = liveCandidates.subList(liveCandidatePos, minOf(liveCandidatePos + 25, liveCandidates.size))
@@ -3717,7 +3729,7 @@ class MainViewModel(
                 val order = batch.withIndex().associate { it.value to it.index }
                 val shown = _blueskyLiveNow.value.map { it.author.did }.toSet()
                 val more = enrichLive(found.filter { it.author.did !in shown }.sortedBy { order[it.author.did] ?: Int.MAX_VALUE })
-                if (more.isNotEmpty()) { _blueskyLiveNow.value = _blueskyLiveNow.value + more; return@withLock }
+                if (more.isNotEmpty()) { _blueskyLiveNow.value = _blueskyLiveNow.value + more; return@run }
             }
         }
     }
