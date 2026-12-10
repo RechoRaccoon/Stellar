@@ -223,7 +223,9 @@ private fun GifGrid(gifs: List<ColibriGif>, c: CommunitiesController, onPick: (C
                     .background(Color.White.copy(alpha = 0.06f))
                     .clickable { onPick(gif) }
             ) {
-                ColibriGifImage(listOf(gif.previewUrl, gif.url, gif.fileLink), gif.title.ifBlank { null }, Modifier.fillMaxSize())
+                // (A favorite uploaded to a message: its signed link may have run out,
+                // so a fresh one is used where one is on screen.)
+                ColibriGifImage(listOf(c.freshLink(gif.previewUrl), c.freshLink(gif.url), gif.fileLink), gif.title.ifBlank { null }, Modifier.fillMaxSize())
                 if (c.gifFavorites != null) GifStar(c.isFavorite(gif), Modifier.align(Alignment.TopEnd)) { c.toggleFavorite(gif) }
             }
         }
@@ -258,7 +260,12 @@ private const val GIF_USER_AGENT =
 private suspend fun loadGifBytes(urls: List<String>): ByteArray? {
     val web = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB
     val headers = if (web) emptyList() else listOf("User-Agent" to GIF_USER_AGENT, "Accept" to "image/webp,image/gif,image/*,*/*;q=0.8")
-    for (u in urls) {
+    // An uploaded GIF's signed link runs out; the same file can still be
+    // read from the uploader's own PDS, tried last.
+    val lasting = urls.mapNotNull { com.mediaviewer.repository.colibriBlobKey(it) }.distinct().mapNotNull { key ->
+        runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(key.substringBefore('|'), key.substringAfter('|')) }.getOrNull()
+    }
+    for (u in urls + lasting) {
         val resp = runCatching { com.mediaviewer.network.PlainHttp.get(u, headers = headers) }.getOrNull() ?: continue
         // Only a picture counts: a GIF site can answer an old or moved link
         // with a web page (or a video), which drew as a black box.

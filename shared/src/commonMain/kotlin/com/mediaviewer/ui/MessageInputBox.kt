@@ -3,6 +3,8 @@ package com.mediaviewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,9 +37,9 @@ internal val MESSAGE_BOX_HEIGHT = 46.dp
 
 /**
  * The one message box DMs, Communities and comments share: a single wide,
- * rounded-square box holding everything. Media on the left; the text; then
- * emoji, GIF and Send on the right, each button set apart by a thin straight
- * line. A button whose action is null isn't shown (DMs can't carry media).
+ * rounded-square box cut into segments by gaps. Media on the left; the text;
+ * then emoji, GIF and Send on the right. A button whose action is null isn't
+ * shown (DMs can't carry media).
  *
  * The buttons sit on the bottom line, so a message growing to a few lines
  * keeps them where the thumb is. [field] is the text itself, placed in the
@@ -63,51 +65,48 @@ internal fun MessageInputBox(
 ) {
     val tap = rememberHapticTap()
 
+    // The box is cut into segments by real gaps: media | the text | emoji |
+    // GIF | Send. The outer ends keep the box's rounded corners; the cut
+    // edges are only slightly rounded, so it still reads as one box.
+    val gap = 4.dp
+    val outer = 14.dp
+    val cut = 4.dp
+    val hasMedia = onMedia != null
+
     @Composable
-    fun Divider() {
-        Box(Modifier.height(MESSAGE_BOX_HEIGHT), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.18f)))
+    fun Segment(width: Dp?, first: Boolean, last: Boolean, rowScope: androidx.compose.foundation.layout.RowScope, content: @Composable BoxScope.() -> Unit) {
+        val shape = RoundedCornerShape(
+            topStart = if (first) outer else cut, bottomStart = if (first) outer else cut,
+            topEnd = if (last) outer else cut, bottomEnd = if (last) outer else cut
+        )
+        val size = with(rowScope) {
+            if (width != null) Modifier.width(width).height(MESSAGE_BOX_HEIGHT)
+            else Modifier.weight(1f).then(if (singleLine) Modifier.height(MESSAGE_BOX_HEIGHT) else Modifier.heightIn(min = MESSAGE_BOX_HEIGHT))
+        }
+        MessageBoxSurface(size, liquidGlass, tint, backdrop, shape) {
+            Box(Modifier.fillMaxWidth().then(if (width != null) Modifier.height(MESSAGE_BOX_HEIGHT) else Modifier), contentAlignment = if (width != null) Alignment.Center else Alignment.CenterStart, content = content)
         }
     }
 
     @Composable
-    fun Button(icon: ImageVector, label: String, enabled: Boolean, iconSize: Dp, onClick: () -> Unit) {
-        Box(
-            Modifier.width(42.dp).height(MESSAGE_BOX_HEIGHT).clickable(enabled = enabled) { tap(); onClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(iconSize))
+    fun Button(rowScope: androidx.compose.foundation.layout.RowScope, icon: ImageVector, label: String, enabled: Boolean, iconSize: Dp, first: Boolean, onClick: () -> Unit) {
+        Segment(46.dp, first = first, last = false, rowScope = rowScope) {
+            Box(Modifier.fillMaxSize().clickable(enabled = enabled) { tap(); onClick() }, contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(iconSize))
+            }
         }
     }
 
-    @Composable
-    fun Content() {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            if (onMedia != null) {
-                Button(Icons.Default.Image, "Add media", mediaEnabled, 20.dp, onMedia)
-                Divider()
-            }
-            Box(
-                Modifier.weight(1f)
-                    .then(if (singleLine) Modifier.height(MESSAGE_BOX_HEIGHT) else Modifier.heightIn(min = MESSAGE_BOX_HEIGHT)),
-                contentAlignment = Alignment.CenterStart,
-                content = field
-            )
-            if (onEmoji != null) {
-                Divider()
-                Button(Icons.Default.Star, "Emoji", true, 20.dp, onEmoji)
-            }
-            if (onGif != null) {
-                Divider()
-                // The GIF glyph is mostly empty space inside its box, so it's
-                // drawn larger to read at the same size as its neighbors.
-                Button(Icons.Default.Gif, "GIF", gifEnabled, 32.dp, onGif)
-            }
-            Divider()
-            Box(
-                Modifier.width(42.dp).height(MESSAGE_BOX_HEIGHT).clickable(enabled = canSend && !sending) { tap(); onSend() },
-                contentAlignment = Alignment.Center
-            ) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        val row = this
+        if (onMedia != null) Button(row, Icons.Default.Image, "Add media", mediaEnabled, 20.dp, first = true, onClick = onMedia)
+        Segment(null, first = !hasMedia, last = false, rowScope = row, content = field)
+        if (onEmoji != null) Button(row, Icons.Default.Star, "Emoji", true, 20.dp, first = false, onClick = onEmoji)
+        // The GIF glyph is mostly empty space inside its box, so it's drawn
+        // larger to read at the same size as its neighbors.
+        if (onGif != null) Button(row, Icons.Default.Gif, "GIF", gifEnabled, 32.dp, first = false, onClick = onGif)
+        Segment(46.dp, first = false, last = true, rowScope = row) {
+            Box(Modifier.fillMaxSize().clickable(enabled = canSend && !sending) { tap(); onSend() }, contentAlignment = Alignment.Center) {
                 if (sending) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
                 else Icon(
                     Icons.AutoMirrored.Filled.Send, contentDescription = "Send",
@@ -116,8 +115,6 @@ internal fun MessageInputBox(
             }
         }
     }
-
-    MessageBoxSurface(modifier.fillMaxWidth().heightIn(min = MESSAGE_BOX_HEIGHT), liquidGlass, tint, backdrop) { Content() }
 }
 
 /** The message box's own background and shape, for anything that should
@@ -125,9 +122,9 @@ internal fun MessageInputBox(
 @Composable
 internal fun MessageBoxSurface(
     modifier: Modifier, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
     if (liquidGlass) LiquidGlassSurface(modifier, shape = shape, tint = tint, backdrop = backdrop) { content() }
     else Box(modifier.clip(shape).background(Color.White.copy(alpha = 0.08f))) { content() }
 }
@@ -145,7 +142,8 @@ internal fun gifOnlyLink(text: String): Triple<String, Int, Int>? {
     val t = text.trim()
     if (!t.startsWith("https://") || t.any { it.isWhitespace() }) return null
     val path = t.substringBefore('?').substringBefore('#').lowercase()
-    if (!path.endsWith(".gif") && !path.endsWith(".webp")) return null
+    // (Or a file on a PDS: how an uploaded GIF is sent from Favorites.)
+    if (!path.endsWith(".gif") && !path.endsWith(".webp") && !path.endsWith("/xrpc/com.atproto.sync.getblob")) return null
     val w = Regex("[?&]ww=(\\d+)").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     val h = Regex("[?&]hh=(\\d+)").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     return Triple(t, w, h)

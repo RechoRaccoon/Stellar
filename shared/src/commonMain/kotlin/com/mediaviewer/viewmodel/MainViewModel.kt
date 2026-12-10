@@ -8849,7 +8849,9 @@ class MainViewModel(
         gif: com.mediaviewer.repository.ColibriGif? = null
     ) {
         val item = currentItem.value ?: return
-        if (media.isNotEmpty() || gif != null) com.mediaviewer.util.CommentSend.sending = true
+        // (A GIF that has to be uploaded counts as media; see below.)
+        val uploadGif = gif != null && com.mediaviewer.repository.colibriBlobKey(gif.fileLink) != null
+        if (media.isNotEmpty() || uploadGif) com.mediaviewer.util.CommentSend.sending = true
         // Item 8: haptic tap on sending a comment.
         tapHaptic()
         viewModelScope.launch(ioDispatcher) {
@@ -8877,13 +8879,13 @@ class MainViewModel(
                 // The post on screen may itself be a reply: then the root is
                 // its thread's root, not the post.
                 val root = bskyRepo.threadRootOf(item.postUri)
-                // A GIF from the picker goes up as Bluesky's own GIFs do (a
-                // looping video it plays as a GIF), so it shows in every
-                // Bluesky app. Where that can't be made, it goes as a link
-                // card to the GIF's file instead.
+                // A GIF from the picker goes as Bluesky's own GIF picker sends
+                // one: a link card to the GIF's file, which is instant. Only a
+                // GIF uploaded to a Colibri message (its link runs out after a
+                // few hours) is uploaded instead, as Bluesky's looping GIF video.
                 var upload = media
                 var gifLink = gif?.let { com.mediaviewer.repository.BlueskyRepository.GifLink(com.mediaviewer.ui.gifLinkWithSize(it.fileLink, it.width, it.height), it.title) }
-                if (gif != null) {
+                if (gif != null && uploadGif) {
                     com.mediaviewer.ui.gifForUpload(platform.context, gif)?.let { upload = listOf(it); gifLink = null }
                 }
                 suspend fun send() = if (upload.isEmpty()) bskyRepo.replyToPost(bskyToken, _bskyDid.value,

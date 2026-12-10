@@ -526,13 +526,35 @@ class CommunitiesController(
         }
     }
 
-    fun isFavorite(gif: com.mediaviewer.repository.ColibriGif): Boolean = gifFavorites.orEmpty().any { it.url == gif.url }
+    // (Compared by what the GIF is, not its link: an uploaded GIF's link is
+    // signed afresh on every read, so the same GIF never had the same link
+    // twice and its star went out.)
+    fun isFavorite(gif: com.mediaviewer.repository.ColibriGif): Boolean {
+        val id = com.mediaviewer.repository.gifIdentity(gif.url)
+        return gifFavorites.orEmpty().any { com.mediaviewer.repository.gifIdentity(it.url) == id }
+    }
+
+    /**
+     * A working link for [url]: an uploaded GIF's signed link runs out after
+     * a few hours, so one from a message on screen (signed just now) is used
+     * when there is one.
+     */
+    fun freshLink(url: String): String {
+        val key = com.mediaviewer.repository.colibriBlobKey(url) ?: return url
+        for (m in messages) {
+            m.attachments.firstOrNull { com.mediaviewer.repository.colibriBlobKey(it.url) == key }?.let { return it.url }
+            m.embeds.forEach { e -> e.media.firstOrNull { com.mediaviewer.repository.colibriBlobKey(it.url) == key }?.let { return it.url } }
+        }
+        return url
+    }
 
     /** Stars or unstars [gif] (added at the end, as Colibri does); saved
      *  once the taps settle. */
     fun toggleFavorite(gif: com.mediaviewer.repository.ColibriGif) {
         val current = gifFavorites ?: return
-        gifFavorites = if (current.any { it.url == gif.url }) current.filterNot { it.url == gif.url } else current + gif
+        val id = com.mediaviewer.repository.gifIdentity(gif.url)
+        gifFavorites = if (current.any { com.mediaviewer.repository.gifIdentity(it.url) == id })
+            current.filterNot { com.mediaviewer.repository.gifIdentity(it.url) == id } else current + gif
         favoritesSave?.cancel()
         favoritesSave = scope.launch(ioDispatcher) {
             delay(800)
@@ -553,7 +575,7 @@ class CommunitiesController(
     fun sendGif(picked: com.mediaviewer.repository.ColibriGif) {
         // The GIF's file itself, so it shows as the GIF here and in Colibri
         // even before (or without) the server's link preview.
-        val gif = picked.copy(url = picked.fileLink)
+        val gif = picked.copy(url = freshLink(picked.fileLink))
         val c = channel ?: return
         if (sending) return
         val reply = replyTo
@@ -573,7 +595,10 @@ class CommunitiesController(
                         ?: com.mediaviewer.repository.ColibriAuthor(me, "", "", null),
                     text = gif.url, facets = emptyList(),
                     createdAt = com.mediaviewer.platform.nowIsoString(), edited = false, replyTo = reply,
-                    embeds = listOf(com.mediaviewer.repository.ColibriEmbed(gif.url, gif.url, gif.width, gif.height, null))
+                    embeds = listOf(com.mediaviewer.repository.ColibriEmbed(
+                        gif.url, gif.url, gif.width, gif.height, null,
+                        media = listOf(com.mediaviewer.repository.ColibriEmbedMedia("image", gif.url, null, gif.width, gif.height, null, "image/gif"))
+                    ))
                 )
                 if (channel?.space == c.space) messages = listOf(echo) + messages
                 replyTo = null

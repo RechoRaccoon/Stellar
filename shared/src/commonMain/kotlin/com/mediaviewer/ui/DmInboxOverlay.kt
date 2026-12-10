@@ -631,8 +631,19 @@ private fun DmThreadView(
     fun sendGif(gif: com.mediaviewer.repository.ColibriGif) {
         gifPanelOpen = false
         if (thread.sending) return
-        onSendReply(gifLinkWithSize(gif.fileLink, gif.width, gif.height), replyTarget?.id)
+        val reply = replyTarget?.id
         replyTarget = null
+        val key = com.mediaviewer.repository.colibriBlobKey(gif.fileLink)
+        if (key == null) onSendReply(gifLinkWithSize(gif.fileLink, gif.width, gif.height), reply)
+        // A GIF uploaded to a Colibri message: its link there runs out after a
+        // few hours, so the chat gets the lasting link to the file on the
+        // uploader's own PDS.
+        else scope.launch {
+            val lasting = runCatching {
+                com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(key.substringBefore('|'), key.substringAfter('|'))
+            }.getOrNull() ?: gif.fileLink
+            onSendReply(gifLinkWithSize(lasting, gif.width, gif.height), reply)
+        }
     }
 
     // ── Message effects ("happy birthday" → confetti, …) ──

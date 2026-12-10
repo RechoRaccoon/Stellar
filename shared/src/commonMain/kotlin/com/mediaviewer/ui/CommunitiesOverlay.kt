@@ -935,9 +935,14 @@ private fun inlineMediaOf(e: com.mediaviewer.repository.ColibriEmbed): InlineMed
     val gifHost = GIF_HOSTS.any { host == it || host.endsWith(".$it") }
     val alt = e.title.orEmpty()
     val image = e.imageUrl
+    // Colibri's "direct" rule: a preview that is just one picture file.
+    val direct = e.media.singleOrNull()?.takeIf { it.mimeType?.lowercase()?.startsWith("image/") == true }?.let { d ->
+        InlineMedia(if (d.mimeType?.lowercase() == "image/gif") MediaKind.GIF else MediaKind.IMAGE, d.url, d.width, d.height, alt)
+    }
     return when {
         image != null && gifHost -> InlineMedia(MediaKind.GIF, image, e.width, e.height, alt)
         image != null && (path.endsWith(".gif") || path.endsWith(".webp")) -> InlineMedia(MediaKind.GIF, image, e.imageWidth, e.imageHeight, alt)
+        direct != null -> direct
         image != null && listOf(".png", ".jpg", ".jpeg", ".avif").any { path.endsWith(it) } ->
             InlineMedia(MediaKind.IMAGE, image, e.imageWidth, e.imageHeight, alt)
         e.videoUrl != null && listOf(".mp4", ".m4v", ".webm").any { path.endsWith(it) } ->
@@ -1145,7 +1150,12 @@ private fun gifOf(m: ColibriMessage): Triple<String, Int, Int>? {
     if (e != null) {
         if ((gifHost || animated) && e.imageUrl != null) return Triple(e.imageUrl, e.width, e.height)
         if (e.gifvPoster != null) return Triple(e.gifvPoster, e.width, e.height)
+        // Colibri's "direct" rule: a link whose preview is one GIF file (a
+        // GIF uploaded to a message, sent again from Favorites) is that GIF.
+        e.media.singleOrNull()?.takeIf { it.mimeType?.lowercase() == "image/gif" }?.let { return Triple(it.url, it.width, it.height) }
     }
+    // An uploaded GIF's own link, before its preview has come back.
+    if (com.mediaviewer.repository.colibriBlobKey(t) != null && e == null) return Triple(t, 0, 0)
     return if (animated) Triple(t, 0, 0) else null
 }
 

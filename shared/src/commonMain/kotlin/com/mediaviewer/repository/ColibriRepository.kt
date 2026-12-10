@@ -156,8 +156,25 @@ data class ColibriEmbed(
 
 /** A picture, video or GIF in a link preview. */
 data class ColibriEmbedMedia(
-    val kind: String, val url: String, val previewUrl: String?, val width: Int, val height: Int, val alt: String?
+    val kind: String, val url: String, val previewUrl: String?, val width: Int, val height: Int, val alt: String?,
+    val mimeType: String? = null
 )
+
+/**
+ * A picture uploaded to a message lives at Colibri's blob link, signed for a
+ * few hours (its exp and sig change with every read). Its lasting identity is
+ * the uploader's DID and the blob's CID: "did|cid", or null for any other link.
+ */
+fun colibriBlobKey(url: String): String? {
+    if (!url.contains("social.colibri.beta.blob.get")) return null
+    val query = url.substringAfter('?', "").split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+    val did = query["did"]?.replace("%3A", ":")?.replace("%3a", ":") ?: return null
+    val cid = query["cid"] ?: return null
+    return "$did|$cid"
+}
+
+/** The same GIF whatever link it was saved with (see [colibriBlobKey]). */
+fun gifIdentity(url: String): String = colibriBlobKey(url) ?: url
 
 /** A picture uploaded for a message: the blob reference, as the server
  *  gave it, and its size in pixels. */
@@ -654,7 +671,7 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
                         ColibriEmbedMedia(
                             kind = mo.str("kind") ?: return@mapNotNull null, url = mo.str("url") ?: return@mapNotNull null,
                             previewUrl = mo.str("previewUrl"), width = mo.int("width") ?: 0, height = mo.int("height") ?: 0,
-                            alt = mo.str("alt")
+                            alt = mo.str("alt"), mimeType = mo.str("mimeType")
                         )
                     },
                     postBody = (x["post"] as? JsonObject)?.arr("body")?.mapNotNull { b ->
