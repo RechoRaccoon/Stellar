@@ -177,7 +177,7 @@ object UiToggles {
     }
 
     /** Which loading transition plays (default: Space). */
-    var loadingAnimation by mutableStateOf(LoadingAnimation.SPACE)
+    var loadingAnimation by mutableStateOf(if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) LoadingAnimation.NONE else LoadingAnimation.SPACE)
         private set
 
     /** Settings → UI Customization → "Audio Visualizer": bars above the
@@ -507,8 +507,10 @@ object UiToggles {
         profileLayout = p.getInt(KEY_PROFILE_LAYOUT, DEFAULT_PROFILE_LAYOUT).coerceIn(1, PROFILE_LAYOUTS)
         statusPosition = p.getInt(KEY_STATUS_POSITION, 4).coerceIn(1, STATUS_POSITIONS)
         showTranslationStatus = p.getBoolean(KEY_SHOW_TRANSLATION_STATUS, true)
-        loadingAnimation = p.getString(KEY_LOADING_ANIMATION, null)?.let { name -> LoadingAnimation.entries.firstOrNull { it.name == name } }
-            ?: LoadingAnimation.SPACE
+        // (The web never has loading screens: it loads straight into the page.)
+        loadingAnimation = if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) LoadingAnimation.NONE
+            else p.getString(KEY_LOADING_ANIMATION, null)?.let { name -> LoadingAnimation.entries.firstOrNull { it.name == name } }
+                ?: LoadingAnimation.SPACE
         // (Off by default on the web; a choice saved in Settings always wins.)
         audioVisualizer = p.getBoolean(KEY_AUDIO_VISUALIZER, com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB)
         starryBackground = p.getBoolean(KEY_STARRY_BACKGROUND, true)
@@ -689,6 +691,7 @@ object UiToggles {
     }
 
     fun updateLoadingAnimation(value: LoadingAnimation) {
+        if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB) return
         loadingAnimation = value
         prefs?.edit()?.putString(KEY_LOADING_ANIMATION, value.name)?.apply()
     }
