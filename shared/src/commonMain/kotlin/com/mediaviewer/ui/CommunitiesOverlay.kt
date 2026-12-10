@@ -392,7 +392,7 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
                     Modifier.width(4.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(vividAccent(tint))
                 )
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    SpaceIcon(s, 46.dp, tint, selected, Modifier.clickable { tap(); c.selectSpace(s.did) })
+                    SpaceIcon(s, 46.dp, tint, selected, Modifier.clickable { tap(); c.pickSpace(s.did) })
                 }
             }
         }

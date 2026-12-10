@@ -177,6 +177,13 @@ object Onboarding {
         put(KEY_ARMY_PENDING, if (pending) set(KEY_ARMY_PENDING) + did else set(KEY_ARMY_PENDING) - did)
     }
 
+    /** The Communities space [did] last picked (null: never picked one,
+     *  so Communities opens on Stellar Space Station). */
+    fun lastSpace(did: String): String? = prefs?.getString("last_space_$did", null)
+    fun setLastSpace(did: String, space: String) {
+        if (did.isNotBlank()) prefs?.edit()?.putString("last_space_$did", space)?.apply()
+    }
+
     /** Dev Tools: show the welcome popup again for [did]. */
     fun resetWelcome(did: String) {
         welcomed = welcomed - did

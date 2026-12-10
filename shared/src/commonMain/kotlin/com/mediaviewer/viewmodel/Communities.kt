@@ -215,8 +215,11 @@ class CommunitiesController(
                 needsSignIn = false
                 loaded = true
                 val keep = selectedSpace?.takeIf { s -> shown.any { it.did == s } }
-                // (Opens on a space you're in, when there is one.)
-                val pick = keep ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
+                // Opens on the space you last picked; until you've picked
+                // one, on Stellar Space Station (joined or not).
+                val last = com.mediaviewer.util.Onboarding.lastSpace(did())?.takeIf { s -> shown.any { it.did == s } }
+                val pick = keep ?: last ?: shown.firstOrNull { it.did == army }?.did
+                    ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
                 if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
                 else if (channel != null) { startPolling(); opening = false }
                 else { openFirstChannelIfWide(); if (channel == null) opening = false }
@@ -286,6 +289,12 @@ class CommunitiesController(
         val army = Colibri.parseInvite(com.mediaviewer.util.StellarOfficial.RACCOON_ARMY_INVITE)?.first ?: return null
         authed { t, d -> repo.listSpaces(t, d) }.any { it.did == army }
     }.getOrNull()
+
+    /** A space tapped in the rail: opened, and remembered for next time. */
+    fun pickSpace(space: String) {
+        com.mediaviewer.util.Onboarding.setLastSpace(did(), space)
+        selectSpace(space)
+    }
 
     fun selectSpace(space: String) {
         if (space != selectedSpace) {
