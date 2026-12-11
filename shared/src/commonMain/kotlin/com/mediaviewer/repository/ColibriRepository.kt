@@ -190,7 +190,13 @@ fun gifIdentity(url: String): String = colibriBlobKey(url) ?: url
 class ColibriUpload(val blob: Map<String, Any?>, val mimeType: String, val width: Int, val height: Int, val name: String)
 
 
-data class ColibriReaction(val emoji: String, val count: Int, val mine: Boolean)
+/** One emoji's reactions on a message. [emoji] is the emoji itself, or a
+ *  custom emoji's ":name:"; then [emojiUri] is its record when known, and
+ *  [reactors] (whose libraries it may be in) help find it when it isn't. */
+data class ColibriReaction(
+    val emoji: String, val count: Int, val mine: Boolean,
+    val emojiUri: String? = null, val reactors: List<String> = emptyList()
+)
 
 data class ColibriMessage(
     val rkey: String,
@@ -600,11 +606,13 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
         write(token, did, channel, "delete", Colibri.MESSAGE, rkey, null)
 
     /** Reacts to [message] with [emoji]; the reaction's record key. */
-    suspend fun addReaction(token: String, did: String, channel: String, message: ColibriMessage, emoji: String): String {
+    suspend fun addReaction(token: String, did: String, channel: String, message: ColibriMessage, emoji: String, emojiUri: String? = null): String {
         val rkey = newTid()
         write(token, did, channel, "create", Colibri.REACTION, rkey, buildMap {
             put("\$type", Colibri.REACTION)
             put("emoji", emoji)
+            // (A custom emoji names its record, so people without it still see it.)
+            if (emojiUri != null) put("customEmoji", mapOf("uri" to emojiUri))
             put("target", mapOf("did" to message.author.did, "rkey" to message.rkey))
             if (message.uri.isNotBlank()) put("uri", message.uri)
         })
@@ -731,7 +739,9 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
                 ColibriReaction(
                     emoji = r.str("emoji") ?: return@mapNotNull null,
                     count = (r["count"] as? JsonPrimitive)?.intOrNull ?: 0,
-                    mine = r.bool("viewerReacted") ?: (r.arr("reactors").any { (it as? JsonPrimitive)?.content == me })
+                    mine = r.bool("viewerReacted") ?: (r.arr("reactors").any { (it as? JsonPrimitive)?.content == me }),
+                    emojiUri = (r["customEmoji"] as? JsonObject)?.str("uri"),
+                    reactors = r.arr("reactors").mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                 )
             }
         )

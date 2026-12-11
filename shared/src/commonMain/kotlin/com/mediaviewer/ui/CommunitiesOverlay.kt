@@ -826,11 +826,19 @@ private fun MessageRow(
                     val shape = RoundedCornerShape(12.dp)
                     Row(
                         Modifier.clip(shape).background(if (r.mine) nameTint.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
-                            .clickable(enabled = !m.pending) { c.toggleReaction(m, r.emoji) }
+                            .clickable(enabled = !m.pending) { c.toggleReaction(m, r.emoji, r.emojiUri) }
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Text(r.emoji, color = Color.White, fontSize = 13.sp, maxLines = 1)
+                        // A custom emoji (":name:") shows its picture once its
+                        // library is in; until then (or if it's gone), its name.
+                        val custom = remember(r, c.emojiVersion) { c.reactionEmoji(r) }
+                        if (custom != null) {
+                            val (owner, e) = custom
+                            Box(Modifier.size(17.dp)) {
+                                androidx.compose.runtime.key(e.cid) { RemoteEmojiPicture(owner, e.cid, e.animated, e.name, Modifier.fillMaxSize()) }
+                            }
+                        } else androidx.compose.material3.Text(r.emoji.removeSurrounding(":"), color = Color.White, fontSize = 13.sp, maxLines = 1)
                         Spacer(Modifier.width(4.dp))
                         Text("${r.count}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
                     }

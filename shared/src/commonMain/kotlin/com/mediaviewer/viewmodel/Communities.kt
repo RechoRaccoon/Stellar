@@ -727,7 +727,7 @@ class CommunitiesController(
     }
 
     /** Adds your [emoji] reaction to [m], or takes it back if it's there. */
-    fun toggleReaction(m: ColibriMessage, emoji: String) {
+    fun toggleReaction(m: ColibriMessage, emoji: String, emojiUri: String? = null) {
         val c = channel ?: return
         if (m.pending) return
         val had = m.reactions.any { it.emoji == emoji && it.mine }
@@ -738,7 +738,7 @@ class CommunitiesController(
                 val rest = x.reactions.filterNot { it.emoji == emoji }
                 val cur = x.reactions.firstOrNull { it.emoji == emoji }
                 val count = (cur?.count ?: 0) + if (add) 1 else -1
-                val next = if (count > 0) (cur ?: com.mediaviewer.repository.ColibriReaction(emoji, 0, false)).copy(count = count, mine = add) else null
+                val next = if (count > 0) (cur ?: com.mediaviewer.repository.ColibriReaction(emoji, 0, false, emojiUri)).copy(count = count, mine = add) else null
                 // (Stays where it was in the row; a new one goes last.)
                 x.copy(reactions = if (cur != null) x.reactions.mapNotNull { if (it.emoji == emoji) next else it } else rest + listOfNotNull(next))
             }
@@ -751,7 +751,7 @@ class CommunitiesController(
                     if (!ok) throw IllegalStateException("reaction not found")
                     reactionKeys.remove(key)
                 } else {
-                    reactionKeys[key] = authed { t, d -> repo.addReaction(t, d, c.space, m, emoji) }
+                    reactionKeys[key] = authed { t, d -> repo.addReaction(t, d, c.space, m, emoji, emojiUri) }
                 }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -831,7 +831,10 @@ class CommunitiesController(
 
     /** Whose emoji in [list] haven't been asked for yet (marked asked). */
     private fun newEmojiOwners(list: List<ColibriMessage>): List<String> =
-        list.flatMap { m -> (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } }
+        list.flatMap { m ->
+            (m.facets + m.replyTo?.facets.orEmpty()).mapNotNull { emojiRef(it)?.first } +
+                m.reactions.flatMap { reactionEmojiOwners(it) }
+        }
             .distinct()
             .filter { com.mediaviewer.platform.synchronizedCompat(emojiAsked) { emojiAsked.add(it) } }
 
@@ -851,6 +854,45 @@ class CommunitiesController(
         if (owners.isEmpty()) return
         val done = kotlinx.coroutines.withTimeoutOrNull(2_500) { readLibraries(owners) }
         if (done == null) scope.launch(ioDispatcher) { readLibraries(owners) }
+    }
+
+    /** A custom emoji reaction's ":name:" (without the colons); null for a
+     *  plain emoji. */
+    private fun shortcodeOf(emoji: String): String? =
+        emoji.takeIf { it.length > 2 && it.startsWith(':') && it.endsWith(':') }
+            ?.substring(1, emoji.length - 1)?.takeIf { n -> n.none { it == ':' || it.isWhitespace() } }
+
+    /** (owner, record key) of a Bluemoji record's at:// URI; null for anything else. */
+    private fun mojiRef(uri: String): Pair<String, String>? {
+        val parts = uri.removePrefix("at://").split('/')
+        if (parts.size != 3 || parts[1] != EmojiCloud.MOJI_COLLECTION) return null
+        return parts[0] to parts[2]
+    }
+
+    /** Whose libraries could hold a reaction's custom emoji: its record's
+     *  owner, or (when the reaction doesn't name one) the people who used it. */
+    private fun reactionEmojiOwners(r: com.mediaviewer.repository.ColibriReaction): List<String> {
+        if (shortcodeOf(r.emoji) == null) return emptyList()
+        r.emojiUri?.let { u -> mojiRef(u)?.let { return listOf(it.first) } }
+        return r.reactors.take(5)
+    }
+
+    /** A reaction's custom emoji picture as (owner, emoji), from the libraries
+     *  already read; null for a plain emoji or one not found (yet). */
+    fun reactionEmoji(r: com.mediaviewer.repository.ColibriReaction): Pair<String, EmojiCloud.RemoteEmoji>? {
+        val name = shortcodeOf(r.emoji) ?: return null
+        r.emojiUri?.let { u ->
+            val (owner, key) = mojiRef(u) ?: return null
+            val e = EmojiCloud.cachedLibraryOf(owner)?.firstOrNull { it.rkey == key } ?: return null
+            return owner to e
+        }
+        // (No record named: the first of its users' emoji by that name.)
+        val alias = EmojiCloud.aliasOf(name)
+        for (owner in r.reactors.take(5)) {
+            val e = EmojiCloud.cachedLibraryOf(owner)?.firstOrNull { it.name == name || it.rkey == alias || EmojiCloud.aliasOf(it.name) == alias }
+            if (e != null) return owner to e
+        }
+        return null
     }
 
     /** (owner, record key) of a Colibri custom-emoji facet pointing at a
