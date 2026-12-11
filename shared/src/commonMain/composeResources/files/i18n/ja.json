@@ -2328,6 +2328,7 @@
 "Message #{0}": "#{0} へのメッセージ",
 "Couldn't reach Colibri": "Colibri に接続できませんでした",
 "Couldn't send that message": "メッセージを送信できませんでした",
+"That video is too big to send": "この動画は大きすぎて送信できません",
 "That isn't an invite link": "招待リンクではありません",
 "That invite link has expired": "この招待リンクは期限切れです",
 "Your request to join was sent": "参加リクエストを送信しました",

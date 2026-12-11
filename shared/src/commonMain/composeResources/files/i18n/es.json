@@ -2328,6 +2328,7 @@
 "Message #{0}": "Mensaje en #{0}",
 "Couldn't reach Colibri": "No se pudo conectar con Colibri",
 "Couldn't send that message": "No se pudo enviar ese mensaje",
+"That video is too big to send": "Ese video es demasiado grande para enviarlo",
 "That isn't an invite link": "Eso no es un enlace de invitación",
 "That invite link has expired": "Ese enlace de invitación ha caducado",
 "Your request to join was sent": "Se envió tu solicitud para unirte",

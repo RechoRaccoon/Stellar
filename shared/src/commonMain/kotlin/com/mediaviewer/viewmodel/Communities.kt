@@ -419,14 +419,22 @@ class CommunitiesController(
                 val prepared = EmojiCloud.prepareMessage(store, me, text.trim())
                 val facets = colibriFacets(prepared, me)
                 ensureAccount()
-                // Pictures first (up to three at a time, kept in order), as
-                // Colibri's own app sends them: uploaded, then the message
-                // naming them.
+                // Pictures and videos first (up to three at a time, kept in
+                // order), as Colibri's own app sends them: uploaded, then the
+                // message naming them.
                 val uploads = if (pictures.isEmpty() || context == null) emptyList() else {
                     val gate = kotlinx.coroutines.sync.Semaphore(3)
                     kotlinx.coroutines.coroutineScope {
                         pictures.map { uri ->
-                            async { gate.withPermit { authed { t, d -> repo.uploadPicture(t, d, c.space, context, uri) } } }
+                            val video = com.mediaviewer.platform.MediaBridge.mimeTypeOf(context, uri)?.lowercase()?.startsWith("video/") == true
+                            async {
+                                gate.withPermit {
+                                    authed { t, d ->
+                                        if (video) repo.uploadVideo(t, d, c.space, context, uri)
+                                        else repo.uploadPicture(t, d, c.space, context, uri)
+                                    }
+                                }
+                            }
                         }.awaitAll()
                     }
                 }
@@ -449,7 +457,10 @@ class CommunitiesController(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is ColibriException && e.needsPermission) needsSignIn = true
-                else withContext(kotlinx.coroutines.Dispatchers.Main) { com.mediaviewer.ui.compat.showPlatformToast("Couldn't send that message") }
+                else withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (e is ColibriException && e.tooLarge) com.mediaviewer.ui.compat.showPlatformToast("That video is too big to send")
+                    else com.mediaviewer.ui.compat.showPlatformToast("Couldn't send that message")
+                }
             } finally {
                 sending = false
             }
@@ -507,7 +518,7 @@ class CommunitiesController(
         }
     }
 
-    /** A picture or GIF opened full screen: the message's media and which. */
+    /** A picture, video or GIF opened full screen: the message's media and which. */
     var viewer by mutableStateOf<Pair<List<com.mediaviewer.model.CommentMedia>, Int>?>(null)
 
     /** Typing in the GIF search: asks once the typing pauses. */

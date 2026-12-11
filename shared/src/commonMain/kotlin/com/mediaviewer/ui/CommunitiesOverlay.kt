@@ -71,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -222,9 +223,9 @@ fun CommunitiesOverlay(
                 }
             }
         }
-        // A message's picture or GIF, full screen (the comments' viewer).
+        // A message's picture, video or GIF, full screen (the comments' viewer).
         c.viewer?.let { (list, start) ->
-            CommentMediaViewer(list, start, tint, liquidGlass, backdrop) { c.viewer = null }
+            CommentMediaViewer(list, start, tint, liquidGlass, backdrop, showDots = false) { c.viewer = null }
         }
     }
 }
@@ -782,7 +783,8 @@ private fun MessageRow(
                 m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
                 fontSize = 14.sp, lineHeight = 20.sp
             )
-            m.attachments.filter { it.mimeType.startsWith("image/") }.takeIf { it.isNotEmpty() }?.let { pics ->
+            // Pictures and videos together, as Colibri lays them out.
+            m.attachments.filter { it.mimeType.startsWith("image/") || it.isVideo }.takeIf { it.isNotEmpty() }?.let { pics ->
                 MessagePictures(
                     pics,
                     // An uploaded GIF gets Colibri's star too, alone or among others.
@@ -791,10 +793,16 @@ private fun MessageRow(
                     onOpen = { i ->
                         c.viewer = pics.map { a ->
                             val full = a.local?.toString() ?: a.url
-                            com.mediaviewer.model.CommentMedia(
+                            val aspect = if (a.width > 0 && a.height > 0) a.width.toFloat() / a.height else 0f
+                            // A video plays full screen with the post video controls.
+                            if (a.isVideo) com.mediaviewer.model.CommentMedia(
+                                com.mediaviewer.model.CommentMedia.Kind.VIDEO,
+                                thumbUrl = "", fullUrl = full, videoUrl = full, aspect = aspect, alt = a.name
+                            )
+                            else com.mediaviewer.model.CommentMedia(
                                 com.mediaviewer.model.CommentMedia.Kind.IMAGE,
                                 thumbUrl = a.local?.toString() ?: a.previewUrl ?: a.url, fullUrl = full,
-                                aspect = if (a.width > 0 && a.height > 0) a.width.toFloat() / a.height else 0f, alt = a.name
+                                aspect = aspect, alt = a.name
                             )
                         } to i
                     },
@@ -865,7 +873,8 @@ private fun MessagePictures(
                 .hoverable(hover)
                 .combinedClickable(onClick = { onOpen(index) }, onLongClick = onLongPress)
         ) {
-            AsyncImage(
+            if (a.isVideo) VideoTile(a)
+            else AsyncImage(
                 model = a.local ?: a.previewUrl ?: a.url, contentDescription = a.name,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
@@ -906,6 +915,35 @@ private fun MessagePictures(
             groups.forEach { Group(it, Modifier.weight(1f).fillMaxHeight(), across = false) }
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
             groups.forEach { Group(it, Modifier.weight(1f).fillMaxWidth(), across = true) }
+        }
+    }
+}
+
+/**
+ * A video in a message's media, as Colibri shows one: its first frame with
+ * a play button; a tap opens it full screen to play. One still being sent
+ * shows just the play button.
+ */
+@Composable
+private fun VideoTile(a: com.mediaviewer.repository.ColibriAttachment) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (a.local == null && a.url.isNotBlank()) {
+            // (A paused player draws the first frame: Colibri's server keeps
+            // no picture for a video, its previewUrl is for pictures only.)
+            val context = com.mediaviewer.ui.compat.LocalContext.current
+            val player = remember(a.url) { FeedVideos.acquire(context, a.url) }
+            DisposableEffect(player) {
+                player.setVolumeMuted(true)
+                player.pause()
+                onDispose { FeedVideos.recycle(a.url, player) }
+            }
+            FeedVideoView(player, Modifier.fillMaxSize(), fill = true)
+        }
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -1236,7 +1274,7 @@ private class ComposerState(val store: com.mediaviewer.util.EmojiStore) {
     var emojiOpen by mutableStateOf(false)
     var emojiEditing by mutableStateOf(false)
     var gifOpen by mutableStateOf(false)
-    /** Pictures picked to go with the next message. */
+    /** Pictures and videos picked to go with the next message. */
     var pictures by mutableStateOf(listOf<com.mediaviewer.platform.PlatformUri>())
     /** The field's whole height (the popup sits just above it). */
     var heightPx by mutableStateOf(0)
@@ -1357,7 +1395,8 @@ private fun Composer(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             state.pictures.forEach { uri ->
-                AttachedThumb(uri, motion = false, tint = tint) { state.pictures = state.pictures - uri }
+                val video = remember(uri) { com.mediaviewer.platform.MediaBridge.mimeTypeOf(context, uri)?.lowercase()?.startsWith("video/") == true }
+                AttachedThumb(uri, motion = video, tint = tint) { state.pictures = state.pictures - uri }
             }
         }
         // The shared message box: pictures on the left (not while editing:
@@ -1367,7 +1406,7 @@ private fun Composer(
             canSend = canSend, sending = c.sending, onSend = { send() },
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             onMedia = {
-                picker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(com.mediaviewer.ui.compat.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                picker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(com.mediaviewer.ui.compat.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             },
             mediaEnabled = editing == null && !c.sending,
             onEmoji = {

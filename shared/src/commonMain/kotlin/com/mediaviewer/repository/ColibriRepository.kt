@@ -2,6 +2,8 @@ package com.mediaviewer.repository
 
 import com.mediaviewer.json.StellarJson
 import com.mediaviewer.json.anyToJsonString
+import com.mediaviewer.network.toMediaType
+import com.mediaviewer.network.toRequestBody
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -37,6 +39,8 @@ object Colibri {
     const val PROFILE = "$NS.actor.profile"
     const val APPVIEW_RECORD = "$NS.actor.appview"
     const val CUSTOM_EMOJI = "$NS.richtext.facet#customEmoji"
+    /** The biggest file Colibri's app attaches to a message (75 MB). */
+    const val MAX_ATTACHMENT_BYTES = 75L * 1024 * 1024
 
     /** What Stellar asks for at sign-in to use Colibri, and no more:
      *  Colibri's "messages and membership" set (read and post in spaces
@@ -70,6 +74,8 @@ object Colibri {
 }
 
 class ColibriException(val status: Int, val error: String, message: String) : Exception(message) {
+    /** The file is over Colibri's size limit. */
+    val tooLarge get() = error == "FileTooLarge" || status == 413
     /** This sign-in wasn't given Colibri's permissions (sign in again). */
     val needsPermission get() = error == "ScopeMissingError" || error == "InsufficientScope" ||
         (status == 403 && error != "Forbidden" && error != "Banned") ||
@@ -105,7 +111,10 @@ data class ColibriAttachment(
     val url: String, val previewUrl: String?, val mimeType: String, val width: Int, val height: Int, val name: String,
     /** A picture still on this device (a message being sent): shown from here. */
     val local: com.mediaviewer.platform.PlatformUri? = null
-)
+) {
+    /** A video (Colibri keeps these as attachments too, by their type). */
+    val isVideo get() = mimeType.startsWith("video/", ignoreCase = true)
+}
 
 /** A GIF from Colibri's picker (its gifView). [raw] is the whole of it as
  *  Colibri gave it, so a favorite is saved back exactly. */
@@ -332,10 +341,18 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
      * own app does), asking again which applies if the first place turns
      * it away.
      */
-    suspend fun uploadPicture(token: String, did: String, channel: String, bytes: ByteArray, mimeType: String): Map<String, Any?> {
+    suspend fun uploadPicture(token: String, did: String, channel: String, bytes: ByteArray, mimeType: String): Map<String, Any?> =
+        uploadFile(token, did, channel, mimeType) { bytes.toRequestBody(mimeType.toMediaType()) }
+
+    /** [uploadPicture] for any file: [body] makes a fresh copy of it for
+     *  each try (a streamed video can only be read once). */
+    private suspend fun uploadFile(
+        token: String, did: String, channel: String, mimeType: String,
+        body: () -> com.mediaviewer.network.RequestBody
+    ): Map<String, Any?> {
         suspend fun once(pds: Boolean): Map<String, Any?> {
-            val (code, text) = if (pds) bsky.pdsUpload(token, did, "com.atproto.repo.uploadBlob", null, emptyList(), mimeType, bytes)
-                else bsky.pdsUpload(token, did, "social.colibri.beta.polyfill.uploadBlob", Colibri.PROXY, listOf("space" to channel), mimeType, bytes)
+            val (code, text) = if (pds) bsky.pdsUpload(token, did, "com.atproto.repo.uploadBlob", null, emptyList(), mimeType, body())
+                else bsky.pdsUpload(token, did, "social.colibri.beta.polyfill.uploadBlob", Colibri.PROXY, listOf("space" to channel), mimeType, body())
             val o = obj(text)
             if (code !in 200..299) throw ColibriException(code, o.str("error").orEmpty(), o.str("message") ?: "uploadBlob $code")
             val blob = o["blob"] as? JsonObject ?: throw ColibriException(code, "InvalidResponse", "uploadBlob: no blob")
@@ -363,6 +380,34 @@ class ColibriRepository(private val bsky: BlueskyRepository) {
         val blob = uploadPicture(token, did, channel, bytes, mime)
         val ext = mime.substringAfter('/').substringBefore('+').let { if (it == "jpeg") "jpg" else it }
         return ColibriUpload(blob, mime, size.first, size.second, "image.$ext")
+    }
+
+    /**
+     * A video on this device, uploaded for a message in [channel] the way
+     * Colibri's own app sends one: an attachment like a picture, with its
+     * video type and size in pixels. Made ready as for posts first (a very
+     * big one re-encoded to 1080p, personal metadata taken out); Colibri
+     * takes files up to 75 MB.
+     */
+    suspend fun uploadVideo(
+        token: String, did: String, channel: String,
+        context: com.mediaviewer.platform.PlatformContext, uri: com.mediaviewer.platform.PlatformUri
+    ): ColibriUpload {
+        val bridge = com.mediaviewer.platform.MediaBridge
+        val sized = runCatching { bridge.prepareVideoForUpload(context, uri) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(uri)
+        val ready = runCatching { bridge.scrubVideoForUpload(context, sized) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(sized)
+        // (Re-encoding always writes an mp4.)
+        val mime = if (sized != uri) "video/mp4" else (bridge.mimeTypeOf(context, uri)?.takeIf { it.startsWith("video/") } ?: "video/mp4")
+        val (w, h) = runCatching { bridge.videoDimensions(context, ready) }.getOrDefault(0 to 0)
+        // (Colibri's own limit, checked first as Colibri's app does, rather
+        // than uploading most of a file only to have it turned away.)
+        val bytes = bridge.videoUploadBody(context, ready, mime).let { it.stream?.contentLength ?: it.bytes?.size?.toLong() ?: -1L }
+        if (bytes > Colibri.MAX_ATTACHMENT_BYTES) throw ColibriException(413, "FileTooLarge", "video is $bytes bytes")
+        val blob = uploadFile(token, did, channel, mime) { bridge.videoUploadBody(context, ready, mime) }
+        val ext = when (mime.substringAfter('/').substringBefore(';')) { "quicktime" -> "mov"; "x-matroska" -> "mkv"; else -> mime.substringAfter('/').substringBefore(';') }
+        return ColibriUpload(blob, mime, w, h, "video.$ext")
     }
 
     // ── GIFs (Colibri's picker, and your favorites in your Colibri settings) ──

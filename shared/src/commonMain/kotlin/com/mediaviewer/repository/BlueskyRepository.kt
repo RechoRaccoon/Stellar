@@ -3674,9 +3674,15 @@ class BlueskyRepository {
     suspend fun pdsUpload(
         token: String, myDid: String, nsid: String, proxy: String?,
         query: List<Pair<String, Any?>>, mimeType: String, bytes: ByteArray
+    ): Pair<Int, String> = pdsUpload(token, myDid, nsid, proxy, query, mimeType, bytes.toRequestBody(mimeType.toMediaType()))
+
+    /** [pdsUpload] with a ready [body] (a video, streamed from disk). */
+    suspend fun pdsUpload(
+        token: String, myDid: String, nsid: String, proxy: String?,
+        query: List<Pair<String, Any?>>, mimeType: String, body: com.mediaviewer.network.RequestBody
     ): Pair<Int, String> = withContext(ioDispatcher) {
         ensureChatApi(myDid)
-        val resp = chatApi.xrpcRawVia("Bearer $token", nsid, proxy, query, mimeType, bytes.toRequestBody(mimeType.toMediaType()))
+        val resp = chatApi.xrpcRawVia("Bearer $token", nsid, proxy, query, mimeType, body)
         val text = if (resp.isSuccessful) resp.body()?.string().orEmpty() else errorBodyText(resp)
         resp.code() to text
     }

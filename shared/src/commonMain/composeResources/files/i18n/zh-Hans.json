@@ -2328,6 +2328,7 @@
 "Message #{0}": "在 #{0} 发消息",
 "Couldn't reach Colibri": "无法连接 Colibri",
 "Couldn't send that message": "消息发送失败",
+"That video is too big to send": "该视频太大，无法发送",
 "That isn't an invite link": "这不是邀请链接",
 "That invite link has expired": "该邀请链接已过期",
 "Your request to join was sent": "已发送加入请求",

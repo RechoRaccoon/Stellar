@@ -180,6 +180,8 @@ fun CommentMediaViewer(
     media: List<CommentMedia>, startIndex: Int, tint: Color, liquidGlass: Boolean, backdrop: GlassBackdrop?,
     /** False: no X (tapping the picture closes it — the composer's preview). */
     showClose: Boolean = true,
+    /** False: no dots for which one of several (Communities). */
+    showDots: Boolean = true,
     onClose: () -> Unit
 ) {
     val tap = rememberHapticTap()
@@ -259,7 +261,7 @@ fun CommentMediaViewer(
             else Box(m.clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) { X() }
         }
         // Which one of several.
-        if (media.size > 1) {
+        if (showDots && media.size > 1) {
             Row(
                 Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navBarSpace).padding(bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

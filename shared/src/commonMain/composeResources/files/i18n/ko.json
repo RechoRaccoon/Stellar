@@ -2328,6 +2328,7 @@
 "Message #{0}": "#{0}에 메시지 보내기",
 "Couldn't reach Colibri": "Colibri에 연결할 수 없어요",
 "Couldn't send that message": "메시지를 보내지 못했어요",
+"That video is too big to send": "이 동영상은 너무 커서 보낼 수 없어요",
 "That isn't an invite link": "초대 링크가 아니에요",
 "That invite link has expired": "초대 링크가 만료됐어요",
 "Your request to join was sent": "참여 요청을 보냈어요",
