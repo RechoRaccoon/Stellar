@@ -512,9 +512,9 @@ fun MainFeedScreen(
     val latestAppMode by rememberUpdatedState(appMode)
 
     // ── Volume buttons (Settings → "Interact with Timeline using volume buttons") ──
-    // Volume up: tap likes / unlikes (like L), double tap reposts, hold is
-    // Show more like this. Volume down: tap is the next post, double tap
-    // the previous one, hold is Show less like this. Only on the timeline
+    // Volume up: tap likes / unlikes (like L), double tap reposts, hold
+    // follows / unfollows (like F). Volume down: tap is the next post,
+    // double tap the previous one, hold is Show more like this. Only on the timeline
     // itself with nothing open over it; anywhere else the buttons change
     // the volume as usual.
     val volumeButtonsOn = com.mediaviewer.util.UiToggles.volumeButtonsEnabled &&
@@ -523,8 +523,8 @@ fun MainFeedScreen(
     val latestNavigatePrev by rememberUpdatedState(onNavigatePrev)
     val latestToggleRepost by rememberUpdatedState(onToggleRepost)
     val latestMoreLikeThis by rememberUpdatedState(onShowMoreLikeThis)
-    val latestLessLikeThis by rememberUpdatedState(onShowLessLikeThis)
-    // (Show more / less like this only where the feed can act on it, as in
+    val latestToggleFollow by rememberUpdatedState(onToggleFollow)
+    // (Show more like this only where the feed can act on it, as in
     // the More menu.)
     val latestFeedInteractions by rememberUpdatedState(supportsFeedInteractions)
     DisposableEffect(volumeButtonsOn) {
@@ -536,8 +536,7 @@ fun MainFeedScreen(
                 com.mediaviewer.util.VolumeButtons.Press.DOUBLE_TAP ->
                     if (up) latestToggleRepost() else latestNavigatePrev()
                 com.mediaviewer.util.VolumeButtons.Press.HOLD ->
-                    if (!latestFeedInteractions) Unit
-                    else if (up) latestMoreLikeThis() else latestLessLikeThis()
+                    if (up) latestToggleFollow() else if (latestFeedInteractions) latestMoreLikeThis()
             }
         }
         com.mediaviewer.util.VolumeButtons.handler = handler
