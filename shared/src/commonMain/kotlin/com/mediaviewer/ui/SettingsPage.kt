@@ -796,9 +796,9 @@ internal fun SettingsPageContent(
 
             // Every vibration the app makes (on by default).
             ToggleBubble("Haptics", com.mediaviewer.util.UiToggles.hapticsEnabled, { com.mediaviewer.util.UiToggles.updateHapticsEnabled(it) }, liquidGlass, tint, backdrop)
-            // Volume down = next post, volume up = like (off by default).
+            // The volume buttons work the timeline (off by default).
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.VOLUME_BUTTONS) {
-                ToggleBubble("Like and scroll with volume buttons", com.mediaviewer.util.UiToggles.volumeButtonsEnabled, { com.mediaviewer.util.UiToggles.updateVolumeButtonsEnabled(it) }, liquidGlass, tint, backdrop)
+                ToggleBubble("Interact with Timeline using volume sliders", com.mediaviewer.util.UiToggles.volumeButtonsEnabled, { com.mediaviewer.util.UiToggles.updateVolumeButtonsEnabled(it) }, liquidGlass, tint, backdrop)
             }
             // Calendar, Notes, Calculator and Timer on the Launchpad (off by default).
             ToggleBubble("Enable Utilities", com.mediaviewer.util.UiToggles.utilitiesEnabled, { com.mediaviewer.util.UiToggles.updateUtilitiesEnabled(it) }, liquidGlass, tint, backdrop)
