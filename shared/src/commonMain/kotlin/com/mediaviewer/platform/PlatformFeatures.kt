@@ -19,7 +19,7 @@ enum class PlatformFeature(val label: String) {
     /** Seeing what other apps are playing: iOS doesn't allow it. */
     MUSIC_SCROBBLING("Scrobble music to Rocksky"),
     /** The volume buttons on the timeline: only Android hands them to apps. */
-    VOLUME_BUTTONS("Interact with Timeline using volume sliders");
+    VOLUME_BUTTONS("Interact with Timeline using volume buttons");
 
     /** True where this feature works on the current platform. */
     val isAvailable: Boolean get() = currentPlatform == PlatformKind.ANDROID ||

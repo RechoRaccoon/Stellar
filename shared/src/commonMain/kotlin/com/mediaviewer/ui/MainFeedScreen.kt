@@ -511,8 +511,8 @@ fun MainFeedScreen(
     val latestCurrentItem by rememberUpdatedState(currentItem)
     val latestAppMode by rememberUpdatedState(appMode)
 
-    // ── Volume buttons (Settings → "Interact with Timeline using volume sliders") ──
-    // Volume up: tap likes / unlikes (like L), hold reposts, double tap is
+    // ── Volume buttons (Settings → "Interact with Timeline using volume buttons") ──
+    // Volume up: tap likes / unlikes (like L), double tap reposts, hold is
     // Show more like this. Volume down: tap is the next post, double tap
     // the previous one, hold is Show less like this. Only on the timeline
     // itself with nothing open over it; anywhere else the buttons change
@@ -534,9 +534,10 @@ fun MainFeedScreen(
                 com.mediaviewer.util.VolumeButtons.Press.TAP ->
                     if (up) FeedKeys.likes++ else latestNavigateNext()
                 com.mediaviewer.util.VolumeButtons.Press.DOUBLE_TAP ->
-                    if (!up) latestNavigatePrev() else if (latestFeedInteractions) latestMoreLikeThis()
+                    if (up) latestToggleRepost() else latestNavigatePrev()
                 com.mediaviewer.util.VolumeButtons.Press.HOLD ->
-                    if (up) latestToggleRepost() else if (latestFeedInteractions) latestLessLikeThis()
+                    if (!latestFeedInteractions) Unit
+                    else if (up) latestMoreLikeThis() else latestLessLikeThis()
             }
         }
         com.mediaviewer.util.VolumeButtons.handler = handler

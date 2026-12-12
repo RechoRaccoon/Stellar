@@ -12,7 +12,7 @@ object HardwareKeys {
 
     fun dispatch(event: KeyEvent): Boolean = handler?.invoke(event) == true || volumeButtons(event)
 
-    // The timeline's "Interact with Timeline using volume sliders" (see
+    // The timeline's "Interact with Timeline using volume buttons" (see
     // VolumeButtons). A screen's own [handler] (VRM mode) goes first. Every
     // press is kept from the system, so the volume doesn't change. A tap
     // waits out the double-tap time first, so a double tap isn't also taken

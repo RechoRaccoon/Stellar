@@ -1,7 +1,7 @@
 package com.mediaviewer.util
 
 /**
- * "Interact with Timeline using volume sliders": the timeline sets
+ * "Interact with Timeline using volume buttons": the timeline sets
  * [handler] while the setting is on and a post is showing with nothing over
  * it, and clears it otherwise. Android's key handling (HardwareKeys) tells
  * taps, double taps and holds apart and calls it with up = true for volume

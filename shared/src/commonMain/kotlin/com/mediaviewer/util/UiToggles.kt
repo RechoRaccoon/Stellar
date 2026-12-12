@@ -137,7 +137,7 @@ object UiToggles {
     }
 
     /** Settings → App Functionality → "Interact with Timeline using
-     *  volume sliders" (under Haptics): on the timeline, the volume buttons
+     *  volume buttons" (under Haptics): on the timeline, the volume buttons
      *  like, repost, move between posts and send Show more / less like
      *  this (see MainFeedScreen). Off by default, so the buttons keep
      *  changing the volume. Android only. */
