@@ -17,7 +17,9 @@ enum class PlatformFeature(val label: String) {
     TRANSLATION("Translate post text"),
     APP_RESTART("Restart app"),
     /** Seeing what other apps are playing: iOS doesn't allow it. */
-    MUSIC_SCROBBLING("Scrobble music to Rocksky");
+    MUSIC_SCROBBLING("Scrobble music to Rocksky"),
+    /** Volume buttons as like / next post: only Android hands them to apps. */
+    VOLUME_BUTTONS("Like and scroll with volume buttons");
 
     /** True where this feature works on the current platform. */
     val isAvailable: Boolean get() = currentPlatform == PlatformKind.ANDROID ||

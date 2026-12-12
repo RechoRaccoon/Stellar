@@ -16,6 +16,7 @@ object UiToggles {
     private const val PREFS = "ui_toggles"
     private const val KEY_DEBUG_OVERLAY = "debug_overlay"
     private const val KEY_HAPTICS = "haptics_enabled"
+    private const val KEY_VOLUME_BUTTONS = "volume_buttons_like_scroll"
     private const val KEY_HIDE_POST_STATS = "hide_post_stats"
     private const val KEY_HIDE_POST_DATE = "hide_post_date"
     private const val KEY_LIKE_ANIMATION = "like_animation"
@@ -133,6 +134,18 @@ object UiToggles {
     fun updateHapticsEnabled(enabled: Boolean) {
         hapticsEnabled = enabled
         prefs?.edit()?.putBoolean(KEY_HAPTICS, enabled)?.apply()
+    }
+
+    /** Settings → App Functionality → "Like and scroll with volume
+     *  buttons" (under Haptics): on the timeline, volume down goes to the
+     *  next post and volume up likes / unlikes the one showing. Off by
+     *  default, so the buttons keep changing the volume. Android only. */
+    var volumeButtonsEnabled by mutableStateOf(false)
+        private set
+
+    fun updateVolumeButtonsEnabled(enabled: Boolean) {
+        volumeButtonsEnabled = enabled
+        prefs?.edit()?.putBoolean(KEY_VOLUME_BUTTONS, enabled)?.apply()
     }
 
     /** Settings → App Functionality → "Hide Post Stats": the like / repost /
@@ -497,6 +510,7 @@ object UiToggles {
         prefs = p
         debugOverlay = p.getBoolean(KEY_DEBUG_OVERLAY, false)
         hapticsEnabled = p.getBoolean(KEY_HAPTICS, true)
+        volumeButtonsEnabled = p.getBoolean(KEY_VOLUME_BUTTONS, false)
         hidePostStats = p.getBoolean(KEY_HIDE_POST_STATS, false)
         hidePostDate = p.getBoolean(KEY_HIDE_POST_DATE, false)
         likeAnimation = p.getString(KEY_LIKE_ANIMATION, null)?.let { runCatching { LikeAnimation.valueOf(it) }.getOrNull() } ?: LikeAnimation.HEART_3D

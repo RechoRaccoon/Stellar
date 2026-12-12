@@ -510,6 +510,22 @@ fun MainFeedScreen(
     val latestIndex by rememberUpdatedState(currentIndex)
     val latestCurrentItem by rememberUpdatedState(currentItem)
     val latestAppMode by rememberUpdatedState(appMode)
+
+    // ── Volume buttons (Settings → "Like and scroll with volume buttons") ──
+    // Volume down is the next post, volume up likes / unlikes the one on
+    // screen (like L does). Only on the timeline itself with nothing open
+    // over it; anywhere else the buttons change the volume as usual.
+    val volumeButtonsOn = com.mediaviewer.util.UiToggles.volumeButtonsEnabled &&
+        screenState == ScreenState.FEED && !popupOpen
+    val latestNavigateNext by rememberUpdatedState(onNavigateNext)
+    DisposableEffect(volumeButtonsOn) {
+        if (!volumeButtonsOn) return@DisposableEffect onDispose { }
+        val handler: (Boolean) -> Unit = { up -> if (up) FeedKeys.likes++ else latestNavigateNext() }
+        com.mediaviewer.util.VolumeButtons.handler = handler
+        onDispose {
+            if (com.mediaviewer.util.VolumeButtons.handler === handler) com.mediaviewer.util.VolumeButtons.handler = null
+        }
+    }
     Box(
         Modifier.fillMaxSize().background(OledBlack)
             // Any press on the timeline / Explore takes the keys back (so the
