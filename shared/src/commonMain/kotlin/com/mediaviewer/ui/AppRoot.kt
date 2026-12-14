@@ -964,6 +964,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onTogglePinterestThreeColumns = viewModel::setPinterestThreeColumns,
             // Share To / Quote Repost / Add To fade the post's own UI away.
             popupOpen                 = (sendPopupTarget != null && sendPopupTarget?.id?.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX) != true) || quoteRepostTarget != null || listPickerDid != null || (reportTarget != null && reportTarget?.fromProfile != true),
+            popupOpenBesidesAddTo     = (sendPopupTarget != null && sendPopupTarget?.id?.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX) != true) || quoteRepostTarget != null || (reportTarget != null && reportTarget?.fromProfile != true),
             likeTagPhase              = likeTagPhase,
             likeTagPending            = likeTagPending,
             onPrefetchListMemberships = viewModel::prefetchListMemberships,

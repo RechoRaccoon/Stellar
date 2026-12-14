@@ -415,6 +415,8 @@ fun MainFeedScreen(
     // Share To / Quote Repost / Add To are open over the post: the post's
     // own UI fades away while they're up (and back when they close).
     popupOpen: Boolean = false,
+    // [popupOpen] without Add To (the volume buttons keep working over it).
+    popupOpenBesidesAddTo: Boolean = false,
     // Tag Media When Liked's queue, shown as a status bubble under the
     // author row (Settings → Show Tagging Status).
     likeTagPhase: MainViewModel.LikeTagPhase = MainViewModel.LikeTagPhase.IDLE,
@@ -516,9 +518,10 @@ fun MainFeedScreen(
     // follows / unfollows (like F). Volume down: tap is the next post,
     // double tap the previous one, hold is Show more like this. Only on the timeline
     // itself with nothing open over it; anywhere else the buttons change
-    // the volume as usual.
+    // the volume as usual. Add To is the exception: holding volume up
+    // follows, which can open it, and the buttons should keep working.
     val volumeButtonsOn = com.mediaviewer.util.UiToggles.volumeButtonsEnabled &&
-        screenState == ScreenState.FEED && !popupOpen
+        screenState == ScreenState.FEED && !popupOpenBesidesAddTo
     val latestNavigateNext by rememberUpdatedState(onNavigateNext)
     val latestNavigatePrev by rememberUpdatedState(onNavigatePrev)
     val latestToggleRepost by rememberUpdatedState(onToggleRepost)
