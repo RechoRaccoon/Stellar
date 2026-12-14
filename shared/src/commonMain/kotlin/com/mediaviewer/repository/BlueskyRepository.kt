@@ -3230,9 +3230,10 @@ class BlueskyRepository {
     suspend fun richTextWithEmoji(raw: String, store: com.mediaviewer.util.EmojiStore?, did: String): Pair<String, List<Map<String, Any>>> {
         if (store == null) return richText(raw.replace("\u2060", ""))
         val (words, facets) = richText(raw)
-        val prepared = com.mediaviewer.util.EmojiCloud.prepareMessage(store, did, words)
-        // (Each emoji's ":alias:" is longer than the one character it was:
-        // the links, mentions and tags after it move along with it.)
+        val prepared = com.mediaviewer.util.EmojiCloud.prepareMessage(store, did, words, invisible = true)
+        // (An emoji that couldn't be uploaded goes as its ":alias:", longer
+        // than the one character it was: the links, mentions and tags after
+        // it move along with it.)
         val moved = if (prepared.edits.isEmpty()) facets else facets.map { f ->
             val idx = f["index"] as Map<*, *>
             f + ("index" to mapOf("byteStart" to prepared.shift(idx["byteStart"] as Int), "byteEnd" to prepared.shift(idx["byteEnd"] as Int)))

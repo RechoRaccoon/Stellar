@@ -40,8 +40,9 @@ import kotlinx.serialization.json.intOrNull
  * - In a message: each emoji is sent as its ":alias:" with a
  *   [MOJI_FACET] facet over it, pointing at the sender's picture. Stellar
  *   (and other Bluemoji apps) draw the picture there ([emojiSpans]); other
- *   apps show the ":alias:". Older messages used one invisible character
- *   ([HIDDEN]) with a [FACET_TYPE] facet: still drawn. (If the chat service ever refuses the facets, the
+ *   apps show the ":alias:". Posts put the facet over one invisible
+ *   character ([HIDDEN]) instead, so Bluesky shows nothing there. Older
+ *   messages used that character with a [FACET_TYPE] facet: still drawn. (If the chat service ever refuses the facets, the
  *   message goes as ":name:" text instead — see [Prepared.fallback].)
  * - Other people's emoji: [libraryOf] reads anyone's library straight from
  *   their own PDS (no sign-in needed), for the emoji menu's account row.
@@ -812,8 +813,11 @@ object EmojiCloud {
      * becomes its ":alias:", with a [MOJI_FACET] facet over it pointing at
      * the emoji's picture on [did]'s PDS (uploaded first if needed). An
      * emoji that can't be uploaded is sent as just its ":alias:".
+     * With [invisible] (posts), an uploaded emoji is the one invisible
+     * [HIDDEN] character under the same facet instead, so apps that don't
+     * draw it (Bluesky itself) show nothing there rather than ":alias:".
      */
-    suspend fun prepareMessage(store: EmojiStore, did: String, text: String): Prepared {
+    suspend fun prepareMessage(store: EmojiStore, did: String, text: String, invisible: Boolean = false): Prepared {
         if (!store.containsEmoji(text)) return Prepared(text, emptyList(), text)
         val out = StringBuilder()
         val facets = ArrayList<Map<String, Any>>()
@@ -838,7 +842,7 @@ object EmojiCloud {
             // Its ":alias:", with a Bluemoji facet over it when it's
             // uploaded (other apps that know Bluemoji draw it too).
             val alias = if (up != null && up.moji && up.alias.isNotBlank()) up.alias else aliasOf(entry.name)
-            val code = ":$alias:"
+            val code = if (invisible && up != null) HIDDEN else ":$alias:"
             val start = bytes
             out.append(code)
             bytes += code.encodeToByteArray().size
@@ -854,7 +858,7 @@ object EmojiCloud {
             }
             val feature = linkedMapOf<String, Any>(
                 "\$type" to MOJI_FACET,
-                "did" to did, "name" to code, "alt" to entry.name, "adultOnly" to false,
+                "did" to did, "name" to ":$alias:", "alt" to entry.name, "adultOnly" to false,
                 "formats" to mapOf(
                     "\$type" to "$MOJI_FACET#formats_v0",
                     format to up.cid, "apng_128" to false, "lottie" to false
