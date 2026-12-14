@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
@@ -677,6 +678,12 @@ class BlueskyRepository {
         // dropped part way): a failure too, so it's tried again instead of
         // the row showing only "Following".
         if (feedUris.isNotEmpty() && feedUris.none { it in infoByUri }) error("Feeds: couldn't look up any saved feed")
+
+        // Stopped part way (a newer load took over): the reads above swallow
+        // that and come back with nothing, which must not pass for "you have
+        // no feeds" — it used to empty the Feeds list, and this device's
+        // copy of it, until a refresh.
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
 
         allFeeds
     }

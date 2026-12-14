@@ -33,6 +33,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -4851,10 +4852,16 @@ class MainViewModel(
             // a restart (and a Hub visit tries again after that, see
             // ensureFeedsLoaded).
             val did = _bskyDid.value
+            // An answer with no feeds at all, when Bluesky has given this
+            // account some before: far more likely a read that came back
+            // short than every feed removed, so it's tried again like a
+            // failure (and only believed if it keeps saying so).
+            val hadFeeds = _availableFeeds.value.isNotEmpty()
+            fun suspect(r: Result<List<BskyFeedInfo>>) = r.isFailure || (hadFeeds && r.getOrNull().isNullOrEmpty())
             var result = fetchSavedFeeds()
             var wait = 3000L
             var tries = 1
-            while (result.isFailure && tries < 6 && _bskyLoggedIn.value && _bskyDid.value == did) {
+            while (suspect(result) && tries < 6 && _bskyLoggedIn.value && _bskyDid.value == did) {
                 com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your feeds (try $tries): ${result.exceptionOrNull()?.message}")
                 // Let the launch screen lift meanwhile (whatever's on this
                 // device is already showing).
@@ -4864,7 +4871,11 @@ class MainViewModel(
                 tries++
                 result = fetchSavedFeeds()
             }
-            if (_bskyDid.value != did) return@launch
+            // Superseded by a newer load (it cancelled this one): leave the
+            // list to that one. A stopped load's half-done answer used to be
+            // written here, emptying the list and this device's copy of it,
+            // and marking it loaded so Hub visits stopped trying again.
+            if (!isActive || _bskyDid.value != did) return@launch
             result.onFailure { com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your feeds: ${it.message}"); _feedsListReady.value = true }
             result.onSuccess { feeds ->
                 feedsLoadedFor = did
@@ -4925,11 +4936,12 @@ class MainViewModel(
     }
 
     /** Each Hub visit: if your feed list never arrived from Bluesky (every
-     *  launch try failed), try again, so the Feeds row fills in without a
-     *  restart. Does nothing while a load is already running. */
+     *  launch try failed) or is showing empty, try again, so the Feeds row
+     *  fills in without a restart. Does nothing while a load is already
+     *  running. */
     fun ensureFeedsLoaded() {
         if (!_bskyLoggedIn.value) return
-        if (feedsLoadedFor == _bskyDid.value) return
+        if (feedsLoadedFor == _bskyDid.value && _availableFeeds.value.isNotEmpty()) return
         if (feedsLoadJob?.isActive == true) return
         loadAvailableFeeds()
     }
