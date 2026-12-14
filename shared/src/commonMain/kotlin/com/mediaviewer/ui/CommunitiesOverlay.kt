@@ -594,14 +594,24 @@ private fun ChannelPane(
     // Copy, Delete), from the bottom over the blurred messages.
     picker?.let { (m, _) ->
         val mine = m.author.did == selfDid
+        // (Before the menu draws, so its first frame already has your recents.)
+        remember(selfDid) { com.mediaviewer.util.CommunityReactionRecents.ensureLoaded(context, selfDid) }
         CommunityMessageMenu(
             myReactions = m.reactions.filter { it.mine }.map { it.emoji }.toSet(),
+            store = composer.store,
             tint = tint,
             liquidGlass = liquidGlass, backdrop = backdrop,
             onPick = { emoji ->
                 view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CONFIRM)
                 picker = null
+                com.mediaviewer.util.CommunityReactionRecents.record(emoji)
                 c.toggleReaction(m, emoji)
+            },
+            onPickCustom = { e ->
+                view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CONFIRM)
+                picker = null
+                com.mediaviewer.util.CommunityReactionRecents.record(com.mediaviewer.util.CommunityReactionRecents.customKey(e))
+                c.toggleCustomReaction(m, composer.store, e)
             },
             onReply = { picker = null; startReply(m) },
             onCopy = if (m.text.isNotBlank()) ({

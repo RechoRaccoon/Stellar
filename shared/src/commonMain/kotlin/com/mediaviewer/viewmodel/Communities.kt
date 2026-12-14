@@ -762,6 +762,26 @@ class CommunitiesController(
         }
     }
 
+    /** Reacts to [m] with one of your own custom emoji (or takes it back):
+     *  its ":alias:", naming its Bluemoji record so everyone sees it. */
+    fun toggleCustomReaction(m: ColibriMessage, store: EmojiStore, entry: com.mediaviewer.util.EmojiEntry) {
+        if (channel == null || m.pending) return
+        scope.launch(ioDispatcher) {
+            val me = did()
+            val (code, uri) = EmojiCloud.reactionFor(store, me, entry)
+            // (The message as it is now: another reaction may have landed meanwhile.)
+            val now = messages.firstOrNull { it.rkey == m.rkey && it.author.did == m.author.did } ?: m
+            withContext(kotlinx.coroutines.Dispatchers.Main) { toggleReaction(now, code, uri) }
+            // Your own library, read again if it doesn't have this one yet,
+            // so the reaction shows its picture rather than its name.
+            val ref = uri?.let { mojiRef(it) } ?: return@launch
+            if (EmojiCloud.cachedLibraryOf(ref.first)?.any { it.rkey == ref.second } != true) {
+                runCatching { EmojiCloud.libraryOf(ref.first, fresh = true) }
+                emojiVersion++
+            }
+        }
+    }
+
     /**
      * Joins the space behind an invite link (from the + in the rail, or the
      * welcome popup). Null when it worked, otherwise what went wrong.

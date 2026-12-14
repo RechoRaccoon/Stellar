@@ -53,18 +53,21 @@ import com.mediaviewer.ui.theme.RoundedCornerShape
 
 /**
  * A Communities message held down: Colibri's own message menu, in
- * Stellar's style. A sheet from the bottom with a row of quick reactions
- * (the last opens every emoji), then the actions in rounded groups, as
+ * Stellar's style. A sheet from the bottom with a row of the reactions
+ * you used last (topped up with the usual ones; the last tile opens every
+ * emoji, your own custom ones first), then the actions in rounded groups, as
  * Colibri lays them out: Edit and Reply; Copy text; Delete (two taps, the
  * second saying "Really?", like every delete in Stellar).
  */
 @Composable
 internal fun CommunityMessageMenu(
     myReactions: Set<String>,
+    store: com.mediaviewer.util.EmojiStore,
     tint: Color,
     liquidGlass: Boolean,
     backdrop: GlassBackdrop?,
     onPick: (String) -> Unit,
+    onPickCustom: (com.mediaviewer.util.EmojiEntry) -> Unit,
     onReply: () -> Unit,
     onCopy: (() -> Unit)?,
     onEdit: (() -> Unit)?,
@@ -73,6 +76,17 @@ internal fun CommunityMessageMenu(
 ) {
     com.mediaviewer.ui.compat.BackHandler(onBack = onDismiss)
     var allEmoji by remember { mutableStateOf(false) }
+    val byId = store.state.byId
+    // A custom emoji reacts as its ":alias:" (close enough to tell it's yours here).
+    fun customSelected(e: com.mediaviewer.util.EmojiEntry) = ":${com.mediaviewer.util.EmojiCloud.aliasOf(e.name)}:" in myReactions
+    // Recents first (one deleted since is skipped), then the usual ones.
+    val quick = remember(com.mediaviewer.util.CommunityReactionRecents.recents, byId) {
+        val recent = com.mediaviewer.util.CommunityReactionRecents.recents.filter { k ->
+            com.mediaviewer.util.CommunityReactionRecents.customId(k)?.let { it in byId } ?: true
+        }
+        (recent + QUICK_REACTIONS.filterNot { it in recent }).take(6)
+    }
+    val custom = store.emojiFor(null)
     val appear = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 420f))
@@ -113,6 +127,16 @@ internal fun CommunityMessageMenu(
                         columns = GridCells.Adaptive(44.dp),
                         modifier = Modifier.fillMaxWidth().height(280.dp)
                     ) {
+                        // Your own emoji first, as in Discord.
+                        items(custom.size) { i ->
+                            val e = custom[i]
+                            Box(
+                                Modifier.size(44.dp).padding(2.dp).then(
+                                    if (customSelected(e)) Modifier.menuFill(tint, RoundedCornerShape(12.dp), strong = true) else Modifier
+                                ).clickable { onPickCustom(e) }.padding(7.dp),
+                                contentAlignment = Alignment.Center
+                            ) { EmojiPicture(store, e, Modifier.fillMaxSize()) }
+                        }
                         items(ALL_REACTIONS.size) { i ->
                             val emoji = ALL_REACTIONS[i]
                             val selected = emoji in myReactions
@@ -127,9 +151,12 @@ internal fun CommunityMessageMenu(
                 } else {
                     // Quick reactions: equal tiles across the whole width.
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        QUICK_REACTIONS.take(6).forEach { emoji ->
-                            QuickTile(tint, selected = emoji in myReactions, onClick = { onPick(emoji) }) {
-                                androidx.compose.material3.Text(emoji, fontSize = 22.sp)
+                        quick.forEach { key ->
+                            val e = com.mediaviewer.util.CommunityReactionRecents.customId(key)?.let { byId[it] }
+                            if (e != null) QuickTile(tint, selected = customSelected(e), onClick = { onPickCustom(e) }) {
+                                EmojiPicture(store, e, Modifier.size(26.dp))
+                            } else QuickTile(tint, selected = key in myReactions, onClick = { onPick(key) }) {
+                                androidx.compose.material3.Text(key, fontSize = 22.sp)
                             }
                         }
                         QuickTile(tint, selected = false, onClick = { allEmoji = true }) {

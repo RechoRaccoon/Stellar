@@ -590,6 +590,15 @@ object EmojiCloud {
         return made
     }
 
+    /** A Communities reaction with one of your own emoji: its ":alias:"
+     *  and its Bluemoji record (uploaded first if it isn't yet), so
+     *  everyone sees the picture. Null record when it couldn't be uploaded. */
+    suspend fun reactionFor(store: EmojiStore, did: String, entry: EmojiEntry): Pair<String, String?> {
+        val up = ensureUploaded(store, did, entry)
+        val alias = if (up != null && up.moji && up.alias.isNotBlank()) up.alias else aliasOf(entry.name)
+        return ":$alias:" to up?.takeIf { it.moji }?.let { "at://$did/$MOJI_COLLECTION/${it.rkey}" }
+    }
+
     private fun RemoteEmoji.uploaded() = Uploaded(rkey, cid, moji = !legacy, alias = if (legacy) "" else name)
 
     /** A running [convertToMoji]: (converted so far, how many in all). */
