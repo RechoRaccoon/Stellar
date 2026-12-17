@@ -106,7 +106,7 @@ class StellarScrobbleListener : NotificationListenerService() {
         var state: PlaybackState? = controller.playbackState
         /** A new cover may have come with the song details. */
         var artChanged = true
-        val callback = object : MediaController.Callback() {
+        val callback: MediaController.Callback = object : MediaController.Callback() {
             override fun onMetadataChanged(m: MediaMetadata?) {
                 metadata = m; meta = m?.let { songOf(it) }; artChanged = true
                 sample()
