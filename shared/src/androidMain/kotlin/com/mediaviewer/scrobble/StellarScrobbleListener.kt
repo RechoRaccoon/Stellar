@@ -58,7 +58,10 @@ import java.util.UUID
  */
 class StellarScrobbleListener : NotificationListenerService() {
     private val handler = Handler(Looper.getMainLooper())
-    private val controllers = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
+    private val controllers = mutableMapOf<MediaSession.Token, Watched>()
+    /** Players already on Settings' "Apps" list (see [rememberApp]). */
+    private val remembered = HashSet<String>()
+    private var tickPosted = false
     /** The song each app is on, by the app's package name. */
     private val tracks = mutableMapOf<String, Listen>()
     private val pendingRecognition = mutableMapOf<String, Runnable>()
@@ -82,10 +85,37 @@ class StellarScrobbleListener : NotificationListenerService() {
             handler.post { refresh() }
         }
     }
-    private val tick = object : Runnable {
-        override fun run() {
-            try { sample() } catch (e: Exception) { android.util.Log.e(TAG, "sampling failed", e) }
-            handler.postDelayed(this, 1000)
+    // Once a second, but only while it's needed: something is playing, or
+    // a "Listening to" status is still up (see [scheduleTick]). Otherwise
+    // the players' own reports are what wake it.
+    private val tick = Runnable {
+        tickPosted = false
+        try { sample() } catch (e: Exception) { android.util.Log.e(TAG, "sampling failed", e) }
+    }
+
+    /**
+     * One player's session, and the last song details and playback state it
+     * reported. They're kept here as they arrive, so the once-a-second look
+     * costs nothing: asking the player each time meant two calls to another
+     * process a second, each copying the song's cover picture across (a few
+     * megabytes) — for every player that was open, playing or not.
+     */
+    private inner class Watched(val controller: MediaController) {
+        var metadata: MediaMetadata? = controller.metadata
+        var meta: JSONObject? = metadata?.let { songOf(it) }
+        var state: PlaybackState? = controller.playbackState
+        /** A new cover may have come with the song details. */
+        var artChanged = true
+        val callback = object : MediaController.Callback() {
+            override fun onMetadataChanged(m: MediaMetadata?) {
+                metadata = m; meta = m?.let { songOf(it) }; artChanged = true
+                sample()
+            }
+            override fun onPlaybackStateChanged(s: PlaybackState?) { state = s; sample() }
+            override fun onSessionDestroyed() {
+                controllers.remove(controller.sessionToken)?.let { controller.unregisterCallback(it.callback) }
+                sample()
+            }
         }
     }
 
@@ -111,7 +141,6 @@ class StellarScrobbleListener : NotificationListenerService() {
             android.util.Log.e(TAG, "couldn't watch media sessions", e)
         }
         refresh()
-        handler.removeCallbacks(tick); handler.post(tick)
         ScrobbleUploadJob.schedule(this)
     }
 
@@ -132,6 +161,13 @@ class StellarScrobbleListener : NotificationListenerService() {
             stopForeground(STOP_FOREGROUND_REMOVE); foreground = false
             releaseWakeLock()
             attach(emptyList())
+            handler.removeCallbacks(tick); tickPosted = false
+            // Switched off: Android is asked to let go of the listener
+            // altogether. Notification access alone used to keep it
+            // connected, which kept all of Stellar running in the
+            // background and woke it for every notification on the phone.
+            // Switching scrobbling on connects it again (requestRebind).
+            try { requestUnbind() } catch (_: Exception) {}
             return
         }
         if (!foreground) startOngoingNotification()
@@ -170,28 +206,26 @@ class StellarScrobbleListener : NotificationListenerService() {
 
     /** Follows the media sessions that are active right now. */
     private fun attach(active: List<MediaController>) {
-        if (!ScrobbleStore.settings(this).enabled || account == null) {
-            controllers.values.forEach { it.first.unregisterCallback(it.second) }
+        val settings = ScrobbleStore.settings(this)
+        if (!settings.enabled || account == null) {
+            controllers.values.forEach { it.controller.unregisterCallback(it.callback) }
             controllers.clear()
             return
         }
-        val tokens = active.map { it.sessionToken }.toSet()
+        // Only the players chosen in Settings are followed; the rest are
+        // just noted for the "Apps" list.
+        val others = active.filter { it.packageName != packageName }
+        others.forEach { rememberApp(it.packageName) }
+        val chosen = others.filter { it.packageName in settings.apps }
+        val tokens = chosen.map { it.sessionToken }.toSet()
         controllers.keys.filter { it !in tokens }.forEach { token ->
-            controllers.remove(token)?.let { it.first.unregisterCallback(it.second) }
+            controllers.remove(token)?.let { it.controller.unregisterCallback(it.callback) }
         }
-        active.filter { it.packageName != packageName }.forEach { controller ->
-            rememberApp(controller.packageName)
+        chosen.forEach { controller ->
             if (controller.sessionToken !in controllers) {
-                val callback = object : MediaController.Callback() {
-                    override fun onMetadataChanged(metadata: MediaMetadata?) { sample() }
-                    override fun onPlaybackStateChanged(state: PlaybackState?) { sample() }
-                    override fun onSessionDestroyed() {
-                        controllers.remove(controller.sessionToken)?.let { it.first.unregisterCallback(it.second) }
-                        sample()
-                    }
-                }
-                controllers[controller.sessionToken] = controller to callback
-                controller.registerCallback(callback, handler)
+                val watched = Watched(controller)
+                controllers[controller.sessionToken] = watched
+                controller.registerCallback(watched.callback, handler)
             }
         }
         sample()
@@ -201,9 +235,11 @@ class StellarScrobbleListener : NotificationListenerService() {
      *  Settings (switched off, like the rest), so players that aren't on
      *  the built-in list can be chosen too. */
     private fun rememberApp(pkg: String) {
+        if (pkg in remembered) return
         try {
             val prefs = ScrobbleStore.prefs(this)
             val seen = JSONObject(prefs.getString(ScrobbleStore.KEY_SEEN, "{}")!!)
+            remembered += pkg
             if (seen.has(pkg)) return
             val label = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
             seen.put(pkg, label)
@@ -215,8 +251,7 @@ class StellarScrobbleListener : NotificationListenerService() {
     private fun text(m: MediaMetadata, key: String) = m.getText(key)?.toString()?.trim().orEmpty()
 
     /** The song a session is showing; null without both a title and an artist. */
-    private fun metadata(c: MediaController): JSONObject? {
-        val m = c.metadata ?: return null
+    private fun songOf(m: MediaMetadata): JSONObject? {
         val title = text(m, MediaMetadata.METADATA_KEY_TITLE).ifBlank { text(m, MediaMetadata.METADATA_KEY_DISPLAY_TITLE) }
         val artist = text(m, MediaMetadata.METADATA_KEY_ARTIST)
             .ifBlank { text(m, MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }
@@ -237,8 +272,7 @@ class StellarScrobbleListener : NotificationListenerService() {
     }
 
     /** The cover the player shows, as a picture (when there's no link). */
-    private fun artwork(c: MediaController): android.graphics.Bitmap? {
-        val m = c.metadata ?: return null
+    private fun artwork(m: MediaMetadata): android.graphics.Bitmap? {
         return try {
             m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART)
@@ -273,16 +307,16 @@ class StellarScrobbleListener : NotificationListenerService() {
         val now = SystemClock.elapsedRealtime()
         val sources = mutableSetOf<String>()
         // An app with several sessions is counted once (its playing one).
-        val selected = controllers.values.map { it.first }.groupBy { it.packageName }.values.map { group ->
-            group.maxBy { if (it.playbackState?.state == PlaybackState.STATE_PLAYING) 1 else 0 }
+        val selected = controllers.values.groupBy { it.controller.packageName }.values.map { group ->
+            group.maxBy { if (it.state?.state == PlaybackState.STATE_PLAYING) 1 else 0 }
         }
         var anyPlaying = false
         var nowPlaying: Listen? = null
         current = null
-        selected.filter { it.packageName in settings.apps }.forEach { c ->
-            val meta = metadata(c) ?: return@forEach
-            val state = c.playbackState ?: return@forEach
-            val source = c.packageName
+        selected.filter { it.controller.packageName in settings.apps }.forEach { w ->
+            val meta = w.meta ?: return@forEach
+            val state = w.state ?: return@forEach
+            val source = w.controller.packageName
             sources.add(source)
             val playing = state.state == PlaybackState.STATE_PLAYING && state.playbackSpeed > 0
             var position = state.position.coerceAtLeast(0)
@@ -304,7 +338,11 @@ class StellarScrobbleListener : NotificationListenerService() {
             }
             if (listen == null) return@forEach
             listen.metadata = meta
-            artwork(c)?.let { listen.art = it }
+            // (The cover only when there's a new one, or this song has none yet.)
+            if (w.artChanged || listen.art == null) {
+                w.metadata?.let { artwork(it) }?.let { listen.art = it }
+                w.artChanged = false
+            }
             listen.clock.update(now, playing && (duration == 0L || position < duration))
             listen.position = position
             listen.playing = playing
@@ -331,6 +369,14 @@ class StellarScrobbleListener : NotificationListenerService() {
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Stellar:Scrobbling").apply { acquire(10 * 60 * 1000L) }
             }
         } else releaseWakeLock()
+        scheduleTick(anyPlaying || statusKey != null)
+    }
+
+    private fun scheduleTick(needed: Boolean) {
+        if (!needed) { handler.removeCallbacks(tick); tickPosted = false; return }
+        if (tickPosted) return
+        tickPosted = true
+        handler.postDelayed(tick, 1000)
     }
 
     /**
@@ -510,11 +556,11 @@ class StellarScrobbleListener : NotificationListenerService() {
     private fun disconnect() {
         account?.let { clearStatus(it) }
         connected = false; current = null
-        handler.removeCallbacksAndMessages(null)
+        handler.removeCallbacksAndMessages(null); tickPosted = false
         pendingRecognition.clear()
         ScrobbleStore.prefs(this).unregisterOnSharedPreferenceChangeListener(prefsListener)
         try { manager.removeOnActiveSessionsChangedListener(sessions) } catch (_: Exception) {}
-        controllers.values.forEach { it.first.unregisterCallback(it.second) }; controllers.clear()
+        controllers.values.forEach { it.controller.unregisterCallback(it.callback) }; controllers.clear()
         try { account?.let { did -> tracks.values.forEach { save(it, did) } } } catch (_: Exception) {}
         tracks.clear(); releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE); foreground = false

@@ -45,12 +45,27 @@ object AndroidHttpClients {
         maxRequestsPerHost = 16
     }
 
+    /**
+     * One connection pool for every client. Each API object used to come
+     * with a pool of its own, so every new one (the background notification
+     * check made several every few minutes) opened fresh connections that
+     * then stayed open, pinging their server every 15 s, for five minutes.
+     */
+    private val sharedPool = okhttp3.ConnectionPool()
+
+    /** Closes every connection that isn't in use right now (Stellar left
+     *  the screen, or a background check finished). */
+    fun closeIdleConnections() {
+        runCatching { sharedPool.evictAll() }
+    }
+
     fun buildOkHttp(userAgent: String = "MediaViewer/1.0"): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
             level = HttpLoggingInterceptor.Level.BASIC
         }
         return OkHttpClient.Builder()
             .dispatcher(buildDispatcher())
+            .connectionPool(sharedPool)
             .addInterceptor(com.mediaviewer.util.BlockedHostsInterceptors.interceptor)
             .addInterceptor(logging)
             .addInterceptor { chain ->
@@ -90,6 +105,7 @@ object AndroidHttpClients {
     // Bluesky's faster 2026 upload pipeline.
     private fun buildVideoClient(): OkHttpClient = OkHttpClient.Builder()
         .dispatcher(buildDispatcher())
+        .connectionPool(sharedPool)
         .addInterceptor(com.mediaviewer.util.BlockedHostsInterceptors.interceptor)
         .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC })
         .addInterceptor { chain ->

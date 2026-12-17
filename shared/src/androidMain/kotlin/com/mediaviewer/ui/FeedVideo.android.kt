@@ -15,7 +15,8 @@ internal class ExoFeedVideoPlayer(val exo: ExoPlayer) : FeedVideoPlayer {
     override val isPlaying: Boolean get() = exo.isPlaying
     override val currentPosition: Long get() = exo.currentPosition
     override val duration: Long get() = exo.duration
-    override fun play() = exo.play()
+    // (Off screen, a play is held until Stellar is back: see FeedVideoPool.backgrounded.)
+    override fun play() = FeedVideoPool.play(exo)
     override fun pause() = exo.pause()
     override fun seekTo(positionMs: Long) = exo.seekTo(positionMs)
 
@@ -54,6 +55,8 @@ internal class ExoFeedVideoPlayer(val exo: ExoPlayer) : FeedVideoPlayer {
     override fun restart() {
         when {
             // Failed (a dropped connection mid-file): load it afresh.
+            // (Off screen: left alone until Stellar is back.)
+            FeedVideoPool.backgrounded -> FeedVideoPool.play(exo)
             exo.playerError != null || exo.playbackState == Player.STATE_IDLE -> { exo.prepare(); exo.play() }
             exo.playbackState == Player.STATE_ENDED -> { exo.seekTo(0); exo.play() }
             exo.playbackState == Player.STATE_BUFFERING -> {}

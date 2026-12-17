@@ -306,6 +306,8 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         viewModel.setAppForeground(true)
         com.mediaviewer.worker.StellarNotificationScheduler.appInForeground = true
+        com.mediaviewer.util.FeedVideoPool.onAppForeground()
+        com.mediaviewer.util.AudioVisualizerEngine.onAppForeground()
         // Keeps the background notification check in step with the toggles.
         com.mediaviewer.platform.LocalPlatform.syncNotifications(this, requestPermission = false)
     }
@@ -315,6 +317,12 @@ class MainActivity : ComponentActivity() {
         // DM/Inbox polling pauses while the app is off screen.
         viewModel.setAppForeground(false)
         com.mediaviewer.worker.StellarNotificationScheduler.appInForeground = false
+        // Nothing keeps working once Stellar is off screen: the screen's
+        // videos and the visualizer's capture stop, and open connections
+        // are closed (each one otherwise pings its server every 15 s).
+        com.mediaviewer.util.FeedVideoPool.onAppBackground()
+        com.mediaviewer.util.AudioVisualizerEngine.onAppBackground()
+        com.mediaviewer.network.AndroidHttpClients.closeIdleConnections()
     }
 
     // The system is short of memory: let go of what can be rebuilt (Coil

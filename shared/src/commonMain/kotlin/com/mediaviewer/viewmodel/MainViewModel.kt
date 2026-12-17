@@ -1188,9 +1188,14 @@ class MainViewModel(
     // Live polling (new DMs, the Inbox count) only runs while the app is on
     // screen — nothing ticks away in the background.
     @kotlin.concurrent.Volatile private var appInForeground = true
+    /** The same, to wait on: the polls below sleep until the app is back
+     *  instead of waking every few seconds to find it still away. */
+    private val foregroundState = MutableStateFlow(true)
+    private suspend fun awaitForeground() { if (!appInForeground) foregroundState.first { it } }
     fun setAppForeground(foreground: Boolean) {
         val wasBackground = !appInForeground
         appInForeground = foreground
+        foregroundState.value = foreground
         if (foreground && wasBackground && _bskyLoggedIn.value) {
             adoptSavedSessionIfNewer()
             refreshInboxUnreadNow()
@@ -1271,6 +1276,7 @@ class MainViewModel(
         inboxPollingJob = viewModelScope.launch(ioDispatcher) {
             var tick = 0
             while (_bskyLoggedIn.value) {
+                awaitForeground()
                 if (appInForeground) {
                     if (!_inboxOpen.value) {
                         val before = _inboxUnreadCount.value
@@ -5244,7 +5250,7 @@ class MainViewModel(
                 delay(wait)
                 // (Paused while Stellar is in the background — no point
                 // checking a profile nobody can see.)
-                while (!appInForeground) delay(2_000)
+                awaitForeground()
                 if (_profileOverlay.value?.author?.did != author.did) return@launch
             }
         }
@@ -7654,7 +7660,7 @@ class MainViewModel(
                 delay(if (com.mediaviewer.util.LocalData.batterySaverActive) 15_000 else 4000)
                 // Paused while the app isn't on screen (it catches up from
                 // the same cursor when you come back).
-                if (!appInForeground) continue
+                if (!appInForeground) { awaitForeground(); continue }
                 val result = bskyRepo.getConvoLog(bskyToken, _bskyDid.value, dmLogCursor)
                 result.onSuccess { (logs, cursor) ->
                     cursor?.let { dmLogCursor = it }

@@ -58,6 +58,10 @@ class StellarNotificationWorker(context: Context, params: WorkerParameters) : Co
         } catch (_: Exception) {
             // Offline, signed out, …: just try again next time.
             Result.success()
+        } finally {
+            // (Off screen nothing else needs them: the connections close
+            // now rather than keep pinging their servers for minutes.)
+            if (!StellarNotificationScheduler.appInForeground) com.mediaviewer.network.AndroidHttpClients.closeIdleConnections()
         }
     }
 
@@ -101,7 +105,7 @@ class StellarNotificationWorker(context: Context, params: WorkerParameters) : Co
 
         // (An account on its own PDS is checked there.)
         BskyServices.init(app)
-        val repo = BlueskyRepository().apply { updateServiceUrl(BskyServices.urlFor(did)) }
+        val repo = repository().apply { updateServiceUrl(BskyServices.urlFor(did)) }
         val state = app.getSharedPreferences("stellar_notification_state", Context.MODE_PRIVATE)
 
         suspend fun refresh(): Boolean {
@@ -183,6 +187,13 @@ class StellarNotificationWorker(context: Context, params: WorkerParameters) : Co
             }
             if (newest != null && newest != last) state.edit().putString("inbox_last", newest).apply()
         }
+    }
+
+    companion object {
+        // One for every check while the process lives: a new one each time
+        // (every few minutes) meant a new set of network clients each time.
+        private var repo: BlueskyRepository? = null
+        @Synchronized private fun repository(): BlueskyRepository = repo ?: BlueskyRepository().also { repo = it }
     }
 
     private fun post(app: Context, channelId: String, channelName: String, id: Int, title: String, text: String, link: String) {

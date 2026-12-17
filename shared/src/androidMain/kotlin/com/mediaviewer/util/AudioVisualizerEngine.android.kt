@@ -132,9 +132,38 @@ actual object AudioVisualizerEngine {
         }.onFailure { Log.w(TAG, "Couldn't listen for player sessions", it) }
     }
 
+    /** False while Stellar is off screen. The bars that acquired the
+     *  capture are still "showing" then (leaving the app doesn't take them
+     *  off the page), so without this the capture of everything the phone
+     *  plays, twenty times a second, carried on in the background. */
+    private var appVisible = true
+
+    /** MainActivity: Stellar left the screen. The capture stops. */
+    fun onAppBackground() {
+        if (!appVisible) return
+        appVisible = false
+        main.removeCallbacks(poll)
+        main.removeCallbacks(releaseLater)
+        teardownVisualizer()
+        smoothed.fill(0f)
+        _levels = FloatArray(BAR_COUNT)
+    }
+
+    /** MainActivity: Stellar is back. The capture picks up again if bars are showing. */
+    fun onAppForeground() {
+        if (appVisible) return
+        appVisible = true
+        if (users > 0) {
+            nextCreateAttemptMs = 0L
+            consecutiveFailures = 0
+            main.removeCallbacks(poll)
+            main.postDelayed(poll, 50)
+        }
+    }
+
     private val poll = object : Runnable {
         override fun run() {
-            if (users <= 0) return
+            if (users <= 0 || !appVisible) return
             val am = audioManager
             val onCall = am != null && runCatching {
                 val mode = am.mode

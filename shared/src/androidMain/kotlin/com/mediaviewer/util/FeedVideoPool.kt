@@ -52,6 +52,49 @@ object FeedVideoPool {
     private var mediaSourceFactory: DefaultMediaSourceFactory? = null
     private var maxPlayers = 3
 
+    /** Every player that hasn't been released, pooled or not. */
+    private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ExoPlayer, Boolean>())
+    /** Players that were playing (or asked to play) while Stellar was off
+     *  screen: started again when it comes back. */
+    private val held = java.util.Collections.newSetFromMap(java.util.WeakHashMap<ExoPlayer, Boolean>())
+
+    /** True while Stellar is off screen. Nothing on screen still holds a
+     *  player when the app is left, so without this a video that was
+     *  showing kept looping (downloading and decoding) in the background
+     *  for as long as Android let Stellar's process live — for good, with
+     *  the scrobbler or notification access keeping it alive. */
+    var backgrounded = false
+        private set
+
+    /** Stellar left the screen: every playing video pauses. */
+    fun onAppBackground() {
+        if (backgrounded) return
+        backgrounded = true
+        for (p in live.toList()) {
+            runCatching { if (p.playWhenReady) { held += p; p.pause() } }
+        }
+    }
+
+    /** Stellar is back: the videos that were playing carry on. */
+    fun onAppForeground() {
+        if (!backgrounded) return
+        backgrounded = false
+        val resume = held.toList()
+        held.clear()
+        for (p in resume) if (p in live) runCatching { p.play() }
+    }
+
+    /** Plays [player], or (off screen) remembers to once Stellar is back. */
+    fun play(player: ExoPlayer) {
+        if (backgrounded) held += player else player.play()
+    }
+
+    private fun dispose(player: ExoPlayer) {
+        live -= player
+        held -= player
+        runCatching { player.release() }
+    }
+
     private fun ensureInit(context: Context) {
         if (mediaSourceFactory != null) return
         val app = context.applicationContext
@@ -97,6 +140,7 @@ object FeedVideoPool {
                 repeatMode = Player.REPEAT_MODE_ONE
                 volume = 1f
                 playWhenReady = false
+                live += this
             }
     }
 
@@ -126,18 +170,19 @@ object FeedVideoPool {
     fun recycle(url: String, player: ExoPlayer) {
         val e = entries[url]
         if (e == null || e.player !== player) {
-            runCatching { player.release() }
+            dispose(player)
             return
         }
         e.inUse = false
         e.lastUsed = System.nanoTime()
+        held -= player
         runCatching {
             player.playWhenReady = false
             player.seekTo(0)
         }
         if (url !in wanted) {
             entries.remove(url)
-            runCatching { player.release() }
+            dispose(player)
         }
         trim()
     }
@@ -154,7 +199,7 @@ object FeedVideoPool {
         val drop = entries.values.filter { !it.inUse && it.url !in wanted }
         for (e in drop) {
             entries.remove(e.url)
-            runCatching { e.player.release() }
+            dispose(e.player)
         }
         for (url in list) {
             if (entries.containsKey(url)) continue
@@ -172,7 +217,7 @@ object FeedVideoPool {
         val idle = entries.values.filter { !it.inUse }
         for (e in idle) {
             entries.remove(e.url)
-            runCatching { e.player.release() }
+            dispose(e.player)
         }
     }
 
@@ -184,7 +229,7 @@ object FeedVideoPool {
         for (e in idle) {
             if (entries.size <= maxPlayers) break
             entries.remove(e.url)
-            runCatching { e.player.release() }
+            dispose(e.player)
         }
     }
 }
