@@ -4119,6 +4119,7 @@ class MainViewModel(
                     loadSelfProfile()     // Settings Update: warm the Profile button's avatar/banner preview
                     startDmLivePolling()
                     startInboxPolling()
+                    startSessionKeeper()
                     // What nothing on the Hub shows (your lists for the
                     // picker, From Friends' posts — a read per chat) waits
                     // until the launch's own reads are in, so they don't
@@ -4228,6 +4229,7 @@ class MainViewModel(
         startHubBackgroundWarmup()
         startDmLivePolling()
         startInboxPolling()
+        startSessionKeeper()
         loadSelfProfile()
     }
 
@@ -4317,6 +4319,8 @@ class MainViewModel(
             dmLogCursor = null
             inboxPollingJob?.cancel()
             inboxPollingJob = null
+            sessionKeeperJob?.cancel()
+            sessionKeeperJob = null
             _inboxUnreadCount.value = 0
             _inboxItems.value = emptyList()
             inboxRaw = emptyList(); inboxCursor = null; inboxPostCache.clear()
@@ -4533,13 +4537,13 @@ class MainViewModel(
      * no network) just leaves things as they were — the usual
      * renew-when-refused still covers it, and nobody is signed out here.
      */
-    private suspend fun renewSessionIfExpired() {
-        val exp = jwtExpirySeconds(bskyToken) ?: return
-        if (exp - com.mediaviewer.platform.currentTimeMillis() / 1000 > 60) return
+    private suspend fun renewSessionIfExpired(marginSeconds: Long = 60) {
+        val exp = tokenExpirySeconds(bskyToken) ?: return
+        if (exp - com.mediaviewer.platform.currentTimeMillis() / 1000 > marginSeconds) return
         tokenRefreshLock.withLock {
             if (bskyRefreshToken.isBlank()) return
-            val expNow = jwtExpirySeconds(bskyToken) ?: return
-            if (expNow - com.mediaviewer.platform.currentTimeMillis() / 1000 > 60) return
+            val expNow = tokenExpirySeconds(bskyToken) ?: return
+            if (expNow - com.mediaviewer.platform.currentTimeMillis() / 1000 > marginSeconds) return
             bskyRepo.refreshToken(bskyRefreshToken).onSuccess { refreshed ->
                 bskyToken        = refreshed.accessJwt
                 bskyRefreshToken = refreshed.refreshJwt
@@ -4548,6 +4552,44 @@ class MainViewModel(
                 prefs.saveBskySession(refreshed.accessJwt, refreshed.refreshJwt, refreshed.did, refreshed.handle)
             }
         }
+    }
+
+    /** When [token] runs out (seconds): its JWT "exp", or for an OAuth
+     *  sign-in the expiry its server gave (those can last only minutes). */
+    private fun tokenExpirySeconds(token: String): Long? =
+        jwtExpirySeconds(token)
+            ?: com.mediaviewer.util.oauth.OAuthSessions.byAccess(token)?.expiresAt?.takeIf { it > 0 }?.let { it / 1000 }
+
+    /**
+     * Keeps the sign-in renewed while the app is open. Sign-ins (OAuth ones
+     * especially) run out after a few minutes, and only some reads renew it
+     * when refused — scrolling an already-loaded timeline sends none of
+     * those, so likes, reposts, follows and "Show more" started failing a
+     * little way in, until something like opening a profile renewed it.
+     * This checks every 30 seconds (no request unless it's about to run
+     * out) and renews it two minutes early.
+     */
+    private var sessionKeeperJob: Job? = null
+    private fun startSessionKeeper() {
+        if (sessionKeeperJob?.isActive == true || !_bskyLoggedIn.value) return
+        sessionKeeperJob = viewModelScope.launch(ioDispatcher) {
+            while (_bskyLoggedIn.value) {
+                awaitForeground()
+                if (bskyToken.isNotBlank()) runCatching { renewSessionIfExpired(marginSeconds = 120) }
+                delay(30_000)
+            }
+        }
+    }
+
+    /** A Bluesky write with a live sign-in: renewed first if it's about to
+     *  run out, and sent once more after a renewal if it was refused for it. */
+    private suspend fun <T> withBskySession(call: suspend (token: String) -> Result<T>): Result<T> {
+        renewSessionIfExpired()
+        val result = call(bskyToken)
+        if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
+            return call(bskyToken)
+        }
+        return result
     }
 
     /** A JWT's "exp" (seconds), or null when [token] isn't one. */
@@ -7362,7 +7404,7 @@ class MainViewModel(
         if (_appMode.value != AppMode.BLUESKY) return
         val generatorDid = _selectedFeedUri.value?.let { _feedGeneratorDid.value[it] }
         viewModelScope.launch(ioDispatcher) {
-            bskyRepo.sendFeedInteraction(bskyToken, _bskyDid.value, item.postUri, wantMore = true, feedContext = item.feedContext, generatorDid = generatorDid)
+            withBskySession { bskyRepo.sendFeedInteraction(it, _bskyDid.value, item.postUri, wantMore = true, feedContext = item.feedContext, generatorDid = generatorDid) }
                 .onSuccess { showToast("Showing more like this") }
                 .onFailure { _errorMessage.value = "Couldn't send feedback: ${it.message}" }
         }
@@ -7373,7 +7415,7 @@ class MainViewModel(
         if (_appMode.value != AppMode.BLUESKY) return
         val generatorDid = _selectedFeedUri.value?.let { _feedGeneratorDid.value[it] }
         viewModelScope.launch(ioDispatcher) {
-            bskyRepo.sendFeedInteraction(bskyToken, _bskyDid.value, item.postUri, wantMore = false, feedContext = item.feedContext, generatorDid = generatorDid)
+            withBskySession { bskyRepo.sendFeedInteraction(it, _bskyDid.value, item.postUri, wantMore = false, feedContext = item.feedContext, generatorDid = generatorDid) }
                 .onSuccess { showToast("Showing less like this") }
                 .onFailure { _errorMessage.value = "Couldn't send feedback: ${it.message}" }
         }
@@ -8239,23 +8281,24 @@ class MainViewModel(
                 // Optimistic unlike
                 updateCurrentItem { it.copy(isLiked = false, likeUri = null, likeCount = (it.likeCount - 1).coerceAtLeast(0)) }
                 viewModelScope.launch(ioDispatcher) {
-                    bskyRepo.unlikePost(bskyToken, _bskyDid.value, item.likeUri ?: return@launch)
-                        .onFailure { updateCurrentItem { it.copy(isLiked = true, likeUri = item.likeUri, likeCount = item.likeCount) } }
+                    val likeUri = item.likeUri ?: return@launch
+                    withBskySession { bskyRepo.unlikePost(it, _bskyDid.value, likeUri) }
+                        .onFailure { updateItem(item.id) { it.copy(isLiked = true, likeUri = item.likeUri, likeCount = item.likeCount) } }
                 }
             } else {
                 // Optimistic like
                 updateCurrentItem { it.copy(isLiked = true, likeCount = it.likeCount + 1) }
                 viewModelScope.launch(ioDispatcher) {
-                    bskyRepo.likePost(bskyToken, _bskyDid.value, item.postUri, item.postCid)
+                    withBskySession { bskyRepo.likePost(it, _bskyDid.value, item.postUri, item.postCid) }
                         .onSuccess { uri ->
-                            updateCurrentItem { it.copy(likeUri = uri) }
+                            updateItem(item.id) { it.copy(likeUri = uri) }
                             if (_downloadOnLike.value) {
                                 enqueueDownload(item)
-                                updateCurrentItem { it.copy(isDownloaded = true) }
+                                updateItem(item.id) { it.copy(isDownloaded = true) }
                             }
                             maybeTagOnLike(item)
                         }
-                        .onFailure { updateCurrentItem { it.copy(isLiked = false, likeCount = item.likeCount) } }
+                        .onFailure { updateItem(item.id) { it.copy(isLiked = false, likeCount = item.likeCount) } }
                 }
             }
         }
@@ -8268,15 +8311,16 @@ class MainViewModel(
         if (item.isReposted) {
             updateCurrentItem { it.copy(isReposted = false, repostUri = null, repostCount = (it.repostCount - 1).coerceAtLeast(0)) }
             viewModelScope.launch(ioDispatcher) {
-                bskyRepo.unrepost(bskyToken, _bskyDid.value, item.repostUri ?: return@launch)
-                    .onFailure { updateCurrentItem { it.copy(isReposted = true, repostUri = item.repostUri, repostCount = item.repostCount) } }
+                val repostUri = item.repostUri ?: return@launch
+                withBskySession { bskyRepo.unrepost(it, _bskyDid.value, repostUri) }
+                    .onFailure { updateItem(item.id) { it.copy(isReposted = true, repostUri = item.repostUri, repostCount = item.repostCount) } }
             }
         } else {
             updateCurrentItem { it.copy(isReposted = true, repostCount = it.repostCount + 1) }
             viewModelScope.launch(ioDispatcher) {
-                bskyRepo.repostPost(bskyToken, _bskyDid.value, item.postUri, item.postCid)
-                    .onSuccess { uri -> updateCurrentItem { it.copy(repostUri = uri) } }
-                    .onFailure { updateCurrentItem { it.copy(isReposted = false, repostCount = item.repostCount) } }
+                withBskySession { bskyRepo.repostPost(it, _bskyDid.value, item.postUri, item.postCid) }
+                    .onSuccess { uri -> updateItem(item.id) { it.copy(repostUri = uri) } }
+                    .onFailure { updateItem(item.id) { it.copy(isReposted = false, repostCount = item.repostCount) } }
             }
         }
     }
@@ -8316,18 +8360,18 @@ class MainViewModel(
             // in Bluesky's Bookmarks to remove).
             if (wasBookmarked && com.mediaviewer.util.LocalData.isInAnyBookmarkFolder(item.postUri)) {
                 com.mediaviewer.util.LocalData.removeFromAllBookmarkFolders(item.postUri)
-                viewModelScope.launch(ioDispatcher) { bskyRepo.removeBookmark(bskyToken, item.postUri) }
+                viewModelScope.launch(ioDispatcher) { withBskySession { bskyRepo.removeBookmark(it, item.postUri) } }
                 return
             }
             viewModelScope.launch(ioDispatcher) {
                 if (wasBookmarked) {
-                    bskyRepo.removeBookmark(bskyToken, item.postUri)
+                    withBskySession { bskyRepo.removeBookmark(it, item.postUri) }
                         // No longer saved: it leaves any bookmark folder too.
                         .onSuccess { withContext(Dispatchers.Main) { com.mediaviewer.util.LocalData.removeFromAllBookmarkFolders(item.postUri) } }
-                        .onFailure { updateCurrentItem { it.copy(isBookmarked = true) } }
+                        .onFailure { updateItem(item.id) { it.copy(isBookmarked = true) } }
                 } else {
-                    bskyRepo.addBookmark(bskyToken, item.postUri, item.postCid)
-                        .onFailure { updateCurrentItem { it.copy(isBookmarked = false) } }
+                    withBskySession { bskyRepo.addBookmark(it, item.postUri, item.postCid) }
+                        .onFailure { updateItem(item.id) { it.copy(isBookmarked = false) } }
                 }
             }
         }
@@ -8372,20 +8416,21 @@ class MainViewModel(
         if (author.isFollowing) {
             updateCurrentItemAuthor { it.copy(isFollowing = false, followingUri = null) }
             viewModelScope.launch(ioDispatcher) {
-                val unfollowed = bskyRepo.unfollowUser(bskyToken, _bskyDid.value, author.followingUri ?: return@launch)
-                    .onFailure { updateCurrentItemAuthor { it.copy(isFollowing = true, followingUri = author.followingUri) } }
+                val followUri = author.followingUri ?: return@launch
+                val unfollowed = withBskySession { bskyRepo.unfollowUser(it, _bskyDid.value, followUri) }
+                    .onFailure { updateItem(item.id) { it.copy(author = it.author.copy(isFollowing = true, followingUri = followUri)) } }
                 if (unfollowed.isSuccess) unsubscribeOnUnfollow(author.did)
             }
         } else {
             updateCurrentItemAuthor { it.copy(isFollowing = true) }
             viewModelScope.launch(ioDispatcher) {
-                bskyRepo.followUser(bskyToken, _bskyDid.value, author.did)
+                withBskySession { bskyRepo.followUser(it, _bskyDid.value, author.did) }
                     .onSuccess { uri ->
-                        updateCurrentItemAuthor { it.copy(followingUri = uri) }
+                        updateItem(item.id) { it.copy(author = it.author.copy(followingUri = uri)) }
                         // Item 2: only auto-open the "Add To" popup if the user opted in
                         if (_autoAddToOnFollow.value) openListPicker(author.did)
                     }
-                    .onFailure { updateCurrentItemAuthor { it.copy(isFollowing = false) } }
+                    .onFailure { updateItem(item.id) { it.copy(author = it.author.copy(isFollowing = false)) } }
             }
         }
     }
@@ -8938,10 +8983,11 @@ class MainViewModel(
         updateComment(comment.id) { it.copy(isLiked = newLiked, likeCount = if (newLiked) it.likeCount + 1 else (it.likeCount - 1).coerceAtLeast(0)) }
         viewModelScope.launch(ioDispatcher) {
             if (comment.isLiked) {
-                bskyRepo.unlikeComment(bskyToken, _bskyDid.value, comment.likeUri ?: return@launch)
+                val likeUri = comment.likeUri ?: return@launch
+                withBskySession { bskyRepo.unlikeComment(it, _bskyDid.value, likeUri) }
                     .onFailure { updateComment(comment.id) { it.copy(isLiked = comment.isLiked, likeCount = comment.likeCount) } }
             } else {
-                bskyRepo.likeComment(bskyToken, _bskyDid.value, comment.uri, comment.cid)
+                withBskySession { bskyRepo.likeComment(it, _bskyDid.value, comment.uri, comment.cid) }
                     .onSuccess { uri -> updateComment(comment.id) { it.copy(likeUri = uri) } }
                     .onFailure { updateComment(comment.id) { it.copy(isLiked = comment.isLiked, likeCount = comment.likeCount) } }
             }
@@ -9988,6 +10034,15 @@ class MainViewModel(
 
     private fun updateCurrentItemAuthor(transform: (AuthorInfo) -> AuthorInfo) {
         updateCurrentItem { it.copy(author = transform(it.author)) }
+    }
+
+    /** The same for one post by id: an answer that comes back after you've
+     *  scrolled on lands on the post it was for, not the one now on screen. */
+    private fun updateItem(id: String, transform: (MediaItem) -> MediaItem) {
+        val list = _mediaItems.value
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        _mediaItems.value = list.toMutableList().also { it[idx] = transform(it[idx]) }
     }
 
     /** Deletes one of your own comments: gone from the list at once, then
