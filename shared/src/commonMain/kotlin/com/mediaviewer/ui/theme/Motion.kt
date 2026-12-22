@@ -36,6 +36,10 @@ object Motion {
     const val DAMPING = 0.82f
     const val STIFFNESS = 900f
 
+    /** For something pulled open by hand (a post's text): one big swing past
+     *  the end and a soft landing. Any looser and it wobbles. */
+    fun <T> bounce(): SpringSpec<T> = coreSpring(dampingRatio = 0.48f, stiffness = 340f)
+
     /** Longer than this isn't the UI moving but something playing (a loop, a
      *  loading shimmer): it keeps its own time. */
     private const val PLAYING = 600

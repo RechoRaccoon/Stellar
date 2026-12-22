@@ -83,7 +83,8 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
     val total = counts.values.sum()
     val showResults = myVote != null || total > 0
 
-    Box(modifier.fillMaxSize().padding(top = 104.dp, bottom = 176.dp), contentAlignment = Alignment.Center) {
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    Box(modifier.fillMaxSize().padding(top = if (v3) dockClearance() else 104.dp, bottom = if (v3) dockClearance() else 176.dp), contentAlignment = Alignment.Center) {
         val shape = RoundedCornerShape(28.dp)
         val body: @Composable () -> Unit = {
             Column(

@@ -1027,7 +1027,9 @@ private fun LandscapeMediaView(
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (isLoading && currentItem == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 1.5.dp)
+            Box(Modifier.fillMaxSize().behindDock(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 1.5.dp)
+            }
         } else {
             AnimatedContent(
                 targetState = currentIndex,
@@ -1255,7 +1257,9 @@ private fun FeedView(
             .background(OledBlack)
     ) {
         if (isLoading && currentItem == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, strokeWidth = 1.5.dp)
+            Box(Modifier.fillMaxSize().behindDock(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 1.5.dp)
+            }
         } else {
             AnimatedContent(
                 targetState = currentIndex,
@@ -1681,6 +1685,7 @@ private fun PostContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .behindDock()
                 .onSizeChanged { containerSize = it }
                 .then(if (liquidGlass) Modifier.onGloballyPositioned { backdropOrigin = it.positionInRoot() } else Modifier)
                 .then(
@@ -2244,7 +2249,11 @@ private fun PostContent(
                     .then(if (landscape) Modifier.landscapeSideSafe() else Modifier)
             ) {
                 // Item 7: "Sent by" header shown above the regular post header for DM-shared posts
-                item.sentByAuthor?.takeUnless { item.quoted != null && item.sentByIsRepost }?.let { sender ->
+                // (v3 names nobody up here, so not who reposted it either;
+                // a post sent to you in a DM still has its message.)
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
+                val sentBy = item.sentByAuthor?.takeUnless { item.sentByIsRepost && (v3 || item.quoted != null) }
+                sentBy?.let { sender ->
                     SentByHeader(
                         sender = sender, message = item.sentByMessage,
                         expanded = sentByExpanded, onToggleExpanded = onToggleSentByExpanded,
@@ -2254,7 +2263,7 @@ private fun PostContent(
                         verb = if (item.sentByIsRepost) " reposted:" else ":",
                         showReply = !item.sentByIsRepost,
                         modifier = Modifier.fillMaxWidth()
-                            .background(Color.Black.copy(0.55f))
+                            .then(if (v3) Modifier.v3Glass(dominantColor) else Modifier.background(Color.Black.copy(0.55f)))
                             .padding(top = if (landscape) 6.dp else rememberTopCutoutClearance())
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -2266,7 +2275,10 @@ private fun PostContent(
                 // false) reveals it again automatically since this is driven
                 // straight off that same state.
                 if (!item.isBlocked) {
-                    AuthorRow(item, appMode, onToggleFollow, onTapAuthor,
+                    // v3: no name or Follow button, only the room they left
+                    // under the camera for the status bubbles.
+                    if (v3) Spacer(Modifier.height(if (sentBy != null) 6.dp else if (landscape) 6.dp else rememberTopCutoutClearance()))
+                    else AuthorRow(item, appMode, onToggleFollow, onTapAuthor,
                         Modifier.fillMaxWidth()
                             // Sideways: right at the very top (no notch row there).
                             .then(if (item.sentByAuthor == null || (item.quoted != null && item.sentByIsRepost)) Modifier.padding(top = if (landscape) 6.dp else rememberTopCutoutClearance()) else Modifier),
@@ -3067,8 +3079,10 @@ private fun TextOnlyPostCard(
     // Sized to fit between the author row (top) and the text + interaction
     // bars (bottom), but centered on the screen itself — only nudged if
     // centering would run it into either (same rule as multi-image grids).
-    val topClear = 104.dp
-    val bottomClear = 176.dp
+    // (v3: the same at both ends, so it's always exactly in the middle.)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val topClear = if (v3) dockClearance() else 104.dp
+    val bottomClear = if (v3) topClear else 176.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -3448,15 +3462,28 @@ private fun PostTextBubble(
     val dragScope = rememberCoroutineScope()
     var travel by remember { mutableIntStateOf(0) }
     var thrown by remember { mutableFloatStateOf(0f) }
+    var pulled by remember { mutableStateOf(false) }
     var letGo by remember { mutableIntStateOf(0) }
+    // How far a full length past either end is, so that a short text swings
+    // as visibly as a long one.
+    val swing = with(density) { 90.dp.toPx() }
     val pull = rememberDraggableState { dy ->
-        if (travel > 0) dragScope.launch { progress.snapTo((progress.value - dy / travel).coerceIn(0f, 1f)) }
+        if (travel > 0) dragScope.launch {
+            val p = progress.value
+            // (Past the end it still gives, but pulls back.)
+            val step = if (p >= 1f && dy < 0f) -dy * 0.35f / maxOf(travel.toFloat(), swing) else -dy / travel
+            progress.snapTo((p + step).coerceIn(0f, 1.4f))
+        }
     }
     LaunchedEffect(expanded, letGo) {
         val target = if (expanded) 1f else 0f
         if (reducedAnimations) progress.snapTo(target)
-        else progress.animateTo(target, spring(dampingRatio = 0.86f, stiffness = 340f), initialVelocity = thrown)
-        thrown = 0f
+        // (v3: opening always has some push behind it, or a slow pull let go
+        // near the top would only creep there.)
+        else progress.animateTo(
+            target, if (v3) com.mediaviewer.ui.theme.Motion.bounce() else spring(dampingRatio = 0.86f, stiffness = 340f), initialVelocity = if (v3 && expanded) maxOf(thrown, if (pulled) 7.5f else 3f) else thrown
+        )
+        thrown = 0f; pulled = false
     }
     val bubbleModifier = modifier
         .tipAnchor("tl.text")
@@ -3468,7 +3495,9 @@ private fun PostTextBubble(
                 // (Up is a negative speed, and opens it.)
                 val flung = abs(velocity) > with(density) { 300.dp.toPx() }
                 val open = if (flung) velocity < 0f else progress.value > 0.5f
-                thrown = if (travel > 0) -velocity / travel else 0f
+                // (Capped: a hard flick swings further, but never off the screen.)
+                thrown = if (travel > 0) (-velocity / travel).coerceIn(-9f, 9f) else 0f
+                pulled = true
                 if (open != expanded) onToggle() else letGo++
             }
         ))
@@ -3517,8 +3546,11 @@ private fun PostTextBubble(
             val one = measurables[0].measure(loose)
             val full = measurables[1].measure(loose)
             travel = full.height - one.height
-            val p = progress.value.coerceIn(0f, 1.1f)
-            val h = (one.height + (full.height - one.height) * p).roundToInt().coerceAtLeast(one.height)
+            val p = progress.value.coerceIn(if (v3) -1f else 0f, if (v3) 1.6f else 1.1f)
+            val h = if (v3) (one.height + travel * p.coerceIn(0f, 1f) + (p - 1f).coerceAtLeast(0f) * swing +
+                // (Shut, it dips a little into the dock.)
+                p.coerceAtMost(0f) * swing * 0.4f).roundToInt().coerceAtLeast(one.height / 2)
+            else (one.height + (full.height - one.height) * p).roundToInt().coerceAtLeast(one.height)
             layout(constraints.maxWidth, h) {
                 one.placeWithLayer(0, 0) { alpha = (1f - p * 4f).coerceIn(0f, 1f) }
                 full.placeWithLayer(0, 0) { alpha = ((p - 0.08f) * 4f).coerceIn(0f, 1f) }
@@ -3526,7 +3558,8 @@ private fun PostTextBubble(
         }
     }
 
-    if (liquidGlass) {
+    if (v3) Box(bubbleModifier.v3Glass(tint)) { androidx.compose.material3.ProvideTextStyle(v3GlassText()) { Body() } }
+    else if (liquidGlass) {
         LiquidGlassSurface(modifier = bubbleModifier, shape = shape, tint = tint, backdrop = backdrop) { Body() }
     } else {
         Box(bubbleModifier.background(Color.Black.copy(alpha = 0.55f))) { Body() }
@@ -3564,7 +3597,8 @@ private fun PostStatsBubble(
             }
         }
     }
-    if (liquidGlass) {
+    if (v3) Box(bubbleModifier.v3Glass(tint)) { androidx.compose.material3.ProvideTextStyle(v3GlassText()) { Body() } }
+    else if (liquidGlass) {
         LiquidGlassSurface(modifier = bubbleModifier, shape = shape, tint = tint, backdrop = backdrop) { Body() }
     } else {
         Box(bubbleModifier.background(Color.Black.copy(alpha = 0.55f))) { Body() }
@@ -3591,9 +3625,10 @@ private fun compactCount(n: Int): String = when {
  *  the same size as the post's text. */
 @Composable
 private fun PostStatsRow(
-    stats: PostBubbleStats, style: androidx.compose.ui.text.TextStyle,
+    stats: PostBubbleStats, textStyle: androidx.compose.ui.text.TextStyle,
     gap: Dp = if (com.mediaviewer.util.UiToggles.v3Ui) 4.dp else 8.dp
 ) {
+    val style = if (com.mediaviewer.util.UiToggles.v3Ui) textStyle.copy(shadow = v3GlassText().shadow) else textStyle
     Row(
         Modifier.fillMaxWidth().padding(top = gap),
         verticalAlignment = Alignment.CenterVertically
@@ -3825,9 +3860,9 @@ private fun MultiImageGrid(
     // either of those.
     // (Landscape: the author row and the bars sit off to the sides, so the
     // tiles get nearly the full height, in as many rows as makes them biggest.)
-    val topClear = if (landscape) 76.dp else 104.dp
-    // (v3 has no bar down there.)
-    val bottomClear = if (landscape) 76.dp else if (v3) 124.dp else 176.dp
+    // (v3: the same at both ends, so it's always exactly in the middle.)
+    val topClear = if (v3) dockClearance() else if (landscape) 76.dp else 104.dp
+    val bottomClear = if (v3) topClear else if (landscape) 76.dp else 176.dp
     BoxWithConstraints(
         // (Portrait: edged like the text bubble and bars under it.)
         Modifier.fillMaxSize().padding(horizontal = postGap(if (landscape) 16.dp else 12.dp)),

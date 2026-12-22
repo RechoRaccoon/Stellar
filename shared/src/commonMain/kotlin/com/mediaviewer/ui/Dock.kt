@@ -42,10 +42,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.i18n.tr
 import com.mediaviewer.ui.compat.platformNavBarSpace
@@ -101,6 +103,30 @@ fun Modifier.aboveDock(): Modifier {
         val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
         layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
     }
+}
+
+/** The opposite of [aboveDock], for the picture of a Timeline post: as tall
+ *  as the whole screen, running on behind the dock, so its middle is the
+ *  screen's and not the middle of what the dock leaves. */
+@Composable
+fun Modifier.behindDock(): Modifier {
+    if (!LocalDockBelow.current) return this
+    val ime = WindowInsets.ime
+    val nav = WindowInsets.platformNavBarSpace
+    return this.layout { measurable, constraints ->
+        // (Exactly what aboveDock took off, so it stays put as the keyboard comes up.)
+        val room = (Dock.HEIGHT.roundToPx() + nav.getBottom(this) - ime.getBottom(this)).coerceAtLeast(0)
+        val height = constraints.maxHeight + room
+        val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+        layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
+    }
+}
+
+/** What a card in the middle of a Timeline post keeps clear at the top and
+ *  the bottom alike in v3: the dock and a closed text bar. */
+@Composable
+fun dockClearance(): Dp = with(LocalDensity.current) {
+    (if (LocalDockBelow.current) Dock.HEIGHT + WindowInsets.platformNavBarSpace.getBottom(this).toDp() else 0.dp) + 44.dp
 }
 
 /**

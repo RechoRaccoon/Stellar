@@ -2,6 +2,8 @@ package com.mediaviewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -9,9 +11,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.ui.theme.RoundedCornerShape
@@ -74,6 +79,22 @@ fun wash(tint: Color, alpha: Float): Color = if (UiToggles.v3Ui) v3Fill(tint) el
 fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
     if (tint.alpha <= 0.55f) this.clip(shape).background(Color.Black).border(1.dp, v3Fill(tint), shape)
     else this.clip(shape).background(v3Fill(tint))
+
+/*
+ * See-through, in v3, is only ever [v3Glass]: over a picture that should
+ * still be seen, under words that must still be read. A third of the picture
+ * comes through. The little black under the color keeps a white picture
+ * from washing it out, and the words on it have a soft shadow
+ * ([v3GlassText]) that holds them up over anything.
+ */
+fun Modifier.v3Glass(tint: Color): Modifier =
+    this.background(Color.Black.copy(alpha = 0.15f)).background(v3Fill(tint).copy(alpha = 0.6f))
+
+/** The style of words on [v3Glass]. */
+@Composable
+fun v3GlassText(): TextStyle = with(LocalDensity.current) {
+    LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1.dp.toPx()), 3.dp.toPx()))
+}
 
 /** One cell of joined choices (filters, a page's switcher): v2 lightens the
  *  picked one, v3 fills it and leaves the others black. */

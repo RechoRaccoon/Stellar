@@ -24,7 +24,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    `SpaceSky`), no tint, stars or gradient. (The login page, the loading
    animation and a profile's QR code keep their stars.)
 2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
-   darker or see-through version of it, and no gradient, blur or rim.
+   darker or see-through version of it (but for `v3Glass`, rule 4), and no
+   gradient, blur or rim.
    Buttons, bars, cards and rows are filled with it; text and icons on them
    are white. What isn't picked or is off (a tab, a chip, a switch) is black
    with a 1dp outline in the color. An icon that's on (liked, saved) is in
@@ -43,6 +44,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    around them. Neighbouring cells are 1dp apart.
    A post's text is a bar like that, standing on the dock; it opens with a
    tap or by pulling it.
+   **See-through is only for what lies over a picture**, like that text bar,
+   and there is one amount of it: `v3Glass(tint)`, which lets a third
+   of the picture through, with its words in `v3GlassText()`. Never another
+   alpha, and never on something over plain black.
 5. **Posts touch** each other and the screen's edges in every feed and grid,
    and so do the images of one post: no gap, corner or outline (`postGap`).
    Text posts have a black hairline between them (`v3PostFill`).
@@ -55,6 +60,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    being pressed, is the profile color. Pages are laid out above it
    (`aboveDock`, and `navBarSpace` is 0 there), and slide behind it, never
    over it. A page the dock opens has no Back button of its own.
+   Timeline posts are centered on the whole screen, not on what the dock
+   leaves of it (`behindDock`), with no name or Follow button above them.
    **No page has a second bar** on top of it; only picking posts brings one
    up, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home and Explore are blank for now.** Home is the homescreen, not the
@@ -80,6 +87,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
       What's about to move is composed before it's asked for.
     - One spring, for what pops or follows a finger. Nothing waits longer
       than 40ms to start.
+    - What's pulled open by hand bounces (`Motion.bounce()`): one big swing
+      past the end, then a soft landing, never a wobble.
     - Things leave the way they came. Loops, progress and the big scenes
       (loading, shatter, message effects) keep their own time.
 
