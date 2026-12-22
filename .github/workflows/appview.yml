@@ -51,5 +51,5 @@ jobs:
           echo "url=$(grep -o 'https://[^ ]*workers.dev' /tmp/deploy.txt | head -1)" >> "$GITHUB_ENV"
       - name: Is it answering, and reading?
         run: |
-          for i in 1 2 3 4 5 6; do sleep 30; curl -sS --max-time 20 "$url/stats" && echo; done
+          for i in 1 2 3 4; do sleep 25; curl -sS --max-time 20 "$url/stats" && echo; done
           curl -sSf --max-time 20 "$url/stats" | jq -e '.read_until != null'

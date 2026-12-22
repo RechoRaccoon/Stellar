@@ -30,6 +30,8 @@ export class Reader extends DurableObject {
     const db = this.env.DB;
     const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
     report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
+    // (Shown by /stats, to see how it's doing.)
+    await putState(db, "report", JSON.stringify(report)).catch(() => {});
     return report;
   }
 

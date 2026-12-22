@@ -101,6 +101,7 @@ const ROUTES = {
   "GET /stats": async (_, { DB }) => {
     const n = await DB.prepare("SELECT (SELECT count(*) FROM titles) titles, (SELECT count(*) FROM reviews) reviews, (SELECT count(*) FROM users) users, (SELECT count(*) FROM posts) posts, (SELECT count(*) FROM todo) left_to_read").first();
     const cursor = await getState(DB, "cursor");
-    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString() }, 30);
+    const report = JSON.parse((await getState(DB, "report")) ?? "null");
+    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report }, 30);
   },
 };

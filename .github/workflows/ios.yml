@@ -5,6 +5,8 @@ on:
   # Every push, on any branch: Android, iOS, Windows and macOS are all
   # built from the same commit.
   push:
+    # (The AppView has a workflow of its own.)
+    paths-ignore: [appview/**, .github/workflows/appview.yml]
   # Run by hand (Actions › Build Stellar iOS › Run workflow) to pick the
   # Mac. The build runs on macos-15-intel (14 GB of memory): on macos-15
   # (7 GB) the release framework's link ran out of memory.

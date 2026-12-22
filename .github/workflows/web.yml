@@ -9,6 +9,8 @@ name: Build Stellar Web
 on:
   # Every push, on any branch: every version is built from the same commit.
   push:
+    # (The AppView has a workflow of its own.)
+    paths-ignore: [appview/**, .github/workflows/appview.yml]
   workflow_dispatch:
 
 # On main a build that's running always finishes and publishes (the newest
