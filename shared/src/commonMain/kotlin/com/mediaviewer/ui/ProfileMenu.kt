@@ -27,6 +27,9 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Send
@@ -69,6 +72,11 @@ enum class ProfileMenuItem(val label: String, val icon: ImageVector) {
     ARCHIVED("Archived", Icons.Default.Inventory2),
     SHARE("Share profile", Icons.Default.Send),
     QR("QR Code", Icons.Default.QrCode2),
+    ADD_TO("Add To", Icons.Default.PlaylistAdd),
+    NOTE("Profile Note", Icons.Default.StickyNote2),
+    // (With Bluesky's own mark in place of an icon.)
+    BLUESKY("View on Bluesky", Icons.Default.Info),
+    PDSLS("View on PDSls", Icons.Default.Storage),
     SUPPORT("Support Recho", Icons.Default.Favorite),
     ABOUT("About", Icons.Default.Info)
 }

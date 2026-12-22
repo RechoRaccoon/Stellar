@@ -249,6 +249,8 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
         if (isSelected) 1f else 0f,
         spring(dampingRatio = 0.55f, stiffness = 500f), label = "recipientPop"
     )
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val theirs = if (v3 && !convo.isGroup && convo.member.did.isNotBlank()) rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl) else tint
     // Their own profile color for the selection ring and check.
     val ringColor = if (isSelected && !convo.isGroup && convo.member.did.isNotBlank())
         lerp(rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl), Color.White, 0.3f)
@@ -258,7 +260,7 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
         modifier = Modifier
             .fillMaxWidth()
             .clip(cellShape)
-            .background(if (isSelected) ringColor.copy(alpha = 0.14f) else Color.Transparent)
+            .popupCell(if (v3) theirs else tint, cellShape, isSelected) { background(if (isSelected) ringColor.copy(alpha = 0.14f) else Color.Transparent) }
             .clickable(onClick = onTap)
             .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
@@ -271,7 +273,8 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
                         modifier = Modifier.fillMaxSize().clip(AvatarShape))
                 }
             }
-            if (pop > 0.01f) {
+            // (v3: picked, their whole cell is filled.)
+            if (pop > 0.01f && !v3) {
                 // Group chats' avatars are a cluster, not a circle — no ring
                 // around them, just the check.
                 if (!convo.isGroup) {
@@ -292,7 +295,7 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
         }
         Spacer(Modifier.height(6.dp))
         Column(
-            Modifier.fillMaxWidth().popupTextShadow(RoundedCornerShape(10.dp)).padding(horizontal = 5.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().then(if (v3) Modifier else Modifier.popupTextShadow(RoundedCornerShape(10.dp))).padding(horizontal = 5.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(

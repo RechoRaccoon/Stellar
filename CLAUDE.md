@@ -115,7 +115,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    up, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home is your feeds as stacks** (`HomeFeeds.kt`), like a profile's, with
    their names underneath, and Search as a bar at the top of the page itself,
-   edge to edge and only outlined. Only Home scrolls behind the camera.
+   edge to edge: black from the screen's very top edge down, behind the camera,
+   with a line in the color only under it (an opened Search's too). Only Home scrolls behind the camera.
    It's the homescreen, not the Hub. Put
    nothing else on it unless the owner asks.
    **Dragging works one way everywhere** (`ui/DragSort.kt`): hold until it
@@ -124,11 +125,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **Making a feed**: a small + as tall as the dock (`AddStack`), where the
    next stack would be, always on Home, on your profile while it's being
    edited (a tap on a playlist edits it then). It opens `FeedMaker`: one
-   page that never scrolls. A name, a search, one strip of tiles with
-   what's picked or found, the stack it will be, its kinds and its order,
-   and Create in the dock's place. Searching never opens another page.
-   **Create** (`NewPost.kt`) starts as two stacks, Post and Blog, each with a
-   drawn picture of itself. Either opens a page of what will be posted, as it
+   page that never scrolls. The stack it will be at the top, and all the rest
+   together at the bottom: a name, a search, one strip of tiles with what's
+   picked or found, its kinds, its order, and Create in the dock's place. Searching never opens another page.
+   **Create** (`NewPost.kt`) starts as two squares, Post and Blog, each filled,
+   with one big icon and its name. Either opens a page of what will be posted, as it
    will look, written right there: every post and
    every row of a blog is its own field on the page, with you beside it. Back
    and Post (or Next) are at the top (`CreateHeader`), and what can be put in it
@@ -143,8 +144,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    without how the page groups them (`PostTags`, LEXICON.md section 5).
    What a stack shows stays until the new posts' pictures are ready
    (`loadPictures`), and what an open page shows never moves for new ones.
-   **Search** is Home's own bar coming apart (`OpenedSearchBar`): Back slides
-   in at the left, the magnifying glass runs over to the right. Tabs and
+   **Search** is Home's own bar, opened (`OpenedSearchBar`): Back slides in whole
+   from the left edge and the search button from the right one. Tabs and
    filters are `EdgeCells`, here and on every page: cells from edge to edge
    sharing their lines. They're a part of the page and scroll away with it
    (`ScrolledHeader` where each tab has a list of its own); only the search
@@ -159,7 +160,18 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    What's picked is shown underneath: the chats, or
    the space's banner (edge to edge, nothing around it) and its channels.
 8. **Popups are black** with a 1dp outline in the color and solid buttons.
+   Bigger ones with things lying on them (`PopupSheetSurface`: Add To, Share,
+   Folders) have a page's dark shade instead, and their rows are `popupCell`s:
+   black, filled with the color once picked.
    The page behind is dimmed, not blurred.
+   **A page's own buttons** (New Chat, a title's or a blog's) are `PageActions`:
+   the Timeline's column at the bottom right, with words if it needs them.
+   **A profile's stacks** are one board (`StackBoard`), so one that comes or
+   goes only moves the others. In edit mode they're dragged into any order,
+   an X deletes one you made, and the eye hides one: a hidden feed leaves your
+   public repo for your private data (`ProfileHome.hide`). Posts, Reposts and
+   Likes are always there. Homescreen feeds are private data, never public.
+   Stacks compose front card first, and never wait for each other to load.
 9. **Menus come in from the right** (`ProfileMenu`): as tall as the screen,
    85% of its width, black, a line in the color at their edge, icon + name
    rows. They push the page (dock and all) out of the way, not cover it.
@@ -214,7 +226,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 
 ### Both looks
 
-11. **No unnecessary words.** No descriptions, subtitles, hints or helper
+11. **Existing words stay.** Redesigning something never rewords it (a field's
+   preset text, a name) unless the owner asks.
+   **No unnecessary words.** No descriptions, subtitles, hints or helper
    lines under things that explain themselves (a toggle's name says what it
    does; a "Remove?" prompt needs no body text). When unsure, leave it out.
 12. **Edges line up.** New UI starts and ends exactly where the UI around it

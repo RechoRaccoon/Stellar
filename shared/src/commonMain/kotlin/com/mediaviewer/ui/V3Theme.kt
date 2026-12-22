@@ -158,6 +158,11 @@ fun Modifier.v3PostFill(tint: Color): Modifier = composed {
 fun Modifier.v3ListRow(tint: Color, strong: Boolean = false): Modifier =
     this.background(Color.Black).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
 
+/** A cell of a [PopupSheetSurface], which has the page's own dark shade:
+ *  black, and filled with the color once it's picked. [v2]: its look there. */
+fun Modifier.popupCell(tint: Color, shape: Shape, on: Boolean = false, v2: Modifier.() -> Modifier): Modifier =
+    if (!UiToggles.v3Ui) v2() else this.clip(shape).background(if (on) v3Fill(tint) else Color.Black)
+
 /** The gap between two such rows. */
 val LIST_ROW_GAP = 1.dp
 

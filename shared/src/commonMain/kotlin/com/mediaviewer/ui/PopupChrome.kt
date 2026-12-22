@@ -175,14 +175,19 @@ fun PopupSheetSurface(
     if (PopupStyle.glass(liquidGlass)) {
         LiquidGlassSurface(modifier = sheet.then(absorb), shape = shape, tint = tint, backdrop = backdrop, content = content)
     } else {
-        Box(sheet.popupPanel(tint, shape).then(absorb), content = content)
+        // (v3: a sheet has things of its own lying on it, black like on any
+        // page, so it has a page's dark shade. A small popup is just black.)
+        Box(
+            (if (com.mediaviewer.util.UiToggles.v3Ui) sheet.clip(shape).background(v3SpaceColor(tint)).border(1.dp, v3Fill(tint), shape) else sheet.popupPanel(tint, shape)).then(absorb),
+            content = content
+        )
     }
 }
 
 /** A soft, rounded dark backing behind text sitting on a popup's glass, so
  *  titles, names and handles stay readable over any post color. */
 fun Modifier.popupTextShadow(shape: Shape = RoundedCornerShape(12.dp)): Modifier =
-    this.clip(shape).background(Color.Black.copy(alpha = 0.32f))
+    this.clip(shape).background(if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.Black.copy(alpha = 0.32f))
 
 /** The popup's title row: a plain round X on the left, the title centered
  *  on its own dimmed backing. */
@@ -216,7 +221,7 @@ fun PopupSheetHeader(
         }
         Row(
             Modifier.align(Alignment.Center).padding(horizontal = 44.dp)
-                .popupTextShadow().padding(horizontal = 14.dp, vertical = 5.dp),
+                .then(if (com.mediaviewer.util.UiToggles.v3Ui) Modifier else Modifier.popupTextShadow()).padding(horizontal = 14.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -234,12 +239,11 @@ fun PopupSheetHeader(
 
 /** Round clipboard button, the X's twin on the right of a popup's header. */
 @Composable
-fun PopupCopyBubble(onCopy: () -> Unit, modifier: Modifier = Modifier) {
+fun PopupCopyBubble(onCopy: () -> Unit, modifier: Modifier = Modifier, tint: Color = Color.Black) {
     val tap = rememberHapticTap()
     Box(
         modifier.size(34.dp).clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.34f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .popupCell(tint, CircleShape) { background(Color.Black.copy(alpha = 0.34f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape) }
             .clickable { tap(); onCopy() },
         contentAlignment = Alignment.Center
     ) {
@@ -260,8 +264,7 @@ fun PopupCloseBubble(
     val tap = rememberHapticTap()
     Box(
         modifier.size(34.dp).clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.34f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .popupCell(tint, CircleShape) { background(Color.Black.copy(alpha = 0.34f)).border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape) }
             .clickable { tap(); onClose() },
         contentAlignment = Alignment.Center
     ) {
@@ -540,5 +543,4 @@ fun PopupMessageBox(
  *  app's other inputs (dark well, colored rim). */
 fun Modifier.popupFieldWell(tint: Color, shape: Shape = RoundedCornerShape(22.dp)): Modifier =
     this.clip(shape)
-        .background(Color.Black.copy(alpha = 0.28f))
-        .border(1.dp, shade(tint, Color.White, 0.25f, 0.7f), shape)
+        .popupCell(tint, shape) { background(Color.Black.copy(alpha = 0.28f)).border(1.dp, shade(tint, Color.White, 0.25f, 0.7f), shape) }

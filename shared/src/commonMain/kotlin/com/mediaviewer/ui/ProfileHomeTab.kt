@@ -31,6 +31,9 @@ object ProfileHomeTab {
     val customizing = mutableStateMapOf<String, Boolean>()
 }
 
+/** What a profile always shows. */
+private val ALWAYS_SHOWN = setOf("posts", "reposts", "likes")
+
 private fun openHomeBuilder(feed: LocalFeed) {
     LocalOverlays.feedBuilderForHome = true
     LocalOverlays.feedBuilder = feed
@@ -127,13 +130,39 @@ internal fun LazyListScope.profileHomeRows(
     if (v3) {
         val stateOf = { feed: LocalFeed -> rows["home:$did:${feed.id}"] }
         val load = { feed: LocalFeed -> LocalOverlays.loadFeedRow?.invoke("home:$did:${feed.id}", feed, false); Unit }
-        val playlists = feeds.filter { it.showsPosts }
+        val away = if (own) com.mediaviewer.util.LocalData.hiddenStacks else emptyList()
+        val awayIds = away.map { it.id }.toSet()
+        // (What you've hidden is only there while you're editing.)
+        val playlists = feeds.filter { it.showsPosts && it.id !in awayIds } + if (editing) away.map { it.feed } else emptyList()
+        val off = ProfileHome.hiddenKinds[did].orEmpty()
         item(key = "playlists_hidden") { HiddenPlaylists(playlists, stateOf, load) }
-        stackGrid(
-            kinds + playlistStacks(playlists, liquidGlass, stateOf, load, onEdit = if (own) ::openHomeBuilder else null) { onSeeAll("home:$did:${it.id}") },
-            // (Your profile being edited: that's where playlists are made.)
-            columns = columns, tint = tint, onAdd = if (editing) ({ openHomeBuilder(LocalFeed()) }) else null
-        )
+        item(key = "stacks") {
+            val board = LocalStackBoard.current
+            /** Its name in the profile's order. */
+            fun kindOf(key: String) = key.removePrefix("kind_").lowercase()
+            val lists = playlistStacks(
+                playlists, liquidGlass, stateOf, load, onEdit = if (own) ::openHomeBuilder else null,
+                onRemove = if (editing) ({ feed ->
+                    LocalOverlays.confirm = ConfirmRequest("Delete \"${feed.name.ifBlank { "Feed" }}\"?", "", "Delete", tint) { ProfileHome.delete(feed.id) }
+                }) else null,
+                onHide = if (editing) ({ feed -> if (feed.id in awayIds) ProfileHome.unhide(feed.id) else ProfileHome.hide(feed.id, board.shown.indexOf(feed.id).coerceAtLeast(0)) }) else null,
+                hidden = awayIds
+            ) { onSeeAll("home:$did:${it.id}") }
+            val ownKinds = kinds.filter { editing || kindOf(it.key) !in off }.map { stack ->
+                val kind = kindOf(stack.key)
+                if (!editing || kind in ALWAYS_SHOWN) stack
+                else ProfileStack(stack.key, stack.name, stack.shape, stack.cards, stack.loading, stack.failed, onHide = { ProfileHome.showKind(kind, kind in off) }, hidden = kind in off, onOpen = stack.onOpen)
+            }
+            val all = ownKinds + lists
+            fun nameOf(key: String) = if (key.startsWith("kind_")) kindOf(key) else key
+            val byName = all.associateBy { nameOf(it.key) }
+            board.save = { keys -> ProfileHome.arrange(keys.map(::nameOf)) }
+            StackBoardGrid(
+                board, ProfileHome.arranged(did, all.map { nameOf(it.key) }).mapNotNull { byName[it] }, columns, tint,
+                // (Your profile being edited: that's where playlists are made.)
+                onAdd = if (editing) ({ openHomeBuilder(LocalFeed()) }) else null
+            )
+        }
     }
     feeds.forEachIndexed { index, feed ->
         if (v3 && feed.showsPosts) return@forEachIndexed

@@ -37,6 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -73,7 +76,7 @@ internal fun HomeFeeds(
     // While one is held, the order it's being dragged into.
     var dragged by remember { mutableStateOf<List<String>?>(null) }
     val order = (dragged ?: LocalData.homeFeedOrder).filter { it in names }.let { known -> known + (names.keys - known.toSet()) }
-    val sort = rememberDragSort(homeScroll)
+    val sort = rememberDragSort(homeScroll).also { it.overlaid = true }
     fun keyOf(uri: String) = "feed:$uri"
     fun uriOf(key: Any) = (key as String).removePrefix("feed:")
     Box(Modifier.fillMaxSize()) {
@@ -95,7 +98,7 @@ internal fun HomeFeeds(
                     else LocalOverlays.confirm = ConfirmRequest("Delete \"${names[uri]}\"?", "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
                 }
             ),
-            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = rememberTopCutoutClearance(), bottom = 14.dp),
+            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "search", span = { GridItemSpan(maxLineSpan) }) { 
@@ -145,15 +148,19 @@ internal fun HomeFeeds(
                 scaleX = gulp; scaleY = gulp
             }) }
         }
+        DragOverlay(sort, Modifier.fillMaxSize())
     }
 }
 
-/** Search, as a bar of the page: from edge to edge, only outlined. */
+/** Search, as a bar of the page: black from the very top of the screen,
+ *  behind the camera, to a line in the color. */
 @Composable
 private fun SearchBar(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Row(
-        modifier.fillMaxWidth().height(44.dp).background(Color.Black).border(1.dp, v3Fill(tint)).clickable { tap(); onClick() }.padding(horizontal = 14.dp),
+        modifier.fillMaxWidth().background(Color.Black).clickable { tap(); onClick() }
+            .drawBehind { val line = 1.dp.toPx(); drawRect(v3Fill(tint), Offset(0f, size.height - line), Size(size.width, line)) }
+            .padding(top = rememberTopCutoutClearance()).height(44.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))

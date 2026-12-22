@@ -1161,7 +1161,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onOpenE621Post     = viewModel::openE621Post,
                 onLoadMoreE621     = viewModel::loadMoreE621Search,
                 onOpenTitle        = viewModel::openSearchedTitle,
-                onOpenAccount      = { author -> viewModel.closeSearch(); viewModel.openProfile(author) },
+                onOpenAccount      = { author -> viewModel.openProfileFrom(author) { viewModel.closeSearch() } },
                 onLoadMorePosts    = viewModel::loadMoreSearchPosts,
                 trendingTopics     = trendingTopics,
                 onLoadTrending     = viewModel::loadTrendingTopics,
@@ -1355,13 +1355,14 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onCloseThread   = viewModel::closeDmThread,
                 onSendReply     = viewModel::sendDmThreadReply,
                 onClose         = viewModel::closeDmInbox,
-                onTapAuthor     = { author -> viewModel.closeDmInbox(); viewModel.openProfile(author) },
+                onTapAuthor     = { author -> viewModel.openProfileFrom(author) { viewModel.closeDmInbox() } },
                 onLoadMoreMessages   = viewModel::loadMoreDmMessages,
                 onOpenSharedPostsFeed = viewModel::openDmThreadSharedPostsFeed,
                 resolveProfileCard = { actor -> viewModel.profileCard(actor) },
                 onToggleReaction     = viewModel::toggleDmReaction,
                 selfDid              = bskyDid,
                 onNewChat            = { viewModel.openNewChat() },
+                onFromFriends        = viewModel::openFriendsFromDms,
                 onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) },
                 spaces               = if (v3) viewModel.communities else null,
                 spaceActions         = if (v3) rememberSpaceActions(viewModel, viewModel::closeDmInbox) { revealedProfileDids } else null
@@ -1416,7 +1417,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onLoadMore = viewModel::loadMoreInbox,
                 onOpenPost = viewModel::openInboxPost,
-                onOpenProfile = { author -> viewModel.closeInbox(); viewModel.openProfile(author) },
+                onOpenProfile = { author -> viewModel.openProfileFrom(author) { viewModel.closeInbox() } },
                 onClose = viewModel::closeInbox
             )
         }
@@ -1751,18 +1752,26 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         if (v3) com.mediaviewer.ui.PageSlideHost()
         if (v3) com.mediaviewer.ui.StackFlightHost()
+        val menuLinks = androidx.compose.ui.platform.LocalUriHandler.current
         val othersMenu = LocalOverlays.othersMenu.takeIf { profileOverlay?.author?.did != bskyDid }
         if (v3) ProfileMenu(
             open = LocalOverlays.profileMenuOpen, ready = profileOverlay?.hidden == false,
             tint = othersMenu?.first ?: selfProfileTint,
             onClose = { LocalOverlays.profileMenuOpen = false },
-            rows = othersMenu?.second ?: com.mediaviewer.ui.ProfileMenuItem.entries.map { item -> com.mediaviewer.ui.ProfileMenuRow(item.label, item.icon) {
+            rows = othersMenu?.second ?: com.mediaviewer.ui.ProfileMenuItem.entries.map { item -> com.mediaviewer.ui.ProfileMenuRow(
+                item.label, item.icon.takeIf { item != ProfileMenuItem.BLUESKY },
+                mark = if (item == ProfileMenuItem.BLUESKY) ({ m -> BlueskyLogoIcon(m, tint = Color.White) }) else null
+            ) {
                 when (item) {
                     // (A popup, not a page.)
                     ProfileMenuItem.SHARE -> { LocalOverlays.profileMenuOpen = false; viewModel.openFromProfileMenu(item) }
                     ProfileMenuItem.QR -> selfProfile?.let { me ->
                         com.mediaviewer.ui.PageSlide.go(forward = true) { qrTarget = me.author to me.bannerUrl; qrFromMenu = true }
                     }
+                    ProfileMenuItem.ADD_TO -> { LocalOverlays.profileMenuOpen = false; viewModel.openListPickerForProfile(bskyDid) }
+                    ProfileMenuItem.NOTE -> { LocalOverlays.profileMenuOpen = false; LocalOverlays.profileNoteFor = selfProfile?.author }
+                    ProfileMenuItem.BLUESKY -> { LocalOverlays.profileMenuOpen = false; menuLinks.openUri("https://bsky.app/profile/${selfProfile?.author?.handle ?: bskyDid}") }
+                    ProfileMenuItem.PDSLS -> { LocalOverlays.profileMenuOpen = false; menuLinks.openUri("https://pdsls.dev/at/$bskyDid") }
                     ProfileMenuItem.HISTORY -> if (viewModel.hasHistory()) viewModel.openFromProfileMenu(item)
                     else -> viewModel.openFromProfileMenu(item)
                 }

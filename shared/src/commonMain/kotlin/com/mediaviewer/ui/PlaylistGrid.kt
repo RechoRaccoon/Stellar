@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.i18n.tr
@@ -84,37 +87,15 @@ internal class ProfileStack(
     val onRetry: () -> Unit = {},
     /** One you made: what a tap does while your profile is being edited. */
     val onEdit: (() -> Unit)? = null,
+    /** While your profile's edited: deletes it (asking first). */
+    val onRemove: (() -> Unit)? = null,
+    /** …hides it from everyone else, or shows it again ([hidden]: it is). */
+    val onHide: (() -> Unit)? = null,
+    val hidden: Boolean = false,
     /** Its cards aren't posts: opening it only says something. */
     val notice: Boolean = false,
     val onOpen: () -> Unit
 )
-
-/** v3's profile: its stacks, [columns] to a line. */
-internal fun LazyListScope.stackGrid(
-    stacks: List<ProfileStack>, columns: Int, tint: Color,
-    /** A + after the last one, which makes another. */
-    onAdd: (() -> Unit)? = null
-) {
-    // (It's in the room the last line has left, or on a line of its own.)
-    val lines = stacks.chunked(columns).let { if (onAdd == null) it else if (it.isNotEmpty() && it.last().size < columns) it.dropLast(1) + listOf(it.last() + ADD) else it + listOf(listOf(ADD)) }
-    lines.forEachIndexed { i, line ->
-        item(key = "stacks:" + line.joinToString(",") { it.key }) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE).padding(top = if (i == 0) 0.dp else 14.dp, bottom = if (onAdd != null && i == lines.lastIndex) 14.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                line.forEach { stack ->
-                    androidx.compose.runtime.key(stack.key) {
-                        if (stack === ADD) AddStack(tint, alone = line.size == 1, Modifier.weight(1f)) { onAdd?.invoke() } else StackButton(stack, tint, Modifier.weight(1f))
-                    }
-                }
-                if (line.singleOrNull() !== ADD) repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-private val ADD = ProfileStack("add", "", StackShape.SQUARE, emptyList(), loading = false, failed = false) {}
 
 /** Makes a new feed: as big as the dock's own buttons are tall, in the middle
  *  of the place the next stack will have ([alone]: of the line). */
@@ -134,18 +115,21 @@ internal fun AddStack(tint: Color, alone: Boolean, modifier: Modifier, onClick: 
 internal fun playlistStacks(
     feeds: List<LocalFeed>, liquidGlass: Boolean,
     stateOf: (LocalFeed) -> MainViewModel.HubListState?,
-    onLoad: (LocalFeed) -> Unit, onEdit: ((LocalFeed) -> Unit)? = null, onOpen: (LocalFeed) -> Unit
-): List<ProfileStack> = feeds.filterNot { builtFeedHidden(it, stateOf(it)) && LocalOverlays.missesE621?.invoke(it) != true }.map { feed ->
+    onLoad: (LocalFeed) -> Unit, onEdit: ((LocalFeed) -> Unit)? = null,
+    onRemove: ((LocalFeed) -> Unit)? = null, onHide: ((LocalFeed) -> Unit)? = null, hidden: Set<String> = emptySet(),
+    onOpen: (LocalFeed) -> Unit
+): List<ProfileStack> = feeds.filterNot { onRemove == null && builtFeedHidden(it, stateOf(it)) && LocalOverlays.missesE621?.invoke(it) != true }.map { feed ->
     val state = stateOf(feed)
     val posts = state?.posts.orEmpty()
     val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(feed) == true
     ProfileStack(
         key = feed.id, name = feed.name.ifBlank { "Feed" }, shape = StackShape.SQUARE,
-        cards = if (needsE621) e621Cards() else postCards(posts.sortedByDescending { (it.repostedAt ?: it.createdAt).orEmpty() }, liquidGlass),
+        cards = if (needsE621) e621Cards() else postCards(posts, liquidGlass),
         loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, notice = needsE621,
         // (One left out while it's empty is read by [HiddenPlaylists].)
         load = { if (!feed.hideWhenEmpty) BuiltFeedLoading(feed, state) { onLoad(feed) } },
-        onRetry = { onLoad(feed) }, onEdit = onEdit?.let { edit -> { edit(feed) } }, onOpen = { onOpen(feed) }
+        onRetry = { onLoad(feed) }, onEdit = onEdit?.let { edit -> { edit(feed) } },
+        onRemove = onRemove?.let { remove -> { remove(feed) } }, onHide = onHide?.let { hide -> { hide(feed) } }, hidden = feed.id in hidden, onOpen = { onOpen(feed) }
     )
 }
 
@@ -181,15 +165,21 @@ internal fun postCards(posts: List<MediaItem>, liquidGlass: Boolean): List<Stack
 /** One stack: its newest cards, those behind the front one leaning to the
  *  right, and its name underneath. */
 @Composable
-internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, held: () -> Boolean = { false }) {
-    stack.load()
+internal fun StackButton(
+    stack: ProfileStack, tint: Color, modifier: Modifier, held: () -> Boolean = { false },
+    /** Whether it's been scrolled near enough to be read. */
+    near: () -> Boolean = { true }
+) {
+    val close = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (!close.value) androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow(near).collect { if (it) close.value = true } }
+    else stack.load()
     val tap = rememberHapticTap()
     val empty = stack.cards.isEmpty()
-    // (Your profile being edited: they aren't part of that.)
+    // (Your profile being edited: only one you made does something then.)
     val edited = LocalPageEdited.current
     val edit = stack.onEdit?.takeIf { edited }
     val off = edited && edit == null
-    val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named) 0f else if (off) 0.3f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named && !edited) 0f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
     // (Let go of after being held: that wasn't a tap.)
     fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
@@ -207,18 +197,25 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
                         color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)
                     )
                 }
-                else -> for (depth in stack.cards.indices.reversed()) {
+                // (The front one first: its picture is asked for before theirs.)
+                else -> for (depth in stack.cards.indices) {
                     // (Known by its post: one that only moves back keeps its picture.)
                     androidx.compose.runtime.key(stack.cards[depth].id) { StackedCard(stack, depth, tint, front) }
                 }
             }
-            if (edit != null) Box(front, contentAlignment = Alignment.Center) {
+            if (edit != null) Box(front.zIndex(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(48.dp).v3Panel(tint, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Edit, contentDescription = tr("Edit"), tint = Color.White, modifier = Modifier.size(24.dp))
                 }
             }
             // (Over the cards: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tapped() })
+            Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tapped() })
+            if (edited) Box(front.zIndex(2f)) {
+                stack.onHide?.let { hide ->
+                    StackMark(if (stack.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (stack.hidden) "Show" else "Hide", stack.hidden, tint, Modifier.align(Alignment.TopStart), hide)
+                }
+                stack.onRemove?.let { remove -> StackMark(Icons.Default.Close, "Delete", false, tint, Modifier.align(Alignment.TopEnd), remove) }
+            }
         }
         Text(
             stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -227,6 +224,16 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)
         )
     }
+}
+
+/** A button in the corner of a stack that's being edited; lit when it's on. */
+@Composable
+private fun StackMark(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    Box(
+        modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else v3Fill(tint)).clickable { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = tr(label), tint = if (on) v3Fill(tint) else Color.White, modifier = Modifier.size(22.dp)) }
 }
 
 /** Just the cards, of posts not in any feed yet; an empty outline without. */
@@ -241,7 +248,7 @@ internal fun StackPicture(cards: List<StackCard>, tint: Color, modifier: Modifie
                 translationX = size.width * stack.shape.right * depth
                 translationY = -size.height * stack.shape.up * depth
             }.clip(RoundedCornerShape(12.dp)).background(Color.Black).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp))
-        ) else for (depth in cards.indices.reversed()) StackedCard(stack, depth, tint, front)
+        ) else for (depth in cards.indices) StackedCard(stack, depth, tint, front)
     }
 }
 
@@ -253,6 +260,7 @@ private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: 
     val corner = with(LocalDensity.current) { 10.5.dp.toPx() }
     Box(
         modifier
+            .zIndex(-depth.toFloat())
             .graphicsLayer {
                 rotationZ = lie.lean * depth
                 translationX = size.width * lie.right * depth

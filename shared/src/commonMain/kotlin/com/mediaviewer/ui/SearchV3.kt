@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,9 +61,9 @@ internal object SearchBarV3 {
 }
 
 /**
- * Home's search bar, coming apart: Back slides in at its left end while the
- * magnifying glass runs over to the right one, where it's the button that
- * searches. [open] is 0 while it's still Home's.
+ * Home's search bar, opened: the button that goes Back slides in from its
+ * left end, and the one that searches from its right one. [open] is 0 while
+ * it's still Home's. Black goes on above it, to the screen's edge.
  */
 @Composable
 internal fun OpenedSearchBar(
@@ -71,35 +72,33 @@ internal fun OpenedSearchBar(
     val tap = rememberHapticTap()
     val fill = v3Fill(tint)
     val cell = SearchBarV3.HEIGHT
-    BoxWithConstraints(
-        modifier.fillMaxWidth().height(cell).background(Color.Black).border(1.dp, fill).drawBehind {
-            // The lines that close the two buttons off, in from the edges.
+    Box(
+        modifier.fillMaxWidth().background(Color.Black).padding(top = rememberTopCutoutClearance()).height(cell).drawBehind {
+            // Its bottom edge, and the lines that close the two buttons off.
             val line = 1.dp.toPx()
             val at = cell.toPx() * open()
+            drawRect(fill, Offset(0f, size.height - line), Size(size.width, line))
             drawRect(fill, Offset(at - line, 0f), Size(line, size.height))
             drawRect(fill, Offset(size.width - at, 0f), Size(line, size.height))
-        }
+        }.clipToBounds()
     ) {
-        val wide = maxWidth
         Box(
             Modifier.fillMaxSize().padding(start = cell, end = cell).graphicsLayer { translationX = 12.dp.toPx() * open() }
                 // (So what's typed ends before the line it's moved towards.)
                 .padding(end = 14.dp),
             contentAlignment = Alignment.CenterStart
         ) { field() }
-        Box(Modifier.size(cell).clickable { tap(); onBack() }, contentAlignment = Alignment.Center) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back"), tint = Color.White,
-                modifier = Modifier.size(20.dp).graphicsLayer { alpha = open().coerceIn(0f, 1f); translationX = (open() - 1f) * cell.toPx() }
-            )
+        Box(Modifier.size(cell).graphicsLayer { translationX = (open() - 1f) * size.width }.clickable { tap(); onBack() }, contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back"), tint = Color.White, modifier = Modifier.size(20.dp))
         }
-        Box(Modifier.align(Alignment.CenterEnd).size(cell).clickable { tap(); onSearch() })
+        Box(
+            Modifier.align(Alignment.CenterEnd).size(cell).graphicsLayer { translationX = (1f - open()) * size.width }.clickable { tap(); onSearch() },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.Search, contentDescription = tr("Search"), tint = Color.White, modifier = Modifier.size(20.dp)) }
+        // (Home's own magnifying glass, gone with the first of it.)
         Icon(
-            Icons.Default.Search, contentDescription = tr("Search"), tint = Color.White,
-            modifier = Modifier.align(Alignment.CenterStart).size(20.dp).graphicsLayer {
-                val shut = 14.dp.toPx()
-                translationX = shut + ((wide - cell + 12.dp).toPx() - shut) * open()
-            }
+            Icons.Default.Search, contentDescription = null, tint = Color.White,
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(20.dp).graphicsLayer { alpha = (1f - open() * 3).coerceIn(0f, 1f) }
         )
     }
 }

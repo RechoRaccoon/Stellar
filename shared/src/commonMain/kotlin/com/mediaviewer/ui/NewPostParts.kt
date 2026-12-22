@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,62 +71,28 @@ import kotlinx.coroutines.withContext
 
 /* The pieces of v3's Create page (NewPost.kt). */
 
-/** What there is to make, as stacks like a profile's: each a small picture
- *  of the thing itself. */
+/** What there is to make: two squares, side by side. */
 @Composable
-internal fun CreateStacks(tint: Color, onPick: (CreateKind) -> Unit) {
+internal fun CreateChoices(tint: Color, onPick: (CreateKind) -> Unit) {
+    val tap = rememberHapticTap()
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance()), contentAlignment = Alignment.Center) {
         // (No taller than there's room for, on its side.)
         val wide = minOf(maxWidth, (maxHeight - 40.dp) * 2)
         Row(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = PROFILE_EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(CreateKind.POST to "Post", CreateKind.BLOG to "Blog").forEach { (kind, name) ->
-                val cards = List(STACKED) { depth ->
-                    StackCard("create:$name:$depth") {
-                        if (depth == 0) Canvas(Modifier.fillMaxSize().background(v3Fill(tint))) { if (kind == CreateKind.POST) drawPost(v3Fill(tint)) else drawBlog(v3Fill(tint)) }
+            listOf(Triple(CreateKind.POST, "Post", Icons.Rounded.Image), Triple(CreateKind.BLOG, "Blog", Icons.Rounded.AutoStories)).forEach { (kind, name, icon) ->
+                BoxWithConstraints(
+                    Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(v3Fill(tint)).clickable { tap(); onPick(kind) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val side = maxWidth
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(side * 0.05f)) {
+                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.5f))
+                        Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
-                StackButton(ProfileStack("create:$name", name, StackShape.SQUARE, cards, loading = false, failed = false) { onPick(kind) }, tint, Modifier.weight(1f))
             }
         }
     }
-}
-
-private fun DrawScope.bar(x: Float, y: Float, wide: Float, tall: Float) =
-    drawRoundRect(Color.White, Offset(size.width * x, size.height * y), Size(size.width * wide, size.height * tall), CornerRadius(size.width * tall / 3))
-
-/** A picture's own picture: a sun over two hills, cut out of [box]. */
-private fun DrawScope.landscape(box: Rect, ink: Color) {
-    drawRoundRect(Color.White, box.topLeft, box.size, CornerRadius(size.width * 0.045f))
-    drawCircle(ink, box.height * 0.13f, Offset(box.left + box.width * 0.26f, box.top + box.height * 0.3f))
-    drawPath(Path().apply {
-        moveTo(box.left + box.width * 0.08f, box.bottom - box.height * 0.12f)
-        lineTo(box.left + box.width * 0.36f, box.top + box.height * 0.52f)
-        lineTo(box.left + box.width * 0.5f, box.top + box.height * 0.68f)
-        lineTo(box.left + box.width * 0.68f, box.top + box.height * 0.34f)
-        lineTo(box.left + box.width * 0.92f, box.bottom - box.height * 0.12f)
-        close()
-    }, ink)
-}
-
-/** Someone's picture, their words, and a picture. */
-private fun DrawScope.drawPost(ink: Color) {
-    drawCircle(Color.White, size.width * 0.075f, Offset(size.width * 0.195f, size.height * 0.2f))
-    bar(0.31f, 0.145f, 0.36f, 0.045f)
-    bar(0.31f, 0.215f, 0.22f, 0.035f)
-    bar(0.12f, 0.34f, 0.76f, 0.045f)
-    landscape(Rect(size.width * 0.12f, size.height * 0.45f, size.width * 0.88f, size.height * 0.88f), ink)
-}
-
-/** A page: a title, a picture with the text around it. */
-private fun DrawScope.drawBlog(ink: Color) {
-    bar(0.12f, 0.13f, 0.76f, 0.1f)
-    bar(0.12f, 0.27f, 0.4f, 0.04f)
-    landscape(Rect(size.width * 0.12f, size.height * 0.39f, size.width * 0.5f, size.height * 0.66f), ink)
-    listOf(0.4f, 0.48f, 0.56f).forEach { bar(0.56f, it, 0.32f, 0.04f) }
-    bar(0.56f, 0.64f, 0.2f, 0.04f)
-    bar(0.12f, 0.73f, 0.76f, 0.04f)
-    bar(0.12f, 0.81f, 0.76f, 0.04f)
-    bar(0.12f, 0.89f, 0.46f, 0.04f)
 }
 
 /** Takes what it's on out again. */

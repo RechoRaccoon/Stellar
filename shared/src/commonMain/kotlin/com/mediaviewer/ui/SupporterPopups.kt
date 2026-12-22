@@ -178,7 +178,7 @@ private fun VersionCard(
 internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(11.dp)
     Box(
-        modifier.clip(shape).background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
+        modifier.clip(shape).background(solidOr(tint) { Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f))) }),
         contentAlignment = Alignment.Center
     ) {
         val cover = folder?.cover
@@ -202,6 +202,9 @@ internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifie
 @Composable
 fun BookmarkFolderPopup(item: MediaItem, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onClose: () -> Unit) =
     BookmarkFolderPopup(listOf(item), liquidGlass, tint, backdrop, onClose)
+
+/** (v3: the row itself is filled once it's picked, so its mark is just that.) */
+private fun Modifier.popupMark(v2: Modifier.() -> Modifier) = if (com.mediaviewer.util.UiToggles.v3Ui) this else v2()
 
 /** The same for several posts at once (selection mode): a folder (or
  *  Bookmarks) shows as picked when every one of them is in it; tapping it
@@ -255,8 +258,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 val on = inBookmarks && !filed
                 Row(
                     Modifier.fillMaxWidth().clip(shape)
-                        .background(Color.Black.copy(alpha = 0.26f))
-                        .border(1.dp, shade(tint, Color.White, 0.25f, if (on) 0.9f else 0.3f), shape)
+                        .popupCell(tint, shape, on) { background(Color.Black.copy(alpha = 0.26f)).border(1.dp, shade(tint, Color.White, 0.25f, if (on) 0.9f else 0.3f), shape) }
                         .clickable {
                             tap()
                             if (!on) placed(true)
@@ -267,7 +269,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 ) {
                     Box(
                         Modifier.size(40.dp).clip(RoundedCornerShape(11.dp))
-                            .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
+                            .background(solidOr(tint) { Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f))) }),
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(10.dp))
@@ -277,7 +279,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     }
                     Box(
                         Modifier.size(26.dp).clip(CircleShape)
-                            .background(if (on) shade(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
+                            .popupMark { background(if (on) shade(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = if (on) "In Bookmarks" else "Add", tint = Color.White, modifier = Modifier.size(15.dp))
@@ -289,8 +291,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 val shape = RoundedCornerShape(16.dp)
                 Row(
                     Modifier.fillMaxWidth().clip(shape)
-                        .background(Color.Black.copy(alpha = 0.26f))
-                        .border(1.dp, shade(tint, Color.White, 0.25f, if (inFolder) 0.9f else 0.3f), shape)
+                        .popupCell(tint, shape, inFolder) { background(Color.Black.copy(alpha = 0.26f)).border(1.dp, shade(tint, Color.White, 0.25f, if (inFolder) 0.9f else 0.3f), shape) }
                         .clickable { tap(); toggleAll(folder.id, inFolder); placed(false) }
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -317,7 +318,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     }
                     Box(
                         Modifier.size(26.dp).clip(CircleShape)
-                            .background(if (inFolder) shade(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
+                            .popupMark { background(if (inFolder) shade(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

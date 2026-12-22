@@ -74,6 +74,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
@@ -346,7 +348,7 @@ private fun ListModeIcon(modifier: Modifier = Modifier, tint: Color = Color.Whit
 // the shape is pixel-exact to spec and just recolored — white by default
 // (was blue in the source art) — rather than approximated by hand again.
 @Composable
-private fun BlueskyLogoIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
+internal fun BlueskyLogoIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
     androidx.compose.foundation.Image(
         painter = org.jetbrains.compose.resources.painterResource(com.mediaviewer.resources.Res.drawable.ic_bluesky_butterfly),
         contentDescription = "Bluesky",
@@ -638,10 +640,8 @@ fun ProfileOverlay(
     // (v3: hidden behind one of its posts, Back is the post's, which comes
     // back here. v2 leaves the profile too.)
     com.mediaviewer.ui.compat.BackHandler(enabled = !v3 || !state.hidden) { if (stackOpen) onOpenStack(null) else onClose() }
-    // (Once the profile itself is in: that's what's looked at first.)
-    if (v3 && !stackOpen) LaunchedEffect(author.did, state.loadingProfile) {
-        if (!state.loadingProfile) { onLoadStack(MainViewModel.ProfileTab.REPOSTS); onLoadStack(MainViewModel.ProfileTab.LIKES) }
-    }
+    // (At once, beside the profile itself, not after it.)
+    if (v3 && !stackOpen) LaunchedEffect(author.did) { onLoadStack(MainViewModel.ProfileTab.REPOSTS); onLoadStack(MainViewModel.ProfileTab.LIKES) }
     val stacksState = if (v3 && selfDid.isNotBlank() && author.did == selfDid) Dock.listState("profile:$selfDid") else rememberLazyListState()
     // (Landscape: the side with the bio.)
     val headState = rememberLazyListState()
@@ -1166,7 +1166,8 @@ fun ProfileOverlay(
             item { Header() }
         }
         if (sideList || split) SideListEdge(blended)
-        LazyColumn(
+        val board = rememberStackBoard(stacksState)
+        CompositionLocalProvider(LocalStackBoard provides board) { LazyColumn(
             state = if (stacks) stacksState else listState,
             // Bug fix (per feedback): the last item in a tab (e.g. the
             // bottom-most Blogs card) used to end flush with the very
@@ -1188,7 +1189,13 @@ fun ProfileOverlay(
                 bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
             ),
             // (Edited: what's being typed stays above the keyboard.)
-            modifier = Modifier.weight(1f).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier)
+            modifier = Modifier.weight(1f).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier).then(
+                // (Your profile being edited: its stacks can be dragged about.)
+                if (stacks && isOwn && edit != null) Modifier.dragSort(
+                    board.sort, canMove = { it in board.shown }, onMove = board::move,
+                    onDone = { board.dragged?.let(board.save); board.dragged = null }
+                ) else Modifier
+            )
         ) {
             if (v3 && !stacks) item(key = "profile_header") {
                 // (Level with the fixed Back button.)
@@ -1283,7 +1290,7 @@ fun ProfileOverlay(
                 },
                 wideDp = wideDp
             )
-        }
+        } }
         } // Row (side list + page)
         }
         if (!v3) Page(false)
@@ -1697,7 +1704,8 @@ fun ProfileOverlay(
         val effectName = com.mediaviewer.util.ProfileStyles.of(author.did)?.effect
         val profileEffect = com.mediaviewer.util.ProfileStyles.effectOf(effectName)
         var confettiStarted by remember(author.did) { mutableStateOf(false) }
-        if (profileEffect != null && !reducedAnimations && loadingScreenDone && !state.hidden && !state.loadingProfile) {
+        // (A review or blog opened by itself isn't a visit to this profile.)
+        if (profileEffect != null && !reducedAnimations && loadingScreenDone && !state.hidden && !state.loadingProfile && !state.standaloneDetail) {
             LaunchedEffect(author.did) { confettiStarted = true }
         }
         // A new effect picked (Edit Profile › Save): it plays straight away.
@@ -1706,7 +1714,7 @@ fun ProfileOverlay(
         LaunchedEffect(effectName) {
             if (effectName == lastEffect) return@LaunchedEffect
             lastEffect = effectName
-            if (profileEffect != null && !reducedAnimations && !state.hidden) { confettiStarted = true; effectPlays++ }
+            if (profileEffect != null && !reducedAnimations && !state.hidden && !state.standaloneDetail) { confettiStarted = true; effectPlays++ }
         }
         // Stays composed once started, so it plays once per visit.
         if (confettiStarted && profileEffect != null) {
@@ -2399,7 +2407,7 @@ private fun ProfileHeaderSection(
         if (edit != null) LinksEditorRow(
             links = edit.links, tint = linkColor, liquidGlass = liquidGlass, enabled = !edit.saving,
             onChange = { edit.links = it }, onEdit = { edit.linkForm = it ?: -1 },
-            modifier = Modifier.fillMaxWidth().padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (com.mediaviewer.util.UiToggles.v3Ui) 0.dp else PROFILE_EDGE, vertical = 4.dp),
             drag = edit.linkDrag
         )
         else if (profileLinks.isNotEmpty()) {
@@ -2409,7 +2417,7 @@ private fun ProfileHeaderSection(
                 onOpenLink = { runCatching { uriHandler.openUri(it.url) } },
                 onLongPressLink = onShowLinkPreview,
                 liquidGlass = liquidGlass,
-                modifier = Modifier.fillMaxWidth().padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = 4.dp, bottom = 4.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (com.mediaviewer.util.UiToggles.v3Ui) 0.dp else PROFILE_EDGE, vertical = 4.dp)
             )
         }
 
@@ -3632,7 +3640,8 @@ private fun LazyListScope.profileResultsContent(
         }
         MainViewModel.ProfileTab.REVIEWS -> {
             val reviews = (tabState?.reviews ?: emptyList()).filter { reviewKindFilter.matchesReview(it) }
-            landscapeGridRows(reviews, Landscape.textCardLanes(wideDp), key = { "review_${it.uri}" },
+            if (com.mediaviewer.util.UiToggles.v3Ui) posterRows(reviews, "review", Landscape.posterLanes(wideDp), { it.uri }) { review, cell -> ReviewCard(review, profileTint, onOpenReview, cell) }
+            else landscapeGridRows(reviews, Landscape.textCardLanes(wideDp), key = { "review_${it.uri}" },
                 rowModifier = Modifier.padding(horizontal = 6.dp), spacing = 0.dp) { review, cell ->
                 ReviewRow(review = review, liquidGlass = liquidGlass, onOpenReview = onOpenReview,
                     modifier = cell.then(if (wideDp > 0) Modifier.shrinkToWidth(Landscape.TEXT_CARD_REFERENCE) else Modifier).padding(horizontal = if (wideDp > 0) 6.dp else 12.dp, vertical = 5.dp))
@@ -5271,18 +5280,41 @@ private fun WrappedGenreChips(genres: List<Pair<String, Long>>, modifier: Modifi
     }
 }
 
-private fun LazyListScope.profileBacklogGridRows(items: List<PopfeedBacklogItem>, liquidGlass: Boolean, onOpenTitle: (PopfeedBacklogItem) -> Unit = {}, columns: Int = 3) {
+private fun LazyListScope.profileBacklogGridRows(items: List<PopfeedBacklogItem>, liquidGlass: Boolean, onOpenTitle: (PopfeedBacklogItem) -> Unit = {}, columns: Int = 3) =
+    posterRows(items, "backlog", columns, { it.uri }) { item, cell -> BacklogCard(item = item, liquidGlass = liquidGlass, onOpenTitle = onOpenTitle, modifier = cell) }
+
+/** Posters, [columns] to a line. */
+private fun <T> LazyListScope.posterRows(items: List<T>, name: String, columns: Int, uri: (T) -> String, card: @Composable (T, Modifier) -> Unit) {
     val rows = items.chunked(columns)
-    itemsIndexed(rows, key = { i, row -> "backlog_row_${columns}_${i}_${row.firstOrNull()?.uri ?: i}" }) { _, row ->
+    itemsIndexed(rows, key = { i, row -> "${name}_row_${columns}_${i}_${row.firstOrNull()?.let(uri) ?: i}" }) { _, row ->
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            row.forEach { backlogItem ->
-                BacklogCard(item = backlogItem, liquidGlass = liquidGlass, onOpenTitle = onOpenTitle, modifier = Modifier.weight(1f))
-            }
+            row.forEach { card(it, Modifier.weight(1f)) }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+}
+
+/** v3: a review as the card its stack has, with the stars under it. */
+@Composable
+private fun ReviewCard(review: PopfeedReview, tint: Color, onOpen: (PopfeedReview) -> Unit, modifier: Modifier) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier.flightTile(review.uri).clip(shape).background(Color.Black).border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
+            .clickable { tap(); onOpen(review) }
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+            PictureCard(
+                rememberTitleCover(
+                    review.mediaImageUrl ?: review.mediaBackdropUrl, review.mediaTitle, review.mediaCategory, review.identifiersJson,
+                    review.releaseDate, review.mainCredit, review.imdbId
+                ), review.mediaTitle
+            )
+        }
+        CardStars(review.ratingOutOf5, tint, Modifier)
     }
 }
 
@@ -5340,7 +5372,10 @@ fun TitlePosterCard(title: String, imageUrl: String?, liquidGlass: Boolean, onCl
         }
         // Title area is a single row — the text shrinks to fit rather than
         // wrapping to a second line, and is centered rather than left-aligned.
-        Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Box(
+            if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.fillMaxWidth().height(20.dp).padding(horizontal = 6.dp) else Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
             ShrinkToFitText(title, baseFontSize = 10.sp, minFontSize = 7.sp)
         }
     }
@@ -5358,6 +5393,7 @@ private fun ShrinkToFitText(text: String, baseFontSize: androidx.compose.ui.unit
         text,
         color = Color.White,
         fontSize = fontSize,
+        lineHeight = if (com.mediaviewer.util.UiToggles.v3Ui) fontSize * 1.3f else androidx.compose.ui.unit.TextUnit.Unspecified,
         fontWeight = FontWeight.Medium,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         maxLines = 1,
@@ -5899,26 +5935,36 @@ private fun BlogDetailOverlay(
                 // the top of a printed article, so they scroll away with
                 // the text and leave the whole screen for reading.
                 val serif = androidx.compose.ui.text.font.FontFamily.Serif
-                Text(
-                    blog.title.ifBlank { "Untitled" }, color = Color.White,
-                    fontFamily = serif, fontWeight = FontWeight.Bold,
-                    fontSize = 28.sp, lineHeight = 34.sp,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
                 val accent = remember(tint) { shade(tint, Color.White, 0.55f) }
                 val name = author.displayName.ifBlank { author.handle }
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color.White.copy(0.6f))) { append("by ") }
-                        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(name) }
-                        if (name != author.handle) {
-                            withStyle(SpanStyle(color = Color.White.copy(0.45f))) { append("  @${author.handle}") }
-                        }
-                    },
-                    fontSize = 14.sp, lineHeight = 19.sp,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
+                @Composable
+                fun Title() {
+                    Text(
+                        blog.title.ifBlank { "Untitled" }, color = Color.White,
+                        fontFamily = serif, fontWeight = FontWeight.Bold,
+                        fontSize = 28.sp, lineHeight = 34.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                @Composable
+                fun By() {
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White.copy(0.6f))) { append("by ") }
+                            withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(name) }
+                            if (name != author.handle) {
+                                withStyle(SpanStyle(color = Color.White.copy(0.45f))) { append("  @${author.handle}") }
+                            }
+                        },
+                        fontSize = 14.sp, lineHeight = 19.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                // (v3: who it's by comes first, like on a post.)
+                if (v3) By() else Title()
+                Spacer(Modifier.height(10.dp))
+                if (v3) Title() else By()
                 val dateText = formatCreatedAt(blog.createdAt)
                 val words = remember(blog.bodyText) { blog.bodyText.split(Regex("\\s+")).count { it.isNotBlank() } }
                 val readMinutes = (words / 220).coerceAtLeast(1)
@@ -6006,7 +6052,14 @@ private fun BlogDetailOverlay(
         if (com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = rememberTopCutoutClearance())) {
             ProfileBackBubble(liquidGlass = liquidGlass, tint = bubbleTint, backdrop = backdrop, onClick = onClose)
         }
-        else Box(
+        if (com.mediaviewer.util.UiToggles.v3Ui) {
+            if (isOwn) PageActions(
+                listOf(
+                    PageAction(Icons.Default.Edit, "Edit blog") { onEdit(blog) },
+                    PageAction(Icons.Default.Delete, "Delete blog") { confirmDelete = true }
+                ), tint, Modifier.align(Alignment.BottomEnd)
+            )
+        } else Box(
             Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navBarSpace)
                 .height(if (liquidGlass) 60.dp else 52.dp).fillMaxWidth(),
             contentAlignment = Alignment.Center
@@ -6553,11 +6606,11 @@ fun TitleDetailOverlay(
         else -> CoverSource.NONE
     }
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    /** v3: the review a comment is being written on. */
+    var commenting by remember(title.id) { mutableStateOf<String?>(null) }
+    if (commenting != null) com.mediaviewer.ui.compat.BackHandler { commenting = null }
     val coverTint = rememberDominantColor(posterImage ?: ownBackdrop ?: wikiCover ?: "")
-    // (Without a cover it's just another page of yours.)
-    val tint = if (v3 && coverSource == CoverSource.NONE) rememberSelfTint(null, coverTint) else coverTint
     LaunchedEffect(title.id, title.title) { onCheckBacklog(title) }
-    DockWears(tint)
     // First time on a title page: its walkthrough (Tips.kt).
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); Tips.request(TipTours.TITLE) }
     // "Backlog" to add it, "Remove" once it's in your backlog; "…" while
@@ -6613,6 +6666,11 @@ fun TitleDetailOverlay(
                 ?.takeIf { it >= 0 }?.plus(1) ?: 0
         )
     }
+    // (Without a cover it has the color of whoever's review is open.)
+    val reviewer = reviews.getOrNull(selectedIndex - 1)?.author
+    val tint = if (!v3 || coverSource != CoverSource.NONE) coverTint
+        else if (reviewer != null) rememberAuthorProfileTint(reviewer.did, reviewer.avatarUrl) else rememberSelfTint(null, coverTint)
+    DockWears(tint)
     val tabsListState = rememberLazyListState()
     var selectorCenterX by remember { mutableStateOf<Float?>(null) }
     var dragAccum by remember { mutableStateOf(0f) }
@@ -6827,8 +6885,16 @@ fun TitleDetailOverlay(
             // ── Fixed bottom bar (item 3/12) ────────────────────────────
             // (Not in v3, which has no second bar above the dock.)
             val currentReview = reviews.getOrNull(selectedIndex - 1)
-            if (com.mediaviewer.util.UiToggles.v3Ui) Unit
-            else if (selectedIndex == 0 || currentReview == null) {
+            if (v3) {
+                if (commenting != null && commenting == currentReview?.review?.uri) DockGivesWay(true) { reach ->
+                    Box(Modifier.fillMaxWidth().then(reach)) {
+                        CommentComposerRow(
+                            liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+                            onSubmit = { text -> onPostReviewComment(currentReview!!.review, text); commenting = null }
+                        )
+                    }
+                }
+            } else if (selectedIndex == 0 || currentReview == null) {
                 Box(Modifier.landscapeReadable(900.dp)) {
                 TitleReviewBar(
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, onClick = { onOpenReview(title) },
@@ -6868,6 +6934,27 @@ fun TitleDetailOverlay(
         // obviously-intended usability behavior here).
         Box(Modifier.fillMaxWidth().landscapeReadable(900.dp).padding(top = topClearance + 4.dp, start = 12.dp, end = 12.dp)) {
             CloseGlassBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, onClick = onClose)
+        }
+        if (v3 && commenting == null) {
+            val shown = reviews.getOrNull(selectedIndex - 1)
+            val mine = shown != null && selfDid.isNotBlank() && shown.author.did == selfDid
+            val inBacklog = backlogLabel == "Remove"
+            PageActions(
+                buildList {
+                    if (shown != null) {
+                        add(PageAction(
+                            Icons.Filled.FavoriteBorder, "Like", on = reviewSocial[shown.review.uri]?.likedByMe == true, onIcon = Icons.Filled.Favorite, move = ButtonMove.SPIN
+                        ) { onToggleReviewLike(shown.review) })
+                        add(PageAction(Icons.Filled.ChatBubble, "Comment") { commenting = shown.review.uri })
+                    }
+                    if (mine) add(PageAction(Icons.Filled.Delete, "Delete review") {
+                        LocalOverlays.confirm = ConfirmRequest("Delete this review?", "", "Delete", tint) { onDeleteReview(shown!!.review) }
+                    })
+                    // (Your own review: you've already seen it, so no Backlog.)
+                    else if (backlogLabel != null) add(PageAction(Icons.Filled.WatchLater, "Backlog", on = inBacklog, onIcon = Icons.Filled.WatchLater, move = ButtonMove.RISE) { onToggleBacklog(title) })
+                    add(PageAction(Icons.Filled.RateReview, "Review") { onOpenReview(title) })
+                }, tint, Modifier.align(Alignment.BottomEnd)
+            )
         }
     }
 }

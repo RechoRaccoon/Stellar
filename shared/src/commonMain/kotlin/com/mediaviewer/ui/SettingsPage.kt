@@ -2616,7 +2616,7 @@ internal fun AboutPageContent() {
             Line("Rose (SomeDudeGT)", "designing and creating the Stellar logo, and help with publishing builds on GitHub", rose)
 
             Header("Agents")
-            Small("Claude Opus 5.5, Claude Sonnet, and Muse by Meta (RJ).")
+            Small("Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet, and Muse by Meta (RJ).")
 
             Header("AT Protocol")
             Line("Bluesky", "accounts, posts and feeds")

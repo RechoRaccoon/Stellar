@@ -29,7 +29,8 @@ import java.util.concurrent.TimeUnit
  *    evicted everything else. The memory cache now takes a larger share of
  *    the (largeHeap) memory budget, and a 512 MB disk cache backs it.
  *  - **Too few parallel downloads.** OkHttp's default is 5 per host, so a
- *    screen full of posters from one CDN queued up; raised to 12.
+ *    screen full of posters from one CDN queued up; raised to 32 (they
+ *    share one connection).
  *
  * Every existing `AsyncImage`/`Coil.imageLoader(context)` call picks this up
  * automatically — it replaces Coil's default singleton.
@@ -48,8 +49,8 @@ object ImageLoading {
         ImageSizeCap.maxSide = maxOf(metrics.widthPixels, metrics.heightPixels).coerceIn(1280, 2560)
         SingletonImageLoader.setSafe {
             val dispatcher = Dispatcher().apply {
-                maxRequests = 48
-                maxRequestsPerHost = 12
+                maxRequests = 64
+                maxRequestsPerHost = 32
             }
             val client = OkHttpClient.Builder()
                 .dispatcher(dispatcher)

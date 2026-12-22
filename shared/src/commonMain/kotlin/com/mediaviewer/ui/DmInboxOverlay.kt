@@ -127,6 +127,8 @@ fun DmInboxOverlay(
     resolveProfileCard: suspend (String) -> com.mediaviewer.model.AuthorInfo? = { null },
     /** The big + button: start a new chat or group. */
     onNewChat: () -> Unit = {},
+    /** v3: the posts friends have sent you, all in one feed. */
+    onFromFriends: () -> Unit = {},
     /** 1:1 chat header: start a group with this person. */
     onNewGroupWith: (com.mediaviewer.model.AuthorInfo) -> Unit = {},
     /** The GIF picker (Colibri's, as Communities uses); null hides GIFs. */
@@ -316,6 +318,15 @@ fun DmInboxOverlay(
                             selectedConvoId = if (twoPane) thread?.convo?.convoId else null)
                     }
                     // New chat / new group.
+                    if (com.mediaviewer.util.UiToggles.v3Ui) {
+                        PageActions(
+                            listOf(
+                                PageAction(Icons.Default.Add, "Create New Chat") { onNewChat() },
+                                PageAction(Icons.Default.Send, "From Friends Feed") { onFromFriends() }
+                            ), profileTint, Modifier.align(Alignment.BottomEnd), words = true
+                        )
+                        return@Box
+                    }
                     val fabShape = CircleShape
                     val fabModifier = Modifier.align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.navBarSpace).padding(end = 18.dp, bottom = 18.dp)

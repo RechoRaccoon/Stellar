@@ -1,7 +1,7 @@
 # Stellar Custom Lexicons
 
 Stellar adds a few custom record collections on top of AT Protocol:
-profile style, Home tab rows, public folders, custom emoji, and the
+profile style, profile feeds, public folders, custom emoji, and the
 posts made in it. This doc
 lists them exactly: what each record holds, and how to read and write
 it through the account's PDS.
@@ -38,7 +38,7 @@ it through the account's PDS.
 | Collection | Purpose | One record per |
 |---|---|---|
 | `com.rechoraccoon.stellar.profile` | Profile style: icon shape, effect, color, video banner/icon, status | Account (single record, key `self`) |
-| `com.rechoraccoon.stellar.home` | Profile Home tab rows and header style | Row (plus one `settings` record) |
+| `com.rechoraccoon.stellar.home` | The feeds on a profile, and how everything on it is arranged | Feed (plus one `settings` record) |
 | `com.rechoraccoon.stellar.folder` | Public bookmark folders | Folder |
 | `blue.moji.collection.item` | Custom emoji (Bluemoji, from Stellar 2.14): alias, picture, plus Stellar's `hash`/`folder` | Emoji (key: its alias) |
 | `com.rechoraccoon.stellar.emoji` | Custom emoji from before 2.14: still read and shown, converted to Bluemoji on request | Emoji |
@@ -164,116 +164,93 @@ Written to: `at://<did>/com.rechoraccoon.stellar.profile/self`
 
 ---
 
-## 2. Profile Home tab — `com.rechoraccoon.stellar.home`
+## 2. Profile feeds — `com.rechoraccoon.stellar.home`
 
-A profile's **Home tab**: rows the account picked to show first on
-their profile. A row holds posts (from lists, accounts, hashtags,
-tags, or public folders), recommended accounts, or blogs and reviews.
+What an account puts on its profile: the feeds it made for it (v3 shows
+them as stacks, v2 as the rows of a Home tab), and how all of it is
+arranged.
 
-- The tab shows on a profile once the account has at least one row
-  record. The owner always sees their own tab.
-- Each row is **one record**; the record key **is the row's id** (the
-  app generates keys like `h` plus a base-36 timestamp, for example
-  `hm4k2x9ab`; any unique key works).
-- One extra record at key **`settings`** holds the header style.
-- Rows display in ascending `position` order.
+- Each feed is **one record**. The record key **is the feed's id** (the
+  app makes keys like `hm4k2x9ab`: `h` and the time in base 36; any
+  unique key works).
+- One more record, at key **`settings`**, is about the profile as a
+  whole.
+- **Only what everyone may see is here.** A feed its owner has hidden has
+  no record: it's moved to their private space, and back when it's
+  shown again. The feeds on someone's homescreen are never here either.
 
-### Row record
+### Feed record
+
+Only what's set is written.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `$type` | string | Always `"com.rechoraccoon.stellar.home"`. |
-| `name` | string | The row's title (a copy of the name inside `spec`). |
-| `position` | number | Where the row sits (0 = first). Rows without one go last. |
-| `spec` | string | **A JSON string** (JSON encoded inside JSON: double-encoded) describing the row's feed. See "The spec object" below. |
+| `name` | string | Its name. |
+| `sources` | array | What posts come from. See "Sources" below. |
+| `shows` | string[] | The kinds of posts in it: `text`, `images`, `tallVideos`, `wideVideos`, `polls`, `quotes`, `reposts`, and `blogs`, `reviews`, `livestreams` of the same accounts. |
+| `sort` | string? | `oldest`, `likes`, `reposts` or `replies` (most first). Absent: newest first. |
+| `style` | string? | v2's row only: `square`, `tiktok` (tall cards), `youtube` (wide cards) or `avatars` (only the accounts' pictures). Absent: each post its own shape. |
+| `rows` | number? | v2's row only: how many deep, 2 or 3. |
+| `hideWhenEmpty` | boolean? | `true`: left out while there's nothing in it. |
 | `createdAt` | string | ISO 8601. |
-
-### The spec object (the feed inside `spec`)
-
-The `spec` string parses into a "built feed" object:
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `id` | string | `""` | The feed's id, same as the record key. |
-| `name` | string | `""` | The row's title. |
-| `sources` | array | `[]` | What the row is made of. See "Sources" below. |
-| `textPosts` | boolean | `true` | Include text-only posts. |
-| `images` | boolean | `true` | Include picture posts. |
-| `horizontalVideos` | boolean | `true` | Include wide (16:9) videos. |
-| `verticalVideos` | boolean | `true` | Include tall (9:16) videos. |
-| `polls` | boolean | `true` | Include polls. |
-| `sort` | string | `"recent"` | Order: `"recent"`, `"oldest"`, `"likes"`, `"reposts"`, `"replies"` (last three = most first). |
-| `style` | string | `"natural"` | How the row looks: `"natural"` (each post its own shape), `"square"`, `"tiktok"` (tall 9:16 cards), `"youtube"` (wide 16:9 cards with text under them), `"avatars"` (just the accounts' pictures, for a recommended-accounts row). |
-| `rows` | number | `1` | How many rows deep the strip is, 1 to 3. |
-| `blogs` | boolean | `false` | Also show these accounts' blogs (Leaflet) as their own row under the posts. |
-| `reviews` | boolean | `false` | Also show these accounts' reviews (Popfeed) as their own row under the posts. |
-
-Fields left out take the defaults shown.
 
 ### Sources
 
-Each source is `{ "kind": …, "value": …, "label": … }` (`label` is an
-optional display name, may be `""`):
+Each source is `{ "kind": …, "value": …, "label": … }` (`label` is what
+it's called, left out when there's none):
 
 | `kind` | `value` is | Shows |
 |---|---|---|
 | `list` | A Bluesky list's `at://` URI | Posts from that list |
-| `account` | An account's DID (`did:plc:…`) | That account's posts, or, with `style: "avatars"`, the account itself |
+| `account` | An account's DID (`did:plc:…`) | That account's posts |
 | `hashtag` | A hashtag without the `#` | Posts with that hashtag |
-| `tag` | A tag name | Posts carrying that tag in the on-device/shared tag datasets |
-| `folder` | One of the **owner's own** bookmark folder ids | That folder's posts. **Owner's tab only**: dropped for anyone else viewing the profile. Use `publicFolder` for rows everyone should see. |
-| `publicFolder` | `"<owner did>/<folder id>"`: the folder owner's DID, a slash, and the folder's record key | That public folder's posts (see §3) |
+| `tag` | A tag name | Posts with that tag in the shared tag datasets |
+| `publicFolder` | `"<owner did>/<folder id>"` | That public folder's posts (§3) |
 | `e621` | An e621 search (`red_panda rating:s`), or `id:<number>` for one post | What e621 finds for it. Shown without an account where e621 allows that; leave out what it doesn't. |
 
-### Header settings record (key `settings`)
+A private folder can't be a source here: nobody else could read it.
+
+### Settings record (key `settings`)
 
 | Field | Type | Meaning |
 |---|---|---|
 | `$type` | string | Always `"com.rechoraccoon.stellar.home"`. |
-| `headerAlign` | number | Row titles: `0` = left, `1` = center, `2` = right. |
-| `dividerHeaders` | boolean | Divider line between the title and its row. |
-| `headerLines` | boolean | Decorative lines beside a big title. |
+| `order` | string[]? | Everything on the profile, first to last: the ids of its feeds, and its own kinds of things by name (`posts`, `reposts`, `likes`, `blogs`, `reviews`, `backlog`, `vods`, `music_history`, `lists_feeds`). What isn't named comes after. |
+| `hidden` | string[]? | Those of its own kinds that aren't shown. `posts`, `reposts` and `likes` always are. (What's in them belongs to other apps and stays where it is.) |
+| `headerAlign` | number? | v2's row names: `1` center, `2` right. |
+| `dividerHeaders` | boolean? | v2: small names between lines. |
+| `headerLines` | boolean? | v2: lines beside a big name. |
 | `createdAt` | string | ISO 8601. |
 
 ### Examples
-
-A row pointing at one of your public folders. Make the folder public
-first (§3):
 
 ```json
 {
   "$type": "com.rechoraccoon.stellar.home",
   "name": "Shorts",
-  "position": 0,
-  "spec": "{\"id\":\"hshorts1\",\"name\":\"Shorts\",\"sources\":[{\"kind\":\"publicFolder\",\"value\":\"did:plc:your…/folderid1\",\"label\":\"Shorts\"}],\"style\":\"tiktok\"}",
-  "createdAt": "2026-10-22T16:00:00.000Z"
+  "sources": [{ "kind": "publicFolder", "value": "did:plc:your…/folderid1", "label": "Shorts" }],
+  "shows": ["tallVideos"],
+  "sort": "likes",
+  "createdAt": "2026-12-22T16:00:00.000Z"
 }
 ```
-
-A recommended-accounts row. `style` is `"avatars"`, each source one
-account:
 
 ```json
 {
   "$type": "com.rechoraccoon.stellar.home",
-  "name": "Follow These Guys",
-  "position": 1,
-  "spec": "{\"id\":\"hrecs001\",\"name\":\"Follow These Guys\",\"sources\":[{\"kind\":\"account\",\"value\":\"did:plc:aaa…\",\"label\":\"\"},{\"kind\":\"account\",\"value\":\"did:plc:bbb…\",\"label\":\"\"}],\"style\":\"avatars\"}",
-  "createdAt": "2026-10-22T16:00:00.000Z"
+  "order": ["posts", "hm4k2x9ab", "reviews", "reposts", "likes"],
+  "hidden": ["backlog"],
+  "createdAt": "2026-12-22T16:00:00.000Z"
 }
 ```
 
-Header style, at record key `settings`:
+### Until 2.14
 
-```json
-{
-  "$type": "com.rechoraccoon.stellar.home",
-  "headerAlign": 1,
-  "dividerHeaders": true,
-  "headerLines": false,
-  "createdAt": "2026-10-22T16:00:00.000Z"
-}
-```
+Feeds were written as a `position` (their place, 0 first) and a `spec`:
+the whole feed as JSON inside a string, with a boolean for each kind of
+post. Read those too; the app writes one the new way when it's next
+changed. Versions before 3.0 can't read the new ones.
 
 ---
 
@@ -282,7 +259,7 @@ Header style, at record key `settings`:
 Folders are private by default, device-only. Flipping one to Public
 also writes it, unencrypted, as one record on the owner's PDS. It
 then shows on their profile (Collections → Folders) and works as a
-Home tab row (§2).
+profile feed (§2).
 
 - One record per folder; the record key **is the folder's id**.
 - Making it private again (or deleting it) deletes the record.
@@ -546,11 +523,10 @@ To render Stellar customization for an account:
    `iconVideo` for the profile picture where present; show `status`
    while `expiresAt` is in the future (or unset). Unknown effect ids
    mean no effect.
-2. **Home tab.** List `com.rechoraccoon.stellar.home`, sort rows by
-   `position` (no position goes last), render each row's parsed
-   `spec`. Read `settings` for header style. Drop `kind: "folder"`
-   sources on anyone else's profile; keep `publicFolder` for
-   everyone.
+2. **Profile feeds.** List `com.rechoraccoon.stellar.home` and put
+   them in the order `settings` has (what it doesn't name comes
+   after, by `position`, then by key). Leave out the kinds of things
+   in its `hidden`. Read old records' `spec` too (§2).
 3. **Public folders.** List `com.rechoraccoon.stellar.folder`,
    newest `updatedAt` first. Resolve each folder's `posts` URIs
    through the usual post endpoints. Open a folder in its `layout`
@@ -590,11 +566,10 @@ To render Stellar customization for an account:
 
 - **Forgetting `validate: false`.** The write fails; these are
   custom lexicons with no published schema on the PDS.
-- **Double-encoding the Home `spec`.** It is a *string containing
-  JSON*, not a nested object. A nested object is ignored and the
-  row is skipped.
-- **Using `kind: "folder"` for a public row.** Those sources drop
-  for everyone but the owner. Public rows need `publicFolder` with
+- **Writing a profile feed's old `spec`.** Write `sources` and
+  `shows` (§2); a record with a `spec` is read as an old one.
+- **Using `kind: "folder"` in a profile feed.** Private folders
+  are dropped. Public ones are `publicFolder` with
   `"<folder owner's did>/<folder id>"`.
 - **8-digit colors.** `colors` entries must be exactly `#RRGGBB`
   (6 hex digits) or they are ignored.

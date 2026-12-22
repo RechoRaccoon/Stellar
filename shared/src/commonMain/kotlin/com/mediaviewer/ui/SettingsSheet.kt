@@ -541,7 +541,7 @@ fun SettingsSheet(
                             when (tab) {
                                 SettingsTab.CREDITS -> if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxSize()) {
                                     SettingsHeader("About", liquidGlass, dominantColor, hubBackgroundBackdrop) { leaveSettings() }
-                                    AboutPageContent()
+                                    AboutV3(dominantColor)
                                 } else AboutPageContent()
                                 SettingsTab.SUPPORT -> if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxSize()) {
                                     SettingsHeader("Support Recho", liquidGlass, dominantColor, hubBackgroundBackdrop) { leaveSettings() }

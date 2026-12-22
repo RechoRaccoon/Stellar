@@ -214,6 +214,11 @@ data class LocalFeed(
     }
 }
 
+/** A feed of your profile that's hidden: all of it is here, in your private
+ *  data, and nothing of it on your public repo. [at]: its place on the page. */
+@Serializable
+data class HiddenStack(val id: String, val at: Int, val feed: LocalFeed)
+
 @Serializable
 data class DmStreak(
     /** Days in a row both people messaged. */
@@ -364,6 +369,7 @@ object LocalData {
     private val noteSlot = Slot("profile_notes", MapSerializer(String.serializer(), String.serializer()), emptyMap(), accountScoped = true)
     private val feedSlot = Slot("local_feeds", ListSerializer(LocalFeed.serializer()), emptyList(), accountScoped = true)
     private val feedOrderSlot = Slot("home_feed_order", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
+    private val hiddenStackSlot = Slot("hidden_stacks", ListSerializer(HiddenStack.serializer()), emptyList(), accountScoped = true)
     private val streakSlot = Slot("dm_streaks", MapSerializer(String.serializer(), DmStreak.serializer()), emptyMap(), accountScoped = true)
     private val pinSlot = Slot("dm_pins", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
     private val effectSlot = Slot("dm_effects_played", ListSerializer(String.serializer()), emptyList())
@@ -393,7 +399,7 @@ object LocalData {
      *  are this device's alone, like the settings below.) */
     private val accountSlots: List<Slot<*>>
         get() = listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, streakSlot, pinSlot,
+            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, streakSlot, pinSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         )
 
@@ -631,7 +637,7 @@ object LocalData {
         val suffix = "@" + accountDid.ifBlank { "signed_out" }
         for (slot in accountSlots) slot.suffix = suffix
         listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, streakSlot, pinSlot, effectSlot,
+            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, streakSlot, pinSlot, effectSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         ).forEach { it.load(p) }
         notifyDms = p.getBoolean(KEY_NOTIFY_DMS, false)
@@ -791,6 +797,10 @@ object LocalData {
      *  (Bluesky's own order, and what it has pinned, stay as they are). */
     val homeFeedOrder: List<String> get() = feedOrderSlot.value
     fun saveHomeFeedOrder(order: List<String>) { if (order != feedOrderSlot.value) feedOrderSlot.save(prefs, order) }
+
+    /** Your profile's own feeds that only you see (see ProfileHome.hide). */
+    val hiddenStacks: List<HiddenStack> get() = hiddenStackSlot.value
+    fun saveHiddenStacks(stacks: List<HiddenStack>) { if (stacks != hiddenStackSlot.value) hiddenStackSlot.save(prefs, stacks) }
 
     // ── DMs: streaks, pins, effects ──────────────────────────────────────
 

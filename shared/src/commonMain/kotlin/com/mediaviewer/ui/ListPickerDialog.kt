@@ -352,7 +352,7 @@ private fun EntryRow(
     ) {
         // Cover (or an icon for its kind), on the same dim backing as the name.
         Box(
-            Modifier.size(RowHeight).clip(RowShape).background(Color.Black.copy(alpha = 0.32f))
+            Modifier.size(RowHeight).clip(RowShape).background(if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.Black.copy(alpha = 0.32f))
                 .pointerInput(entry.key, onChangeCover != null) {
                     detectTapGestures(
                         onDoubleTap = if (onChangeCover != null) ({ _ -> onChangeCover() }) else null,
@@ -378,7 +378,7 @@ private fun EntryRow(
             }
         }
         Column(
-            modifier = Modifier.weight(1f).height(RowHeight).popupTextShadow(RowShape)
+            modifier = Modifier.weight(1f).height(RowHeight).popupCell(tint, RowShape, isMember) { popupTextShadow(RowShape) }
                 .then(
                     if (editing) Modifier.border(1.dp, shade(tint, Color.White, 0.4f, 0.8f), RowShape)
                     else Modifier.pointerInput(entry.key) {
@@ -420,8 +420,7 @@ private fun EntryRow(
             Modifier
                 .size(RowHeight)
                 .clip(RowShape)
-                .background(Color.Black.copy(alpha = 0.32f))
-                .border(1.dp, shade(tint, Color.White, 0.4f, 0.35f), RowShape)
+                .popupCell(tint, RowShape, isMember) { background(Color.Black.copy(alpha = 0.32f)).border(1.dp, shade(tint, Color.White, 0.4f, 0.35f), RowShape) }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                     enabled = !busy, onClick = onToggle
@@ -453,8 +452,7 @@ private fun CreateRow(label: String, tint: Color, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(RowHeight)
             .clip(RowShape)
-            .background(shade(tint, Color.Black, 0.45f, 0.55f))
-            .border(1.dp, shade(tint, Color.White, 0.4f, 0.5f), RowShape)
+            .popupCell(tint, RowShape) { background(shade(tint, Color.Black, 0.45f, 0.55f)).border(1.dp, shade(tint, Color.White, 0.4f, 0.5f), RowShape) }
             .clickable { tap(); onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Public
@@ -181,21 +182,22 @@ fun ProfileLinkPill(
     val haptic = LocalHapticFeedback.current
     val pillShape = RoundedCornerShape(50)
     Row(
-        modifier
+        (if (com.mediaviewer.util.UiToggles.v3Ui) modifier.linkCell(tint) else modifier
             .height(FILTER_CHIP_HEIGHT)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = pillShape)
                 else Modifier.clip(pillShape).background(Color.White.copy(alpha = 0.08f))
             )
             .border(1.dp, Color.White.copy(alpha = 0.22f), pillShape)
-            .clip(pillShape)
+            .clip(pillShape))
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { tap(); onOpen() },
                 onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
             )
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = if (com.mediaviewer.util.UiToggles.v3Ui) 14.dp else 10.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         LinkPillContent(url = link.url, title = link.title, iconUrl = link.icon, tint = tint) {
@@ -254,6 +256,12 @@ fun ProfileLinksRow(
     modifier: Modifier = Modifier,
     liquidGlass: Boolean = false
 ) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        LinkCells(modifier.horizontalScroll(rememberScrollState())) {
+            links.forEach { link -> ProfileLinkPill(link, tint, onOpen = { onOpenLink(link) }, onLongPress = { onLongPressLink(link) }, liquidGlass = liquidGlass) }
+        }
+        return
+    }
     Row(
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -267,6 +275,29 @@ fun ProfileLinksRow(
                 liquidGlass = liquidGlass
             )
         }
+    }
+}
+
+private val LINK_CELL = 40.dp
+
+/** v3: a link is a cell of a row from edge to edge, square, in the color. */
+private fun Modifier.linkCell(tint: Color) = height(LINK_CELL).background(v3Fill(tint))
+
+/** v3: cells 1dp apart that fill the row between them, or go on past its end
+ *  when there are too many. */
+@Composable
+private fun LinkCells(modifier: Modifier, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, modifier) { cells, constraints ->
+    val gap = 1.dp.roundToPx()
+    val natural = cells.map { it.maxIntrinsicWidth(LINK_CELL.roundToPx()) }
+    val spare = (constraints.minWidth - natural.sum() - gap * (cells.size - 1)).coerceAtLeast(0)
+    val placed = cells.mapIndexed { i, cell ->
+        // (The last one takes what's left of an uneven share.)
+        val more = if (cells.isEmpty()) 0 else spare / cells.size + if (i == cells.lastIndex) spare % cells.size else 0
+        cell.measure(androidx.compose.ui.unit.Constraints.fixed(natural[i] + more, LINK_CELL.roundToPx()))
+    }
+    layout(placed.sumOf { it.width } + gap * (placed.size - 1).coerceAtLeast(0), LINK_CELL.roundToPx()) {
+        var x = 0
+        placed.forEach { it.place(x, 0); x += it.width + gap }
     }
 }
 
@@ -425,7 +456,7 @@ fun LinksEditorRow(
     val latestOrder by rememberUpdatedState(order)
     val scroll = rememberScrollState()
     val density = LocalDensity.current
-    val spacingPx = with(density) { 6.dp.toPx() }
+    val spacingPx = with(density) { (if (com.mediaviewer.util.UiToggles.v3Ui) 1.dp else 6.dp).toPx() }
     val edgePx = with(density) { 56.dp.toPx() }
     val coords = remember { HashMap<String, LayoutCoordinates>() }
     var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -476,15 +507,19 @@ fun LinksEditorRow(
         }
     }
 
-    Row(
-        modifier.onGloballyPositioned { rowCoords = it }.horizontalScroll(scroll),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    @Composable
+    fun AddLink() {
+        if (!v3) HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
+        else Box(Modifier.linkCell(tint).clickable { tap(); onEdit(null) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("Add link"), tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+    }
+    val cells: @Composable () -> Unit = {
         // The plus bubble leads when there is nothing yet, else trails —
         // at the pills' own height, like the Hub's button is its bar's.
         if (order.isEmpty()) {
-            HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
+            AddLink()
         }
         order.forEachIndexed { index, draft ->
             val draftKey = keyOf(draft)
@@ -558,9 +593,12 @@ fun LinksEditorRow(
             }
         }
         if (order.isNotEmpty() && order.size < MAX_PROFILE_LINKS) {
-            HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
+            AddLink()
         }
     }
+    val row = modifier.onGloballyPositioned { rowCoords = it }.horizontalScroll(scroll)
+    if (v3) LinkCells(row, cells)
+    else Row(row, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { cells() }
 }
 
 /** One editor pill: the display pill's look with a drag handle, no arrow. */
@@ -573,7 +611,7 @@ private fun LinkEditorPill(
 ) {
     val pillShape = RoundedCornerShape(50)
     Box(
-        modifier
+        if (com.mediaviewer.util.UiToggles.v3Ui) modifier.linkCell(tint) else modifier
             .height(FILTER_CHIP_HEIGHT)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = pillShape)

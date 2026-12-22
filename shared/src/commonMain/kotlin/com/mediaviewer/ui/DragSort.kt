@@ -7,7 +7,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -71,11 +80,21 @@ internal class DragSort(
     var trash: Rect? = null
     internal var origin = Offset.Zero
 
+    /** The page draws the thing in hand itself, over everything it has (see
+     *  [DragOverlay]): in its list it would go behind the trash. */
+    var overlaid = false
+    internal class Loose(val key: Any, val picture: GraphicsLayer, val pose: (Size) -> Pose)
+    internal class Pose(val by: Offset, val scale: Float, val alpha: Float)
+    internal var loose by mutableStateOf<Loose?>(null)
+    internal fun placeNow(key: Any): Rect? = placeOf(key)
+
     internal var canMove: (Any) -> Boolean = { true }
     internal var onMove: (Any, Any) -> Unit = { _, _ -> }
     internal var onDone: () -> Unit = {}
     internal var onTrash: (Any) -> Unit = {}
     internal var tick: () -> Unit = {}
+
+    internal fun screen(): Size = viewport()
 
     private fun placeOf(key: Any): Rect? = places().firstOrNull { it.first == key }?.second
 
@@ -257,16 +276,43 @@ internal fun Modifier.dragSorted(sort: DragSort, key: Any, slide: Modifier): Mod
     // Over the trash it's pulled into it, down to nothing in the middle of
     // the icon, and comes back out to the finger when it's taken away again.
     val sucked by animateFloatAsState(if (loose && sort.overTrash) 1f else 0f, Motion.bounce(0.25f), label = "dragSucked")
-    return this.then(if (loose) Modifier else slide).zIndex(if (loose) 1f else 0f).graphicsLayer {
+    val pose = { size: Size ->
         val by = if (loose) sort.shift(key) else Offset.Zero
         val into = if (loose) sort.toTrash(key, size) else null
         val p = if (into == null) 0f else sucked.coerceIn(0f, 1f)
-        translationX = by.x + (into?.x ?: 0f) * p
-        translationY = by.y + (into?.y ?: 0f) * p
         val sink = if (loose) sort.sink.value else 1f
-        val scale = lift * (1f - 0.94f * p) * sink
-        scaleX = scale
-        scaleY = scale
-        alpha = sink
+        DragSort.Pose(by + (into ?: Offset.Zero) * p, lift * (1f - 0.94f * p) * sink, sink)
     }
+    val over = if (loose && sort.overlaid) {
+        val picture = rememberGraphicsLayer()
+        DisposableEffect(key) {
+            sort.loose = DragSort.Loose(key, picture, pose)
+            onDispose { if (sort.loose?.key == key) sort.loose = null }
+        }
+        Modifier.drawWithContent {
+            picture.record { this@drawWithContent.drawContent() }
+            if (sort.loose?.key != key) drawLayer(picture)
+        }
+    } else Modifier
+    return this.then(if (loose) Modifier else slide).zIndex(if (loose) 1f else 0f).graphicsLayer {
+        val now = pose(size)
+        translationX = now.by.x
+        translationY = now.by.y
+        scaleX = now.scale
+        scaleY = now.scale
+        alpha = now.alpha
+    }.then(over)
 }
+
+/** Last on a page whose [sort] is [DragSort.overlaid]: what's in hand, in
+ *  front of all of it. As big as the list, and where it is. */
+@Composable
+internal fun DragOverlay(sort: DragSort, modifier: Modifier) = Spacer(modifier.drawBehind {
+    val loose = sort.loose ?: return@drawBehind
+    val place = sort.placeNow(loose.key) ?: return@drawBehind
+    val now = loose.pose(place.size)
+    loose.picture.alpha = now.alpha
+    translate(place.left + now.by.x, place.top + now.by.y) {
+        scale(now.scale, now.scale, Offset(place.width / 2, place.height / 2)) { drawLayer(loose.picture) }
+    }
+})

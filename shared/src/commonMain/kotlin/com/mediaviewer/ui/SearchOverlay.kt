@@ -345,8 +345,9 @@ fun SearchOverlay(
         }
 
         // The bar sits right under the camera cutout — the same line profile
-        // banners (and the Hub's search bar) start on.
-        Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
+        // banners (and the Hub's search bar) start on. (v3's is black from
+        // the screen's own edge down to there.)
+        Column(Modifier.fillMaxSize().padding(top = if (v3) 0.dp else rememberTopCutoutClearance())) {
 
             // ── Bar: close bubble + round search field ──────────────────────
             // Item 4 (rework #2): back to an overlay for the suggestions

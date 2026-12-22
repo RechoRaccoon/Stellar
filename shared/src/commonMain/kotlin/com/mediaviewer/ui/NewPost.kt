@@ -360,6 +360,17 @@ fun NewPostScreen(
     val selfDid = com.mediaviewer.util.Supporter.selfDid
     LaunchedEffect(emojiOpen, selfDid) { EmojiCloud.requestSync(emojiStore, selfDid, force = !emojiOpen) }
     fun closeMenus() { emojiOpen = false; renaming = false; gifOpen = false }
+
+    /** Tapped beside or under what's written: it goes on there, at the end. */
+    fun writeOn() {
+        closeMenus()
+        if (kind != CreateKind.BLOG) { refocus++; return }
+        val last = rows.last()
+        if (rows.size > 1 && last.kind != BlogRowKind.IMAGE) rows[rows.lastIndex] = last.copy(text = last.text.copy(selection = TextRange(last.text.text.length)))
+        else rows.add(BlogEditorRow(nextBlogRowId()))
+        selectRow(rows.lastIndex)
+        refocus++
+    }
     fun toggle(gif: Boolean) {
         val opening = if (gif) !gifOpen else !emojiOpen
         closeMenus()
@@ -518,7 +529,7 @@ fun NewPostScreen(
             }, label = "newPost"
         ) { page ->
             when (page) {
-                0 -> CreateStacks(tint) { kind = it; refocus++ }
+                0 -> CreateChoices(tint) { kind = it; refocus++ }
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },
@@ -541,7 +552,8 @@ fun NewPostScreen(
                             ) { Icon(Icons.Default.EditNote, contentDescription = tr("Drafts"), tint = Color.White, modifier = Modifier.size(28.dp)) }
                         }
                         Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
+                            Modifier.weight(1f).fillMaxWidth().clickable(interactionSource = null, indication = null) { writeOn() }
+                                .verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
                                 .padding(bottom = 14.dp)
                         ) {
                             if (blog) BlogRows(
@@ -699,7 +711,7 @@ private fun PostWriter(
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 if (first) { WriterName(self); Spacer(Modifier.height(4.dp)) }
                 GrowingTextField(
-                    value = part.text, onValueChange = onWrite, placeholder = if (first) "What's new?" else "Continue the thread…",
+                    value = part.text, onValueChange = onWrite, placeholder = if (first) "What's on your mind?" else "Continue the thread…",
                     onFocus = onFocus, focusRequester = field, emojiStore = emojiStore, textStyle = POST_TEXT
                 )
             }
@@ -720,14 +732,18 @@ private fun PostWriter(
     }
 }
 
-/** A blog as it will look, written right there: its title, what it's about,
- *  who it's by, and its rows. */
+/** A blog as it will look, written right there: who it's by, its title,
+ *  what it's about, and its rows. */
 @Composable
 private fun BlogRows(
     tint: Color, self: AuthorInfo?, rows: List<BlogEditorRow>, selected: Int, description: TextFieldValue, onDescription: (TextFieldValue) -> Unit,
     fieldOf: (Long) -> FocusRequester, onSelect: (Int) -> Unit, onWrite: (Long, TextFieldValue) -> Unit, onJoin: (Long) -> Boolean, onRemove: (Int) -> Unit
 ) {
     val tap = rememberHapticTap()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WriterIcon(self)
+        WriterName(self)
+    }
     rows.forEachIndexed { i, r ->
         key(r.id) {
             val at by rememberUpdatedState(i)
@@ -763,14 +779,11 @@ private fun BlogRows(
         if (i == 0) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                 GrowingTextField(
-                    value = description, onValueChange = { if ('\n' !in it.text && it.text.length <= 3000) onDescription(it) }, placeholder = "Description",
+                    value = description, onValueChange = { if ('\n' !in it.text && it.text.length <= 3000) onDescription(it) }, placeholder = "Description / tagline",
                     onFocus = { onSelect(0) }, textStyle = TextStyle(color = DimGray, fontSize = 15.sp, lineHeight = 21.sp)
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                WriterIcon(self)
-                WriterName(self)
-            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

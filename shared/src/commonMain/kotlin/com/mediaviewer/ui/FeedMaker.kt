@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -107,10 +109,10 @@ internal class FeedMakerLookups(
 private class Pick(val source: LocalFeedSource, val name: String, val detail: String, val icon: ImageVector, val picture: String? = null)
 
 /**
- * v3's Feed Builder, a page of its own that never scrolls. From the top: its
+ * v3's Feed Builder, a page of its own that never scrolls. At the top the
+ * feed as the stack it will be; under it, all together at the bottom: its
  * name, one search for everything posts can come from (people, hashtags,
- * tags, lists) with a line of tiles under it, the feed as the stack it will
- * be, then what it shows and in what order.
+ * tags, lists) with a line of tiles, what it shows and in what order.
  *
  * What only v2 has (how a row looks, polls, blogs, reviews, livestreams) isn't here,
  * and stays as it was in a feed made there.
@@ -203,14 +205,14 @@ internal fun FeedMaker(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black).blockClicksBehind()) { SpaceSky(tint, Modifier.fillMaxSize()) }
+    val typing = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > WindowInsets.platformNavBarSpace.getBottom(androidx.compose.ui.platform.LocalDensity.current)
     Column(
         Modifier.fillMaxSize()
-            .padding(top = rememberTopCutoutClearance())
+            .padding(top = rememberTopCutoutClearance()).imePadding()
     ) {
-        // ── Close, its name, delete ──
-        Row(Modifier.fillMaxWidth().height(48.dp).background(Color.Black).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
-            BarButton(Icons.Default.Close, "Close") { onClose() }
-            Line(tint)
+        // ── Its name (and delete) ──
+        @Composable
+        fun Name() = Row(Modifier.fillMaxWidth().height(48.dp).background(Color.Black).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
             Field(
                 feed.name, { feed = feed.copy(name = it.take(40)) }, "Name", Modifier.weight(1f).padding(horizontal = 14.dp),
                 bold = true, capitals = KeyboardCapitalization.Words
@@ -285,19 +287,28 @@ internal fun FeedMaker(
         fun Order() = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             ORDERS.forEach { (id, label, icon) -> KindCell(label, icon, feed.sort == id, tint) { feed = feed.copy(sort = id) } }
         }
-        // (Everything fits: the page itself never scrolls. The stack gives way.)
+        // (Everything fits: the page itself never scrolls. The stack gives way,
+        // and while something's typed so does all that's under the tiles, so
+        // they stand on the keyboard.)
         if (rememberLandscape()) Row(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.weight(1f).fillMaxHeight()) { Search(); Tiles(); Spacer(Modifier.weight(1f)); Kinds() }
-            Column(Modifier.weight(1f).fillMaxHeight()) { Preview(Modifier.weight(1f).fillMaxWidth()); Order(); Spacer(Modifier.height(1.dp)) }
+            Preview(Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
+                Name(); Search(); Tiles()
+                if (!typing) { Kinds(); Order(); Spacer(Modifier.height(1.dp)) }
+            }
         } else {
+            Preview(Modifier.weight(1f).fillMaxWidth())
+            Name()
             Search()
             Tiles()
-            Preview(Modifier.weight(1f).fillMaxWidth())
-            Kinds()
-            Spacer(Modifier.height(10.dp))
-            Order()
-            Spacer(Modifier.height(10.dp))
+            if (!typing) {
+                Kinds()
+                Spacer(Modifier.height(10.dp))
+                Order()
+                Spacer(Modifier.height(10.dp))
+            }
         }
+        if (typing) return@Column
         // ── In the dock's place, and as tall as it is, the phone's own bar
         // included. (Only a line at its top: the screen's own round corners
         // would cut an outline.) ──
@@ -315,6 +326,9 @@ internal fun FeedMaker(
         ) {
             Text(if (initial.id.isBlank()) "Create" else "Save", color = Color.White.copy(alpha = if (ready) 1f else 0.4f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
+    }
+    Box(Modifier.padding(top = rememberTopCutoutClearance()).padding(top = 8.dp, start = 10.dp)) {
+        ProfileBackBubble(liquidGlass = true, tint = tint, backdrop = null, onClick = onClose)
     }
 }
 
