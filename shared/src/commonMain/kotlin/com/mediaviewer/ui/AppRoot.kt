@@ -270,6 +270,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     // Profile QR code page: (account, its banner) while open.
     var qrTarget by remember { mutableStateOf<Pair<com.mediaviewer.model.AuthorInfo, String?>?>(null) }
     LaunchedEffect(com.mediaviewer.ui.Dock.taps) { qrTarget = null }
+    // (Your own, from the profile menu: it leaves the way it came.)
+    var qrFromMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(qrTarget) { if (qrTarget == null) qrFromMenu = false }
     // Re-reads block state whenever it changes anywhere in the app.
     val blockVersion by com.mediaviewer.util.BlockedAccounts.version.collectAsState()
     // Item 16: "your color" everywhere = the same banner/avatar blend your
@@ -696,7 +699,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val appLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val appBackdrop = remember(appLayer) { GlassBackdrop(appLayer) { androidx.compose.ui.geometry.Offset.Zero } }
     com.mediaviewer.ui.NotchGeometry.backdrop = appBackdrop
-    Box(Modifier.fillMaxSize().then(if (v3) Modifier.pushedByProfileMenu() else Modifier).then(
+    Box(Modifier.fillMaxSize().then(if (v3) Modifier.movedByPageSlide().pushedByProfileMenu().background(Color.Black) else Modifier).then(
         if (localPopupShown) Modifier.recordBackdrop(appLayer, followsGradient = false) else Modifier
     ).then(
         if (onboardingBlurActive || onboardingShown) Modifier.graphicsLayer {
@@ -711,20 +714,32 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // drawn over both.)
         val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null
         if (dockShown) {
+            // The color of the page or post that's on top. (The rest of the
+            // app's pages are in yours.)
+            val dmBehindFeed by viewModel.dmHiddenBehindFeed.collectAsState()
+            val dockTint = when {
+                (composePostOpen && !composeTucked) || inboxOpen || (dmInboxOpen && !dmBehindFeed) -> selfProfileTint
+                com.mediaviewer.ui.Dock.pageTints.isNotEmpty() -> com.mediaviewer.ui.Dock.pageTints.last().second
+                viewModel.communities.open || searchOpen -> selfProfileTint
+                profileOverlay?.hidden == false -> profileTint
+                screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> currentDominantColor
+                else -> selfProfileTint
+            }
             BottomDock(
                 selected = when {
-                    composePostOpen -> DockTab.CREATE
+                    composePostOpen && !composeTucked -> DockTab.CREATE
                     inboxOpen -> DockTab.INBOX
                     dmInboxOpen -> DockTab.DMS
                     viewModel.communities.open -> DockTab.COMMUNITIES
                     // (Hidden: one of your posts, opened from it.)
+                    com.mediaviewer.ui.Dock.menuPage != null -> DockTab.PROFILE
                     profileOverlay?.author?.did == bskyDid -> DockTab.PROFILE
                     // (Until it has a button of its own.)
                     searchOpen -> DockTab.EXPLORE
                     com.mediaviewer.ui.Dock.explorePage -> DockTab.EXPLORE
                     else -> DockTab.HOME
                 },
-                tint = selfProfileTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
+                tint = dockTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onOpen = viewModel::openDockTab, onHold = viewModel::holdDockTab,
                 // (In front of the pages: a post on its way in or out slides
@@ -1009,6 +1024,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             likeTagPhase              = likeTagPhase,
             likeTagPending            = likeTagPending,
             onPrefetchListMemberships = viewModel::prefetchListMemberships,
+            onLeaveMenuPage           = viewModel::leaveMenuPage,
             onReturnToProfile         = viewModel::returnToProfile
         )
         } // if (!vrmModeOpen) — see the comment above this call
@@ -1225,6 +1241,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                         viewModel.closeAllProfilesForSettings()
                     },
                     onSelectTab       = viewModel::selectProfileTab,
+                    onOpenStack       = viewModel::openProfileStack,
+                    onLoadStack       = { viewModel.loadProfileStack(it) },
                     onLoadMore        = viewModel::loadMoreProfileTab,
                     onToggleFollow    = viewModel::toggleProfileFollow,
                     onTapItem         = viewModel::openPostFromProfileTab,
@@ -1278,7 +1296,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         // A profile's QR code page (profile interaction bar → QR button).
         qrTarget?.let { (qrAuthor, qrBanner) ->
-            com.mediaviewer.ui.ProfileQrScreen(author = qrAuthor, bannerUrl = qrBanner, onClose = { qrTarget = null })
+            com.mediaviewer.ui.ProfileQrScreen(author = qrAuthor, bannerUrl = qrBanner, onClose = { if (qrFromMenu) com.mediaviewer.ui.PageSlide.go(forward = false) { qrTarget = null } else qrTarget = null })
         }
 
         // Item 3: this used to render *before* ProfileOverlay below, so a
@@ -1692,12 +1710,20 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         }
 
 
+        if (v3) com.mediaviewer.ui.PageSlideHost()
         if (v3) ProfileMenu(
             open = LocalOverlays.profileMenuOpen, ready = profileOverlay?.let { !it.hidden && it.author.did == bskyDid } == true, tint = selfProfileTint,
             onClose = { LocalOverlays.profileMenuOpen = false },
             onPick = { item ->
-                if (item == ProfileMenuItem.QR) selfProfile?.let { qrTarget = it.author to it.bannerUrl }
-                else viewModel.openFromProfileMenu(item)
+                when (item) {
+                    // (A popup, not a page.)
+                    ProfileMenuItem.SHARE -> { LocalOverlays.profileMenuOpen = false; viewModel.openFromProfileMenu(item) }
+                    ProfileMenuItem.QR -> selfProfile?.let { me ->
+                        com.mediaviewer.ui.PageSlide.go(forward = true) { qrTarget = me.author to me.bannerUrl; qrFromMenu = true }
+                    }
+                    ProfileMenuItem.HISTORY -> if (viewModel.hasHistory()) viewModel.openFromProfileMenu(item)
+                    else -> viewModel.openFromProfileMenu(item)
+                }
             },
             modifier = Modifier.zIndex(9f)
         )

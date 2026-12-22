@@ -395,6 +395,9 @@ class MainViewModel(
     )
 
     data class ProfileTabState(
+        /** v3: only the few posts the tab's stack shows were read (and
+         *  [fromCache] is on, so opening it reads the real first page). */
+        val preview: Boolean = false,
         val items: List<MediaItem> = emptyList(),
         val blogs: List<LeafletBlog> = emptyList(),
         val reviews: List<PopfeedReview> = emptyList(),
@@ -599,6 +602,9 @@ class MainViewModel(
         // see openProfile()'s own probe for how this is fetched.
         val nowPlaying: RockskyTrack? = null,
         val selectedTab: ProfileTab = ProfileTab.POSTS,
+        /** v3: the profile is a page of stacks (see ProfileStacks), and this
+         *  is one of them opened: [selectedTab]'s own page. */
+        val stackOpen: Boolean = false,
         // Blogs/Reviews/Backlog are added to this set only once probing
         // confirms the account actually has Leaflet/Popfeed content — see
         // openProfile().
@@ -1713,6 +1719,7 @@ class MainViewModel(
         if (_composePostOpen.value) _composeTucked.value = true
         com.mediaviewer.ui.LocalOverlays.closeAll()
         com.mediaviewer.ui.Dock.explorePage = false
+        com.mediaviewer.ui.Dock.menuPage = null
         dismissSendPopup(); dismissQuoteRepost(); dismissListPicker(); dismissReport()
         closeNewChat(); closeListMembers(); closeBlockedAccounts(); closeLivePlayer()
         closeSearch()
@@ -1758,18 +1765,40 @@ class MainViewModel(
     /** The menu on your own profile (see ProfileMenu). */
     fun openFromProfileMenu(item: com.mediaviewer.ui.ProfileMenuItem) {
         if (!_bskyLoggedIn.value) return
-        val self = _selfProfile.value?.author
-        when (item) {
-            com.mediaviewer.ui.ProfileMenuItem.SETTINGS -> { dockToHub(); com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.SETTINGS }
-            com.mediaviewer.ui.ProfileMenuItem.SUPPORT -> { dockToHub(); com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.SUPPORT }
-            com.mediaviewer.ui.ProfileMenuItem.ABOUT -> { dockToHub(); com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.CREDITS }
-            com.mediaviewer.ui.ProfileMenuItem.SAVED -> { dockToHub(); showSaves() }
-            com.mediaviewer.ui.ProfileMenuItem.HISTORY -> { dockToHub(); showHistory() }
-            com.mediaviewer.ui.ProfileMenuItem.ARCHIVED ->
-                if (com.mediaviewer.util.Supporter.active) openArchive() else com.mediaviewer.util.Supporter.openPage()
-            com.mediaviewer.ui.ProfileMenuItem.SHARE -> self?.let(::openShareProfile)
-            com.mediaviewer.ui.ProfileMenuItem.QR -> Unit
+        if (item == com.mediaviewer.ui.ProfileMenuItem.SHARE) { _selfProfile.value?.author?.let(::openShareProfile); return }
+        com.mediaviewer.ui.PageSlide.go(forward = true) {
+            when (item) {
+                com.mediaviewer.ui.ProfileMenuItem.SETTINGS -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.SETTINGS)
+                com.mediaviewer.ui.ProfileMenuItem.SUPPORT -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.SUPPORT)
+                com.mediaviewer.ui.ProfileMenuItem.ABOUT -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.CREDITS)
+                com.mediaviewer.ui.ProfileMenuItem.SAVED -> { dockToHub(); showSaves() }
+                com.mediaviewer.ui.ProfileMenuItem.HISTORY -> { dockToHub(); showHistory() }
+                com.mediaviewer.ui.ProfileMenuItem.ARCHIVED ->
+                    if (com.mediaviewer.util.Supporter.active) openArchive() else settingsFromMenu(com.mediaviewer.ui.SettingsTab.SUPPORT)
+                else -> Unit
+            }
+            com.mediaviewer.ui.Dock.menuPage = item
         }
+    }
+
+    private fun settingsFromMenu(tab: com.mediaviewer.ui.SettingsTab) {
+        dockToHub()
+        com.mediaviewer.ui.Dock.settingsRequest = tab
+    }
+
+    /** Whether there's a History to open (says so if there isn't). */
+    fun hasHistory(): Boolean = _history.value.isNotEmpty().also { if (!it) showToast("No history yet") }
+
+    /** Leaving a page of the profile's menu: back to the profile. False when
+     *  none is open. */
+    fun leaveMenuPage(): Boolean {
+        if (com.mediaviewer.ui.Dock.menuPage == null) return false
+        com.mediaviewer.ui.PageSlide.go(forward = false) {
+            com.mediaviewer.ui.Dock.menuPage = null
+            // (The archive opens over the profile, which is still there.)
+            if (isProfileFeedActive()) closeProfileFeed() else { dockToHub(); openOwnProfile() }
+        }
+        return true
     }
 
     /** Holding a dock button. Only until v3 has a place of its own for
@@ -2142,6 +2171,7 @@ class MainViewModel(
             val hasTab = tab in o.availableTabs || content != null
             return o.copy(
                 selectedTab = if (hasTab) tab else o.selectedTab,
+                stackOpen = o.stackOpen || (hasTab && tab != ProfileTab.POSTS),
                 availableTabs = if (content != null) o.availableTabs + tab else o.availableTabs,
                 tabStates = if (content != null) o.tabStates + (tab to content) else o.tabStates,
                 openBlog = blog ?: o.openBlog,
@@ -5200,7 +5230,7 @@ class MainViewModel(
             }
         }
         _profileOverlay.value = ProfileOverlayState(
-            author = author, selectedTab = initialTab, parent = parent, openReview = review, openBlog = blog,
+            author = author, selectedTab = initialTab, stackOpen = initialTab != ProfileTab.POSTS, parent = parent, openReview = review, openBlog = blog,
             openTitle = title, openTitlePreselectedReview = preselectedReview,
             availableTabs = seededAvailableTabs, tabStates = seededTabStates,
             // Lists/Feeds from the cache too (refreshed by its probe).
@@ -5252,7 +5282,9 @@ class MainViewModel(
             onProfileFetched()
         }
 
-        loadProfileTab(tab, reset = true)
+        // (v3 opens on the stacks: only what they show is read.)
+        if (com.mediaviewer.util.UiToggles.v3Ui && _profileOverlay.value?.stackOpen != true) loadProfileStack(ProfileTab.POSTS, again = isRefresh)
+        else loadProfileTab(tab, reset = true)
 
         viewModelScope.launch(ioDispatcher) {
             val blogs = runCatching { bskyRepo.getLeafletBlogs(author.did, probeConcurrently = true) }.getOrDefault(emptyList())
@@ -5552,6 +5584,22 @@ class MainViewModel(
         if (state == null || (!state.loaded && !state.loading) || (state.fromCache && !state.loading)) loadProfileTab(tab, reset = true)
         if (tab == ProfileTab.MUSIC_HISTORY) loadMusicYears(cur.author.did)
         if (tab == ProfileTab.POSTS && state != null) setProfileSortKind(PostKindFilter.ALL)
+    }
+
+    /** v3: opens one of the profile's stacks, or (null) goes back to them. */
+    fun openProfileStack(tab: ProfileTab?) {
+        if (tab == null) { _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = false); return }
+        selectProfileTab(tab)
+        _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = true, scrollIndex = 0, scrollOffset = 0)
+    }
+
+    /** v3: a stack of posts is on the page, so its first ones are read (the
+     *  other kinds always are, to know if there are any). */
+    fun loadProfileStack(tab: ProfileTab, again: Boolean = false) {
+        val state = _profileOverlay.value?.tabStates?.get(tab)
+        if (state?.loading == true) return
+        if (state != null && state.loaded && !state.fromCache) { if (again) loadProfileTab(tab, reset = true); return }
+        if (state?.preview != true || again) loadProfileTab(tab, reset = true, preview = true)
     }
 
     /** Lists/Feeds → a sub-tab (null = All). */
@@ -5961,7 +6009,7 @@ class MainViewModel(
         }
     }
 
-    private fun loadProfileTab(tab: ProfileTab, reset: Boolean) {
+    private fun loadProfileTab(tab: ProfileTab, reset: Boolean, preview: Boolean = false) {
         // Blogs/Reviews/Backlog/Vods are fully loaded up-front by the probes
         // in openProfile() — there's no separate paged fetch for them at
         // all. Music History *does* page (see loadMoreMusicHistory), just
@@ -5971,7 +6019,7 @@ class MainViewModel(
         if (tab == ProfileTab.BLOGS || tab == ProfileTab.REVIEWS || tab == ProfileTab.BACKLOG || tab == ProfileTab.VODS || tab == ProfileTab.MUSIC_HISTORY) return
         // Lists/Feeds has its own loader (not MediaItem pages either).
         if (tab == ProfileTab.LISTS_FEEDS) { loadProfileLists(force = false); return }
-        if (tab == ProfileTab.POSTS && (_profileOverlay.value?.postSort ?: 4).isIndexSort()) { loadSortedProfilePosts(reset); return }
+        if (!preview && tab == ProfileTab.POSTS && (_profileOverlay.value?.postSort ?: 4).isIndexSort()) { loadSortedProfilePosts(reset); return }
         val cur = _profileOverlay.value ?: return
         val did = cur.author.did
         val existing = cur.tabStates[tab] ?: ProfileTabState()
@@ -5987,9 +6035,10 @@ class MainViewModel(
             // ProfileOverlay's PostKindFilter), the fetch keeps everything
             // unfiltered, exactly like Reposts/Likes already did.
             suspend fun fetchPage(cursor: String?) = when (tab) {
-                ProfileTab.POSTS   -> bskyRepo.getProfilePosts(bskyToken, did, cursor)
-                ProfileTab.REPOSTS -> bskyRepo.getProfileReposts(bskyToken, did, cursor)
-                ProfileTab.LIKES   -> bskyRepo.getProfileLikes(bskyToken, _bskyDid.value, did, cursor)
+                ProfileTab.POSTS   -> bskyRepo.getProfilePosts(bskyToken, did, cursor, if (preview && cursor == null) 10 else 50)
+                // (Mostly other posts, that the reposts are picked out of.)
+                ProfileTab.REPOSTS -> bskyRepo.getProfileReposts(bskyToken, did, cursor, if (preview && cursor == null) 20 else 50)
+                ProfileTab.LIKES   -> bskyRepo.getProfileLikes(bskyToken, _bskyDid.value, did, cursor, if (preview && cursor == null) 6 else 50)
                 else -> error("unreachable")
             }
             fun filterForTab(fetched: List<MediaItem>): List<MediaItem> = filterHidden(fetched)
@@ -6031,9 +6080,22 @@ class MainViewModel(
                 val (fetchedItems, cursor) = page
                 accumulated += filterForTab(fetchedItems)
                 cursorNow = cursor
-                if (accumulated.isNotEmpty() || cursor == null) break
+                if (cursor == null || (if (preview) accumulated.size >= com.mediaviewer.ui.STACKED else accumulated.isNotEmpty())) break
             }
 
+            if (preview) {
+                // (On the main thread, as several stacks are read at once.)
+                withContext(Dispatchers.Main) {
+                    val now = _profileOverlay.value?.takeIf { it.author.did == did } ?: return@withContext
+                    val items = if (succeeded) accumulated.toList() else now.tabStates[tab]?.items.orEmpty()
+                    val updated = now.copy(tabStates = now.tabStates + (tab to ProfileTabState(preview = true, items = items, loaded = true, fromCache = true)))
+                    _profileOverlay.value = updated
+                    if (succeeded) persistProfileTabCache(updated)
+                    // (Opened while this was still being read.)
+                    if (updated.stackOpen && updated.selectedTab == tab) loadProfileTab(tab, reset = true)
+                }
+                return@launch
+            }
             val cur2 = _profileOverlay.value?.takeIf { it.author.did == did } ?: return@launch
             if (succeeded) {
                 val prevItems = if (reset) emptyList() else (cur2.tabStates[tab]?.items ?: emptyList())
@@ -8194,6 +8256,7 @@ class MainViewModel(
     private var screenUnderProfilePost: ScreenState? = null
 
     fun setScreen(screen: ScreenState) {
+        if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.GRID && leaveMenuPage()) return
         // Leaving a feed that was opened from a profile's Lists/Feeds tab
         // (swipe down, Back) goes back to that profile, not the Hub.
         if (screen == ScreenState.SETTINGS && isProfileFeedActive()) { closeProfileFeed(); return }
@@ -10734,6 +10797,8 @@ class MainViewModel(
         _selectedFeedUri.value = feed.uri
         _profileOverlay.value?.let { if (!it.hidden) _profileOverlay.value = it.copy(hidden = true) }
         _screenState.value = ScreenState.GRID
+        // (A stack only had its first few: the rest of a page follows now.)
+        if (isStackRow(key, feed) && row.posts.size < 12) loadFeedRow(key, feed, more = true)
         // The row keeps paging under the grid (see loadMore): mirror its
         // posts into the grid as they arrive.
         homeRowExploreMirrorJob?.cancel()
@@ -11208,7 +11273,12 @@ class MainViewModel(
      *  this device — a profile's Home tab rows are someone else's),
      *  skipping posts already in [seen]. */
     private suspend fun loadFeedSpecPage(
-        feed: com.mediaviewer.util.LocalFeed, cursor: String?, seen: MutableSet<String>
+        feed: com.mediaviewer.util.LocalFeed, cursor: String?, seen: MutableSet<String>,
+        /** Reads on until there are this many (or it's looked far enough). */
+        want: Int = 1,
+        /** Only a stack's few posts are wanted: read little at first, and
+         *  more at a time only if the feed's filters leave too few of them. */
+        small: Boolean = false
     ): Result<Pair<List<MediaItem>, String?>> = runCatching {
         val sources = feed.sources
         if (sources.isEmpty()) return@runCatching Pair(emptyList<MediaItem>(), null)
@@ -11228,8 +11298,10 @@ class MainViewModel(
         // one page to put the right posts first, so its first read goes a
         // few rounds deeper before sorting.
         val wantsPool = feed.sort != "recent" && cursor == null
-        while ((out.isEmpty() || (rounds == 0) || (wantsPool && out.size < 60)) && rounds < 4 && cursors.any { it != "!" }) {
+        val maxRounds = if (want > 1) 6 else 4
+        while ((out.isEmpty() || (rounds == 0) || (want > 1 && filterHidden(out).size < want) || (wantsPool && out.size < 60)) && rounds < maxRounds && cursors.any { it != "!" }) {
             rounds++
+            val little = small && !wantsPool && rounds == 1
             val pages = coroutineScope {
                 sources.mapIndexed { i, src ->
                     async {
@@ -11243,8 +11315,8 @@ class MainViewModel(
                             return block().getOrNull()
                         }
                         val page: Pair<List<MediaItem>, String?>? = when (src.kind) {
-                            "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
-                            "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
+                            "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts, includeQuotes = feed.quotes, limit = if (little) 20 else 100, want = if (little) want else 12) }
+                            "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, if (little) 10 else 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
                                 ?.let { (posts, next) -> posts.map { it.second } to next }
                             "hashtag" -> twice { bskyRepo.searchPostsDirect(bskyToken, me, "#" + src.value.removePrefix("#"), c) }
                             // Posts known by their links (a tag's matches, a
@@ -11253,7 +11325,7 @@ class MainViewModel(
                             "tag", "folder", "publicFolder" -> {
                                 val uris = feedSourceUris(src)
                                 val from = c?.toIntOrNull() ?: 0
-                                val chunk = uris.drop(from).take(25)
+                                val chunk = uris.drop(from).take(if (little) 6 else 25)
                                 if (chunk.isEmpty()) emptyList<MediaItem>() to null
                                 else bskyRepo.getPostsByUris(bskyToken, chunk).getOrNull()?.let { posts ->
                                     val order = chunk.withIndex().associate { (n, u) -> u to n }
@@ -11309,6 +11381,10 @@ class MainViewModel(
 
     // ── Built feeds as rows (Hub "feed:" rows, profile Home tab rows) ──
 
+    /** Shown as a stack: a profile's playlist, in v3. */
+    private fun isStackRow(key: String, feed: com.mediaviewer.util.LocalFeed): Boolean =
+        com.mediaviewer.util.UiToggles.v3Ui && key.startsWith("home:") && feed.showsPosts
+
     private val feedRowSeen = HashMap<String, MutableSet<String>>()
     private val feedRowSpecs = HashMap<String, com.mediaviewer.util.LocalFeed>()
 
@@ -11347,9 +11423,14 @@ class MainViewModel(
             var settled = false
             try {
             val seen = com.mediaviewer.platform.synchronizedCompat(hubListLock) { feedRowSeen.getOrPut(key) { HashSet() } }
-            var result = if (feed.showsPosts) loadFeedSpecPage(feed, cursor, seen) else Result.success(Pair(emptyList<MediaItem>(), null))
+            // v3's profile: a playlist is a stack of its first few posts.
+            // Only those are read until it's opened, and the blogs and
+            // reviews the stack doesn't show not at all.
+            val stack = isStackRow(key, feed)
+            suspend fun page() = loadFeedSpecPage(feed, cursor, seen, want = if (!stack) 1 else if (more) 12 else com.mediaviewer.ui.STACKED, small = stack && !more)
+            var result = if (feed.showsPosts) page() else Result.success(Pair(emptyList<MediaItem>(), null))
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
-                result = loadFeedSpecPage(feed, cursor, seen)
+                result = page()
             }
             turn?.let { awaitHubTurn(it) }
             settled = true
@@ -11367,7 +11448,7 @@ class MainViewModel(
                     )
                 }
                 // (After the posts: a hashtag's accounts are whoever posted them.)
-                if (!more && (feed.blogs || feed.reviews || feed.livestreams)) loadFeedRowWritings(key, feed)
+                if (!more && !stack && (feed.blogs || feed.reviews || feed.livestreams)) loadFeedRowWritings(key, feed)
             }.onFailure {
                 setHubList(key) { it.copy(loading = false, loadingMore = false, failed = true, loadedAt = com.mediaviewer.platform.currentTimeMillis()) }
             }

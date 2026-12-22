@@ -813,9 +813,9 @@ class BlueskyRepository {
      *  quote reposts, and replies/comments the account left under other posts
      *  are all excluded (posts_no_replies already drops replies; reason==null
      *  drops reposts; the embed-type check drops quote reposts). */
-    suspend fun getProfilePosts(token: String, did: String, cursor: String? = null)
+    suspend fun getProfilePosts(token: String, did: String, cursor: String? = null, limit: Int = 50)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getAuthorFeed("Bearer $token", did, 50, cursor, "posts_no_replies")
+        val resp = api.getAuthorFeed("Bearer $token", did, limit, cursor, "posts_no_replies")
         val body = resp.body() ?: error("AuthorFeed ${resp.code()}")
         val ownPosts = body.feed.filter { item ->
             item.reason == null && item.post.embed?.type?.contains("record") != true
@@ -880,9 +880,9 @@ class BlueskyRepository {
      *  to be deliberately excluded here (mirroring how getProfilePosts
      *  excludes them from the Posts/Media tabs), but they belong in Reposts
      *  too — they just weren't being matched by the reason-only filter. */
-    suspend fun getProfileReposts(token: String, did: String, cursor: String? = null)
+    suspend fun getProfileReposts(token: String, did: String, cursor: String? = null, limit: Int = 50)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getAuthorFeed("Bearer $token", did, 50, cursor, "posts_no_replies")
+        val resp = api.getAuthorFeed("Bearer $token", did, limit, cursor, "posts_no_replies")
         val body = resp.body() ?: error("AuthorFeed ${resp.code()}")
         val reposted = body.feed.filter { item ->
             item.reason?.type?.contains("reasonRepost") == true ||
@@ -896,15 +896,15 @@ class BlueskyRepository {
      *  their public app.bsky.feed.like records straight off their repo and
      *  hydrating the liked posts in batches — the same approach RaccNet uses,
      *  since getActorLikes itself only returns results for the caller's own DID. */
-    suspend fun getProfileLikes(token: String, viewerDid: String, targetDid: String, cursor: String? = null)
+    suspend fun getProfileLikes(token: String, viewerDid: String, targetDid: String, cursor: String? = null, limit: Int = 50)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
         if (viewerDid.isNotBlank() && targetDid == viewerDid) {
-            val resp = api.getActorLikes("Bearer $token", targetDid, 50, cursor)
+            val resp = api.getActorLikes("Bearer $token", targetDid, limit, cursor)
             val body = resp.body() ?: error("Likes ${resp.code()}")
             return@runCatching Pair(body.feed.flatMap { parseFeedItemSafe(it) }, body.cursor)
         }
         val authHeader = "Bearer $token".takeIf { token.isNotBlank() }
-        val listResp = api.listRecords(authHeader, targetDid, "app.bsky.feed.like", 50, cursor)
+        val listResp = api.listRecords(authHeader, targetDid, "app.bsky.feed.like", limit, cursor)
         val listBody = listResp.body() ?: error("ListRecords ${listResp.code()}")
         val uris = listBody.records.mapNotNull { rec ->
             rec.value?.takeIf { it.isJsonObject }?.asJsonObject
@@ -4106,14 +4106,14 @@ class BlueskyRepository {
      * comes in). A raw page can be mostly reposts/replies, so this keeps
      * reading (up to 5 pages) until there's a useful batch to show.
      */
-    suspend fun getListFeedOriginals(token: String, myDid: String, listUri: String, cursor: String? = null, includeReposts: Boolean = false, includeQuotes: Boolean = false)
+    suspend fun getListFeedOriginals(token: String, myDid: String, listUri: String, cursor: String? = null, includeReposts: Boolean = false, includeQuotes: Boolean = false, limit: Int = 100, want: Int = 12)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
         var c = cursor
         val out = ArrayList<MediaItem>()
         var pages = 0
         while (true) {
             val cur = c
-            val resp = viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, 100, cur) }
+            val resp = viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, limit, cur) }
             if (!resp.isSuccessful) error("ListFeed ${resp.code()}: ${errorBodyText(resp)}")
             val body = resp.body() ?: error("ListFeed ${resp.code()}")
             out += hubListOriginalPosts(body.feed, includeQuotes).withoutRecho(listUri)
@@ -4121,7 +4121,7 @@ class BlueskyRepository {
             if (includeReposts) out += hubListRepostedPosts(body.feed).withoutRecho(listUri)
             pages++
             c = body.cursor?.takeIf { it.isNotBlank() && it != cur }
-            if (c == null || out.size >= 12 || pages >= 5) break
+            if (c == null || out.size >= want || pages >= 5) break
         }
         Pair(out.distinctBy { it.postUri }, c)
     }

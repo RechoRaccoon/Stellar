@@ -53,12 +53,18 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    A text post is black, with a hairline in its author's color between it
    and the next (`v3PostFill`); a card of its own (Timeline, polls, quotes)
    is black with a 1dp outline in the color (`postCardTint`).
-   A profile's Home tab is the exception: its feeds are playlist buttons
-   (`playlistGrid`), two across, each a stack of its newest posts leaning
-   to the right behind the front one, each outlined in white, its name
-   underneath.
+   A profile is the exception: it has no tabs, just a grid of stacks two
+   across (`ui/PlaylistGrid.kt`, `ProfileStacks.kt`), one for each kind of
+   thing (Posts, Reposts, Reviews…), then its playlists. A stack is the
+   newest 3 with the ones behind leaning to the right, each outlined in the
+   color, the name centered underneath. Every stack fills the same square:
+   square cards pile up, thin ones (posters) spread sideways, wide ones
+   (vods) spread upwards (`StackShape`). The whole stack is centered, not
+   its front card. Only the few posts a stack shows are loaded until it's
+   opened, and it opens at once, with no animation.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
-   in the profile color: Home, Explore, Communities, Create, DMs, Inbox,
+   in the color of the page or post that's open (`DockWears` for a page
+   inside another): Home, Explore, Communities, Create, DMs, Inbox,
    Profile (your own icon, moving if yours does). Icons are white; the open tab's, or one
    being pressed, is the profile color. Pages are laid out above it
    (`aboveDock`, and `navBarSpace` is 0 there), and slide behind it, never
@@ -77,6 +83,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    rows. They push the page (dock and all) out of the way, not cover it.
    They follow the finger; a tap beside them, a pull to the right or Back
    closes them.
+   Every page opened from one comes in from the right over it and leaves to
+   the right, back to where the menu was (`PageSlide.go`).
 10. **One way of moving** (`ui/theme/Motion.kt`): fast, and easing into
     place. Import `tween` and `spring` from `ui.theme`, never Compose's own,
     and pass `motion()` where Compose has a default (`fadeIn(motion())`).
@@ -102,7 +110,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    does; a "Remove?" prompt needs no body text). When unsure, leave it out.
 12. **Edges line up.** New UI starts and ends exactly where the UI around it
    does. Use the page's own edge, never a new number:
-   - Profiles: `PROFILE_EDGE` (tabs, sub-filters, bio, Home rows).
+   - Profiles: `PROFILE_EDGE` (stacks, sub-filters, bio).
    - Hub: 16dp (the search bar's edges); its pages too (Customize Hub).
    - Grids / Saved Posts / Explore: the filter chips' and tiles' edge.
    - Something centered in a wider slot (an avatar in a name column):

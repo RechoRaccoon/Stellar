@@ -428,6 +428,9 @@ fun ProfileOverlay(
     selfDid: String,
     onClose: () -> Unit,
     onSelectTab: (MainViewModel.ProfileTab) -> Unit,
+    /** v3's stacks: open one (null: back to all of them), and read one. */
+    onOpenStack: (MainViewModel.ProfileTab?) -> Unit = {},
+    onLoadStack: (MainViewModel.ProfileTab) -> Unit = {},
     onLoadMore: () -> Unit,
     onToggleFollow: () -> Unit,
     onTapItem: (List<MediaItem>, Int) -> Unit,
@@ -583,15 +586,25 @@ fun ProfileOverlay(
         }
     }
     val homeFeeds = com.mediaviewer.util.ProfileHome.byAccount[author.did].orEmpty()
-    val homeAvailable = isOwn || homeFeeds.isNotEmpty()
+    // (v3 has no Home tab: its playlists are stacks among the others.)
+    val homeAvailable = !v3 && (isOwn || homeFeeds.isNotEmpty())
     val homeShowing = homeAvailable && ProfileHomeTab.showing[author.did] == true && state.selectedTab == MainViewModel.ProfileTab.POSTS
     // Customizing ends on leaving the Home tab, or the profile.
-    LaunchedEffect(homeShowing) { if (!homeShowing) ProfileHomeTab.customizing.remove(author.did) }
+    LaunchedEffect(homeShowing, state.stackOpen) { if (if (v3) state.stackOpen else !homeShowing) ProfileHomeTab.customizing.remove(author.did) }
     DisposableEffect(author.did) { onDispose { ProfileHomeTab.customizing.remove(author.did) } }
     val feedRowFlow = LocalOverlays.feedRows
     val feedRows = if (feedRowFlow != null) feedRowFlow.collectAsState().value else emptyMap()
 
-    BackHandler(onClose)
+    // v3: a page of stacks, and the page of the one that's open.
+    val stackOpen = v3 && state.stackOpen
+    // (v3: hidden behind one of its posts, Back is the post's, which comes
+    // back here. v2 leaves the profile too.)
+    com.mediaviewer.ui.compat.BackHandler(enabled = !v3 || !state.hidden) { if (stackOpen) onOpenStack(null) else onClose() }
+    // (Once the profile itself is in: that's what's looked at first.)
+    if (v3 && !stackOpen) LaunchedEffect(author.did, state.loadingProfile) {
+        if (!state.loadingProfile) { onLoadStack(MainViewModel.ProfileTab.REPOSTS); onLoadStack(MainViewModel.ProfileTab.LIKES) }
+    }
+    val stacksState = rememberLazyListState()
 
     // Bug fix: seed from the last explicitly-saved position too (not just
     // relied on the LazyListState surviving the hide/show cycle on its
@@ -615,6 +628,10 @@ fun ProfileOverlay(
         if (!state.hidden) {
             listState.scrollToItem(state.scrollIndex, state.scrollOffset)
         }
+    }
+
+    LaunchedEffect(stackOpen, state.selectedTab) {
+        if (stackOpen) listState.scrollToItem(state.scrollIndex, state.scrollOffset)
     }
 
     // Item 0 = header, item 1 = tabs+divider. Once both have fully scrolled
@@ -874,7 +891,7 @@ fun ProfileOverlay(
             // this just adds the matching one above so the tab strip
             // reads as its own bounded section rather than floating
             // directly under the header.
-            if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+            if (!LocalSideList.current && !v3) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
             // Backlog lives inside Reviews now (the pill on its filter row):
             // one Reviews tab when there's either.
             val availableTabs = MainViewModel.ProfileTab.entries.filter { it in state.availableTabs }.let { tabs ->
@@ -892,7 +909,8 @@ fun ProfileOverlay(
                 // pills underneath. Kept as an opt-in fallback
                 // (Settings → Classic Profile Tabs) for anyone who
                 // preferred it to the new icon row below.
-                Box(Modifier.fillMaxWidth().tipAnchor("profile.tabs")) {
+                // (v3: only the filters of the stack that's open.)
+                if (!v3) Box(Modifier.fillMaxWidth().tipAnchor("profile.tabs")) {
                 ProfileTabsRow(
                     tabs = availableTabs,
                     selected = if (state.selectedTab == MainViewModel.ProfileTab.BACKLOG && MainViewModel.ProfileTab.BACKLOG !in availableTabs)
@@ -903,7 +921,8 @@ fun ProfileOverlay(
                 )
                 }
                 // (Side list: a line in the profile's color between the tabs and the filters.)
-                if (LocalSideList.current) SideListDivider(blended)
+                if (v3) Unit
+                else if (LocalSideList.current) SideListDivider(blended)
                 else HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                 // Feature request #7: a pill only shows up once
                 // there's at least one loaded item it would actually
@@ -958,7 +977,7 @@ fun ProfileOverlay(
                             liquidGlass = liquidGlass, tint = blended, labelOf = { it.label() },
                             onSelect = onSelectReviewKindFilter,
                             // (Landscape: it's the Reviews button's own end instead.)
-                            trailing = if (MainViewModel.ProfileTab.BACKLOG in state.availableTabs && !LocalSideList.current) ({
+                            trailing = if (!v3 && MainViewModel.ProfileTab.BACKLOG in state.availableTabs && !LocalSideList.current) ({
                                 FacetPill(listOf("Reviews", "Backlog"), 0, liquidGlass, blended) { if (it == 1) onSelectTab(MainViewModel.ProfileTab.BACKLOG) }
                             }) else null
                         )
@@ -974,7 +993,7 @@ fun ProfileOverlay(
                             options = visibleBacklogFilters, selected = reviewKindFilter,
                             liquidGlass = liquidGlass, tint = blended, labelOf = { it.label() },
                             onSelect = onSelectReviewKindFilter,
-                            trailing = if (MainViewModel.ProfileTab.REVIEWS in state.availableTabs && !LocalSideList.current) ({
+                            trailing = if (!v3 && MainViewModel.ProfileTab.REVIEWS in state.availableTabs && !LocalSideList.current) ({
                                 FacetPill(listOf("Reviews", "Backlog"), 1, liquidGlass, blended) { if (it == 0) onSelectTab(MainViewModel.ProfileTab.REVIEWS) }
                             }) else null
                         )
@@ -1041,9 +1060,14 @@ fun ProfileOverlay(
                 )
             }
         }
+        // [stacks]: v3's page of stacks. Otherwise it's the tabs' page, or
+        // (v3) the open stack's, which has a title where the profile was.
+        @Composable
+        fun Page(stacks: Boolean) {
+        val sideList = sideways && !stacks
         Row(Modifier.fillMaxSize()) {
-        if (sideways) LandscapeSideList(
-            tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = onClose,
+        if (sideList) LandscapeSideList(
+            tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = { if (v3) onOpenStack(null) else onClose() },
             footer = {
                 // (Home up: its rows scale smoothly, like the Hub's, with
                 // their own size — not a count of grid columns.)
@@ -1051,9 +1075,9 @@ fun ProfileOverlay(
                 else GridSizeSlider(blended, cards = state.selectedTab.usesCardGrid())
             }
         ) { TabsAndFilters() }
-        if (sideways) SideListEdge(blended)
+        if (sideList) SideListEdge(blended)
         LazyColumn(
-            state = listState,
+            state = if (stacks) stacksState else listState,
             // Bug fix (per feedback): the last item in a tab (e.g. the
             // bottom-most Blogs card) used to end flush with the very
             // bottom of the screen, so on gesture-nav devices it sat
@@ -1070,12 +1094,20 @@ fun ProfileOverlay(
             // (Profile Layouts 2 and 3: no gap — the banner runs up to the
             // screen's top edge, behind the camera.)
             contentPadding = PaddingValues(
-                top = if (com.mediaviewer.util.UiToggles.profileLayout == 1) rememberTopCutoutClearance() else 0.dp,
+                top = if (com.mediaviewer.util.UiToggles.profileLayout == 1 || (v3 && !stacks)) rememberTopCutoutClearance() else 0.dp,
                 bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
             ),
             modifier = Modifier.weight(1f).fillMaxHeight()
         ) {
-            item(key = "profile_header") {
+            if (v3 && !stacks) item(key = "profile_header") {
+                // (Level with the fixed Back button.)
+                Box(
+                    Modifier.fillMaxWidth().padding(top = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout), bottom = 8.dp).height(BACK_BUBBLE_SIZE),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(state.selectedTab.label(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            } else item(key = "profile_header") {
                 ProfileHeaderSection(
                     author = author,
                     profile = profile,
@@ -1104,8 +1136,26 @@ fun ProfileOverlay(
             }
 
             // (Landscape: these are in the side list instead.)
-            if (!sideways) item(key = "profile_tabs") {
+            if (!sideways && !stacks) item(key = "profile_tabs") {
                 Column { TabsAndFilters() }
+            }
+
+            if (stacks) {
+                profileHomeRows(
+                    did = author.did, feeds = homeFeeds, own = isOwn, rows = feedRows,
+                    liquidGlass = liquidGlass, tint = blended,
+                    onOpenPost = { key, i -> if (!PostSelection.active) feedRows[key]?.posts?.let { if (i in it.indices) onTapItem(it, i) } },
+                    onSeeAll = { key -> LocalOverlays.openHomeRowExplore?.invoke(key) },
+                    rowScaled = sideways,
+                    kinds = profileKindStacks(state, liquidGlass, blended, { it.label() }, { onOpenStack(it) })
+                )
+                if (isOwn) item(key = "stacks_customize") {
+                    val customizing = ProfileHomeTab.customizing[author.did] == true
+                    Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
+                        LayoutPillButton(if (customizing) "Done" else "Customize", liquidGlass, blended, null, { ProfileHomeTab.customizing[author.did] = !customizing })
+                    }
+                }
+                return@LazyColumn
             }
 
             // Home (see ProfileHome): its feed rows in place of the posts.
@@ -1172,6 +1222,10 @@ fun ProfileOverlay(
             )
         }
         } // Row (side list + page)
+        }
+        if (!v3) Page(false)
+        // (A stack's page is just there, like a playlist's.)
+        else Page(stacks = !stackOpen)
         } // close the backdrop-recording Box (LazyColumn only) — see its own doc comment above
 
         if (!state.loadingProfile && profile == null) {
@@ -1396,7 +1450,7 @@ fun ProfileOverlay(
             } else 0.dp, label = "topArrowUnderStatus"
         )
         AnimatedVisibility(
-            visible = pastTabs,
+            visible = pastTabs && (!v3 || stackOpen),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = rememberTopCutoutClearance())
@@ -1431,6 +1485,7 @@ fun ProfileOverlay(
                 // Picking posts: Back becomes Cancel (an X), and Follow / Edit
                 // becomes the count.
                 if (selecting) SelectionCancelBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
+                else if (stackOpen) { if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop) { onOpenStack(null) } }
                 // (Landscape: Back is the side list's first row.)
                 // (v3, your own profile: Edit and the menu instead. The dock
                 // is how you leave it, or the phone's own Back.)
@@ -1440,6 +1495,7 @@ fun ProfileOverlay(
                 else if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, onClick = onClose)
                 Spacer(Modifier.weight(1f))
                 if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
+                else if (stackOpen) Unit
                 else if (ownV3) ProfileBackBubble(
                     liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
                 ) { LocalOverlays.profileMenuOpen = true }
@@ -5541,6 +5597,7 @@ private fun BlogDetailOverlay(
     var layerOrigin by remember { mutableStateOf(Offset.Zero) }
     val backdrop = if (liquidGlass) remember(layer) { GlassBackdrop(layer) { layerOrigin } } else null
     val bubbleTint = remember(tint) { shade(tint, Color.Black, 0.1f) }
+    DockWears(tint)
     val blogScroll = rememberScrollState()
     val blogScope = rememberCoroutineScope()
 
@@ -6006,6 +6063,7 @@ fun StarRatingPill(
 @Composable
 private fun ReviewDetailOverlay(review: PopfeedReview, author: AuthorInfo, liquidGlass: Boolean, onClose: () -> Unit) {
     val tint = rememberDominantColor(review.mediaImageUrl ?: "")
+    DockWears(tint)
     // Prefer Popfeed's actual landscape/backdrop art for the wide banner.
     // Only fall back to the portrait poster (cropped) if the record truly
     // doesn't carry a separate landscape image.
@@ -6218,6 +6276,7 @@ fun TitleDetailOverlay(
     }
     val tint = rememberDominantColor(posterImage ?: ownBackdrop ?: wikiCover ?: "")
     LaunchedEffect(title.id, title.title) { onCheckBacklog(title) }
+    DockWears(tint)
     // First time on a title page: its walkthrough (Tips.kt).
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); Tips.request(TipTours.TITLE) }
     // "Backlog" to add it, "Remove" once it's in your backlog; "…" while

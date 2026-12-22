@@ -78,6 +78,12 @@ enum class ProfileMenuItem(val label: String, val icon: ImageVector) {
 private val slide = Animatable(0f)
 private var menuWidth by mutableIntStateOf(0)
 
+/** One of its pages has been opened over it (see PageSlide). */
+internal suspend fun closeProfileMenuAtOnce() {
+    LocalOverlays.profileMenuOpen = false
+    slide.snapTo(0f)
+}
+
 /** The app itself, dock and all, moving over for the menu. Read only while
  *  drawing, so nothing is composed or measured again for each frame. */
 fun Modifier.pushedByProfileMenu(): Modifier = graphicsLayer { translationX = -slide.value * menuWidth }
@@ -134,7 +140,7 @@ fun ProfileMenu(
         ) {
             ProfileMenuItem.entries.forEach { item ->
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp).clickable { tap(); onClose(); onPick(item) }.padding(horizontal = 20.dp),
+                    Modifier.fillMaxWidth().height(52.dp).clickable { tap(); onPick(item) }.padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(item.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))

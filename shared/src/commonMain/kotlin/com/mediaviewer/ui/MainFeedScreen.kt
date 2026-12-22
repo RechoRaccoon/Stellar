@@ -427,6 +427,7 @@ fun MainFeedScreen(
      *  memberships early so Add To opens with its + / − ready. */
     onPrefetchListMemberships: (String) -> Unit = {},
     /** Hub → "Return to Profile" (the feed selector's picked profile). */
+    onLeaveMenuPage: () -> Boolean = { false },
     onReturnToProfile: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -623,7 +624,10 @@ fun MainFeedScreen(
             // must not tear the post down or animate it.
             contentKey = { if (it == ScreenState.COMMENTS) ScreenState.FEED else it },
             transitionSpec = {
-                if (reducedAnimations) EnterTransition.None togetherWith ExitTransition.None
+                // (v3 has no Hub above the feed to slide down from: a stack
+                // opens its posts at once.)
+                if (reducedAnimations || PageSlide.running || (com.mediaviewer.util.UiToggles.v3Ui &&
+                        (initialState == ScreenState.SETTINGS || targetState == ScreenState.SETTINGS))) EnterTransition.None togetherWith ExitTransition.None
                 else when {
                     targetState == ScreenState.SETTINGS ->
                         slideInVertically(tween(220, easing = FastOutSlowInEasing)) { -it } togetherWith
@@ -803,6 +807,7 @@ fun MainFeedScreen(
                     onShowE621Favorites       = { onShowE621Favorites(); onSetScreen(ScreenState.FEED) },
                     onSwitchMode              = onSwipeToMode,
                     onSwipeToFeed             = onReturnToFeed,
+                    onLeaveMenuPage           = onLeaveMenuPage,
                     onReturnToProfile         = onReturnToProfile,
                     onOpenFeed                = onOpenFeed,
                     onEnterFeedView           = { explore -> onSetScreen(if (explore) ScreenState.GRID else ScreenState.FEED) },

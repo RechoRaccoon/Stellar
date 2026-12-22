@@ -1,5 +1,10 @@
 package com.mediaviewer.ui
 
+import com.mediaviewer.ui.theme.tween
+import com.mediaviewer.ui.theme.Motion
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -80,9 +85,29 @@ object Dock {
      *  Settings' pages. */
     internal var settingsRequest by mutableStateOf<SettingsTab?>(null)
 
+    /** The page of your profile's menu that's open: leaving it goes back to
+     *  the profile, the way it came. */
+    internal var menuPage by mutableStateOf<ProfileMenuItem?>(null)
+
+    /** The colors of the pages open inside others (a blog, a review), the
+     *  one on top last. See [DockWears]. */
+    internal val pageTints = mutableStateListOf<Pair<Any, Color>>()
+
     /** The Explore Page is showing instead of the homescreen. (It's its own
      *  page, not Explore Mode, and black for now.) */
     var explorePage by mutableStateOf(false)
+}
+
+/** The dock takes this page's color for as long as it's open. */
+@Composable
+fun DockWears(tint: Color) {
+    val page = remember { Any() }
+    DisposableEffect(tint) {
+        val at = Dock.pageTints.indexOfFirst { it.first === page }
+        if (at >= 0) Dock.pageTints[at] = page to tint else Dock.pageTints.add(page to tint)
+        onDispose { }
+    }
+    DisposableEffect(Unit) { onDispose { Dock.pageTints.removeAll { it.first === page } } }
 }
 
 /** True for everything laid out above the dock. The dock already covers the
@@ -142,7 +167,8 @@ fun BottomDock(
     selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
     onOpen: (DockTab) -> Unit, onHold: (DockTab) -> Unit, modifier: Modifier = Modifier
 ) {
-    val accent = remember(tint) { v3Fill(tint) }
+    // (Follows the page or post that's open, which may be swiped through fast.)
+    val accent by animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
     Box(modifier.fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.platformNavBarSpace)) {
         Row(
             Modifier.fillMaxWidth().height(Dock.HEIGHT)

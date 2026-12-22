@@ -229,6 +229,8 @@ fun SettingsSheet(
     onSwitchMode: (AppMode) -> Unit,
     onSwipeToFeed: () -> Unit,
     /** The feed selector's picked profile: back to that profile page. */
+    /** v3: back to the profile whose menu this was opened from, if it was. */
+    onLeaveMenuPage: () -> Boolean = { false },
     onReturnToProfile: () -> Unit = {},
     /** Hub → Timeline/Explore after picking a different feed: open that
      *  feed in the timeline (explore = false) or Explore mode (true). */
@@ -364,7 +366,7 @@ fun SettingsSheet(
     }
     // Back from the Settings page returns to the Hub.
     com.mediaviewer.ui.compat.BackHandler(enabled = Dock.explorePage && hubPage == HubPage.MAIN) { Dock.explorePage = false }
-    com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { goToHubPage(HubPage.MAIN) }
+    com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { if (!onLeaveMenuPage()) goToHubPage(HubPage.MAIN) }
     // A profile's "Supporter" label (and anything else that asks): jump
     // straight to Settings → Support Stellar.
     val supportPageRequest = com.mediaviewer.util.UiToggles.supportPageRequest
@@ -519,6 +521,7 @@ fun SettingsSheet(
                     targetState = hubPage,
                     transitionSpec = {
                         val dir = if (hubPageForward) 1 else -1
+                        if (PageSlide.running) return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                         (slideInHorizontally(animationSpec = tween(220)) { w -> dir * w })
                             .togetherWith(slideOutHorizontally(animationSpec = tween(220)) { w -> -dir * w })
                     },
@@ -527,7 +530,7 @@ fun SettingsSheet(
                     when (page) {
                         HubPage.SETTINGS -> Crossfade(
                             targetState = settingsTab,
-                            animationSpec = tween(if (reducedAnimations) 0 else 200),
+                            animationSpec = tween(if (reducedAnimations || PageSlide.running) 0 else 200),
                             label = "settingsTab"
                         ) { tab ->
                             when (tab) {

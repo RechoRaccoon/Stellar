@@ -5,17 +5,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,34 +34,51 @@ import com.mediaviewer.util.LocalFeed
 import com.mediaviewer.util.rememberHapticTap
 import com.mediaviewer.viewmodel.MainViewModel
 
-/** How much of a playlist button the front post takes up: the rest is the
- *  room the ones behind it lean into, up and to the right. */
-private const val FRONT = 0.86f
-/** How far each post leans more than the one in front of it. */
-private const val LEAN = 5f
-private const val STACKED = 3
+/** How many cards a stack shows. */
+internal const val STACKED = 3
 
-/** v3's Home tab: a profile's feeds as playlist buttons, [columns] to a line. */
-internal fun LazyListScope.playlistGrid(
-    feeds: List<LocalFeed>, columns: Int, align: Int, tint: Color, liquidGlass: Boolean,
-    stateOf: (LocalFeed) -> MainViewModel.HubListState?,
-    onLoad: (LocalFeed) -> Unit, onOpen: (LocalFeed) -> Unit
-) {
-    // (Left out while they're empty, these still have to be read to know.)
-    item(key = "playlists_hidden") {
-        feeds.filter { it.hideWhenEmpty }.forEach { feed -> androidx.compose.runtime.key(feed.id) { BuiltFeedLoading(feed, stateOf(feed)) { onLoad(feed) } } }
-    }
-    val lines = feeds.filterNot { builtFeedHidden(it, stateOf(it)) }.chunked(columns)
+/**
+ * How a stack's cards lie. Every stack takes up the same square, whatever
+ * shape its cards are: square ones sit on each other, thin ones (posters)
+ * are as tall and spread out sideways, wide ones (videos) are as wide and
+ * spread out upward. [width] and [height] are the front card's share of the
+ * square; each card behind leans [lean] degrees more and is moved by
+ * [right] / [up] of its own size.
+ */
+internal enum class StackShape(val width: Float, val height: Float, val lean: Float, val right: Float, val up: Float) {
+    // (Turned about its middle, a card's corners poke out on every side:
+    // moved up and right by as much, they only show there.)
+    // The front card starts at the left edge and the last one's corner ends
+    // at the right one, so it's the whole stack that's in the middle, over
+    // its name, not the front card (which is a little left of it: Recho
+    // chose this).
+    SQUARE(0.86f, 0.86f, 5f, 0.04f, 0.04f),
+    TALL(0.573f, 0.86f, 5f, 0.306f, 0.042f),
+    WIDE(0.94f, 0.527f, 3.5f, 0.0165f, 0.3235f)
+}
+
+/** One stack on a profile: a playlist, or one of the profile's own kinds of
+ *  things (posts, likes, reviews…). [cards] are its newest, front one first. */
+internal class ProfileStack(
+    val key: String, val name: String, val shape: StackShape,
+    val cards: List<@Composable BoxScope.() -> Unit>,
+    val loading: Boolean, val failed: Boolean,
+    /** Loads what it shows, for as long as it's on the page. */
+    val load: @Composable () -> Unit = {},
+    val onRetry: () -> Unit = {}, val onOpen: () -> Unit
+)
+
+/** v3's profile: its stacks, [columns] to a line. */
+internal fun LazyListScope.stackGrid(stacks: List<ProfileStack>, columns: Int, tint: Color) {
+    val lines = stacks.chunked(columns)
     lines.forEachIndexed { i, line ->
-        item(key = "playlists:" + line.joinToString(",") { it.id }) {
+        item(key = "stacks:" + line.joinToString(",") { it.key }) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE).padding(top = if (i == 0) 0.dp else 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                line.forEach { feed ->
-                    androidx.compose.runtime.key(feed.id) {
-                        PlaylistButton(feed, stateOf(feed), align, tint, liquidGlass, { onLoad(feed) }, { onOpen(feed) }, Modifier.weight(1f))
-                    }
+                line.forEach { stack ->
+                    androidx.compose.runtime.key(stack.key) { StackButton(stack, tint, Modifier.weight(1f)) }
                 }
                 repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -68,68 +86,91 @@ internal fun LazyListScope.playlistGrid(
     }
 }
 
-/** One playlist: its newest posts as a stack, those behind the front one
- *  leaning to the right, and its name underneath. */
-@Composable
-private fun PlaylistButton(
-    feed: LocalFeed, state: MainViewModel.HubListState?, align: Int, tint: Color, liquidGlass: Boolean,
-    onLoad: () -> Unit, onOpen: () -> Unit, modifier: Modifier
-) {
-    if (!feed.hideWhenEmpty) BuiltFeedLoading(feed, state, onLoad)
-    val tap = rememberHapticTap()
+/** A profile's playlists as stacks of their newest posts. */
+internal fun playlistStacks(
+    feeds: List<LocalFeed>, liquidGlass: Boolean,
+    stateOf: (LocalFeed) -> MainViewModel.HubListState?,
+    onLoad: (LocalFeed) -> Unit, onOpen: (LocalFeed) -> Unit
+): List<ProfileStack> = feeds.filterNot { builtFeedHidden(it, stateOf(it)) }.map { feed ->
+    val state = stateOf(feed)
     val posts = state?.posts.orEmpty()
-    val newest = remember(posts) { posts.sortedByDescending { (it.repostedAt ?: it.createdAt).orEmpty() }.distinctBy { it.postUri.ifBlank { it.id } }.take(STACKED) }
-    val loading = state == null || (state.loading && posts.isEmpty())
+    ProfileStack(
+        key = feed.id, name = feed.name.ifBlank { "Feed" }, shape = StackShape.SQUARE,
+        cards = postCards(posts.sortedByDescending { (it.repostedAt ?: it.createdAt).orEmpty() }, liquidGlass),
+        loading = state == null || (state.loading && posts.isEmpty()), failed = state?.failed == true,
+        // (One left out while it's empty is read by [HiddenPlaylists].)
+        load = { if (!feed.hideWhenEmpty) BuiltFeedLoading(feed, state) { onLoad(feed) } },
+        onRetry = { onLoad(feed) }, onOpen = { onOpen(feed) }
+    )
+}
+
+/** Left out while they're empty, these still have to be read to know. */
+@Composable
+internal fun HiddenPlaylists(feeds: List<LocalFeed>, stateOf: (LocalFeed) -> MainViewModel.HubListState?, onLoad: (LocalFeed) -> Unit) {
+    feeds.filter { it.hideWhenEmpty }.forEach { feed -> androidx.compose.runtime.key(feed.id) { BuiltFeedLoading(feed, stateOf(feed)) { onLoad(feed) } } }
+}
+
+/** The first of [posts] as a stack's cards. */
+internal fun postCards(posts: List<MediaItem>, liquidGlass: Boolean): List<@Composable BoxScope.() -> Unit> =
+    posts.asSequence().distinctBy { it.postUri.ifBlank { it.id } }.take(STACKED).map { post ->
+        val card: @Composable BoxScope.() -> Unit = {
+            CompositionLocalProvider(LocalPostSelectable provides false, LocalPostDividers provides false) {
+                PostResultTile(
+                    item = post, filter = PostKindFilter.ALL, gridMode = 2, tint = rememberAuthorProfileTint(post.author.did, post.author.avatarUrl),
+                    liquidGlass = liquidGlass, roundedGridTiles = false, onSeedSubImageIndex = { _, _ -> }, onClick = {}
+                )
+            }
+        }
+        card
+    }.toList()
+
+/** One stack: its newest cards, those behind the front one leaning to the
+ *  right, and its name underneath. */
+@Composable
+private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
+    stack.load()
+    val tap = rememberHapticTap()
+    val empty = stack.cards.isEmpty()
+    // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = !loading && (newest.isNotEmpty() || state?.failed == true)) { tap(); if (newest.isEmpty()) onLoad() else onOpen() }
+        modifier.clickable(interactionSource = null, indication = null, enabled = !stack.loading && (!empty || stack.failed)) { tap(); if (empty) stack.onRetry() else stack.onOpen() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
             when {
-                loading -> ShimmerBox(RoundedCornerShape(12.dp), Modifier.align(Alignment.BottomStart).fillMaxSize(FRONT))
-                newest.isEmpty() -> Box(
-                    Modifier.align(Alignment.BottomStart).fillMaxSize(FRONT).v3Panel(tint.copy(alpha = 0f), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+                stack.loading -> ShimmerBox(RoundedCornerShape(12.dp), front)
+                empty -> Box(front.v3Panel(tint.copy(alpha = 0f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Text(
-                        if (state?.failed == true) "Try Again" else "Nothing here yet",
+                        if (stack.failed) "Try Again" else "Nothing here yet",
                         color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)
                     )
                 }
-                else -> for (depth in newest.indices.reversed()) StackedPost(newest[depth], depth, liquidGlass, Modifier.align(Alignment.BottomStart))
+                else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack.shape, depth, tint, front, stack.cards[depth])
             }
-            // (Over the posts: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = newest.isNotEmpty()) { tap(); onOpen() })
+            // (Over the cards: a tap anywhere on them is a tap on the button.)
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty) { tap(); stack.onOpen() })
         }
         Text(
-            feed.name.ifBlank { "Feed" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = when (align) { 0 -> TextAlign.Start; 2 -> TextAlign.End; else -> TextAlign.Center },
+            textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)
         )
     }
 }
 
 @Composable
-private fun StackedPost(post: MediaItem, depth: Int, liquidGlass: Boolean, modifier: Modifier) {
+private fun StackedCard(lie: StackShape, depth: Int, tint: Color, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier.fillMaxSize(FRONT)
+        modifier
             .graphicsLayer {
-                // (Turned about its middle, a post's corners poke out on every
-                // side: moved up and right by as much, they only show there.)
-                rotationZ = LEAN * depth
-                translationX = size.width * 0.04f * depth
-                translationY = -size.height * 0.04f * depth
+                rotationZ = lie.lean * depth
+                translationX = size.width * lie.right * depth
+                translationY = -size.height * lie.up * depth
             }
             .clip(shape).background(Color.Black)
-            .border(1.5.dp, Color.White, shape).padding(1.5.dp).clip(shape)
-    ) {
-        CompositionLocalProvider(LocalPostSelectable provides false, LocalPostDividers provides false) {
-            PostResultTile(
-                item = post, filter = PostKindFilter.ALL, gridMode = 2, tint = rememberAuthorProfileTint(post.author.did, post.author.avatarUrl),
-                liquidGlass = liquidGlass, roundedGridTiles = false, onSeedSubImageIndex = { _, _ -> }, onClick = {}
-            )
-        }
-    }
+            .border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape),
+        content = content
+    )
 }

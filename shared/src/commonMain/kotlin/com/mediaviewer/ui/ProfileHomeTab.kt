@@ -55,14 +55,17 @@ internal fun LazyListScope.profileHomeRows(
     onOpenPost: (String, Int) -> Unit,
     onSeeAll: (String) -> Unit = {},
     // Landscape only, like the Hub: the rows are drawn at the Home Size.
-    rowScaled: Boolean = false
+    rowScaled: Boolean = false,
+    /** v3: the profile's own stacks (posts, likes…), before the playlists. */
+    kinds: List<ProfileStack> = emptyList()
 ) {
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val customizing = own && ProfileHomeTab.customizing[did] == true
     if (customizing) {
         item(key = "home_customize") {
             // (Edged like the profile's tabs and bio.)
             Column(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE)) {
-                LayoutSectionDivider("Home Layout", tint)
+                LayoutSectionDivider(if (v3) "Playlists" else "Home Layout", tint)
                 LayoutRowsList(
                     items = feeds.map { feed -> LayoutRowItem(feed.id, feed.name.ifBlank { "Feed" }, onEdit = { openHomeBuilder(feed) }) },
                     liveIds = { ProfileHome.byAccount[did].orEmpty().map { it.id } },
@@ -72,8 +75,9 @@ internal fun LazyListScope.profileHomeRows(
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center) {
                     LayoutPillButton("Create", liquidGlass, tint, null, { openHomeBuilder(LocalFeed()) })
                 }
-                LayoutSectionDivider("Home Settings", tint)
-                HeaderStyleSettings(
+                // (v3's playlists have no headers to set.)
+                if (!v3) LayoutSectionDivider("Home Settings", tint)
+                if (!v3) HeaderStyleSettings(
                     style = homeHeaderStyle(did),
                     onChange = { s -> ProfileHome.setHeader(ProfileHome.Header(s.align, s.divider, s.lines)) },
                     liquidGlass = liquidGlass, tint = tint, backdrop = null
@@ -82,7 +86,7 @@ internal fun LazyListScope.profileHomeRows(
         }
         return
     }
-    if (feeds.isEmpty() && ProfileHome.failed[did] == true) {
+    if (!v3 && feeds.isEmpty() && ProfileHome.failed[did] == true) {
         item(key = "home_failed") {
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -105,7 +109,7 @@ internal fun LazyListScope.profileHomeRows(
     val allEmpty = feeds.isNotEmpty() && feeds.all { it.hideWhenEmpty && builtFeedKnownEmpty(it, rows["home:$did:${it.id}"]) }
     // (Your own empty Home tab shows nothing at all: Create only appears
     // once Customize is tapped, in the Home Layout above.)
-    if ((feeds.isEmpty() || allEmpty) && !own) item(key = "home_empty") {
+    if (!v3 && (feeds.isEmpty() || allEmpty) && !own) item(key = "home_empty") {
         Text(
             "Nothing here yet",
             color = DimGray, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -113,16 +117,19 @@ internal fun LazyListScope.profileHomeRows(
         )
     }
     val style = homeHeaderStyle(did)
-    val v3 = com.mediaviewer.util.UiToggles.v3Ui
     // v3: playlist buttons, two across. (A feed of only blogs, reviews or
     // livestreams has no posts to stack or to open, so it stays a row,
     // under them.)
-    if (v3) playlistGrid(
-        feeds = feeds.filter { it.showsPosts }, columns = if (rowScaled) 4 else 2, align = style.align, tint = tint, liquidGlass = liquidGlass,
-        stateOf = { rows["home:$did:${it.id}"] },
-        onLoad = { LocalOverlays.loadFeedRow?.invoke("home:$did:${it.id}", it, false) },
-        onOpen = { onSeeAll("home:$did:${it.id}") }
-    )
+    if (v3) {
+        val stateOf = { feed: LocalFeed -> rows["home:$did:${feed.id}"] }
+        val load = { feed: LocalFeed -> LocalOverlays.loadFeedRow?.invoke("home:$did:${feed.id}", feed, false); Unit }
+        val playlists = feeds.filter { it.showsPosts }
+        item(key = "playlists_hidden") { HiddenPlaylists(playlists, stateOf, load) }
+        stackGrid(
+            kinds + playlistStacks(playlists, liquidGlass, stateOf, load) { onSeeAll("home:$did:${it.id}") },
+            columns = if (rowScaled) 4 else 2, tint = tint
+        )
+    }
     feeds.forEachIndexed { index, feed ->
         if (v3 && feed.showsPosts) return@forEachIndexed
         val key = "home:$did:${feed.id}"
