@@ -6645,12 +6645,13 @@ fun TitleDetailOverlay(
         ) {
             if (liquidGlass) SpaceSky(tint, Modifier.matchParentSize())
             // (Landscape: the banner, the page and its bottom bar share one width.)
-            Box(Modifier.fillMaxWidth().landscapeReadable(900.dp).height(bannerHeight)) {
+            // (v3: without a banner the page itself is there.)
+            if (bannerImage != null || !v3) Box(Modifier.fillMaxWidth().landscapeReadable(900.dp).height(bannerHeight)) {
                 if (bannerImage != null) {
                     AsyncImage(model = bannerImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
                     Box(Modifier.fillMaxSize().background(wash(tint, 0.35f)), contentAlignment = Alignment.Center) {
-                        if (!v3) Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                     }
                 }
                 // Fade under the banner into the dark fill covering the
@@ -7265,7 +7266,18 @@ private fun ShrinkToFitTitleBubble(text: String, liquidGlass: Boolean, tint: Col
     val shape = RoundedCornerShape(14.dp)
     @Composable
     fun Inner() { ShrinkToFitText(text, baseFontSize = 20.sp, minFontSize = 13.sp) }
-    if (liquidGlass) {
+    if (liquidGlass && com.mediaviewer.util.UiToggles.v3Ui) {
+        // (A long name goes on in another line instead of off the edge.)
+        LiquidGlassSurface(modifier = modifier.fillMaxWidth(), shape = shape, tint = tint, backdrop = backdrop) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    text, color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = if (text.length > 22) 13.sp else 18.sp, lineHeight = if (text.length > 22) 16.sp else 22.sp,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
+    } else if (liquidGlass) {
         LiquidGlassSurface(modifier = modifier.fillMaxWidth(), shape = shape, tint = tint, backdrop = backdrop) {
             Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { Inner() }
         }
