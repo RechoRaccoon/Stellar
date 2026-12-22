@@ -55,7 +55,7 @@ fun AudioVisualizerSkyline(screen: String?, color: Color, modifier: Modifier = M
         AudioVisualizerEngine.acquire(context)
         onDispose { AudioVisualizerEngine.release() }
     }
-    val barColor = remember(color) { lerp(color, Color.White, 0.35f) }
+    val barColor = remember(color) { shade(color, Color.White, 0.35f) }
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navBarSpace
     val density = androidx.compose.ui.platform.LocalDensity.current
     val insetPx = bottomInset.getBottom(density)

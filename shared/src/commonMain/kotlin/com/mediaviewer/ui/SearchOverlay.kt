@@ -176,13 +176,13 @@ fun SearchOverlay(
     val splitScope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        split.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 420f))
+        split.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.62f, stiffness = 420f))
     }
     val closeWithMerge: () -> Unit = {
         if (!closing) {
             closing = true
             splitScope.launch {
-                split.animateTo(0f, androidx.compose.animation.core.tween(150))
+                split.animateTo(0f, com.mediaviewer.ui.theme.tween(150))
                 onClose()
             }
         }
@@ -567,7 +567,7 @@ fun SearchOverlay(
                             // Hold-to-select, like profile pages (see LocalPostSelectable):
                             // the shared tiles already pick, they only need this on.
                             CompositionLocalProvider(LocalPostSelectable provides true) {
-                            LazyColumn(Modifier.fillMaxSize(), state = taggedList, contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), state = taggedList, contentPadding = PaddingValues(top = 4.dp, bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = likedTagResults, loading = taggedLoadingMore, filter = taggedKind,
@@ -637,7 +637,7 @@ fun SearchOverlay(
                         if (state.feeds.isEmpty()) EmptyResultsText() else {
                             val side = rememberLandscapeSidePadding()
                             val columns = Landscape.textCardLanes(rememberLandscapeWidthDp())
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 96.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = barRoom(96.dp))) {
                                 landscapeGridRows(state.feeds, columns, key = { it.uri }, spacing = 0.dp) { feed, cell ->
                                     val entry = remember(feed) {
                                         com.mediaviewer.model.ProfileListEntry(
@@ -669,7 +669,7 @@ fun SearchOverlay(
                             // LocalPostSelectable): the shared tiles already
                             // pick, they only need this on.
                             CompositionLocalProvider(LocalPostSelectable provides true) {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = state.posts, loading = state.loadingMorePosts, filter = postsKind,
@@ -691,7 +691,7 @@ fun SearchOverlay(
                             val rows = remember(state.accounts, columns) { state.accounts.chunked(columns) }
                             LazyColumn(
                                 Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = barRoom(96.dp)),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 items(rows, key = { it.first().author.did }) { row ->
@@ -718,7 +718,7 @@ fun SearchOverlay(
                         if (state.starterPacks.isEmpty()) EmptyResultsText() else {
                             val side = rememberLandscapeSidePadding()
                             val columns = Landscape.textCardLanes(rememberLandscapeWidthDp())
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 96.dp)) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = barRoom(96.dp))) {
                                 landscapeGridRows(state.starterPacks, columns, key = { it.uri }, spacing = 0.dp) { pack, cell ->
                                     val entry = remember(pack) {
                                         com.mediaviewer.model.ProfileListEntry(
@@ -1075,7 +1075,7 @@ private fun TrendingSearchesList(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "${i + 1}.", color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.55f), fontSize = 15.sp,
+                    "${i + 1}.", color = shadeText(tint, 0.55f), fontSize = 15.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp)
                 )
                 Column(Modifier.weight(1f)) {
@@ -1092,7 +1092,7 @@ private fun TrendingSearchesList(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = barRoom(96.dp)),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         item(key = "trending_header") {
@@ -1149,7 +1149,7 @@ private fun LivestreamsResults(
     LaunchedEffect(nearEnd, all.size) { if (nearEnd) onLoadMore() }
     LazyColumn(
         Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = barRoom(96.dp)),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (placeholders) landscapeGridRows((0 until columns * 2).toList(), columns, key = { "live_placeholder_$it" }) { _, cell ->
@@ -1230,7 +1230,7 @@ private fun AccountResultRow(
         ) {
             Box(
                 Modifier.size(44.dp).clip(AvatarShape)
-                    .border(1.5.dp, accent.copy(alpha = 0.85f), AvatarShape)
+                    .border(1.5.dp, wash(accent, 0.85f), AvatarShape)
                     .padding(2.dp).clip(AvatarShape).background(Color.White.copy(0.1f))
             ) {
                 if (author.avatarUrl != null) {
@@ -1252,8 +1252,8 @@ private fun AccountResultRow(
             if (isFollowing) {
                 Text(
                     "Following", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.28f))
-                        .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(wash(accent, 0.28f))
+                        .border(1.dp, wash(accent, 0.7f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -1391,7 +1391,7 @@ private fun RecentSearchesPage(
     val wide = rememberLandscapeWidthDp() > 0
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = barRoom(96.dp)),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (recents.isNotEmpty()) {
@@ -1461,7 +1461,7 @@ private fun RecentAccountSearchesList(liquidGlass: Boolean, backdrop: GlassBackd
     val side = rememberLandscapeSidePadding()
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = barRoom(96.dp)),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         item(key = "recent_header") {
@@ -1602,7 +1602,7 @@ private fun SearchAllResults(
     val nothing = state.accounts.isEmpty() && state.posts.isEmpty() && state.allTagged.isEmpty() &&
         state.feeds.isEmpty() && state.starterPacks.isEmpty()
     if (nothing) { EmptyResultsText(); return }
-    val accent = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.5f)
+    val accent = shade(tint, Color.White, 0.5f)
 
     @Composable
     fun Header(title: String, sub: String? = null, onAll: (() -> Unit)?) = SearchSectionHeader(title, accent, tap, sub, onAll)
@@ -1611,13 +1611,13 @@ private fun SearchAllResults(
     fun Thumbs(items: List<MediaItem>, onOpen: (MediaItem) -> Unit) {
         val size = if (wide) 150.dp else 112.dp
         com.mediaviewer.ui.compat.LazyRow(
-            contentPadding = PaddingValues(horizontal = SEARCH_EDGE),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(horizontal = postGap(SEARCH_EDGE)),
+            horizontalArrangement = Arrangement.spacedBy(postGap(8.dp))
         ) {
             // (Keyed by place too: two posts can share one picture, and so an id.)
             items(items.size, key = { "all_thumb_${it}_" + items[it].id }) { i ->
                 val item = items[i]
-                val shape = RoundedCornerShape(14.dp)
+                val shape = RoundedCornerShape(postGap(14.dp))
                 val itemTint = if (item.isTextOnly) rememberAuthorProfileTint(item.author.did, item.author.avatarUrl) else tint
                 Box(
                     Modifier.size(width = size, height = size * 1.25f).clip(shape)
@@ -1646,7 +1646,7 @@ private fun SearchAllResults(
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 2.dp, bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 2.dp, bottom = barRoom(96.dp))) {
         if (state.accounts.isNotEmpty()) {
             item(key = "all_people_h") { Header("People", onAll = { onSeeAll(MainViewModel.SearchFilter.ACCOUNTS) }) }
             item(key = "all_people") {

@@ -450,7 +450,7 @@ fun GridScreen(
                         singleLine = true,
                         textStyle = LocalTextStyle.current.copy(fontSize = 13.sp, color = Color.White),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = tint.copy(0.6f), unfocusedBorderColor = Color.White.copy(0.1f),
+                            focusedBorderColor = wash(tint, 0.6f), unfocusedBorderColor = Color.White.copy(0.1f),
                             cursorColor = Color.White, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                             focusedTextColor = Color.White, unfocusedTextColor = Color.White
                         ),
@@ -458,7 +458,7 @@ fun GridScreen(
                     )
                     Button(
                         onClick = { tap(); onSearchE621(localTags) },
-                        colors = ButtonDefaults.buttonColors(containerColor = tint.copy(0.35f), contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = wash(tint, 0.35f), contentColor = Color.White),
                         contentPadding = PaddingValues(horizontal = 14.dp),
                         modifier = Modifier.height(54.dp)
                     ) { Text("Go", fontSize = 13.sp) }
@@ -498,7 +498,7 @@ fun GridScreen(
         if (!PageCover.covered) LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(spec.lanes),
             state = gridState,
-            contentPadding = PaddingValues(start = spec.horizontalPadding, end = spec.horizontalPadding, top = 0.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = spec.horizontalPadding, end = spec.horizontalPadding, top = 0.dp, bottom = barRoom(96.dp)),
             horizontalArrangement = Arrangement.spacedBy(spec.spacing),
             verticalItemSpacing = spec.spacing,
             modifier = Modifier
@@ -607,7 +607,7 @@ fun GridScreen(
                     // shows placeholder tiles instead of the previous
                     // feed's posts.
                     items(count = 18, key = { i -> "grid_placeholder_$i" }, contentType = { "grid_placeholder" }) { i ->
-                        GridPlaceholderTile(i, spec.lanes, tint, roundedGridTiles || gridMode != 2)
+                        GridPlaceholderTile(i, spec.lanes, tint, !com.mediaviewer.util.UiToggles.v3Ui && (roundedGridTiles || gridMode != 2))
                     }
                 } else {
                     item(key = "grid_empty", span = StaggeredGridItemSpan.FullLine) {
@@ -758,8 +758,8 @@ fun GridScreen(
         androidx.compose.animation.AnimatedVisibility(
             visible = showScrollTop,
             modifier = Modifier.align(Alignment.TopCenter).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance() + 8.dp),
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f)
+            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {
             ScrollToTopGlassBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop) {
                 gridScope.launch {
@@ -778,7 +778,7 @@ private fun GridPlaceholderTile(index: Int, lanes: Int, tint: Color, rounded: Bo
     val a by pulse.animateFloat(
         initialValue = 0.05f, targetValue = 0.12f,
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(900, delayMillis = (index % lanes) * 120),
+            com.mediaviewer.ui.theme.tween(900, delayMillis = (index % lanes) * 120),
             androidx.compose.animation.core.RepeatMode.Reverse
         ),
         label = "gridPlaceholderAlpha"

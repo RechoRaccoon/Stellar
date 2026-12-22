@@ -133,7 +133,7 @@ private fun VersionCard(
     Column(
         Modifier.fillMaxWidth().clip(shape)
             .background(Color.Black.copy(alpha = if (current) 0.34f else 0.24f))
-            .border(1.dp, lerp(tint, Color.White, 0.25f).copy(alpha = if (current) 0.8f else 0.35f), shape)
+            .border(1.dp, shade(tint, Color.White, 0.25f, if (current) 0.8f else 0.35f), shape)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +178,7 @@ private fun VersionCard(
 internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(11.dp)
     Box(
-        modifier.clip(shape).background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.15f), lerp(tint, Color.Black, 0.45f)))),
+        modifier.clip(shape).background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
         contentAlignment = Alignment.Center
     ) {
         val cover = folder?.cover
@@ -256,7 +256,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 Row(
                     Modifier.fillMaxWidth().clip(shape)
                         .background(Color.Black.copy(alpha = 0.26f))
-                        .border(1.dp, lerp(tint, Color.White, 0.25f).copy(alpha = if (on) 0.9f else 0.3f), shape)
+                        .border(1.dp, shade(tint, Color.White, 0.25f, if (on) 0.9f else 0.3f), shape)
                         .clickable {
                             tap()
                             if (!on) placed(true)
@@ -267,7 +267,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 ) {
                     Box(
                         Modifier.size(40.dp).clip(RoundedCornerShape(11.dp))
-                            .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.15f), lerp(tint, Color.Black, 0.45f)))),
+                            .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.Bookmark, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(10.dp))
@@ -277,7 +277,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     }
                     Box(
                         Modifier.size(26.dp).clip(CircleShape)
-                            .background(if (on) lerp(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
+                            .background(if (on) shade(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = if (on) "In Bookmarks" else "Add", tint = Color.White, modifier = Modifier.size(15.dp))
@@ -290,7 +290,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 Row(
                     Modifier.fillMaxWidth().clip(shape)
                         .background(Color.Black.copy(alpha = 0.26f))
-                        .border(1.dp, lerp(tint, Color.White, 0.25f).copy(alpha = if (inFolder) 0.9f else 0.3f), shape)
+                        .border(1.dp, shade(tint, Color.White, 0.25f, if (inFolder) 0.9f else 0.3f), shape)
                         .clickable { tap(); toggleAll(folder.id, inFolder); placed(false) }
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -317,7 +317,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     }
                     Box(
                         Modifier.size(26.dp).clip(CircleShape)
-                            .background(if (inFolder) lerp(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
+                            .background(if (inFolder) shade(tint, Color.White, 0.2f) else Color.White.copy(alpha = 0.10f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -335,7 +335,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 Box(
                     Modifier.size(44.dp).clip(RoundedCornerShape(11.dp))
                         .background(Color.Black.copy(alpha = 0.3f))
-                        .border(1.dp, lerp(tint, Color.White, 0.25f).copy(alpha = 0.6f), RoundedCornerShape(11.dp))
+                        .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
                         .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -423,13 +423,13 @@ fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: Gla
                 Box(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp))
                         .background(Color.Black.copy(alpha = 0.3f))
-                        .border(1.dp, lerp(tint, Color.White, 0.25f).copy(alpha = 0.6f), RoundedCornerShape(11.dp))
+                        .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
                         .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 ) { FolderCover(folder, tint, Modifier.fillMaxSize()) }
                 if (folder.hasCustomCover) Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(20.dp).clip(CircleShape)
-                        .background(lerp(tint, Color.Black, 0.2f))
-                        .border(1.dp, lerp(tint, Color.White, 0.4f), CircleShape)
+                        .background(shade(tint, Color.Black, 0.2f))
+                        .border(1.dp, shade(tint, Color.White, 0.4f), CircleShape)
                         .clickable {
                             tap()
                             LocalOverlays.confirm = ConfirmRequest("Remove Custom Cover?", "", "Remove", tint, destructive = false) {
@@ -571,14 +571,14 @@ fun FeedBuilderPopup(
             "account" -> { busy = true; onResolveAccount(t) { src, err -> busy = false; if (src != null) { add(src); input = "" } else error = err } }
         }
     }
-    val accent = lerp(tint, Color.White, 0.45f)
+    val accent = shade(tint, Color.White, 0.45f)
 
     @Composable
     fun Card(heading: String, sub: String? = null, content: @Composable () -> Unit) {
         val shape = RoundedCornerShape(18.dp)
         Column(
             Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.22f))
-                .border(1.dp, lerp(tint, Color.White, 0.2f).copy(alpha = 0.25f), shape)
+                .border(1.dp, shade(tint, Color.White, 0.2f, 0.25f), shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -780,7 +780,7 @@ private fun PickRow(label: String, added: Boolean, tint: Color, icon: androidx.c
     val tap = rememberHapticTap()
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (added) lerp(tint, Color.White, 0.1f).copy(alpha = 0.35f) else Color.White.copy(alpha = 0.05f))
+            .background(if (added) shade(tint, Color.White, 0.1f, 0.35f) else Color.White.copy(alpha = 0.05f))
             .clickable { tap(); onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -813,7 +813,7 @@ fun FolderPrivacyToggle(public: Boolean, tint: Color, modifier: Modifier = Modif
     val tap = rememberHapticTap()
     Box(
         modifier.size(40.dp).clip(CircleShape)
-            .background(if (public) lerp(tint, Color.White, 0.2f).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f))
+            .background(if (public) shade(tint, Color.White, 0.2f, 0.55f) else Color.White.copy(alpha = 0.10f))
             .clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {

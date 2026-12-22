@@ -224,7 +224,8 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
             if (order > 0) {
                 // Over everything the tile draws (its picture too), in its own shape.
                 val outline = shape.createOutline(size, layoutDirection, this)
-                drawOutline(outline, tint.copy(alpha = 0.32f))
+                // (v3: the outline and number alone, or the wash is a shade of its own.)
+                if (!com.mediaviewer.util.UiToggles.v3Ui) drawOutline(outline, tint.copy(alpha = 0.32f))
                 val w = 3.dp.toPx()
                 val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - w, size.height - w), layoutDirection, this)
                 translate(w / 2, w / 2) { drawOutline(inner, tint, style = Stroke(w)) }

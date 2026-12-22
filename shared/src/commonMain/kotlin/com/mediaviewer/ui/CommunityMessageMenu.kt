@@ -89,7 +89,7 @@ internal fun CommunityMessageMenu(
     val custom = store.emojiFor(null)
     val appear = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
-        appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 420f))
+        appear.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.85f, stiffness = 420f))
     }
     // (No dimming: the messages behind are already blurred while it's up.)
     Box(
@@ -112,7 +112,7 @@ internal fun CommunityMessageMenu(
                     alpha = appear.value.coerceIn(0f, 1f)
                 }
         ) {
-            Column(Modifier.animateContentSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.animateContentSize(com.mediaviewer.ui.theme.motion()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (allEmoji) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(

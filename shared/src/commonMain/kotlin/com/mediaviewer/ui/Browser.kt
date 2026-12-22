@@ -175,7 +175,7 @@ fun BrowserPopoutLayer(tint: Color, modifier: Modifier = Modifier) {
                         .shadow(14.dp, shape)
                         .clip(shape)
                         .background(OffBlack)
-                        .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = 0.7f), shape)
+                        .border(1.dp, shade(tint, Color.White, 0.3f, 0.7f), shape)
                 ) {
                     // Title bar: drag to move.
                     Row(
@@ -246,7 +246,7 @@ fun BrowserPopoutLayer(tint: Color, modifier: Modifier = Modifier) {
                         ) {
                             Box(
                                 Modifier.padding(4.dp).size(14.dp).clip(RoundedCornerShape(topStart = 12.dp, bottomEnd = 10.dp))
-                                    .background(lerp(tint, Color.White, 0.35f).copy(alpha = 0.85f))
+                                    .background(shade(tint, Color.White, 0.35f, 0.85f))
                             )
                         }
                     }
@@ -264,6 +264,8 @@ fun BrowserInteractionBar(
     state: BrowserState, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     onPopout: () -> Unit, modifier: Modifier = Modifier
 ) {
+    // (v3 has no second bar above the dock.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return
     val tap = rememberHapticTap()
     // v3: the bar fills the width and stands on the dock.
     val v3 = com.mediaviewer.util.UiToggles.v3Ui

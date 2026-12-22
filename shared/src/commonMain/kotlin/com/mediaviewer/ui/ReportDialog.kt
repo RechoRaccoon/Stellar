@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import com.mediaviewer.ui.compat.navBarSpace
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import com.mediaviewer.ui.theme.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,7 +151,7 @@ fun ReportDialog(
 @Composable
 private fun ReasonRow(reason: ReportReason, selected: Boolean, tint: Color, onTap: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
-    val ring = lerp(tint, Color.White, 0.35f)
+    val ring = shade(tint, Color.White, 0.35f)
     val pop by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "reportReason")
     Row(
         Modifier

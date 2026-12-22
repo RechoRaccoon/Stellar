@@ -1,7 +1,7 @@
 package com.mediaviewer.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import com.mediaviewer.ui.theme.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -166,8 +166,8 @@ internal fun AppTile(
         LiquidGlassSurface(modifier, shape = shape, tint = if (strong) vividAccent(tint) else tint, contentAlignment = Alignment.Center) { content() }
     } else {
         Box(
-            modifier.clip(shape).background(if (strong) lerp(tint, Color.White, 0.1f).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f))
-                .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = if (strong) 0.8f else 0.3f), shape),
+            modifier.clip(shape).background(if (strong) shade(tint, Color.White, 0.1f, 0.45f) else Color.White.copy(alpha = 0.08f))
+                .border(1.dp, shade(tint, Color.White, 0.3f, if (strong) 0.8f else 0.3f), shape),
             contentAlignment = Alignment.Center
         ) { content() }
     }
@@ -237,7 +237,7 @@ fun CalculatorPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
     var expr by remember { mutableStateOf("") }
     var justEvaluated by remember { mutableStateOf(false) }
     val preview = remember(expr) { if (expr.any { it in "+−×÷%" }) evaluateExpression(expr)?.let { formatNumber(it) } else null }
-    val accent = lerp(tint, Color.White, 0.45f)
+    val accent = shade(tint, Color.White, 0.45f)
 
     fun press(key: String) {
         runCatching { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
@@ -762,7 +762,7 @@ fun CalendarPage(tint: Color, liquidGlass: Boolean, onClose: () -> Unit) {
                                             else -> Color.Black.copy(alpha = 0.18f)
                                         }
                                     )
-                                    .border(1.dp, if (isSel || isToday) lerp(accent, Color.White, 0.3f).copy(alpha = 0.9f) else Color.White.copy(alpha = 0.06f), shape)
+                                    .border(1.dp, if (isSel || isToday) shade(accent, Color.White, 0.3f, 0.9f) else Color.White.copy(alpha = 0.06f), shape)
                                     .clickable { tap(); selected = key },
                                 contentAlignment = Alignment.Center
                             ) {

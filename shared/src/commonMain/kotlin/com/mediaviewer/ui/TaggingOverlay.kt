@@ -197,7 +197,7 @@ private fun CenteredCard(
             Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, content = content)
         }
         // (The outline in the profile's color is drawn over what's inside.)
-        val outline = Modifier.border(1.5.dp, androidx.compose.ui.graphics.lerp(tint, Color.White, 0.3f).copy(alpha = 0.85f), cardShape)
+        val outline = Modifier.border(1.5.dp, shade(tint, Color.White, 0.3f, 0.85f), cardShape)
         if (liquidGlass) {
             LiquidGlassSurface(Modifier.width(cardWidth).then(outline), shape = cardShape, tint = tint, backdrop = backdrop) { CardContent() }
         } else {
@@ -354,7 +354,7 @@ private fun ActiveTaggingView(
         }
         // The outline in the profile's color goes over the picture (which
         // is cut to the frame's corners), so the post never hides it.
-        val outline = Modifier.border(1.5.dp, androidx.compose.ui.graphics.lerp(tint, Color.White, 0.3f).copy(alpha = 0.85f), outlineShape)
+        val outline = Modifier.border(1.5.dp, shade(tint, Color.White, 0.3f, 0.85f), outlineShape)
         if (liquidGlass) {
             LiquidGlassSurface(Modifier.width(frameWidth).then(outline), shape = outlineShape, tint = tint, backdrop = backdrop) {
                 Box(Modifier.clip(outlineShape)) { FrameContent() }
@@ -376,7 +376,7 @@ private fun RevealedTags(key: String, tags: List<String>, modifier: Modifier) {
         val perTag = (1500 / words.size.coerceAtLeast(1)).coerceIn(18, 70)
         reveal.animateTo(
             words.size + 1f,
-            androidx.compose.animation.core.tween(perTag * (words.size + 1), easing = androidx.compose.animation.core.LinearEasing)
+            com.mediaviewer.ui.theme.tween(perTag * (words.size + 1), easing = androidx.compose.animation.core.LinearEasing)
         )
     }
     val progress = reveal.value

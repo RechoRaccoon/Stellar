@@ -160,8 +160,8 @@ private fun FollowListRow(person: AuthorInfo, tint: Color, isSelf: Boolean, busy
         // (Not for yourself.)
         if (!isSelf) Box(
             Modifier.clip(RoundedCornerShape(14.dp))
-                .background(if (person.isFollowing) Color.White.copy(alpha = 0.08f) else lerp(tint, Color.Black, 0.35f).copy(alpha = 0.75f))
-                .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                .background(if (person.isFollowing) Color.White.copy(alpha = 0.08f) else shade(tint, Color.Black, 0.35f, 0.75f))
+                .border(1.dp, shade(tint, Color.White, 0.3f, 0.8f), RoundedCornerShape(14.dp))
                 .clickable(enabled = !busy, onClick = onFollow)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center

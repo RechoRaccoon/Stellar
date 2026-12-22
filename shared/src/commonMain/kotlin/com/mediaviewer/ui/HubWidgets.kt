@@ -65,7 +65,7 @@ internal val HUB_BLOG_CARD_PAGE_HEIGHT = 238.dp
 internal fun blogPageBrush(tint: Color): Brush {
     if (com.mediaviewer.util.UiToggles.v3Ui) return androidx.compose.ui.graphics.SolidColor(v3Fill(tint))
     val soft = lerp(Color(0xFF141418), tint, 0.30f)
-    return Brush.verticalGradient(listOf(lerp(soft, Color.White, 0.05f), soft, lerp(soft, Color.Black, 0.35f)))
+    return Brush.verticalGradient(listOf(shade(soft, Color.White, 0.05f), soft, shade(soft, Color.Black, 0.35f)))
 }
 
 /**
@@ -87,7 +87,7 @@ internal fun HubBlogCard(
 ) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(18.dp)
-    val accent = lerp(tint, Color.White, 0.55f)
+    val accent = shadeText(tint, 0.55f)
     val date = remember(blog.createdAt) {
         if (blog.createdAt.isBlank()) "" else runCatching {
             DateText.format(com.mediaviewer.platform.parseIsoInstantMillis(blog.createdAt), "MMM d, yyyy")
@@ -107,7 +107,7 @@ internal fun HubBlogCard(
             .clip(shape)
             // The same page the blog opens onto (BlogDetailOverlay).
             .background(page)
-            .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = 0.35f), shape)
+            .border(1.dp, shade(tint, Color.White, 0.3f, 0.35f), shape)
             .clickable { tap(); onOpen() }
     ) {
         val cover = blog.thumbnailUrl
@@ -128,7 +128,7 @@ internal fun HubBlogCard(
             // No cover: a thin band in the blog's color, like a book's spine.
             Box(
                 Modifier.fillMaxWidth().height(6.dp)
-                    .background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.9f), accent.copy(alpha = 0.7f), tint.copy(alpha = 0.9f))))
+                    .background(Brush.horizontalGradient(listOf(wash(tint, 0.9f), wash(accent, 0.7f), wash(tint, 0.9f))))
             )
         }
         Column(Modifier.fillMaxSize().padding(start = 11.dp, end = 11.dp, top = 9.dp, bottom = 0.dp)) {
@@ -151,7 +151,7 @@ internal fun HubBlogCard(
                 Text(date.uppercase(), color = Color.White.copy(alpha = 0.5f), fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
             }
             Spacer(Modifier.height(6.dp))
-            HorizontalDivider(color = accent.copy(alpha = 0.35f), thickness = 0.5.dp)
+            HorizontalDivider(color = wash(accent, 0.35f), thickness = 0.5.dp)
             Spacer(Modifier.height(6.dp))
             // The text takes whatever height is left and fades out, the
             // way a page continues below the fold.
@@ -192,7 +192,7 @@ internal fun HubUpcomingEventsSection(
     val today = remember(all) { CalendarMath.todayKey() }
     val showMajor = LocalData.majorHolidays
     val events = remember(all, today, showMajor) { LocalData.upcomingAgenda(60) }
-    val label = lerp(tint, Color.White, 0.35f)
+    val label = shadeText(tint, 0.35f)
     val accent = vividAccent(tint)
     Spacer(Modifier.height(14.dp))
     // (Named as Hub Settings say, like every Hub row.)
@@ -223,7 +223,7 @@ internal fun HubUpcomingEventsSection(
                         // The date, as a small tile.
                         Column(
                             Modifier.width(58.dp).clip(RoundedCornerShape(10.dp))
-                                .background(if (isToday) accent.copy(alpha = 0.5f) else Color.Black.copy(alpha = 0.25f))
+                                .background(if (isToday) wash(accent, 0.5f) else Color.Black.copy(alpha = 0.25f))
                                 .padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {

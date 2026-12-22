@@ -189,9 +189,9 @@ private fun DownloadPill(liquidGlass: Boolean, tint: Color, onClick: () -> Unit,
     // holds its banner, so the glass is filled in here: tinted, frosted,
     // with its rim — not just an outline over the page.)
     val fill = Modifier.clip(shape).background(
-        Brush.verticalGradient(listOf(lerp(tint, Color.Black, 0.25f).copy(alpha = 0.72f), lerp(tint, Color.Black, 0.5f).copy(alpha = 0.72f))),
+        Brush.verticalGradient(listOf(shade(tint, Color.Black, 0.25f, 0.72f), shade(tint, Color.Black, 0.5f, 0.72f))),
         shape
     )
     if (liquidGlass) LiquidGlassSurface(modifier = modifier.then(fill), shape = shape, tint = tint) { content() }
-    else Box(modifier.then(fill).border(1.dp, lerp(tint, Color.White, 0.4f).copy(alpha = 0.6f), shape)) { content() }
+    else Box(modifier.then(fill).border(1.dp, shade(tint, Color.White, 0.4f, 0.6f), shape)) { content() }
 }

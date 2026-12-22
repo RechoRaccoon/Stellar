@@ -1,13 +1,18 @@
 package com.mediaviewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.util.UiToggles
@@ -25,8 +30,8 @@ import kotlin.math.pow
  *  bold text and icons is 3). */
 private const val V3_CONTRAST = 3.6f
 /** Never darker than this (relative luminance), so a near-black profile
- *  color still shows as a button on a black page. */
-private const val V3_MIN_LUMINANCE = 0.03f
+ *  color still shows on a black page (3:1, as a line or as text). */
+private const val V3_MIN_LUMINANCE = 0.10f
 
 private fun toLinear(c: Float): Float = if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
 private fun toSrgb(c: Float): Float = if (c <= 0.0031308f) c * 12.92f else 1.055f * c.pow(1 / 2.4f) - 0.055f
@@ -47,19 +52,33 @@ fun v3Fill(tint: Color): Color {
     return Color(ch(r), ch(g), ch(b), 1f)
 }
 
-/** The same color, darker: a choice that isn't the picked one (a tab, a
- *  filter chip), beside the picked one's full [v3Fill]. */
-fun v3Quiet(tint: Color): Color = lerp(Color.Black, v3Fill(tint), 0.42f)
+/*
+ * There is one shade of a profile color in v3, [v3Fill]'s: nothing is a
+ * lighter, darker or see-through version of it. v2 is full of those, so the
+ * code that mixes them goes through these three.
+ */
+
+/** v2: [tint] mixed [amount] of the way toward white or black. */
+fun shade(tint: Color, toward: Color, amount: Float, alpha: Float = 1f): Color =
+    if (UiToggles.v3Ui) v3Fill(tint) else lerp(tint, toward, amount).let { if (alpha == 1f) it else it.copy(alpha = alpha) }
+
+/** v2: words or an icon in a light version of [tint]. v3: white. */
+fun shadeText(tint: Color, amount: Float, alpha: Float = 1f): Color =
+    if (UiToggles.v3Ui) Color.White.copy(alpha = alpha) else lerp(tint, Color.White, amount).let { if (alpha == 1f) it else it.copy(alpha = alpha) }
+
+/** v2: [tint], see-through. */
+fun wash(tint: Color, alpha: Float): Color = if (UiToggles.v3Ui) v3Fill(tint) else tint.copy(alpha = alpha)
 
 /** The solid surface everything on a v3 page is made of. A faint [tint] (how
- *  v2 draws the choices that aren't picked) is the darker [v3Quiet]. */
+ *  v2 draws the choices that aren't picked) is black, outlined in the color. */
 fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
-    this.clip(shape).background(if (tint.alpha <= 0.55f) v3Quiet(tint) else v3Fill(tint))
+    if (tint.alpha <= 0.55f) this.clip(shape).background(Color.Black).border(1.dp, v3Fill(tint), shape)
+    else this.clip(shape).background(v3Fill(tint))
 
 /** One cell of joined choices (filters, a page's switcher): v2 lightens the
- *  picked one, v3 fills it and leaves the others dark. */
+ *  picked one, v3 fills it and leaves the others black. */
 fun cellFill(on: Boolean, tint: Color, v2On: Color): Color =
-    if (UiToggles.v3Ui) (if (on) v3Fill(tint) else v3Quiet(tint)) else if (on) v2On else Color.Transparent
+    if (UiToggles.v3Ui) (if (on) v3Fill(tint) else Color.Black) else if (on) v2On else Color.Transparent
 
 /*
  * Icons that light up when they're on (liked, saved, reposted…). On v3's
@@ -73,3 +92,25 @@ fun v3LitIcon(tint: Color): Color = if (lit(tint)) v3Fill(tint) else tint
 /** [tint]'s solid fill in v3, [v2]'s gradient otherwise: for the few places
  *  that paint a gradient of their own. */
 fun solidOr(tint: Color, v2: () -> Brush): Brush = if (UiToggles.v3Ui) SolidColor(v3Fill(tint)) else v2()
+
+/*
+ * v3's posts, wherever they're listed: touching each other and the screen's
+ * edges, square, with no outline.
+ */
+
+/** A gap or corner around posts: none in v3. */
+fun postGap(v2: Dp): Dp = if (UiToggles.v3Ui) 0.dp else v2
+
+/** A text post's fill in v3: its author's color, with a black hairline under
+ *  it, or two by the same person would read as one. */
+fun Modifier.v3PostFill(tint: Color): Modifier =
+    this.background(v3Fill(tint)).drawWithContent {
+        drawContent()
+        val line = 1.dp.toPx()
+        drawRect(Color.Black, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+        drawRect(Color.Black, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
+    }
+
+/** Room at the end of a page for the bar standing at its bottom. In v3 only
+ *  picking posts brings one up. */
+fun barRoom(v2: Dp): Dp = if (!UiToggles.v3Ui) v2 else if (PostSelection.active) 44.dp else 0.dp

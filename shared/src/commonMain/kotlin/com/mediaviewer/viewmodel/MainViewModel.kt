@@ -1199,10 +1199,11 @@ class MainViewModel(
         if (foreground && wasBackground && _bskyLoggedIn.value) {
             adoptSavedSessionIfNewer()
             refreshInboxUnreadNow()
-            refreshDmConvosQuick()
+            if (dmLiveWanted()) refreshDmConvosQuick()
             // Hub list rows: reload any that went stale or came back empty
             // / failed while the app was away (each keeps its 5-minute rule).
-            _hubLists.value.forEach { (uri, st) ->
+            // (v3 has no Hub.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) _hubLists.value.forEach { (uri, st) ->
                 val empty = st.members.isEmpty() && st.posts.isEmpty()
                 loadHubListIfNeeded(uri, force = empty || st.failed)
             }
@@ -1289,8 +1290,8 @@ class MainViewModel(
                     // The chat list's unread counts: right at app start, then
                     // every 2 minutes (new messages in between are counted
                     // live by the DM poll) — so the Hub's DMs badge is right
-                    // even if the DM list is never opened.
-                    if (tick % 2 == 0) refreshDmConvosQuick()
+                    // even if the DM list is never opened. (v3 has no Hub.)
+                    if (tick % 2 == 0 && dmLiveWanted()) refreshDmConvosQuick()
                     tick++
                 }
                 delay(if (com.mediaviewer.util.LocalData.batterySaverActive) 240_000 else 60_000)
@@ -1699,6 +1700,7 @@ class MainViewModel(
     private fun dockToHub() {
         if (_composePostOpen.value) _composeTucked.value = true
         com.mediaviewer.ui.LocalOverlays.closeAll()
+        com.mediaviewer.ui.Dock.explorePage = false
         dismissSendPopup(); dismissQuoteRepost(); dismissListPicker(); dismissReport()
         closeNewChat(); closeListMembers(); closeBlockedAccounts(); closeLivePlayer()
         closeSearch()
@@ -1715,17 +1717,20 @@ class MainViewModel(
     fun openDockTab(tab: com.mediaviewer.ui.DockTab) {
         if (!_bskyLoggedIn.value) return
         tapHaptic()
+        com.mediaviewer.ui.Dock.taps++
         when (tab) {
             com.mediaviewer.ui.DockTab.HOME -> { dockToHub(); com.mediaviewer.ui.Dock.homeRequest++ }
-            com.mediaviewer.ui.DockTab.EXPLORE -> {
-                val fromHub = _screenState.value == ScreenState.SETTINGS
-                dockToHub()
-                val hubExplore = com.mediaviewer.ui.Dock.hubExplore
-                if (fromHub && hubExplore != null) hubExplore() else setScreen(ScreenState.GRID)
-            }
+            com.mediaviewer.ui.DockTab.EXPLORE -> { dockToHub(); com.mediaviewer.ui.Dock.homeRequest++; com.mediaviewer.ui.Dock.explorePage = true }
             com.mediaviewer.ui.DockTab.CREATE -> {
                 com.mediaviewer.ui.LocalOverlays.closeAll()
-                if (!_composePostOpen.value || _composeTucked.value) openComposePost()
+                if (!_composePostOpen.value || _composeTucked.value) {
+                    // (A profile and most other pages are drawn over the
+                    // composer, so they're left first.)
+                    val explore = com.mediaviewer.ui.Dock.explorePage
+                    dockToHub()
+                    com.mediaviewer.ui.Dock.explorePage = explore
+                    openComposePost()
+                }
             }
             com.mediaviewer.ui.DockTab.INBOX -> {
                 if (_composePostOpen.value) _composeTucked.value = true
@@ -1733,6 +1738,35 @@ class MainViewModel(
                 if (!_inboxOpen.value) openInbox()
             }
             com.mediaviewer.ui.DockTab.PROFILE -> { dockToHub(); openOwnProfile() }
+        }
+    }
+
+    /** The menu on your own profile (see ProfileMenu). */
+    fun openFromProfileMenu(item: com.mediaviewer.ui.ProfileMenuItem) {
+        if (!_bskyLoggedIn.value) return
+        val self = _selfProfile.value?.author
+        when (item) {
+            com.mediaviewer.ui.ProfileMenuItem.SETTINGS -> { dockToHub(); com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.SETTINGS }
+            com.mediaviewer.ui.ProfileMenuItem.SUPPORT -> { dockToHub(); com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.SUPPORT }
+            com.mediaviewer.ui.ProfileMenuItem.ABOUT -> { dockToHub(); com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.CREDITS }
+            com.mediaviewer.ui.ProfileMenuItem.SAVED -> { dockToHub(); showSaves() }
+            com.mediaviewer.ui.ProfileMenuItem.HISTORY -> { dockToHub(); showHistory() }
+            com.mediaviewer.ui.ProfileMenuItem.ARCHIVED ->
+                if (com.mediaviewer.util.Supporter.active) openArchive() else com.mediaviewer.util.Supporter.openPage()
+            com.mediaviewer.ui.ProfileMenuItem.MESSAGES -> openDmInbox()
+            com.mediaviewer.ui.ProfileMenuItem.COMMUNITIES -> communities.openPage()
+            com.mediaviewer.ui.ProfileMenuItem.SHARE -> self?.let(::openShareProfile)
+            com.mediaviewer.ui.ProfileMenuItem.QR -> Unit
+        }
+    }
+
+    /** Holding a dock button. Only until v3 has a place of its own for
+     *  Search: v2 opens it from the Hub, which v3 doesn't have. */
+    fun holdDockTab(tab: com.mediaviewer.ui.DockTab) {
+        if (!_bskyLoggedIn.value) return
+        when (tab) {
+            com.mediaviewer.ui.DockTab.EXPLORE -> { dockToHub(); openSearch() }
+            else -> openDockTab(tab)
         }
     }
 
@@ -3131,6 +3165,9 @@ class MainViewModel(
      *  `force = true` (subscribe/unsubscribe, or the Hub's manual refresh
      *  bubble) bypasses the "already loaded this session" guard. */
     fun loadFriendsReviewsIfNeeded(force: Boolean = false) {
+        // (Only the Hub's rows show these, and v3 has no Hub. Going back to
+        // v2 loads them: see onUiVersionChanged.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) return
         if (reviewsBlogsLoaded && !force) return
         // A forced reload asked for while one is already running (e.g. a
         // newly-subscribed account from a profile you just opened) used to
@@ -3363,7 +3400,7 @@ class MainViewModel(
     /** Loads a Hub list row (members + their latest posts) from the AppView.
      *  Kept for 5 minutes unless [force]d. */
     fun loadHubListIfNeeded(uri: String, force: Boolean = false) {
-        if (!_bskyLoggedIn.value || uri.isBlank()) return
+        if (!_bskyLoggedIn.value || uri.isBlank() || com.mediaviewer.util.UiToggles.v3Ui) return
         com.mediaviewer.platform.synchronizedCompat(hubListLock) {
             // Built-feed rows (the Hub's Feed Builder rows, a profile's
             // Home tab rows) share this map but are filled by loadFeedRow,
@@ -4286,7 +4323,7 @@ class MainViewModel(
         _bskyLoggedIn.value = true
         _appMode.value = AppMode.BLUESKY
         prefs.setLastMode("BLUESKY")
-        _screenState.value = ScreenState.FEED
+        _screenState.value = if (com.mediaviewer.util.UiToggles.v3Ui) ScreenState.SETTINGS else ScreenState.FEED
         loadFeed()
         startLiveWarmup()     // Livestreams row first: a few small reads, in parallel with the rest
         loadAvailableFeeds()
@@ -4704,7 +4741,8 @@ class MainViewModel(
         }
     }
 
-    fun loadFeed(reset: Boolean = true) {
+    /** [picked]: somebody just chose this feed, so it's about to be shown. */
+    fun loadFeed(reset: Boolean = true, picked: Boolean = false) {
         if (reset) refreshContentPrefs()
         // Bug fix (Outstanding Issue #1 — diagnostic, temporary): see
         // setMode()'s matching Log.d for why this is here. Logs a stack
@@ -4731,6 +4769,9 @@ class MainViewModel(
         if (reset && activeFeedMode == ActiveFeedMode.HISTORY) { showHistory(); return }
         if (reset && activeFeedMode == ActiveFeedMode.MY_LIKES) { showMyLikes(); return }
         if (reset && activeFeedMode == ActiveFeedMode.MY_REPOSTS) { showMyReposts(); return }
+        // v3 has no Timeline or Explore Mode to show your own feed in, so
+        // it isn't loaded behind the homescreen.
+        if (reset && !picked && com.mediaviewer.util.UiToggles.v3Ui && _screenState.value == ScreenState.SETTINGS) return
         // Every reset starts a new "generation": a slower response for a
         // feed the person has already switched away from is dropped instead
         // of overwriting (or being appended to) the new feed.
@@ -6519,7 +6560,7 @@ class MainViewModel(
         viewModelScope.launch { prefs.setLastFeedUri(uri) }
         // (A feed picked from Saved Posts or History leaves them.)
         if (activeFeedMode.ownList) activeFeedMode = ActiveFeedMode.NORMAL
-        loadFeed(reset = true)
+        loadFeed(reset = true, picked = true)
     }
 
     fun loadE621Posts(reset: Boolean = true) {
@@ -6680,6 +6721,8 @@ class MainViewModel(
     /** Warms the From Friends feed in the background on app open so opening it
      *  from Settings is instant instead of waiting on a fresh DM scan every time. */
     private fun preloadFriendsFeed() {
+        // (Opened from the Hub only: v3 loads it if it's ever asked for.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) return
         if (friendsFeedPreloadStarted || _friendsFeedCache.value != null) return
         friendsFeedPreloadStarted = true
         viewModelScope.launch(ioDispatcher) {
@@ -7695,6 +7738,7 @@ class MainViewModel(
      *  them. Safe to call twice (a login after a cold start). */
     private var liveWarmupJob: kotlinx.coroutines.Job? = null
     private fun startLiveWarmup() {
+        if (com.mediaviewer.util.UiToggles.v3Ui) return
         if (liveWarmupJob?.isActive == true) return
         liveWarmupJob = viewModelScope.launch(ioDispatcher) {
             // Both sources share one follows read (see liveFollowsSnapshot),
@@ -7719,14 +7763,27 @@ class MainViewModel(
         loadBlockedAccounts()
         // The Inbox's first page, a little after launch, so it opens instantly.
         viewModelScope.launch(ioDispatcher) { delay(2500); prefetchInbox() }
+        startHubRowsWarmup()
         viewModelScope.launch(ioDispatcher) {
+            retryWithBackoff(isDone = { _selfProfile.value != null || !_bskyLoggedIn.value }) {
+                loadSelfProfileSuspend()
+            }
+        }
+    }
+
+    /** What the Hub's own rows show: chats and mutuals, reviews and blogs.
+     *  v3 has no Hub, so there the chats load when Messages or Share is
+     *  opened (or now, if they're needed for message notifications). */
+    private fun startHubRowsWarmup() {
+        val v3 = com.mediaviewer.util.UiToggles.v3Ui
+        if (!v3 || dmLiveWanted()) viewModelScope.launch(ioDispatcher) {
             // Until a real load succeeds (the saved copy shown meanwhile
             // doesn't count, or a failed launch load was never retried).
             retryWithBackoff(isDone = { dmFreshLoaded || !_bskyLoggedIn.value }) {
                 ensureDmConversationsLoadedSuspend(silent = true)
             }
         }
-        viewModelScope.launch(ioDispatcher) {
+        if (!v3) viewModelScope.launch(ioDispatcher) {
             retryWithBackoff(isDone = { reviewsBlogsLoaded || !_bskyLoggedIn.value }) {
                 // loadFriendsReviewsIfNeeded() launches its own coroutine and
                 // returns immediately (it's the same public entry point the
@@ -7738,11 +7795,17 @@ class MainViewModel(
                 while (_friendsReviewsLoading.value) delay(300)
             }
         }
-        viewModelScope.launch(ioDispatcher) {
-            retryWithBackoff(isDone = { _selfProfile.value != null || !_bskyLoggedIn.value }) {
-                loadSelfProfileSuspend()
-            }
-        }
+    }
+
+    /** Settings → UI Version switched while the app is running: v2 gets
+     *  everything v3 never loaded. (The other way there's nothing to do:
+     *  each of v2's loads and polls checks for itself.) */
+    fun onUiVersionChanged() {
+        if (com.mediaviewer.util.UiToggles.v3Ui || !_bskyLoggedIn.value) return
+        if (_mediaItems.value.isEmpty()) loadFeed()
+        startLiveWarmup()
+        startHubRowsWarmup()
+        preloadFriendsFeed()
     }
 
     // ── Real-time DMs ─────────────────────────────────────────────────────────
@@ -7756,9 +7819,22 @@ class MainViewModel(
     private var dmLogCursor: String? = null
     private var dmLivePollingJob: kotlinx.coroutines.Job? = null
 
+    /** Whether new messages have anywhere to show up right now: v2's Hub
+     *  always counts them, v3 only needs them with Messages open or message
+     *  notifications on. */
+    private fun dmLiveWanted(): Boolean =
+        !com.mediaviewer.util.UiToggles.v3Ui || _dmInboxOpen.value || _dmThread.value != null || inAppNotifications(dm = true)
+
+    private suspend fun awaitDmLiveWanted() {
+        if (dmLiveWanted()) return
+        kotlinx.coroutines.flow.merge(_dmInboxOpen, _dmThread, androidx.compose.runtime.snapshotFlow { dmLiveWanted() })
+            .first { dmLiveWanted() }
+    }
+
     fun startDmLivePolling() {
         if (dmLivePollingJob?.isActive == true || !_bskyLoggedIn.value) return
         dmLivePollingJob = viewModelScope.launch(ioDispatcher) {
+            awaitDmLiveWanted()
             // Seed the cursor with one no-op call so the first real poll
             // only returns messages that arrive from here on, instead of
             // replaying recent history as if it just happened.
@@ -7768,6 +7844,7 @@ class MainViewModel(
                 // Paused while the app isn't on screen (it catches up from
                 // the same cursor when you come back).
                 if (!appInForeground) { awaitForeground(); continue }
+                if (!dmLiveWanted()) { awaitDmLiveWanted(); continue }
                 val result = bskyRepo.getConvoLog(bskyToken, _bskyDid.value, dmLogCursor)
                 result.onSuccess { (logs, cursor) ->
                     cursor?.let { dmLogCursor = it }
@@ -8149,7 +8226,8 @@ class MainViewModel(
                 activeFeedMode = ActiveFeedMode.NORMAL
                 activeFeedActorDid = null
                 saved?.let { _selectedFeedUri.value = it.feedUri }
-                loadFeed(reset = true)
+                if (com.mediaviewer.util.UiToggles.v3Ui) { _mediaItems.value = emptyList(); _isLoading.value = false }
+                else loadFeed(reset = true)
             }
         }
         _navDirection.value = when {

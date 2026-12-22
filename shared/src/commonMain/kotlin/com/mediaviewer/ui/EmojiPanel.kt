@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -722,7 +722,7 @@ internal fun EmojiPanel(
         // Delete: at the bottom, centred, while something is held.
         AnimatedVisibility(
             visible = held != null,
-            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.6f, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f)),
+            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.6f, animationSpec = com.mediaviewer.ui.theme.spring(dampingRatio = 0.55f, stiffness = 500f)),
             exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.7f, animationSpec = tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
         ) {
@@ -837,7 +837,7 @@ private fun AccountBubble(
     val ring = if (selected) Color.White else Color.White.copy(alpha = if (dashed) 0.22f else 0.35f)
     Box(
         modifier.size(34.dp).clip(AvatarShape)
-            .background(tint.copy(alpha = 0.35f))
+            .background(wash(tint, 0.35f))
             .border(if (selected) 2.dp else 1.dp, ring, AvatarShape)
             .combinedClickable(onClick = { tap(); onClick() }, onLongClick = if (drag != null) ({}) else null)
             .then(drag ?: Modifier),

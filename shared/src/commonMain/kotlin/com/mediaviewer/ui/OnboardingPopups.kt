@@ -219,7 +219,7 @@ private fun OnboardingPanel(tint: Color, content: @Composable () -> Unit) {
             .widthIn(max = 420.dp).fillMaxWidth()
             .clip(shape)
             .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.14f).copy(alpha = 0.94f), panel.copy(alpha = 0.94f))))
-            .border(1.2.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f), tint.copy(alpha = 0.6f))), shape)
+            .border(1.2.dp, Brush.linearGradient(listOf(wash(tint, 0.9f), Color.White.copy(alpha = 0.25f), wash(tint, 0.6f))), shape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
     ) { content() }
 }
@@ -261,7 +261,7 @@ private fun WelcomeContent(
 @Composable
 private fun WelcomeQuestion(text: String, tint: Color) {
     Text(
-        text, color = lerp(tint, Color.White, 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        text, color = shadeText(tint, 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.fillMaxWidth().padding(start = 2.dp, bottom = 4.dp)
     )
 }
@@ -275,7 +275,7 @@ private fun WelcomeRow(
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape)
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, tint.copy(alpha = 0.35f), shape)
+            .border(1.dp, wash(tint, 0.35f), shape)
             .clickable(enabled = enabled) { tap(); onToggle(!on) }
             .padding(start = 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -283,7 +283,7 @@ private fun WelcomeRow(
         val coverShape = if (entry.round) CircleShape else RoundedCornerShape(10.dp)
         Box(
             Modifier.size(38.dp).clip(coverShape)
-                .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), lerp(tint, Color.Black, 0.4f)))),
+                .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.2f), shade(tint, Color.Black, 0.4f)))),
             contentAlignment = Alignment.Center
         ) {
             Text(entry.title.take(1), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -323,7 +323,7 @@ private fun WelcomeRow(
                 checked = on, onCheckedChange = { if (enabled) { tap(); onToggle(it) } },
                 modifier = Modifier.scale(0.7f),
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White, checkedTrackColor = lerp(tint, Color.White, 0.25f),
+                    checkedThumbColor = Color.White, checkedTrackColor = shade(tint, Color.White, 0.25f),
                     uncheckedThumbColor = DimGray, uncheckedTrackColor = Color.White.copy(0.1f)
                 )
             )
@@ -336,7 +336,7 @@ private fun WelcomeRow(
 private fun OnboardingWideButton(label: String, tint: Color, busy: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp))
-            .background(Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.18f), tint, lerp(tint, Color.Black, 0.15f))))
+            .background(Brush.horizontalGradient(listOf(shade(tint, Color.White, 0.18f), tint, shade(tint, Color.Black, 0.15f))))
             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(23.dp))
             .clickable(enabled = !busy, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -368,14 +368,14 @@ private fun TutorialContent(
                 .aspectRatio((video?.aspectRatio ?: (16f / 9f)).coerceIn(0.5f, 2.4f))
                 .onGloballyPositioned { onCardBounds(it.positionInRoot(), it.size) }
                 .clip(shape)
-                .border(1.dp, tint.copy(alpha = 0.6f), shape)
+                .border(1.dp, wash(tint, 0.6f), shape)
                 .clickable { tap(); onPlay() },
             contentAlignment = Alignment.Center
         ) {
             TutorialPoster(video, tint)
             Box(
                 Modifier.size(58.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), tint)))
+                    .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.2f), tint)))
                     .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Color.White, modifier = Modifier.size(34.dp)) }
@@ -391,7 +391,7 @@ private fun TutorialContent(
 private fun TutorialPoster(video: MainViewModel.TutorialVideo?, tint: Color) {
     Box(
         Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(lerp(tint, Color.Black, 0.35f), lerp(tint, Color.Black, 0.8f)))
+            Brush.linearGradient(listOf(shade(tint, Color.Black, 0.35f), shade(tint, Color.Black, 0.8f)))
         ),
         contentAlignment = Alignment.BottomCenter
     ) {

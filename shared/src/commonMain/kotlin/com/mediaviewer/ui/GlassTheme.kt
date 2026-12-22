@@ -202,12 +202,13 @@ private val PlaceholderGrey = Color(0xFF2C2C2C)
 data class ProfileColors(val banner: Color, val avatar: Color) {
     constructor(single: Color) : this(single, single)
 
+    /** (In v3 already the one shade it's drawn in: see [v3Fill].) */
     val blended: Color get() = Color(
         red = (banner.red + avatar.red) / 2f,
         green = (banner.green + avatar.green) / 2f,
         blue = (banner.blue + avatar.blue) / 2f,
         alpha = 1f
-    )
+    ).let { if (com.mediaviewer.util.UiToggles.v3Ui) v3Fill(it) else it }
 }
 
 /**
@@ -433,6 +434,10 @@ fun rememberProfileColors(
     LaunchedEffect(did, avatarUrl, bannerUrl, bannerKnown, picked) {
         colors = fetchProfileColors(context, did, avatarUrl, bannerUrl, bannerKnown, resolve)
     }
+    // (v3: with Override App Colors on, your own page and posts are in that
+    // color too, like the rest of the app. Everybody else sees your real one.)
+    if (com.mediaviewer.util.UiToggles.v3Ui && com.mediaviewer.util.UiToggles.overrideAppColors && did.isNotBlank() && did == SelfProfileColors.did)
+        return ProfileColors(Color(com.mediaviewer.util.UiToggles.overrideColor))
     return picked ?: colors
 }
 
@@ -492,7 +497,7 @@ fun rememberSelfProfileTint(selfAvatarUrl: String): Color {
     // Settings → "Override App Colors": the picked color everywhere "your
     // color" is used (your actual profile page computes its own colors and
     // is never routed through here, so it keeps its real ones).
-    if (com.mediaviewer.util.UiToggles.overrideAppColors) return Color(com.mediaviewer.util.UiToggles.overrideColor)
+    if (com.mediaviewer.util.UiToggles.overrideAppColors) return Color(com.mediaviewer.util.UiToggles.overrideColor).let { if (com.mediaviewer.util.UiToggles.v3Ui) v3Fill(it) else it }
     // Until the saved login has loaded, use last run's account, so its
     // remembered colors show from the very first frame.
     val did = SelfProfileColors.did?.takeIf { it.isNotBlank() } ?: SelfProfileColors.savedDid
@@ -596,10 +601,11 @@ internal val CAN_BLUR: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CO
  * profile/post color; Android, iOS and desktop are unchanged.
  */
 object LiteGlass {
-    /** False on the web, and everywhere with Performance Mode on (as it
-     *  was when the app started): no live backdrops, no backdrop blur. */
+    /** False on the web, in v3 (its surfaces are solid), and everywhere with
+     *  Performance Mode on (as it was when the app started): no live
+     *  backdrops, no backdrop blur. */
     val LIVE: Boolean get() = com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB &&
-        !com.mediaviewer.util.UiToggles.performanceModeAtStart
+        !com.mediaviewer.util.UiToggles.performanceModeAtStart && !com.mediaviewer.util.UiToggles.v3Ui
 
     /** The solid "frosted" fill a glass panel gets instead of a blurred
      *  backdrop: the panel's color, deepened, nearly opaque. */
@@ -643,8 +649,8 @@ fun Modifier.recordBackdrop(layer: GraphicsLayer, enabled: Boolean = true, follo
         drawContent()
     }
 
-/** Blurs a whole page behind a popup — on the web, where a full-page blur
- *  is very slow, the page is dimmed by the same amount instead. */
+/** Blurs a whole page behind a popup — in v3, and on the web, where a
+ *  full-page blur is very slow, the page is dimmed instead. */
 fun Modifier.pageBlur(radius: Dp): Modifier =
     if (radius <= 0.dp) this
     else if (LiteGlass.LIVE) this.blur(radius)
@@ -753,7 +759,7 @@ fun glassRimBrush(tint: Color, rimIntensity: Float, vibrantSecondary: Boolean, e
 fun Modifier.textPostFill(color: Color, shape: Shape): Modifier = composed {
     // (A very dark color is lifted first: mixed into black as it is, it was
     // black, and the post looked like it had no bubble at all.)
-    if (com.mediaviewer.util.UiToggles.v3Ui) return@composed this.v3Panel(color, shape)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return@composed this.clip(shape).v3PostFill(color)
     val tint = remember(color) { liftedForFill(color) }
     this.clip(shape)
         .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(com.mediaviewer.ui.theme.OledBlack, tint, 0.34f), androidx.compose.ui.graphics.lerp(com.mediaviewer.ui.theme.OledBlack, tint, 0.22f))))
@@ -1282,6 +1288,7 @@ fun ScrollToTopGlassBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
  *  own glass: full enough and bright enough to stand apart from white
  *  (toggled-on Like / Repost / Bookmark / Download, the More menu…). */
 fun vividAccent(c: Color): Color {
+    if (com.mediaviewer.util.UiToggles.v3Ui) return v3Fill(c)
     val hsv = FloatArray(3)
     com.mediaviewer.ui.compat.PlatformColor.colorToHSV(c.toArgb(), hsv)
     // Near-grey colors keep their hue-less look but still get brighter.
@@ -1347,7 +1354,7 @@ fun BubbleActionStack(
                         runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.VIRTUAL_KEY) }
                         progress[i].animateTo(
                             1f,
-                            androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f)
+                            com.mediaviewer.ui.theme.spring(dampingRatio = 0.62f, stiffness = 520f)
                         )
                     }
                 }
@@ -1361,7 +1368,7 @@ fun BubbleActionStack(
                         runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) }
                         progress[k].animateTo(
                             0f,
-                            androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                            com.mediaviewer.ui.theme.tween(150, easing = androidx.compose.animation.core.FastOutLinearInEasing)
                         )
                     }
                 }

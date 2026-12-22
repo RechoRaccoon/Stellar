@@ -362,7 +362,7 @@ private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Colo
         items(c.spaces, key = { it.did }) { s ->
             val selected = s.did == c.selectedSpace
             val lifted = dragging == s.did
-            val lift by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1.08f else 1f, label = "spaceLift")
+            val lift by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1.08f else 1f, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "spaceLift")
             Box(
                 contentAlignment = Alignment.CenterStart,
                 modifier = Modifier.fillMaxWidth()
@@ -415,7 +415,7 @@ private fun SpaceIcon(s: ColibriSpace, size: androidx.compose.ui.unit.Dp, tint: 
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier.size(size).clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(lerp(tint, Color.White, 0.2f), lerp(tint, Color.Black, 0.4f))))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(shade(tint, Color.White, 0.2f), shade(tint, Color.Black, 0.4f))))
             .then(if (selected) Modifier.border(1.5.dp, Color.White.copy(0.7f), shape) else Modifier),
         contentAlignment = Alignment.Center
     ) {
@@ -513,7 +513,7 @@ private fun ChannelPane(
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     // The long-pressed message and where it is (its menu pops from there).
     var picker by remember { mutableStateOf<Pair<ColibriMessage, androidx.compose.ui.geometry.Rect>?>(null) }
-    val listBlur by androidx.compose.animation.core.animateDpAsState(if (picker != null) 8.dp else 0.dp, label = "communitiesBlur")
+    val listBlur by androidx.compose.animation.core.animateDpAsState(if (picker != null) 8.dp else 0.dp, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "communitiesBlur")
     fun startReply(m: ColibriMessage) { tap(); c.editing = null; c.replyTo = m }
     fun startEdit(m: ColibriMessage) { tap(); c.replyTo = null; c.editing = m }
     val context = com.mediaviewer.ui.compat.LocalContext.current
@@ -669,7 +669,7 @@ private fun MessageRow(
             .pointerInput(m.rkey, canEdit) {
                 var raw = 0f
                 fun settle() = scope.launch {
-                    dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f))
+                    dragX.animateTo(0f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.6f, stiffness = 500f))
                 }
                 detectHorizontalDragGestures(
                     onDragStart = { raw = 0f },
@@ -702,7 +702,7 @@ private fun MessageRow(
         if (progress > 0f) Box(
             Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(30.dp)
                 .graphicsLayer { alpha = progress; scaleX = 0.5f + 0.5f * progress; scaleY = 0.5f + 0.5f * progress }
-                .clip(CircleShape).background(nameTint.copy(alpha = if (armed > 0) 0.65f else 0.3f)),
+                .clip(CircleShape).background(wash(nameTint, if (armed > 0) 0.65f else 0.3f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(if (armed == 2) Icons.Default.Edit else Icons.AutoMirrored.Filled.Reply, contentDescription = null,
@@ -728,7 +728,7 @@ private fun MessageRow(
                 val style = com.mediaviewer.util.ProfileStyles.of(m.author.did)
                 val shape = profileIconShape(m.author.did)
                 Box(
-                    Modifier.size(38.dp).clip(shape).background(lerp(nameTint, Color.Black, 0.3f))
+                    Modifier.size(38.dp).clip(shape).background(shade(nameTint, Color.Black, 0.3f))
                         .clickable { onOpenProfile(m.author.did) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -750,7 +750,7 @@ private fun MessageRow(
         Column(Modifier.weight(1f)) {
             m.replyTo?.let { r ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 2.dp)) {
-                    Box(Modifier.width(2.dp).height(14.dp).clip(RoundedCornerShape(1.dp)).background(nameTint.copy(alpha = 0.7f)))
+                    Box(Modifier.width(2.dp).height(14.dp).clip(RoundedCornerShape(1.dp)).background(wash(nameTint, 0.7f)))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         r.author.displayName.ifBlank { r.author.handle } + "  " + com.mediaviewer.util.EmojiCloud.readableText(r.text, null),
@@ -759,7 +759,7 @@ private fun MessageRow(
                 }
             }
             if (head) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = lerp(nameTint, Color.White, 0.45f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                Text(name, color = shadeText(nameTint, 0.45f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                         .clickable { onOpenProfile(m.author.did) })
                 Spacer(Modifier.width(8.dp))
@@ -835,7 +835,7 @@ private fun MessageRow(
                 m.reactions.take(8).forEach { r ->
                     val shape = RoundedCornerShape(12.dp)
                     Row(
-                        Modifier.clip(shape).background(if (r.mine) nameTint.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
+                        Modifier.clip(shape).background(if (r.mine) wash(nameTint, 0.35f) else Color.White.copy(alpha = 0.08f))
                             .clickable(enabled = !m.pending) { c.toggleReaction(m, r.emoji, r.emojiUri) }
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1125,7 +1125,7 @@ private fun LinkEmbedCard(
                         post.joinToString("\n\n"), color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, lineHeight = 20.sp,
                         maxLines = 12, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
                     ) else if (e.title != null) Text(
-                        e.title, color = lerp(accent, Color.White, 0.55f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        e.title, color = shadeText(accent, 0.55f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     if (post == null && e.description != null) Text(

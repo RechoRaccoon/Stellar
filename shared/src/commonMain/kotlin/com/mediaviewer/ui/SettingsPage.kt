@@ -175,7 +175,7 @@ private fun CollapsibleSection(
 ) {
     val collapsed = title in com.mediaviewer.util.UiToggles.collapsedSettingsSections
     val tap = rememberHapticTap()
-    val arrowTurn by androidx.compose.animation.core.animateFloatAsState(if (collapsed) -90f else 0f, label = "settingsSectionArrow")
+    val arrowTurn by androidx.compose.animation.core.animateFloatAsState(if (collapsed) -90f else 0f, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "settingsSectionArrow")
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -211,8 +211,8 @@ private fun CollapsibleSection(
         }
         if (ready) AnimatedVisibility(
             visible = !collapsed,
-            enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-            exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+            enter = androidx.compose.animation.expandVertically(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()),
+            exit = androidx.compose.animation.shrinkVertically(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion())
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp),
@@ -501,7 +501,10 @@ private fun CompactSwitch(checked: Boolean, enabled: Boolean, onCheckedChange: (
             modifier = Modifier.scale(0.7f).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White, checkedTrackColor = LocalSettingsAccent.current,
-                uncheckedThumbColor = DimGray, uncheckedTrackColor = Color.White.copy(0.1f)
+                uncheckedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else DimGray,
+                uncheckedTrackColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White.copy(0.1f),
+                // (Lighter than what it's on, it'd be a second shade of it.)
+                uncheckedBorderColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else androidx.compose.material3.MaterialTheme.colorScheme.outline
             )
         )
     }
@@ -908,9 +911,29 @@ internal fun SettingsPageContent(
         // ── UI Customization ────────────────────────────────────────────
         CollapsibleSection("UI Customization", tint) {
 
-            // Stellar 3's look, or the whole v2 look with it off.
+            // Stellar 3's look, or the whole v2 look.
             val v3 = com.mediaviewer.util.UiToggles.v3Ui
-            ToggleBubble("v3 UI", v3, { com.mediaviewer.util.UiToggles.updateV3Ui(it) }, liquidGlass, tint, backdrop)
+            SettingsBubble(liquidGlass, tint, backdrop) {
+                var versionMenuExpanded by remember { mutableStateOf(false) }
+                BubbleRow {
+                    RowLabel("UI Version", Modifier.weight(1f))
+                    Box {
+                        Text(
+                            if (v3) "v3" else "v2",
+                            color = LocalSettingsAccent.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { versionMenuExpanded = true }
+                        )
+                        DropdownMenu(expanded = versionMenuExpanded, onDismissRequest = { versionMenuExpanded = false }) {
+                            listOf(true, false).forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(if (option) "v3" else "v2", fontWeight = if (option == v3) FontWeight.SemiBold else FontWeight.Normal) },
+                                    onClick = { versionMenuExpanded = false; com.mediaviewer.util.UiToggles.updateV3Ui(option) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             // Override App Colors: everywhere the app would wear your profile
             // color, it wears the color picked here instead. Your own profile
             // page keeps its real colors.
@@ -1176,7 +1199,7 @@ internal fun SettingsPageContent(
             // comments stay glass). v3's are always solid.
             if (!v3) ToggleBubble("Gradient Buttons", com.mediaviewer.util.UiToggles.devGradientButtons, { com.mediaviewer.util.UiToggles.updateDevGradientButtons(it) }, liquidGlass, tint, backdrop)
             ToggleBubble("Reduced Animations", reducedAnimations, onToggleReducedAnimations, liquidGlass, tint, backdrop)
-            ToggleBubble("Rounded Grid Tiles", squareGridRounded, onToggleSquareGridRounded, liquidGlass, tint, backdrop)
+            if (!v3) ToggleBubble("Rounded Grid Tiles", squareGridRounded, onToggleSquareGridRounded, liquidGlass, tint, backdrop)
         }
 
         // ── Integrations ────────────────────────────────────────────────
@@ -2279,7 +2302,7 @@ private fun ScrobbleSettingsDialog(
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
                 Text(
                     "Which apps do you want Stellar to scrobble?",
-                    color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = shadeText(tint, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp)
                 )
 
@@ -2631,12 +2654,12 @@ private fun RemoveLayoutRowButton(key: String, onRemove: () -> Unit) {
 @Composable
 internal fun LayoutSectionDivider(label: String, tint: Color, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))
+        HorizontalDivider(modifier = Modifier.weight(1f), color = wash(tint, 0.6f))
         Text(
-            label, color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.35f), fontSize = 13.sp, lineHeight = 13.sp,
+            label, color = shadeText(tint, 0.35f), fontSize = 13.sp, lineHeight = 13.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp)
         )
-        HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))
+        HorizontalDivider(modifier = Modifier.weight(1f), color = wash(tint, 0.6f))
     }
 }
 
@@ -2691,7 +2714,7 @@ internal fun LayoutPillButton(label: String, liquidGlass: Boolean, tint: Color, 
     when {
         com.mediaviewer.util.UiToggles.devGradientButtons -> Box(m.popupButtonFill(tint, shape), contentAlignment = Alignment.Center) { text() }
         liquidGlass -> LiquidGlassSurface(m, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { text() }
-        else -> Box(m.background(Color.White.copy(alpha = 0.04f)).border(1.dp, tint.copy(alpha = 0.6f), shape), contentAlignment = Alignment.Center) { text() }
+        else -> Box(m.background(Color.White.copy(alpha = 0.04f)).border(1.dp, wash(tint, 0.6f), shape), contentAlignment = Alignment.Center) { text() }
     }
 }
 
@@ -2877,7 +2900,7 @@ private fun HubListUrlDialog(
             if (liquidGlass) {
                 LiquidGlassSurface(m, shape = shape, tint = tint) { Content() }
             } else {
-                Box(m.clip(shape).background(OffBlack).border(1.dp, tint.copy(alpha = 0.5f), shape)) { Content() }
+                Box(m.clip(shape).background(OffBlack).border(1.dp, wash(tint, 0.5f), shape)) { Content() }
             }
         }
     }
@@ -2974,7 +2997,7 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
             if (liquidGlass) {
                 LiquidGlassSurface(m, shape = shape, tint = tint) { Content() }
             } else {
-                Box(m.clip(shape).background(OffBlack).border(1.dp, tint.copy(alpha = 0.5f), shape)) { Content() }
+                Box(m.clip(shape).background(OffBlack).border(1.dp, wash(tint, 0.5f), shape)) { Content() }
             }
         }
     }

@@ -3,7 +3,7 @@ package com.mediaviewer.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import com.mediaviewer.ui.theme.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -656,10 +656,10 @@ private fun LinkFormField(
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, tint.copy(alpha = 0.3f), shape).padding(horizontal = 12.dp, vertical = 8.dp),
+            .border(1.dp, wash(tint, 0.3f), shape).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label.uppercase(), color = tint.let { lerp(it, Color.White, 0.45f) }, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(label.uppercase(), color = tint.let { shadeText(it, 0.45f) }, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Spacer(Modifier.width(10.dp))
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
         val fieldStyle = TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 19.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }

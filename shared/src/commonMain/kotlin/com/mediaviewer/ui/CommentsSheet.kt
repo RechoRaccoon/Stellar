@@ -9,7 +9,7 @@ import com.mediaviewer.ui.compat.ActivityResultContracts
 import com.mediaviewer.ui.compat.LocalContext
 import com.mediaviewer.ui.compat.BackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -287,7 +287,7 @@ fun CommentsSheet(
             scope.launch {
                 androidx.compose.animation.core.animate(
                     dragOffset, 0f,
-                    animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+                    animationSpec = com.mediaviewer.ui.theme.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
                 ) { v, _ -> dragOffset = v }
             }
         }
@@ -1044,7 +1044,7 @@ private fun CommentRow(
         Row(
             modifier = Modifier.fillMaxWidth()
                 .padding(start = if (indented) 20.dp else 0.dp)
-                .then(if (highlighted) Modifier.clip(RoundedCornerShape(12.dp)).background(dominantColor.copy(alpha = 0.22f)) else Modifier)
+                .then(if (highlighted) Modifier.clip(RoundedCornerShape(12.dp)).background(wash(dominantColor, 0.22f)) else Modifier)
                 .then(
                     if (onLongPress != null) Modifier.combinedClickable(
                         onClick = { if (comment.replies.isNotEmpty()) { tap(); onOpenThread(comment) } },

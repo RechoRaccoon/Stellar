@@ -5,13 +5,16 @@ Shared UI lives in `shared/src/commonMain/kotlin/com/mediaviewer/ui/`.
 
 ## Design language (read before writing ANY new UI — the owner checks every one of these)
 
-Stellar has two looks, switched by Settings → UI Customization → **v3 UI**
-(`UiToggles.v3Ui`, on by default):
+Stellar has two looks, picked in Settings → UI Customization → **UI
+Version** (`UiToggles.v3Ui`, on by default):
 
 - **v3** is the look all new UI is designed for. The rules below are v3's.
 - **v2** is the old glass look. It must keep working exactly as it did:
   never delete or restyle v2 UI, put v3's version beside it
   (`if (UiToggles.v3Ui) … else …`). Its own rules are at the end.
+- **Nothing v3 doesn't show may run in v3**: no glass being recorded, no
+  row, feed or poll loaded for a v2 page. Gate the loading, not only the
+  drawing, and start it again in `MainViewModel.onUiVersionChanged`.
 
 Before writing new UI, find the nearest existing v3 equivalent and copy it.
 
@@ -20,14 +23,16 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 1. **Pages are black.** Plain OLED black (`Color.Black`, `dimSpaceColor`,
    `SpaceSky`), no tint, stars or gradient. (The login page, the loading
    animation and a profile's QR code keep their stars.)
-2. **What sits on them is the solid profile color.** Buttons, bars, cards
-   and rows use `v3Fill(tint)`: no gradient, blur, see-through tint or rim.
-   The choice that isn't picked (a tab, a filter chip) is the same color
-   darker (`v3Quiet`; a tint faded to 55% or less gives it). An icon that's
-   on (liked, saved) is in the color on a white cell (`v3LitCell` +
-   `v3LitIcon`). Build them from `LiquidGlassSurface`, `glassPanel`,
-   `popupButtonFill` or `v3Panel`, which already do this. Yours on your own
-   pages; a profile's or post's on theirs. Text and icons on it are white.
+2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
+   darker or see-through version of it, and no gradient, blur or rim.
+   Buttons, bars, cards and rows are filled with it; text and icons on them
+   are white. What isn't picked or is off (a tab, a chip, a switch) is black
+   with a 1dp outline in the color. An icon that's on (liked, saved) is in
+   the color on a white cell (`v3LitCell` + `v3LitIcon`). Build from
+   `LiquidGlassSurface`, `glassPanel`, `popupButtonFill` or `v3Panel`, which
+   already do this; code shared with v2 mixes colors only through `shade`,
+   `shadeText`, `wash` and `solidOr`. Your color on your own pages; a
+   profile's or post's author's on theirs.
 3. **One corner.** Everything rounded has the Launchpad buttons' corner:
    12dp, a third of the height on anything smaller. `RoundedCornerShape`
    and `CircleShape` from `ui.theme` give it whatever size they're asked
@@ -36,29 +41,52 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 4. **Compact, edge to edge.** Bars fill the width and touch the edge or the
    bar next to them, with square corners. They don't float with a gap
    around them. Neighbouring cells are 1dp apart.
-   A page's button bar is solid, 44dp tall, right on top of the dock.
-5. **The dock** (`BottomDock`) is at the bottom of every page: Home,
-   Explore, Create, Inbox, Profile. Icons are white; the open tab's, or one
+5. **Posts touch** each other and the screen's edges in every feed and grid,
+   and so do the images of one post: no gap, corner or outline (`postGap`).
+   Text posts have a black hairline between them (`v3PostFill`).
+6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
+   in the profile color: Home, Explore, Create, Inbox, Profile (your own
+   icon, moving if yours does). Icons are white; the open tab's, or one
    being pressed, is the profile color. Pages are laid out above it
-   (`aboveDock`, and `navBarSpace` is 0 there), never under it. Don't repeat
-   its buttons on a page.
-6. **Popups are black** with a 1dp outline in the color and solid buttons.
+   (`aboveDock`, and `navBarSpace` is 0 there), never under it.
+   **No page has a second bar** on top of it; only picking posts brings one
+   up, until it's done. Don't repeat the dock's buttons on a page.
+7. **Home and Explore are blank for now.** Home is the homescreen, not the
+   Hub. Explore is the Explore Page (`Dock.explorePage`), a page of its own,
+   not Explore Mode. Put nothing on either unless the owner asks.
+8. **Popups are black** with a 1dp outline in the color and solid buttons.
+   The page behind is dimmed, not blurred.
+9. **Menus come in from the right** (`ProfileMenu`): as tall as the screen,
+   black, a line in the color at their edge, icon + name rows. A tap beside
+   them, a swipe to the right or Back closes them.
+10. **One way of moving** (`ui/theme/Motion.kt`): fast, and easing into
+    place. Import `tween` and `spring` from `ui.theme`, never Compose's own,
+    and pass `motion()` where Compose has a default (`fadeIn(motion())`).
+    - `Motion.QUICK` (110ms): something small changes where it is, like a
+      press, a fade or an icon.
+    - `Motion.STANDARD` (180ms): something moves or opens, like a popup, a
+      menu, a tab or a row.
+    - `Motion.LARGE` (240ms): something the size of the screen.
+    - One curve, `Motion.EASE`, and one spring, for what pops or follows a
+      finger. Nothing waits longer than 40ms to start.
+    - Things leave the way they came. Loops, progress and the big scenes
+      (loading, shatter, message effects) keep their own time.
 
 ### Both looks
 
-7. **No unnecessary words.** No descriptions, subtitles, hints or helper
+11. **No unnecessary words.** No descriptions, subtitles, hints or helper
    lines under things that explain themselves (a toggle's name says what it
    does; a "Remove?" prompt needs no body text). When unsure, leave it out.
-8. **Edges line up.** New UI starts and ends exactly where the UI around it
+12. **Edges line up.** New UI starts and ends exactly where the UI around it
    does. Use the page's own edge, never a new number:
    - Profiles: `PROFILE_EDGE` (tabs, sub-filters, bio, Home rows).
    - Hub: 16dp (the search bar's edges); its pages too (Customize Hub).
    - Grids / Saved Posts / Explore: the filter chips' and tiles' edge.
    - Something centered in a wider slot (an avatar in a name column):
      offset the row so the *visible* thing lines up, not its slot.
-9. **Spacing is consistent.** Gaps between stacked rows match the gaps
+13. **Spacing is consistent.** Gaps between stacked rows match the gaps
    already used on that page.
-10. **Reuse the app's pieces**: `ProfileBackBubble` (Back, top left, title
+14. **Reuse the app's pieces**: `ProfileBackBubble` (Back, top left, title
     level with it), `ProfileSubFilterRow`/`FacetPill` (sub-filters and
     their Customize/Done style toggles), `LayoutRowsList` (draggable lists),
     `ConnectedChoice` (joined option buttons), `LayoutSectionDivider`
@@ -66,7 +94,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
     (two-tap deletes that say "Really?", never red, reverting on a tap
     elsewhere), `FeedRowTitle` / `HubRowHeader` (row names, which follow the
     Hub / Home header settings).
-11. **Text posts look the same everywhere**: the opened card's own layout
+15. **Text posts look the same everywhere**: the opened card's own layout
     (width, line breaks, letter size), scaled as a whole — never re-wrapped.
 
 ### v2 only
@@ -81,7 +109,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 - Use `LocalPopup` / `PopupSheetSurface` / `ConfirmPopup`, or
   `Modifier.popupPanel` and `popupButtonFill`: they draw the right look for
   v3 and v2. Never a bare Box or a transparent panel.
-- The page behind is blurred; a popup never dims the whole screen itself.
+- The page behind is blurred (v3: dimmed) by the page; a popup never dims
+  the whole screen itself.
 - Use `ConfirmPopup` (ui/ConfirmPopup.kt) for any "are you sure?" and pass it a
   real `backdrop` (the page's `GlassBackdrop`), never `backdrop = null`.
 - Don't wrap new popups in `androidx.compose.ui.window.Dialog`: a Dialog is a

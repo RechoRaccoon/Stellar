@@ -2,7 +2,7 @@ package com.mediaviewer.ui
 
 import com.mediaviewer.ui.compat.mousePager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -88,7 +88,7 @@ fun CommentMediaBlock(media: List<CommentMedia>, tint: Color, onOpen: (Int) -> U
     if (media.isEmpty()) return
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(12.dp)
-    val rim = lerp(tint, Color.White, 0.35f).copy(alpha = 0.45f)
+    val rim = shade(tint, Color.White, 0.35f, 0.45f)
     val context = LocalContext.current
     // Full pictures fetched before they're tapped, so they open at once.
     // (Videos aren't: the player pool's preload belongs to the feed.)
@@ -154,7 +154,7 @@ private val ROW_HEIGHT = 130.dp
 private fun PlayBadge(tint: Color, modifier: Modifier = Modifier) {
     Box(
         modifier.size(44.dp).clip(CircleShape)
-            .background(lerp(tint, Color.Black, 0.35f).copy(alpha = 0.7f))
+            .background(shade(tint, Color.Black, 0.35f, 0.7f))
             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
         contentAlignment = Alignment.Center
     ) {

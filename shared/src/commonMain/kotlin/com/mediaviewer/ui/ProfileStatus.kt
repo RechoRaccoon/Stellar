@@ -136,12 +136,12 @@ fun ProfileStatusBubble(
     // (Square corners with Squared-Off Corners on.)
     val square = com.mediaviewer.util.UiToggles.squareCorners
     val shape = remember(density, square) { with(density) { StatusBubbleShape(if (square) 0f else 12.dp.toPx(), TAIL.toPx()) } }
-    val fill = lerp(tint, Color.Black, 0.35f).copy(alpha = 0.92f)
+    val fill = shade(tint, Color.Black, 0.35f, 0.92f)
     Box(
         modifier
             .clip(shape)
             .background(fill, shape)
-            .border(1.dp, lerp(tint, Color.White, 0.35f).copy(alpha = 0.8f), shape)
+            .border(1.dp, shade(tint, Color.White, 0.35f, 0.8f), shape)
             .then(if (isOwn) Modifier.clickable { tap(); onClick() } else Modifier)
             .padding(start = TAIL, bottom = TAIL)
     ) {
@@ -329,7 +329,7 @@ fun ProfileStatusEditor(
     LaunchedEffect(did) { com.mediaviewer.util.StatusHistory.load(did) }
     val amountValue = amount.toLongOrNull()?.coerceAtLeast(0) ?: 0L
     val minutes = amountValue * unit.minutes
-    val accent = lerp(tint, Color.White, 0.35f)
+    val accent = shade(tint, Color.White, 0.35f)
     com.mediaviewer.ui.compat.BackHandler(onBack = onDismiss)
     Box(
         Modifier.fillMaxSize()
@@ -411,7 +411,7 @@ fun ProfileStatusEditor(
                                 val selected = u == unit
                                 Box(
                                     Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(16.dp))
-                                        .background(if (selected) accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f))
+                                        .background(if (selected) wash(accent, 0.45f) else Color.White.copy(alpha = 0.08f))
                                         .clickable {
                                             tap(); unit = u; amount = savedAmount(u)
                                             com.mediaviewer.util.UiToggles.saveStatusDuration(u.name, null)
@@ -542,7 +542,7 @@ fun ProfileStatusEditor(
  *  color; with Liquid Glass on, a glass-like rim around them. */
 private fun Modifier.opaqueFill(shape: Shape, tint: Color, liquidGlass: Boolean): Modifier =
     this.clip(shape).background(lerp(Color(0xFF16161B), tint, 0.3f), shape)
-        .then(if (liquidGlass) Modifier.border(1.dp, lerp(tint, Color.White, 0.35f).copy(alpha = 0.7f), shape) else Modifier)
+        .then(if (liquidGlass) Modifier.border(1.dp, shade(tint, Color.White, 0.35f, 0.7f), shape) else Modifier)
 
 /** A new status lasting [minutes] (0 = until it's changed). */
 fun newProfileStatus(text: String, minutes: Long, emoji: List<com.mediaviewer.util.StatusEmoji> = emptyList()): ProfileStatus {

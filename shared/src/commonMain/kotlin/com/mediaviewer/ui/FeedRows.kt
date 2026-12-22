@@ -77,7 +77,7 @@ data class RowHeaderStyle(val align: Int = 1, val divider: Boolean = true, val l
 @Composable
 fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() -> Unit)? = null, edge: Dp = 16.dp, headerTop: Dp? = null, onSeeAll: (() -> Unit)? = null) {
     val tap = rememberHapticTap()
-    val lineColor = tint.copy(alpha = 0.6f)
+    val lineColor = wash(tint, 0.6f)
     @Composable
     fun Line(m: Modifier) = HorizontalDivider(modifier = m, color = lineColor)
     if (style.divider) {
@@ -85,14 +85,14 @@ fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() 
         Row(Modifier.fillMaxWidth().padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically) {
             if (style.align != 0) Line(Modifier.weight(1f))
             Text(
-                label, color = lerp(tint, Color.White, 0.35f), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
+                label, color = shadeText(tint, 0.35f), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = if (style.align == 0) 0.dp else 10.dp, end = if (style.align == 2 && onEdit == null) 0.dp else 10.dp).widthIn(max = 220.dp)
             )
             if (onEdit != null) Box(
                 Modifier.padding(end = 8.dp).size(24.dp).clip(CircleShape).clickable { tap(); onEdit() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = lerp(tint, Color.White, 0.35f), modifier = Modifier.size(13.dp)) }
+            ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = shadeText(tint, 0.35f), modifier = Modifier.size(13.dp)) }
             if (style.align != 2) Line(Modifier.weight(1f))
             if (onSeeAll != null) SeeAllButton(tint, onSeeAll)
         }
@@ -116,7 +116,7 @@ fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() 
             if (onEdit != null) Box(
                 Modifier.padding(start = 4.dp).size(32.dp).clip(CircleShape).clickable { tap(); onEdit() },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = lerp(tint, Color.White, 0.35f), modifier = Modifier.size(16.dp)) }
+            ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = shadeText(tint, 0.35f), modifier = Modifier.size(16.dp)) }
             if (style.align != 2) Line(Modifier.weight(1f).padding(start = 12.dp))
             if (onSeeAll != null) SeeAllButton(tint, onSeeAll)
         }
@@ -129,7 +129,7 @@ fun FeedRowTitle(label: String, tint: Color, style: RowHeaderStyle, onEdit: (() 
 private fun SeeAllButton(tint: Color, onSeeAll: () -> Unit) {
     val tap = rememberHapticTap()
     Text(
-        "See all", color = lerp(tint, Color.White, 0.35f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        "See all", color = shadeText(tint, 0.35f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { tap(); onSeeAll() }.padding(horizontal = 10.dp, vertical = 6.dp)
     )
 }
@@ -144,7 +144,7 @@ private fun styleHeight(style: String): Dp = when (style) {
 }
 
 /** The gap between tiles, as on the profile's own layout of that kind. */
-private fun styleSpacing(style: String): Dp = when (style) {
+private fun styleSpacing(style: String): Dp = if (com.mediaviewer.util.UiToggles.v3Ui) 0.dp else when (style) {
     "square" -> if (LocalOverlays.roundedGridTiles) 4.dp else 0.dp
     "tiktok" -> 4.dp
     "youtube" -> 12.dp
@@ -291,8 +291,8 @@ private fun BuiltFeedPosts(
     val loading = state == null || (state.loading && state.posts.isEmpty())
     val posts = state?.posts.orEmpty()
     if (loading) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = listEdge), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(4) { ShimmerBox(RoundedCornerShape(14.dp), Modifier.size(width = 110.dp, height = if (feed.style == "avatars") 60.dp else styleHeight(feed.style))) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = postGap(listEdge)), horizontalArrangement = Arrangement.spacedBy(postGap(10.dp))) {
+            repeat(4) { ShimmerBox(RoundedCornerShape(postGap(14.dp)), Modifier.size(width = 110.dp, height = if (feed.style == "avatars") 60.dp else styleHeight(feed.style))) }
         }
         return
     }
@@ -344,7 +344,7 @@ private fun BuiltFeedPosts(
     LazyHorizontalGrid(
         rows = GridCells.Fixed(rows), state = gridState,
         modifier = Modifier.fillMaxWidth().height(tileH * rows + spacing * (rows - 1)).mouseSideways(gridState),
-        contentPadding = PaddingValues(horizontal = listEdge),
+        contentPadding = PaddingValues(horizontal = postGap(listEdge)),
         horizontalArrangement = Arrangement.spacedBy(spacing), verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
         items(posts.size, key = { i -> posts[i].postUri.ifBlank { posts[i].id } + "#" + i }) { i ->

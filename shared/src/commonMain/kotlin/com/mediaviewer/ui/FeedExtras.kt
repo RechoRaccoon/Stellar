@@ -45,7 +45,7 @@ fun AudioVisualizerBars(
         onDispose { AudioVisualizerEngine.release() }
     }
     // Lighter than the post color so the bars read over dark media too.
-    val barColor = remember(color) { lerp(color, Color.White, 0.35f) }
+    val barColor = remember(color) { shade(color, Color.White, 0.35f) }
     // The Timeline's bars span the screen minus 20dp on each side.
     val timelineWidthDp = com.mediaviewer.ui.compat.rememberScreenSizeDp().width - 40
     Canvas(modifier) {

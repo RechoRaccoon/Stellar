@@ -107,7 +107,7 @@ internal fun CommunityGifPanel(
             Modifier.fillMaxSize().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+            Icon(Icons.Default.Search, contentDescription = null, tint = shadeText(tint, 0.5f), modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val family = androidx.compose.material3.LocalTextStyle.current.fontFamily

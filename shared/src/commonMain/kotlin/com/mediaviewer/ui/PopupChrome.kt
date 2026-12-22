@@ -3,7 +3,7 @@ package com.mediaviewer.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -138,7 +138,7 @@ fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
     val panel = PopupStyle.panel(tint)
     return this.clip(shape)
         .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))
-        .border(1.2.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f), tint.copy(alpha = 0.6f))), shape)
+        .border(1.2.dp, Brush.linearGradient(listOf(wash(tint, 0.9f), Color.White.copy(alpha = 0.25f), wash(tint, 0.6f))), shape)
 }
 
 /** A button on a filled popup: a brighter fill of the popup's color, a
@@ -147,8 +147,8 @@ fun Modifier.popupButtonFill(tint: Color, shape: Shape, strong: Boolean = false)
     if (com.mediaviewer.util.UiToggles.v3Ui) return this.v3Panel(tint, shape)
     val base = lerp(PopupStyle.panel(tint), tint, if (strong) 0.55f else 0.32f)
     return this.clip(shape)
-        .background(Brush.verticalGradient(listOf(lerp(base, Color.White, 0.08f), base)))
-        .border(1.dp, lerp(tint, Color.White, 0.35f).copy(alpha = if (strong) 0.85f else 0.5f), shape)
+        .background(Brush.verticalGradient(listOf(shade(base, Color.White, 0.08f), base)))
+        .border(1.dp, shade(tint, Color.White, 0.35f, if (strong) 0.85f else 0.5f), shape)
 }
 
 /** A popup sheet's surface: glass over the Timeline, the filled panel
@@ -383,7 +383,7 @@ fun PopupMessageBox(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(lerp(tint, Color.White, 0.12f).copy(alpha = 0.95f))
+                    .background(shade(tint, Color.White, 0.12f, 0.95f))
                     .clickable { tap(); toggleEmojiPanel() },
                 contentAlignment = Alignment.Center
             ) {
@@ -525,7 +525,7 @@ fun PopupMessageBox(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(lerp(tint, Color.White, 0.12f).copy(alpha = if (canSend) 0.95f else 0.3f))
+                .background(shade(tint, Color.White, 0.12f, if (canSend) 0.95f else 0.3f))
                 .clickable(enabled = canSend && !sending) { tap(); onSend() },
             contentAlignment = Alignment.Center
         ) {
@@ -541,4 +541,4 @@ fun PopupMessageBox(
 fun Modifier.popupFieldWell(tint: Color, shape: Shape = RoundedCornerShape(22.dp)): Modifier =
     this.clip(shape)
         .background(Color.Black.copy(alpha = 0.28f))
-        .border(1.dp, lerp(tint, Color.White, 0.25f).copy(alpha = 0.7f), shape)
+        .border(1.dp, shade(tint, Color.White, 0.25f, 0.7f), shape)

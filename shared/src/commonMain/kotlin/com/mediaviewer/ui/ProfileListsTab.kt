@@ -6,7 +6,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -133,7 +133,7 @@ internal fun LazyListScope.profileListsRows(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        kind.label.uppercase(), color = lerp(tint, Color.White, 0.6f),
+                        kind.label.uppercase(), color = shadeText(tint, 0.6f),
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
                     )
                     Spacer(Modifier.size(8.dp))
@@ -186,7 +186,7 @@ internal fun ProfileListRow(
         val coverShape = RoundedCornerShape(11.dp)
         Box(
             Modifier.size(44.dp).clip(coverShape)
-                .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.15f), lerp(tint, Color.Black, 0.45f)))),
+                .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
             contentAlignment = Alignment.Center
         ) {
             if (!entry.avatarUrl.isNullOrBlank()) AsyncImage(
@@ -209,12 +209,12 @@ internal fun ProfileListRow(
         val fill = when {
             done -> Color.White.copy(alpha = 0.08f)
             danger -> Color(0xFFB3261E).copy(alpha = 0.55f)
-            else -> lerp(tint, Color.Black, 0.3f).copy(alpha = 0.8f)
+            else -> shade(tint, Color.Black, 0.3f, 0.8f)
         }
         val rim = when {
             done -> Color.White.copy(alpha = 0.18f)
             danger -> Color(0xFFFF8A80).copy(alpha = 0.8f)
-            else -> lerp(tint, Color.White, 0.35f).copy(alpha = 0.85f)
+            else -> shade(tint, Color.White, 0.35f, 0.85f)
         }
         Box(
             Modifier.clip(pill).background(fill).border(1.dp, rim, pill)
@@ -285,7 +285,7 @@ fun ListMembersDialog(
                 if (state.members.isNotEmpty()) {
                     Text(
                         "${state.members.size} account${if (state.members.size == 1) "" else "s"}",
-                        color = lerp(tint, Color.White, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        color = shadeText(tint, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp)
                     )
                 }
@@ -509,7 +509,7 @@ internal fun LazyListScope.profileFolderRows(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("FOLDERS", color = lerp(tint, Color.White, 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            Text("FOLDERS", color = shadeText(tint, 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
             Spacer(Modifier.size(8.dp))
             Box(Modifier.weight(1f).height(0.5.dp).background(Color.White.copy(alpha = 0.10f)))
             Spacer(Modifier.size(8.dp))
@@ -530,7 +530,7 @@ internal fun LazyListScope.profileFolderRows(
             val coverShape = RoundedCornerShape(11.dp)
             Box(
                 Modifier.size(44.dp).clip(coverShape)
-                    .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.15f), lerp(tint, Color.Black, 0.45f)))),
+                    .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
                 contentAlignment = Alignment.Center
             ) {
                 if (folder.cover != null) AsyncImage(

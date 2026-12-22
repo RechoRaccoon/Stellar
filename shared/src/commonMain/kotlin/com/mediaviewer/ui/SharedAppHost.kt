@@ -151,7 +151,7 @@ private fun AppMessageToast(modifier: Modifier = Modifier) {
     }
     AnimatedVisibility(
         visible = visible && message != null,
-        enter = fadeIn(), exit = fadeOut(),
+        enter = fadeIn(com.mediaviewer.ui.theme.motion()), exit = fadeOut(com.mediaviewer.ui.theme.motion()),
         modifier = modifier.windowInsetsPadding(WindowInsets.navBarSpace).padding(bottom = 48.dp, start = 24.dp, end = 24.dp)
     ) {
         Text(

@@ -97,7 +97,7 @@ object UiToggles {
      *  at in Timeline mode is tagged (like Tag Media When Liked). */
     var tagWhenViewed by mutableStateOf(false)
         private set
-    /** Settings → UI Customization → v3 UI: Stellar 3's look (black pages,
+    /** Settings → UI Customization → UI Version: Stellar 3's look (black pages,
      *  solid profile-color controls, one corner everywhere, the dock at the
      *  bottom). On by default; off is the whole v2 look, which stays in the
      *  code untouched behind this. */

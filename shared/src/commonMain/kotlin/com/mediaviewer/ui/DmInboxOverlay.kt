@@ -304,9 +304,9 @@ fun DmInboxOverlay(
                         }
                     }
                     if (liquidGlass) {
-                        LiquidGlassSurface(fabModifier, shape = fabShape, tint = if (com.mediaviewer.util.UiToggles.v3Ui) profileTint else androidx.compose.ui.graphics.lerp(profileTint, Color.White, 0.1f), backdrop = pickerBackdrop) { fabContent() }
+                        LiquidGlassSurface(fabModifier, shape = fabShape, tint = if (com.mediaviewer.util.UiToggles.v3Ui) profileTint else shade(profileTint, Color.White, 0.1f), backdrop = pickerBackdrop) { fabContent() }
                     } else {
-                        Box(fabModifier.clip(fabShape).background(androidx.compose.ui.graphics.lerp(profileTint, Color.Black, 0.3f))) { fabContent() }
+                        Box(fabModifier.clip(fabShape).background(shade(profileTint, Color.Black, 0.3f))) { fabContent() }
                     }
                 }
         }
@@ -436,9 +436,9 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                 if (liquidGlass) Modifier.glassPanel(true, shape = shape, tint = rowTint)
                 else Modifier.clip(shape).background(androidx.compose.ui.graphics.lerp(Color(0xFF16161B), rowTint, 0.18f))
             )
-            .then(if (unread > 0) Modifier.border(1.2.dp, rowTint.copy(alpha = 0.9f), shape) else Modifier)
+            .then(if (unread > 0) Modifier.border(1.2.dp, wash(rowTint, 0.9f), shape) else Modifier)
             // (The chat open beside the list.)
-            .then(if (selected) Modifier.background(rowTint.copy(alpha = 0.30f), shape).border(1.6.dp, androidx.compose.ui.graphics.lerp(rowTint, Color.White, 0.5f), shape) else Modifier)
+            .then(if (selected) Modifier.background(wash(rowTint, 0.30f), shape).border(1.6.dp, shade(rowTint, Color.White, 0.5f), shape) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -481,8 +481,8 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                         "(${if (unread > 99) "99+" else unread}) unread",
                         color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         modifier = Modifier.clip(RoundedCornerShape(9.dp))
-                            .background(androidx.compose.ui.graphics.lerp(rowTint, Color.Black, 0.15f).copy(alpha = 0.85f))
-                            .border(1.dp, androidx.compose.ui.graphics.lerp(rowTint, Color.White, 0.45f).copy(alpha = 0.8f), RoundedCornerShape(9.dp))
+                            .background(shade(rowTint, Color.Black, 0.15f, 0.85f))
+                            .border(1.dp, shade(rowTint, Color.White, 0.45f, 0.8f), RoundedCornerShape(9.dp))
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
@@ -673,7 +673,7 @@ private fun DmThreadView(
 
     // Long press: the emoji reaction picker, anchored to the pressed bubble.
     var picker by remember { mutableStateOf<Pair<BskyMessageView, androidx.compose.ui.geometry.Rect>?>(null) }
-    val listBlur by androidx.compose.animation.core.animateDpAsState(if (picker != null) 8.dp else 0.dp, label = "dmBlur")
+    val listBlur by androidx.compose.animation.core.animateDpAsState(if (picker != null) 8.dp else 0.dp, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "dmBlur")
     // Tapping a reply's quote scrolls to (and briefly lights up) the original.
     var highlightId by remember { mutableStateOf<String?>(null) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -934,9 +934,9 @@ private fun DmThreadView(
             // "Replying to …" — slides in above the field while a reply is set.
             androidx.compose.animation.AnimatedVisibility(
                 visible = replyTarget != null,
-                enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(stiffness = 700f)) +
-                    androidx.compose.animation.fadeIn(),
-                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
+                enter = androidx.compose.animation.expandVertically(com.mediaviewer.ui.theme.spring(stiffness = 700f)) +
+                    androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()),
+                exit = androidx.compose.animation.shrinkVertically(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion())
             ) {
                 // Holds the last target through the exit animation.
                 var shown by remember { mutableStateOf<BskyMessageView?>(null) }
@@ -1191,7 +1191,7 @@ private fun ReplyPreviewBar(
             Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(accent))
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("Replying to $name", color = accent.copy(alpha = 1f).let { androidx.compose.ui.graphics.lerp(it, Color.White, 0.45f) },
+                Text("Replying to $name", color = accent.copy(alpha = 1f).let { shadeText(it, 0.45f) },
                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (rawText != null) DmMessageText(rawText, rawFacets, Color.White.copy(0.75f), 12.sp, 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else Text(snippet, color = Color.White.copy(0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1237,7 +1237,7 @@ private fun DmBubble(
     var armed by remember { mutableStateOf(false) }
     val latestOnReply by rememberUpdatedState(onReply)
     val bubbleBounds = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
-    val flash by androidx.compose.animation.core.animateFloatAsState(if (highlighted) 1f else 0f, androidx.compose.animation.core.tween(350), label = "replyFlash")
+    val flash by androidx.compose.animation.core.animateFloatAsState(if (highlighted) 1f else 0f, com.mediaviewer.ui.theme.tween(350), label = "replyFlash")
 
     Box(
         modifier.fillMaxWidth().pointerInput(msg.id, isMine) {
@@ -1249,11 +1249,11 @@ private fun DmBubble(
                 onDragEnd = {
                     if (armed) latestOnReply()
                     armed = false
-                    scope.launch { dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                    scope.launch { dragX.animateTo(0f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.6f, stiffness = 500f)) }
                 },
                 onDragCancel = {
                     armed = false
-                    scope.launch { dragX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                    scope.launch { dragX.animateTo(0f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.6f, stiffness = 500f)) }
                 }
             ) { change, amount ->
                 raw = (raw + amount * dir).coerceAtLeast(0f)
@@ -1282,7 +1282,7 @@ private fun DmBubble(
                         scaleX = (0.5f + 0.5f * progress) * (if (isMine) -1f else 1f)
                         scaleY = 0.5f + 0.5f * progress
                     }
-                    .clip(CircleShape).background(tint.copy(alpha = if (armed) 0.65f else 0.3f)),
+                    .clip(CircleShape).background(wash(tint, if (armed) 0.65f else 0.3f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
@@ -1315,7 +1315,7 @@ private fun DmBubble(
                 .onGloballyPositioned { bubbleBounds[0] = it.boundsInRoot() }
                 .then(
                     if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape)
-                    else Modifier.clip(shape).background(tint.copy(alpha = if (isMine) 0.55f else 0.35f))
+                    else Modifier.clip(shape).background(wash(tint, if (isMine) 0.55f else 0.35f))
                 )
                 .then(if (flash > 0f) Modifier.background(Color.White.copy(alpha = 0.18f * flash)) else Modifier)
                 .combinedClickable(
@@ -1346,7 +1346,7 @@ private fun DmBubble(
                     Box(Modifier.width(3.dp).fillMaxHeight().background(replyTint))
                     Column(Modifier.padding(start = 8.dp, top = 5.dp, bottom = 5.dp)) {
                         Text(
-                            replyName ?: "Reply", color = androidx.compose.ui.graphics.lerp(replyTint, Color.White, 0.5f),
+                            replyName ?: "Reply", color = shadeText(replyTint, 0.5f),
                             fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
                         )
                         if (quoted.isDeleted) {
@@ -1483,19 +1483,19 @@ private fun DmBubble(
                 reactions.groupBy { it.value }.map { (emoji, list) -> Triple(emoji, list.size, list.any { it.sender?.did == myDid }) }
             }
             Row(
-                Modifier.padding(top = 3.dp, start = 4.dp, end = 4.dp).animateContentSize(),
+                Modifier.padding(top = 3.dp, start = 4.dp, end = 4.dp).animateContentSize(com.mediaviewer.ui.theme.motion()),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 for ((emoji, count, mine) in grouped) {
                     androidx.compose.runtime.key(emoji) {
                         val pop = remember { androidx.compose.animation.core.Animatable(0.6f) }
-                        LaunchedEffect(Unit) { pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 600f)) }
+                        LaunchedEffect(Unit) { pop.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.45f, stiffness = 600f)) }
                         val chipShape = RoundedCornerShape(12.dp)
                         Row(
                             Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
                                 .clip(chipShape)
-                                .background(if (mine) tint.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.35f))
-                                .border(1.dp, if (mine) androidx.compose.ui.graphics.lerp(tint, Color.White, 0.35f) else Color.White.copy(0.15f), chipShape)
+                                .background(if (mine) wash(tint, 0.45f) else Color.Black.copy(alpha = 0.35f))
+                                .border(1.dp, if (mine) shade(tint, Color.White, 0.35f) else Color.White.copy(0.15f), chipShape)
                                 .clickable {
                                     view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK)
                                     onToggleReaction(emoji)
@@ -1572,7 +1572,7 @@ internal fun ReactionPickerOverlay(
     var boxSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var cardSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val appear = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 480f)) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.62f, stiffness = 480f)) }
     Box(
         Modifier.fillMaxSize()
             .onGloballyPositioned { origin = it.positionInRoot(); boxSize = it.size }
@@ -1609,14 +1609,14 @@ internal fun ReactionPickerOverlay(
                 ) { }
         ) {
             val content: @Composable () -> Unit = {
-                Column(Modifier.animateContentSize().padding(horizontal = 8.dp, vertical = 8.dp)) {
+                Column(Modifier.animateContentSize(com.mediaviewer.ui.theme.motion()).padding(horizontal = 8.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         QUICK_REACTIONS.forEachIndexed { i, emoji ->
                             // A little staggered pop for each emoji.
                             val pop = remember { androidx.compose.animation.core.Animatable(0.4f) }
                             LaunchedEffect(Unit) {
                                 kotlinx.coroutines.delay(25L * i)
-                                pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 700f))
+                                pop.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.5f, stiffness = 700f))
                             }
                             ReactionEmojiCell(emoji, selected = emoji in myReactions, tint = tint, size = 38.dp, scale = pop.value) { onPick(emoji) }
                         }
@@ -1669,7 +1669,7 @@ internal fun ReactionPickerOverlay(
             } else {
                 Box(
                     Modifier.clip(shape).background(androidx.compose.ui.graphics.lerp(Color(0xFF141418), tint, 0.25f))
-                        .border(1.dp, tint.copy(alpha = 0.5f), shape)
+                        .border(1.dp, wash(tint, 0.5f), shape)
                 ) { content() }
             }
         }
@@ -1682,7 +1682,7 @@ private fun ReactionEmojiCell(emoji: String, selected: Boolean, tint: Color, siz
         Modifier.size(size)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .then(if (selected) Modifier.background(tint.copy(alpha = 0.5f)).border(1.dp, androidx.compose.ui.graphics.lerp(tint, Color.White, 0.4f), CircleShape) else Modifier)
+            .then(if (selected) Modifier.background(wash(tint, 0.5f)).border(1.dp, shade(tint, Color.White, 0.4f), CircleShape) else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

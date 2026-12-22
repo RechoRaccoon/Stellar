@@ -6,7 +6,7 @@ import com.mediaviewer.ui.theme.AvatarShape
 
 import com.mediaviewer.ui.compat.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import com.mediaviewer.ui.theme.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -252,7 +252,7 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
     // Their own profile color for the selection ring and check.
     val ringColor = if (isSelected && !convo.isGroup && convo.member.did.isNotBlank())
         lerp(rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl), Color.White, 0.3f)
-    else lerp(tint, Color.White, 0.35f)
+    else shade(tint, Color.White, 0.35f)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier

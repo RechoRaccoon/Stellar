@@ -123,7 +123,7 @@ fun HubProfilesDialog(
                     Box(Modifier.widthIn(min = 38.dp), contentAlignment = Alignment.CenterEnd) {
                         Text(
                             "${selected.size} selected",
-                            color = if (selected.isEmpty()) DimGray else lerp(tint, Color.White, 0.6f),
+                            color = if (selected.isEmpty()) DimGray else shadeText(tint, 0.6f),
                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
                         )
                     }
@@ -137,11 +137,11 @@ fun HubProfilesDialog(
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(44.dp)
                         .clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.28f))
-                        .border(1.dp, tint.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                        .border(1.dp, wash(tint, 0.55f), RoundedCornerShape(22.dp))
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.Search, contentDescription = null, tint = shadeText(tint, 0.5f), modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -173,8 +173,8 @@ fun HubProfilesDialog(
                         selected.forEach { a ->
                             val personTint = rememberAuthorProfileTint(a.did, a.avatarUrl)
                             Row(
-                                Modifier.clip(RoundedCornerShape(18.dp)).background(lerp(personTint, Color.Black, 0.35f).copy(alpha = 0.8f))
-                                    .border(1.dp, lerp(personTint, Color.White, 0.3f).copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+                                Modifier.clip(RoundedCornerShape(18.dp)).background(shade(personTint, Color.Black, 0.35f, 0.8f))
+                                    .border(1.dp, shade(personTint, Color.White, 0.3f, 0.8f), RoundedCornerShape(18.dp))
                                     .clickable { tap(); selected.removeAll { it.did == a.did } }
                                     .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -192,7 +192,7 @@ fun HubProfilesDialog(
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
                 if (query.isBlank()) {
                     Text(
-                        "Suggested", color = lerp(tint, Color.White, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        "Suggested", color = shadeText(tint, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
                     )
                 }
@@ -221,7 +221,7 @@ fun HubProfilesDialog(
                                     val isSelected = selected.any { it.did == a.did }
                                     Row(
                                         Modifier.fillMaxWidth()
-                                            .then(if (isSelected) Modifier.background(tint.copy(alpha = 0.16f)) else Modifier)
+                                            .then(if (isSelected) Modifier.background(wash(tint, 0.16f)) else Modifier)
                                             .padding(horizontal = 16.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -235,8 +235,8 @@ fun HubProfilesDialog(
                                         val pill = RoundedCornerShape(14.dp)
                                         Box(
                                             Modifier.clip(pill)
-                                                .background(if (isSelected) lerp(tint, Color.White, 0.1f) else lerp(tint, Color.Black, 0.35f).copy(alpha = 0.75f))
-                                                .border(1.dp, lerp(tint, Color.White, if (isSelected) 0.6f else 0.3f).copy(alpha = 0.85f), pill)
+                                                .background(if (isSelected) shade(tint, Color.White, 0.1f) else shade(tint, Color.Black, 0.35f, 0.75f))
+                                                .border(1.dp, shade(tint, Color.White, if (isSelected) 0.6f else 0.3f, 0.85f), pill)
                                                 .clickable {
                                                     tap()
                                                     if (isSelected) selected.removeAll { it.did == a.did }
@@ -261,7 +261,7 @@ fun HubProfilesDialog(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color.Black.copy(alpha = 0.28f))
-                            .border(1.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(21.dp)).padding(horizontal = 16.dp),
+                            .border(1.dp, wash(tint, 0.7f), RoundedCornerShape(21.dp)).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -281,7 +281,7 @@ fun HubProfilesDialog(
                     Box(
                         Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
                             .background(
-                                if (canAdd) solidOr(tint) { Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.12f), tint)) }
+                                if (canAdd) solidOr(tint) { Brush.horizontalGradient(listOf(shade(tint, Color.White, 0.12f), tint)) }
                                 else SolidColor(Color.White.copy(alpha = 0.08f))
                             )
                             .clickable(enabled = canAdd) { submit() },

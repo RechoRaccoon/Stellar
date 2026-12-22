@@ -127,7 +127,7 @@ fun BlockedAccountsDialog(
                 if (accounts.isNotEmpty()) {
                     Text(
                         if (q.isEmpty()) "${accounts.size} blocked · most recent first" else "${shown.size} of ${accounts.size}",
-                        color = lerp(tint, Color.White, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        color = shadeText(tint, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp)
                     )
                 }
@@ -165,11 +165,11 @@ internal fun BlockedSearchField(value: String, tint: Color, placeholder: String 
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(42.dp)
             .clip(RoundedCornerShape(21.dp)).background(Color.Black.copy(alpha = 0.28f))
-            .border(1.dp, tint.copy(alpha = 0.55f), RoundedCornerShape(21.dp))
+            .border(1.dp, wash(tint, 0.55f), RoundedCornerShape(21.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Search, contentDescription = null, tint = shadeText(tint, 0.5f), modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -217,8 +217,8 @@ private fun BlockedRow(author: AuthorInfo, tint: Color, busy: Boolean, onUnblock
         }
         Box(
             Modifier.clip(RoundedCornerShape(14.dp))
-                .background(lerp(tint, Color.Black, 0.35f).copy(alpha = 0.75f))
-                .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                .background(shade(tint, Color.Black, 0.35f, 0.75f))
+                .border(1.dp, shade(tint, Color.White, 0.3f, 0.8f), RoundedCornerShape(14.dp))
                 .clickable(enabled = !busy, onClick = onUnblock)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center

@@ -59,7 +59,7 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Update Available", color = lerp(tint, Color.White, 0.5f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Update Available", color = shadeText(tint, 0.5f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text(release.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text("You have v${com.mediaviewer.AppVersion.NAME}", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
             if (release.notes.isNotBlank()) {
@@ -77,8 +77,8 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
             }
             if (progress != null) {
                 Text("Downloading…", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                if (progress < 0f) LinearProgressIndicator(Modifier.fillMaxWidth(), color = lerp(tint, Color.White, 0.3f), trackColor = Color.White.copy(alpha = 0.12f))
-                else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = lerp(tint, Color.White, 0.3f), trackColor = Color.White.copy(alpha = 0.12f))
+                if (progress < 0f) LinearProgressIndicator(Modifier.fillMaxWidth(), color = shade(tint, Color.White, 0.3f), trackColor = Color.White.copy(alpha = 0.12f))
+                else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = shade(tint, Color.White, 0.3f), trackColor = Color.White.copy(alpha = 0.12f))
             }
             AppUpdates.error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,7 +87,7 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
                     val shape = RoundedCornerShape(22.dp)
                     Box(
                         modifier.height(44.dp).clip(shape)
-                            .then(if (filled) Modifier.background(lerp(tint, Color.Black, 0.12f)) else Modifier.border(1.dp, tint.copy(0.6f), shape))
+                            .then(if (filled) Modifier.background(shade(tint, Color.Black, 0.12f)) else Modifier.border(1.dp, wash(tint, 0.6f), shape))
                             .clickable(enabled = !busy) { tap(); onClick() },
                         contentAlignment = Alignment.Center
                     ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (filled) FontWeight.Bold else FontWeight.SemiBold) }

@@ -6,7 +6,7 @@ import com.mediaviewer.ui.compat.BackHandler
 import com.mediaviewer.ui.compat.rememberLauncherForActivityResult
 import com.mediaviewer.ui.compat.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -194,7 +194,7 @@ fun ListPickerDialog(
             liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
             // Wraps its rows; the list inside scrolls once it runs out of room.
             // (Landscape: a popup of a sensible width, centered.)
-            modifier = Modifier.landscapeReadable(560.dp).wrapContentHeight().animateContentSize()
+            modifier = Modifier.landscapeReadable(560.dp).wrapContentHeight().animateContentSize(com.mediaviewer.ui.theme.motion())
         ) {
             Column(Modifier.fillMaxWidth()) {
                 PopupSheetHeader(
@@ -380,7 +380,7 @@ private fun EntryRow(
         Column(
             modifier = Modifier.weight(1f).height(RowHeight).popupTextShadow(RowShape)
                 .then(
-                    if (editing) Modifier.border(1.dp, lerp(tint, Color.White, 0.4f).copy(alpha = 0.8f), RowShape)
+                    if (editing) Modifier.border(1.dp, shade(tint, Color.White, 0.4f, 0.8f), RowShape)
                     else Modifier.pointerInput(entry.key) {
                         detectTapGestures(
                             onDoubleTap = {
@@ -421,7 +421,7 @@ private fun EntryRow(
                 .size(RowHeight)
                 .clip(RowShape)
                 .background(Color.Black.copy(alpha = 0.32f))
-                .border(1.dp, lerp(tint, Color.White, 0.4f).copy(alpha = 0.35f), RowShape)
+                .border(1.dp, shade(tint, Color.White, 0.4f, 0.35f), RowShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null,
                     enabled = !busy, onClick = onToggle
@@ -453,8 +453,8 @@ private fun CreateRow(label: String, tint: Color, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(RowHeight)
             .clip(RowShape)
-            .background(lerp(tint, Color.Black, 0.45f).copy(alpha = 0.55f))
-            .border(1.dp, lerp(tint, Color.White, 0.4f).copy(alpha = 0.5f), RowShape)
+            .background(shade(tint, Color.Black, 0.45f, 0.55f))
+            .border(1.dp, shade(tint, Color.White, 0.4f, 0.5f), RowShape)
             .clickable { tap(); onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -502,7 +502,7 @@ private fun CreateListForm(
                 Box(
                     Modifier.size(72.dp).clip(RoundedCornerShape(16.dp))
                         .background(Color.Black.copy(alpha = 0.32f))
-                        .border(1.dp, lerp(tint, Color.White, 0.4f).copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .border(1.dp, shade(tint, Color.White, 0.4f, 0.6f), RoundedCornerShape(16.dp))
                         .clickable { tap(); picker.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
@@ -525,7 +525,7 @@ private fun CreateListForm(
         val enabled = name.isNotBlank() && !creating
         Box(
             Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
-                .background(if (enabled) lerp(tint, Color.White, 0.12f) else Color.White.copy(alpha = 0.08f))
+                .background(if (enabled) shade(tint, Color.White, 0.12f) else Color.White.copy(alpha = 0.08f))
                 .clickable(enabled = enabled) { tap(); onCreate(name.trim(), description.trim(), if (supportsCover) cover else null) },
             contentAlignment = Alignment.Center
         ) {

@@ -2339,7 +2339,7 @@ private fun BlogKindChip(label: String, selected: Boolean, enabled: Boolean, tin
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier.height(20.dp).clip(shape)
-            .background(if (selected) tint.copy(alpha = 0.85f) else Color.White.copy(alpha = if (enabled) 0.12f else 0.05f))
+            .background(if (selected) wash(tint, 0.85f) else Color.White.copy(alpha = if (enabled) 0.12f else 0.05f))
             .clickable(enabled = enabled) { tap(); onClick() }
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
@@ -2665,7 +2665,7 @@ private fun ImageGrid(
                 key(uri) {
                     val isDragged = dragging == uri
                     val slot by androidx.compose.animation.core.animateOffsetAsState(slotOf(index), label = "imageSlot")
-                    val lift by androidx.compose.animation.core.animateFloatAsState(if (isDragged) 1f else 0f, label = "imageLift")
+                    val lift by androidx.compose.animation.core.animateFloatAsState(if (isDragged) 1f else 0f, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "imageLift")
                     val overTarget = isDragged && (drag.hovered || drag.altHovered)
                     Box(
                         Modifier
@@ -2801,7 +2801,7 @@ private fun ThreadPostDivider(tint: Color, onRemove: () -> Unit) {
         Box(
             Modifier.size(22.dp).clip(CircleShape)
                 .background(androidx.compose.ui.graphics.lerp(Color(0xFF16161A), tint, 0.3f).copy(alpha = 0.85f))
-                .border(1.dp, tint.copy(alpha = 0.55f), CircleShape)
+                .border(1.dp, wash(tint, 0.55f), CircleShape)
                 .clickable { tap(); onRemove() },
             contentAlignment = Alignment.Center
         ) {
@@ -2837,7 +2837,7 @@ private fun RemovalConfirmPopup(
     val appear = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(request) {
         view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CONTEXT_CLICK)
-        appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 520f))
+        appear.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.72f, stiffness = 520f))
     }
     val shape = RoundedCornerShape(22.dp)
     Box(
@@ -2861,7 +2861,7 @@ private fun RemovalConfirmPopup(
                     AsyncImage(
                         model = request.preview, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, tint.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                            .border(1.dp, wash(tint, 0.6f), RoundedCornerShape(12.dp))
                     )
                     Spacer(Modifier.height(12.dp))
                 }
@@ -3113,7 +3113,7 @@ private fun DraftsPopup(
                     val shape = RoundedCornerShape(16.dp)
                     Row(
                         Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.28f))
-                            .border(1.dp, tint.copy(alpha = 0.45f), shape)
+                            .border(1.dp, wash(tint, 0.45f), shape)
                             .clickable { tap(); onPick(draft) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically

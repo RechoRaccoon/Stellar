@@ -1,7 +1,7 @@
 package com.mediaviewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,11 +102,11 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
                     val shown by animateFloatAsState(if (showResults) fraction else 0f, tween(450), label = "pollBar")
                     val mine = myVote == letter
                     val rowShape = RoundedCornerShape(15.dp)
-                    val accent = lerp(dominantColor, Color.White, 0.25f)
+                    val accent = shade(dominantColor, Color.White, 0.25f)
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(rowShape)
                             .background(Color.Black.copy(alpha = 0.26f))
-                            .border(if (mine) 1.5.dp else 1.dp, accent.copy(alpha = if (mine) 0.95f else 0.4f), rowShape)
+                            .border(if (mine) 1.5.dp else 1.dp, wash(accent, if (mine) 0.95f else 0.4f), rowShape)
                             .clickable(enabled = myVote == null && !voting) {
                                 tap()
                                 voting = true
@@ -125,7 +125,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
                         ) {
                             Box(
                                 Modifier.fillMaxHeight().fillMaxWidth(shown.coerceIn(0f, 1f))
-                                    .background(accent.copy(alpha = if (mine) 0.5f else 0.28f))
+                                    .background(wash(accent, if (mine) 0.5f else 0.28f))
                             )
                         }
                         Row(
@@ -166,7 +166,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
         } else {
             Box(
                 Modifier.fillMaxWidth(0.94f).clip(shape).background(Color.Black.copy(alpha = 0.55f))
-                    .border(1.dp, dominantColor.copy(alpha = 0.5f), shape)
+                    .border(1.dp, wash(dominantColor, 0.5f), shape)
             ) { body() }
         }
     }

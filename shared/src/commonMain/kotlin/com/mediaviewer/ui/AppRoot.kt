@@ -107,6 +107,12 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     // (v3's surfaces are solid, nothing to save there; they're drawn by the
     // same code path as the glass, so it's always on.)
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val v3AtStart = remember { v3 }
+    var uiSwitched by remember { mutableStateOf(false) }
+    LaunchedEffect(v3) {
+        if (v3 != v3AtStart) uiSwitched = true
+        if (uiSwitched) viewModel.onUiVersionChanged()
+    }
     val liquidGlass = v3 || (liquidGlassPref && !com.mediaviewer.util.LocalData.batterySaverActive)
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val glassRimIntensity  by viewModel.glassRimIntensity.collectAsState()
@@ -244,7 +250,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     // only while drawing, so animating it doesn't recompose this page.
     val onboardingBlur = androidx.compose.animation.core.animateFloatAsState(
         if (onboardingShown) 1f else 0f,
-        androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        com.mediaviewer.ui.theme.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "onboardingBlur"
     )
     val titleBacklog           by viewModel.titleBacklog.collectAsState()
@@ -263,6 +269,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     var profileTint by remember { mutableStateOf(NeutralGlassTint) }
     // Profile QR code page: (account, its banner) while open.
     var qrTarget by remember { mutableStateOf<Pair<com.mediaviewer.model.AuthorInfo, String?>?>(null) }
+    LaunchedEffect(com.mediaviewer.ui.Dock.taps) { qrTarget = null }
     // Re-reads block state whenever it changes anywhere in the app.
     val blockVersion by com.mediaviewer.util.BlockedAccounts.version.collectAsState()
     // Item 16: "your color" everywhere = the same banner/avatar blend your
@@ -436,7 +443,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         }
         selfColorReady = true
     }
-    // …and for your feed list, so the Hub's Feeds row is already there when
+    // …and (v2) for your feed list, so the Hub's Feeds row is already there when
     // the screen lifts instead of popping in after (it's on this device
     // after the first launch; a slow network gives up waiting after 6s).
     val feedsListReady by viewModel.feedsListReady.collectAsState()
@@ -446,11 +453,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         kotlinx.coroutines.delay(6_000)
         feedsWaitOver = true
     }
-    val feedsSettled = !bskyLoggedIn || feedsListReady || feedsWaitOver
+    val feedsSettled = v3 || !bskyLoggedIn || feedsListReady || feedsWaitOver
     LaunchedEffect(appInitialized, selfColorReady, feedsSettled) {
         if (appInitialized && selfColorReady && feedsSettled && pixelController.phase != PixelPhase.HIDDEN) {
             // (A moment for the feeds' pictures to come off the disk.)
-            if (bskyLoggedIn && !feedsWaitOver) kotlinx.coroutines.delay(150)
+            if (bskyLoggedIn && !v3 && !feedsWaitOver) kotlinx.coroutines.delay(150)
             pixelController.finish()
         }
     }
@@ -655,8 +662,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         }
         val supporterActive = com.mediaviewer.util.Supporter.active
         val supportersKnown = com.mediaviewer.util.StellarSupporters.dids.isNotEmpty()
-        LaunchedEffect(bskyDid, supporterActive, supportersKnown) {
-            if (bskyDid.isNotBlank() && supportersKnown) com.mediaviewer.util.HubLayout.enforceSupportersRow()
+        LaunchedEffect(bskyDid, supporterActive, supportersKnown, v3) {
+            if (!v3 && bskyDid.isNotBlank() && supportersKnown) com.mediaviewer.util.HubLayout.enforceSupportersRow()
         }
         val saver = com.mediaviewer.util.LocalData.batterySaverActive
         LaunchedEffect(saver) { com.mediaviewer.platform.LocalPlatform.setBatterySaver(supporterContext, saver) }
@@ -708,12 +715,16 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 selected = when {
                     composePostOpen -> DockTab.CREATE
                     inboxOpen -> DockTab.INBOX
-                    profileOverlay?.let { !it.hidden && it.author.did == bskyDid } == true -> DockTab.PROFILE
-                    screenState == ScreenState.GRID -> DockTab.EXPLORE
+                    // (Hidden: one of your posts, opened from it.)
+                    profileOverlay?.author?.did == bskyDid -> DockTab.PROFILE
+                    // (Until it has a button of its own.)
+                    searchOpen -> DockTab.EXPLORE
+                    com.mediaviewer.ui.Dock.explorePage -> DockTab.EXPLORE
                     else -> DockTab.HOME
                 },
                 tint = selfProfileTint, inboxUnread = inboxUnreadCount,
-                onOpen = viewModel::openDockTab, modifier = Modifier.align(Alignment.BottomCenter)
+                selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
+                onOpen = viewModel::openDockTab, onHold = viewModel::holdDockTab, modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
         CompositionLocalProvider(LocalDockBelow provides dockShown) {
@@ -1546,8 +1557,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = slowLoading && loadingPhase != PixelPhase.HIDDEN,
-            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)),
+            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.tween(300)),
+            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.tween(200)),
             modifier = Modifier.fillMaxSize().zIndex(15f)
         ) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navBarSpace).padding(bottom = 48.dp), contentAlignment = Alignment.BottomCenter) {
@@ -1676,6 +1687,15 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         }
 
 
+        if (v3) ProfileMenu(
+            open = LocalOverlays.profileMenuOpen, tint = selfProfileTint,
+            onClose = { LocalOverlays.profileMenuOpen = false },
+            onPick = { item ->
+                if (item == ProfileMenuItem.QR) selfProfile?.let { qrTarget = it.author to it.bannerUrl }
+                else viewModel.openFromProfileMenu(item)
+            },
+            modifier = Modifier.zIndex(9f)
+        )
         // Popups are glass only over the Timeline (a post on screen and
         // nothing else open); everywhere else they're filled (PopupStyle).
         val timelineShowing = screenState == ScreenState.FEED && profileOverlay?.hidden != false &&
@@ -1805,9 +1825,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             vrmModeOpen -> com.mediaviewer.ui.TipTours.VRM
             cameraModeOpen -> com.mediaviewer.ui.TipTours.CAMERA
             composePostOpen -> com.mediaviewer.ui.TipTours.COMPOSE
-            searchOpen -> com.mediaviewer.ui.TipTours.SEARCH
-            profileShowing -> com.mediaviewer.ui.TipTours.PROFILE
+            searchOpen && !v3 -> com.mediaviewer.ui.TipTours.SEARCH
+            profileShowing && !v3 -> com.mediaviewer.ui.TipTours.PROFILE
             profileOverlay?.hidden == false -> null
+            // (The rest of the tours point at v2's bars and the Hub.)
+            v3 -> null
             screenState == ScreenState.SETTINGS -> if (com.mediaviewer.ui.Tips.hubMainShowing) com.mediaviewer.ui.TipTours.HUB else null
             screenState == ScreenState.FEED -> com.mediaviewer.ui.TipTours.TIMELINE
             screenState == ScreenState.GRID -> com.mediaviewer.ui.TipTours.EXPLORE
@@ -1830,7 +1852,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             vrmModeOpen || cameraModeOpen || composePostOpen || searchOpen || dmInboxOpen || inboxOpen -> null
             profileShowing -> "profile"
             profileOverlay?.hidden == false -> null
-            screenState == ScreenState.SETTINGS -> "hub"
+            screenState == ScreenState.SETTINGS -> if (v3) null else "hub"
             screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> "feed"
             else -> null
         }

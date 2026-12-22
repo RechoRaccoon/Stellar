@@ -101,7 +101,7 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
     val width = rememberSideListWidth()
     val latestWidth by androidx.compose.runtime.rememberUpdatedState(width)
     val grab = 24.dp
-    val line = lerp(tint, Color.White, 0.3f)
+    val line = shade(tint, Color.White, 0.3f)
     androidx.compose.ui.layout.Layout(
         content = {
             Box(
@@ -205,7 +205,7 @@ fun SideListButton(
 fun SideListDivider(tint: Color) {
     Box(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).clip(RoundedCornerShape(1.dp))
-            .background(lerp(tint, Color.White, 0.2f).copy(alpha = 0.75f))
+            .background(shade(tint, Color.White, 0.2f, 0.75f))
     )
 }
 
@@ -271,7 +271,7 @@ fun GridSizeSlider(tint: Color, cards: Boolean = false) {
     val saved = if (cards) com.mediaviewer.util.UiToggles.landscapeListColumns else com.mediaviewer.util.UiToggles.landscapeColumns
     fun save(n: Int) = if (cards) com.mediaviewer.util.UiToggles.updateLandscapeListColumns(n) else com.mediaviewer.util.UiToggles.updateLandscapeColumns(n)
     val columns = dragged ?: saved
-    val accent = lerp(tint, Color.White, 0.35f)
+    val accent = shade(tint, Color.White, 0.35f)
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Grid Size", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -326,7 +326,7 @@ fun GridSizeSlider(tint: Color, cards: Boolean = false) {
  */
 @Composable
 fun HubSizeSlider(tint: Color) {
-    val accent = lerp(tint, Color.White, 0.35f)
+    val accent = shade(tint, Color.White, 0.35f)
     val min = com.mediaviewer.util.UiToggles.HUB_MIN_SCALE
     val max = com.mediaviewer.util.UiToggles.HUB_MAX_SCALE
     val square = com.mediaviewer.util.UiToggles.squareCorners
@@ -378,7 +378,7 @@ fun HubSizeSlider(tint: Color) {
  */
 @Composable
 fun HomeSizeSlider(tint: Color) {
-    val accent = lerp(tint, Color.White, 0.35f)
+    val accent = shade(tint, Color.White, 0.35f)
     val min = com.mediaviewer.util.UiToggles.HOME_MIN_SCALE
     val max = com.mediaviewer.util.UiToggles.HOME_MAX_SCALE
     val square = com.mediaviewer.util.UiToggles.squareCorners
@@ -465,7 +465,7 @@ fun <T> ReorderableSideColumn(
             val k = key(item)
             androidx.compose.runtime.key(k) {
                 val isHeld = held == k
-                val lift by androidx.compose.animation.core.animateFloatAsState(if (isHeld) 1f else 0f, label = "rowLift")
+                val lift by androidx.compose.animation.core.animateFloatAsState(if (isHeld) 1f else 0f, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "rowLift")
                 Box(
                     Modifier.fillMaxWidth()
                         .onSizeChanged { heights[k] = it.height }

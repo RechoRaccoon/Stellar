@@ -194,7 +194,7 @@ fun EditProfileDialog(
                     val tabShape = if (left) RoundedCornerShape(topStart = 10.dp) else RoundedCornerShape(topEnd = 10.dp)
                     Box(
                         Modifier.height(24.dp).clip(tabShape)
-                            .background(if (selected) tint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.08f))
+                            .background(if (selected) wash(tint, 0.55f) else Color.White.copy(alpha = 0.08f))
                             .clickable(enabled = !saving) { tap(); onClick() }
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
@@ -221,7 +221,7 @@ fun EditProfileDialog(
                 if (!videoSlots) {
                     Box(
                         Modifier.size(rowH).clip(iconShape).background(fieldColor)
-                            .border(1.dp, tint.copy(0.5f), iconShape)
+                            .border(1.dp, wash(tint, 0.5f), iconShape)
                             .clickable(enabled = !saving) { tap(); pickAvatar.launch(imagesOnly) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -235,7 +235,7 @@ fun EditProfileDialog(
                     Box(
                         Modifier.weight(1f).height(rowH).clip(bannerSlotShape).background(
                             Brush.linearGradient(listOf(tint.copy(0.55f), Color.Black))
-                        ).border(1.dp, tint.copy(0.5f), bannerSlotShape)
+                        ).border(1.dp, wash(tint, 0.5f), bannerSlotShape)
                             .clickable(enabled = !saving) { tap(); pickBanner.launch(imagesOnly) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -262,7 +262,7 @@ fun EditProfileDialog(
                         fit: Boolean = false
                     ) {
                         Box(
-                            modifier.clip(shape).background(fieldColor).border(1.dp, tint.copy(0.5f), shape)
+                            modifier.clip(shape).background(fieldColor).border(1.dp, wash(tint, 0.5f), shape)
                                 .clickable(enabled = !saving) { tap(); onPick() },
                             contentAlignment = Alignment.Center
                         ) {
@@ -337,10 +337,10 @@ fun EditProfileDialog(
                 val linksShape = RoundedCornerShape(14.dp)
                 Column(
                     Modifier.fillMaxWidth().clip(linksShape).background(Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, tint.copy(alpha = 0.4f), linksShape)
+                        .border(1.dp, wash(tint, 0.4f), linksShape)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("LINKS", color = lerp(tint, Color.White, 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                        Text("LINKS", color = shadeText(tint, 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                             modifier = Modifier.weight(1f))
                         Text("${currentLinks.size}/$MAX_PROFILE_LINKS", color = Color.White.copy(0.4f), fontSize = 10.sp)
                     }
@@ -389,7 +389,7 @@ fun EditProfileDialog(
                             modifier = Modifier.size(width = 36.dp, height = 22.dp).scale(0.7f),
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = if (supporter) lerp(tint, Color.White, 0.25f) else SupporterPink,
+                                checkedTrackColor = if (supporter) shade(tint, Color.White, 0.25f) else SupporterPink,
                                 uncheckedThumbColor = Color.White.copy(alpha = 0.6f), uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
                             )
                         )
@@ -400,7 +400,7 @@ fun EditProfileDialog(
                     Box {
                         Text(
                             com.mediaviewer.util.ProfileStyles.effectLabel(style.effect),
-                            color = lerp(tint, Color.White, 0.55f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            color = shadeText(tint, 0.55f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.supporterShine(!supporter)
                         )
                         DropdownMenu(expanded = effectMenu, onDismissRequest = { effectMenu = false }) {
@@ -469,13 +469,13 @@ fun EditProfileDialog(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
-                        .border(1.dp, tint.copy(0.6f), RoundedCornerShape(23.dp))
+                        .border(1.dp, wash(tint, 0.6f), RoundedCornerShape(23.dp))
                         .clickable(enabled = !saving) { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
                 ) { Text("Close", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Box(
                     Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(23.dp))
-                        .background(lerp(tint, Color.Black, 0.12f))
+                        .background(shade(tint, Color.Black, 0.12f))
                         .clickable(enabled = !saving) {
                             tap(); saving = true; error = null
                             onSave(displayName.trim(), bio, handle, newAvatar, newBanner, links) { err ->
@@ -585,10 +585,10 @@ fun EditField(
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, tint.copy(alpha = 0.3f), shape).padding(horizontal = 12.dp, vertical = 8.dp)
+            .border(1.dp, wash(tint, 0.3f), shape).padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label.uppercase(), color = tint.let { lerp(it, Color.White, 0.45f) }, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            Text(label.uppercase(), color = tint.let { shadeText(it, 0.45f) }, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
             if (counter != null) Text(counter, color = Color.White.copy(0.4f), fontSize = 10.sp)
         }
         Spacer(Modifier.height(3.dp))

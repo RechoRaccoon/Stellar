@@ -12,6 +12,8 @@ import com.mediaviewer.platform.PlatformContext
 import com.mediaviewer.ui.compat.Build
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import com.mediaviewer.ui.theme.spring
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,7 +105,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.*
 import androidx.compose.foundation.combinedClickable
 
-private val SWIPE_ANIM = tween<IntOffset>(200, easing = FastOutSlowInEasing)
+private val SWIPE_ANIM get() = tween<IntOffset>(200, easing = FastOutSlowInEasing)
 
 // Item 11 follow-up: threshold used to decide whether the video transport
 // controls (bar + buttons) should be visible/interactive at all, and
@@ -113,7 +115,7 @@ private val SWIPE_ANIM = tween<IntOffset>(200, easing = FastOutSlowInEasing)
 // zoom at all" hides the UI, not a real deadzone the way the old 1.05f
 // threshold was.
 private const val VIDEO_UI_ZOOM_EPSILON = 1.001f
-private val FADE_ANIM  = tween<Float>(150)
+private val FADE_ANIM get() = tween<Float>(150)
 
 /**
  * The fade of a swipe between posts (or pictures), drawn the cheap way.
@@ -1574,7 +1576,8 @@ private fun PostContent(
     val glassBackdropUrl = item.thumbUrl.ifBlank { item.mediaUrl }
     // Text-only posts have no media to take a color from: they wear the
     // uploader's own profile color (banner/avatar blend) instead.
-    val authorTint = if (liquidGlass && item.isTextOnly && item.author.did.isNotBlank())
+    // (v3: every post does, so a person is the same color everywhere.)
+    val authorTint = if (liquidGlass && (item.isTextOnly || com.mediaviewer.util.UiToggles.v3Ui) && item.author.did.isNotBlank())
         rememberAuthorProfileTint(item.author.did, item.author.avatarUrl) else null
     val dominantColor = authorTint ?: if (liquidGlass) rememberDominantColor(glassBackdropUrl) else Color.White
 
@@ -2451,7 +2454,13 @@ private fun PostContent(
                         Spacer(Modifier.fillMaxWidth().height(0.dp))
                     }
                 }
-                ActionRow(item, appMode, {
+                // v3: no bar here. (The video controls still need to know where
+                // the post's own bubbles end.)
+                if (com.mediaviewer.util.UiToggles.v3Ui) Spacer(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navBarSpace).height(8.dp)
+                        .onGloballyPositioned { if (bottomUiAway == 0f) interactionTopRoot = it.positionInRoot().y }
+                )
+                else ActionRow(item, appMode, {
                         likeButtonCenterRoot?.let { burstAt(it - postBoxRootOrigin, big = false) }
                         onToggleLike()
                     }, onToggleRepost, onToggleBookmark, onE621Vote,
@@ -3334,11 +3343,12 @@ private fun AuthorRow(
             Box(pillModifier.background(Color.Black.copy(alpha = 0.55f))) { PillContent() }
         }
 
-        Spacer(Modifier.width(8.dp))
+        // (v3: no greyed-out Follow on your own post, only the name.)
+        if (!ownPost || !com.mediaviewer.util.UiToggles.v3Ui) Spacer(Modifier.width(8.dp))
 
         // Shared with the profile page's follow button (see FollowButton in
         // GlassTheme.kt) so both look and behave identically.
-        FollowButton(
+        if (!ownPost || !com.mediaviewer.util.UiToggles.v3Ui) FollowButton(
             isFollowing = author.isFollowing,
             liquidGlass = liquidGlass,
             tint = dominantColor,
@@ -3754,8 +3764,9 @@ private fun gridRowsFor(count: Int): List<Int> = when {
 }
 
 /** Every image of a multi-image post at once: rounded squares with the
- *  author's profile color as their outline, centered in the space between
- *  the author row and the bottom bubbles. */
+ *  author's profile color as their outline (v3: edge to edge, touching, with
+ *  neither), centered in the space between the author row and the bottom
+ *  bubbles. */
 @Composable
 private fun MultiImageGrid(
     images: List<MediaGroupItem>,
@@ -3770,9 +3781,10 @@ private fun MultiImageGrid(
     val context = LocalContext.current
     val count = images.size
     val landscape = rememberLandscape()
-    val shape = RoundedCornerShape(16.dp)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = RoundedCornerShape(postGap(16.dp))
     val rim = remember(outline) {
-        solidOr(outline) { Brush.linearGradient(listOf(lerp(outline, Color.White, 0.35f), outline, lerp(outline, Color.White, 0.2f))) }
+        solidOr(outline) { Brush.linearGradient(listOf(shade(outline, Color.White, 0.35f), outline, shade(outline, Color.White, 0.2f))) }
     }
     // The tiles are sized to fit between the author bubble (top) and the
     // text + interaction bars (bottom), but the group itself sits centered
@@ -3781,13 +3793,14 @@ private fun MultiImageGrid(
     // (Landscape: the author row and the bars sit off to the sides, so the
     // tiles get nearly the full height, in as many rows as makes them biggest.)
     val topClear = if (landscape) 76.dp else 104.dp
-    val bottomClear = if (landscape) 76.dp else 176.dp
+    // (v3 has no bar down there.)
+    val bottomClear = if (landscape) 76.dp else if (v3) 124.dp else 176.dp
     BoxWithConstraints(
         // (Portrait: edged like the text bubble and bars under it.)
-        Modifier.fillMaxSize().padding(horizontal = if (landscape) 16.dp else 12.dp),
+        Modifier.fillMaxSize().padding(horizontal = postGap(if (landscape) 16.dp else 12.dp)),
         contentAlignment = Alignment.TopCenter
     ) {
-        val gap = 8.dp
+        val gap = postGap(8.dp)
         fun cellFor(rows: List<Int>): Dp {
             val cols = rows.maxOrNull() ?: 1
             val cellW = (maxWidth - gap * (cols - 1)) / cols
@@ -3843,7 +3856,7 @@ private fun MultiImageGrid(
                                 .graphicsLayer { this.alpha = if (hiddenIndex == i) 0f else 1f }
                                 .clip(shape)
                                 .background(Color.White.copy(alpha = 0.06f))
-                                .border(2.dp, rim, shape)
+                                .then(if (v3) Modifier else Modifier.border(2.dp, rim, shape))
                                 .quickTap(i) { onTap(i) }
                         ) {
                             AsyncImage(
@@ -3854,7 +3867,7 @@ private fun MultiImageGrid(
                                     val d = st.result.image
                                     if (d.width > 0 && d.height > 0) onAspect(i, d.width.toFloat() / d.height)
                                 },
-                                modifier = Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(14.dp))
+                                modifier = Modifier.fillMaxSize().padding(postGap(2.dp)).clip(RoundedCornerShape(postGap(14.dp)))
                             )
                             if (i == shown - 1 && count > shown) {
                                 Box(
@@ -4124,7 +4137,7 @@ private fun ImageSelectorRow(
                             .background(Color.White.copy(alpha = 0.08f))
                             .border(
                                 if (selected) 2.dp else 1.dp,
-                                if (selected) lerp(outline, Color.White, 0.3f) else Color.White.copy(alpha = 0.25f),
+                                if (selected) shade(outline, Color.White, 0.3f) else Color.White.copy(alpha = 0.25f),
                                 shape
                             )
                     ) {

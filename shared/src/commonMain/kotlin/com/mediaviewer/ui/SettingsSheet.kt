@@ -15,7 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -360,8 +360,10 @@ fun SettingsSheet(
     fun goToHubPage(target: HubPage, forward: Boolean = hubPages.indexOf(target) >= hubPages.indexOf(hubPage)) {
         hubPageForward = forward
         hubPage = target
+        if (target == HubPage.SETTINGS) Dock.explorePage = false
     }
     // Back from the Settings page returns to the Hub.
+    com.mediaviewer.ui.compat.BackHandler(enabled = Dock.explorePage && hubPage == HubPage.MAIN) { Dock.explorePage = false }
     com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { goToHubPage(HubPage.MAIN) }
     // A profile's "Supporter" label (and anything else that asks): jump
     // straight to Settings → Support Stellar.
@@ -372,6 +374,11 @@ fun SettingsSheet(
             settingsTab = SettingsTab.SUPPORT
             com.mediaviewer.util.UiToggles.supportPageRequest = 0
         }
+    }
+    // (v3: Settings, Support and About are in your profile's menu.)
+    val settingsRequest = Dock.settingsRequest
+    LaunchedEffect(settingsRequest) {
+        if (settingsRequest != null) { goToHubPage(HubPage.SETTINGS); settingsTab = settingsRequest; Dock.settingsRequest = null }
     }
     // The dock's Home button: the Hub's main page.
     val homeRequest = Dock.homeRequest
@@ -402,12 +409,6 @@ fun SettingsSheet(
         val isNewPick = picked != null && (authorFeedState != null || picked.uri != selectedFeedUri)
         if (hubPage == HubPage.MAIN) onSwitchMode(AppMode.BLUESKY)
         if (isNewPick) onOpenFeed(picked!!.uri, explore) else onEnterFeedView(explore)
-    }
-    val latestReturn by rememberUpdatedState(::onReturnToFeed)
-    DisposableEffect(Unit) {
-        val open = { latestReturn(true) }
-        Dock.hubExplore = open
-        onDispose { if (Dock.hubExplore === open) Dock.hubExplore = null }
     }
 
     // Bug fix (item 5 — Hub upload bubbles need a genuine "cutout" look):
@@ -440,7 +441,7 @@ fun SettingsSheet(
     val hubLandscape = rememberLandscape()
     // (Separate portrait/landscape Hub layouts: the one for this way up.)
     LaunchedEffect(hubLandscape) { com.mediaviewer.util.HubLayout.setOrientation(hubLandscape) }
-    val hubBarAtTop = hubLandscape && hubPage == HubPage.MAIN && bskyLoggedIn
+    val hubBarAtTop = !com.mediaviewer.util.UiToggles.v3Ui && hubLandscape && hubPage == HubPage.MAIN && bskyLoggedIn
     val hubBar: @Composable (Boolean) -> Unit = { atTop ->
         // A profile picked in the feed selector: Timeline/Explore
         // become one "Return to Profile" button.
@@ -569,7 +570,11 @@ fun SettingsSheet(
                                 )
                             }
                         }
-                        HubPage.MAIN -> AtProtocolPageContent(
+                        // v3: the homescreen, which is empty for now. None of the
+                        // Hub is composed, so none of it loads or runs. (Signed
+                        // out, this page is the login page in both looks.)
+                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) Box(Modifier.fillMaxSize())
+                        else AtProtocolPageContent(
                             bskyLoggedIn = bskyLoggedIn, bskyHandle = bskyHandle,
                             availableFeeds = availableFeeds, selectedFeedUri = selectedFeedUri, authorFeedState = authorFeedState,
                             onShowLikes = onShowLikes, onShowFriends = onShowFriends,
@@ -674,9 +679,8 @@ fun SettingsSheet(
             // topBar); on the Settings page it stays down here, its edges
             // lined up with the Settings column's.
             // (Signed out, the login page stands alone: no Settings button.)
-            // (v3: edge to edge, straight on the dock.)
-            if (!hubBarAtTop && !hubLandscape && com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) hubBar(false)
-            else if (!hubBarAtTop && (bskyLoggedIn || hubPage == HubPage.SETTINGS)) Box(
+            // (v3 has no second bar above the dock.)
+            if (!(com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) && !hubBarAtTop && (bskyLoggedIn || hubPage == HubPage.SETTINGS)) Box(
                 Modifier.landscapeReadable(if (hubPage == HubPage.SETTINGS && settingsTab == SettingsTab.SETTINGS) SETTINGS_LANDSCAPE_WIDTH else Landscape.READABLE_WIDTH)
                     .padding(horizontal = if (hubLandscape && hubPage == HubPage.SETTINGS) 0.dp else if (hubLandscape) 16.dp else 14.dp).padding(top = if (hubLandscape) 2.dp else 6.dp)
                     // (Landscape Settings: no gap for the navigation bar — its
@@ -1265,7 +1269,7 @@ private fun AtProtocolPageContent(
         val ghostId = lpDrag.id
         if (lpDrag.active && ghostId != null) {
             val lift = remember(ghostId) { Animatable(1f) }
-            LaunchedEffect(ghostId) { lift.animateTo(1.1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 600f)) }
+            LaunchedEffect(ghostId) { lift.animateTo(1.1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.5f, stiffness = 600f)) }
             val density = LocalDensity.current
             Box(
                 Modifier
@@ -1606,10 +1610,10 @@ private fun AtProtocolPageContent(
         Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = edge), verticalAlignment = Alignment.CenterVertically) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = dominantColor.copy(alpha = 0.6f))
+            HorizontalDivider(modifier = Modifier.weight(1f), color = wash(dominantColor, 0.6f))
             Text("Feeds", color = hubDividerLabel(dominantColor), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 10.dp))
-            HorizontalDivider(modifier = Modifier.weight(1f), color = dominantColor.copy(alpha = 0.6f))
+            HorizontalDivider(modifier = Modifier.weight(1f), color = wash(dominantColor, 0.6f))
         }
         Spacer(Modifier.height(6.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1736,7 +1740,7 @@ private fun AtProtocolPageContent(
             when {
                 com.mediaviewer.util.UiToggles.devGradientButtons -> Box(m.popupButtonFill(dominantColor, shape)) { ButtonLabel() }
                 liquidGlass -> LiquidGlassSurface(m, shape = shape, tint = dominantColor, backdrop = backdrop) { ButtonLabel() }
-                else -> Box(m.background(androidx.compose.ui.graphics.lerp(dominantColor, Color.Black, 0.35f)).border(1.dp, dominantColor.copy(alpha = 0.7f), shape)) { ButtonLabel() }
+                else -> Box(m.background(shade(dominantColor, Color.Black, 0.35f)).border(1.dp, wash(dominantColor, 0.7f), shape)) { ButtonLabel() }
             }
         }
     }
@@ -1944,7 +1948,7 @@ private fun FollowerScanCompletionPopup(
 ) {
     val foundNothing = result.reviewsFound == 0 && result.blogsFound == 0
     val tap = rememberHapticTap()
-    val accent = remember(dominantColor) { androidx.compose.ui.graphics.lerp(dominantColor, Color.White, 0.2f) }
+    val accent = remember(dominantColor) { shade(dominantColor, Color.White, 0.2f) }
     Box(
         Modifier.fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -1984,7 +1988,7 @@ private fun FollowerScanCompletionPopup(
                 Spacer(Modifier.height(14.dp))
                 Box(
                     Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp))
-                        .background(accent.copy(alpha = 0.85f))
+                        .background(wash(accent, 0.85f))
                         .clickable { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2016,7 +2020,7 @@ private fun ReviewsBlogsScanIntroBubble(
     val scanning = scanState as? MainViewModel.FollowerScanState.Scanning
     val shape = RoundedCornerShape(26.dp)
     val tap = rememberHapticTap()
-    val accent = remember(dominantColor) { androidx.compose.ui.graphics.lerp(dominantColor, Color.White, 0.2f) }
+    val accent = remember(dominantColor) { shade(dominantColor, Color.White, 0.2f) }
     @Composable
     fun BubbleContent() {
         if (scanning != null) {
@@ -2060,7 +2064,7 @@ private fun ReviewsBlogsScanIntroBubble(
                 )
                 Box(
                     Modifier.height(32.dp).clip(RoundedCornerShape(16.dp))
-                        .background(accent.copy(alpha = 0.85f))
+                        .background(wash(accent, 0.85f))
                         .clickable { tap(); onStartScan() }
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
@@ -2400,7 +2404,7 @@ internal fun LiveCard(
     Column(modifier.liveCardWidth(width).clip(thumbShape).clickable { tap(); onClick() }) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(thumbShape)
-                .background(tint.copy(0.18f))
+                .background(wash(tint, 0.18f))
                 .border(2.dp, tint, thumbShape)
         ) {
             // (A live preview falls back to the stream's own picture if it
@@ -2868,36 +2872,6 @@ private fun ReturnToFeedBar(
     // Item 8: haptic tap when leaving the Hub back to the feed.
     val tap = rememberHapticTap()
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    if (v3 && !rememberLandscape() && showPillAndUpload) {
-        // v3: Explore and Post are in the dock, so what's left is Settings
-        // and Timeline: square cells across the whole width, a thin black
-        // line apart.
-        Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            Box(
-                Modifier.width(56.dp).fillMaxHeight().tipAnchor("hub.settings").background(v3Fill(tint)).clickable { tap(); onOpenSettings() },
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Settings, "Settings", tint = Color.White, modifier = Modifier.size(20.dp)) }
-            Box(
-                Modifier.weight(1f).fillMaxHeight().tipAnchor("hub.timeline").background(v3Fill(tint))
-                    .clickable { tap(); if (returnToProfile) onReturnToProfile() else onReturnToFeed(false) },
-                contentAlignment = Alignment.Center
-            ) { Text(if (returnToProfile) "Return to Profile" else "Timeline", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-        }
-        return
-    }
-    if (v3 && !rememberLandscape() && settingsOpen) {
-        // Settings' own bar, the same way: back, then its three pages.
-        Row(Modifier.fillMaxWidth().height(44.dp).background(v3Fill(tint)), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(56.dp).fillMaxHeight().clickable { tap(); onOpenSettings() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-            SettingsCreditsSwitch(
-                selected = settingsTab, onSelect = onSettingsTabChange, liquidGlass = liquidGlass, tint = tint,
-                height = 44.dp, modifier = Modifier.weight(1f), edgeToEdge = true
-            )
-        }
-        return
-    }
     val onTimeline = { tap(); onReturnToFeed(false) }
     val onExplore = { tap(); onReturnToFeed(true) }
     // Bug fix (per feedback): the pill used to shrink-wrap its own text
@@ -3220,7 +3194,7 @@ internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifie
     val shown = count > 0
     val scale by animateFloatAsState(
         if (shown) 1f else 0f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "hubBadge"
+        com.mediaviewer.ui.theme.spring(dampingRatio = 0.45f, stiffness = 500f), label = "hubBadge"
     )
     var last by remember { mutableStateOf(count) }
     if (count > 0) last = count
@@ -3231,8 +3205,8 @@ internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifie
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .heightIn(min = 18.dp).widthIn(min = 18.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(solidOr(accent) { Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f), accent)) })
-            .border(1.5.dp, androidx.compose.ui.graphics.lerp(Color(0xFF0B0B10), tint, 0.25f), RoundedCornerShape(9.dp))
+            .background(solidOr(accent) { Brush.verticalGradient(listOf(shade(accent, Color.White, 0.18f), accent)) })
+            .border(1.5.dp, if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else androidx.compose.ui.graphics.lerp(Color(0xFF0B0B10), tint, 0.25f), RoundedCornerShape(9.dp))
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -3364,7 +3338,7 @@ private fun ProfileGridButton(
                 AsyncImage(model = bannerUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
             }
         } else {
-            Box(Modifier.matchParentSize().background(tint.copy(alpha = 0.4f)))
+            Box(Modifier.matchParentSize().background(wash(tint, 0.4f)))
         }
         // The glass reflecting treatment blurs/tints the banner underneath and
         // gives the rim the avatar/banner's own dominant color.
@@ -3792,14 +3766,14 @@ private fun HubFeedRow(
                 }
                 val shift by animateFloatAsState(
                     targetValue = shiftTarget,
-                    animationSpec = if (drag.active) androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 420f)
+                    animationSpec = if (drag.active) com.mediaviewer.ui.theme.spring(dampingRatio = 0.75f, stiffness = 420f)
                         else androidx.compose.animation.core.snap(),
                     label = "feedShift"
                 )
                 // Dropped chips settle in with a small bounce.
                 val settle = remember { Animatable(1f) }
                 LaunchedEffect(isHeld) {
-                    if (!isHeld && settle.value != 1f) settle.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f))
+                    if (!isHeld && settle.value != 1f) settle.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.45f, stiffness = 500f))
                     if (isHeld) settle.snapTo(0.85f)
                 }
                 Box(
@@ -3901,8 +3875,8 @@ private fun HubFeedDragGhost(drag: HubFeedDragState, liquidGlass: Boolean, tint:
     val feed = drag.feed ?: return
     if (!drag.active) return
     val lift = remember(feed.uri) { Animatable(1f) }
-    LaunchedEffect(feed.uri) { lift.animateTo(1.14f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 600f)) }
-    val overScale by animateFloatAsState(if (drag.overRemove || drag.overDm) 0.78f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f), label = "ghostOver")
+    LaunchedEffect(feed.uri) { lift.animateTo(1.14f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.5f, stiffness = 600f)) }
+    val overScale by animateFloatAsState(if (drag.overRemove || drag.overDm) 0.78f else 1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.6f, stiffness = 500f), label = "ghostOver")
     Box(
         Modifier
             .zIndex(30f)
@@ -3948,7 +3922,7 @@ private fun HubRemoveDropTarget(feedDrag: HubFeedDragState, liquidGlass: Boolean
     feedDrag.feed?.let { heldPinned = it.pinned }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.6f, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f)),
+        enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.6f, animationSpec = com.mediaviewer.ui.theme.spring(dampingRatio = 0.55f, stiffness = 500f)),
         exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.7f, animationSpec = tween(140)),
         modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true).padding(bottom = 10.dp)
     ) {
@@ -3986,8 +3960,8 @@ internal fun HubDropBubble(
     hovered: Boolean, liquidGlass: Boolean, tint: Color, modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val scale by animateFloatAsState(if (hovered) 1.12f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 500f), label = "dropScale")
-    val color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.12f)
+    val scale by animateFloatAsState(if (hovered) 1.12f else 1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.5f, stiffness = 500f), label = "dropScale")
+    val color = shadeText(tint, 0.12f)
     Row(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -4009,7 +3983,7 @@ internal fun HubDropBubble(
 
 /** Hub section-divider labels: the profile color, lifted a little so the
  *  text stays readable on the dim profile-colored background. */
-private fun hubDividerLabel(tint: Color): Color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.35f)
+private fun hubDividerLabel(tint: Color): Color = shadeText(tint, 0.35f)
 
 
 /** A Hub row's name, as Hub Settings say (see RowHeaderStyle). The built-in
@@ -4020,11 +3994,11 @@ internal fun HubRowHeader(label: String, tint: Color, modifier: Modifier = Modif
     val style = RowHeaderStyle.hub
     if (!style.divider) Box(modifier) { Column { FeedRowTitle(label, tint, style) } }
     else Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (style.align != 0) HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))
+        if (style.align != 0) HorizontalDivider(modifier = Modifier.weight(1f), color = wash(tint, 0.6f))
         Text(label, color = hubDividerLabel(tint), fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = if (style.align == 0) 0.dp else 10.dp, end = if (style.align == 2) 0.dp else 10.dp))
-        if (style.align != 2) HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))
+        if (style.align != 2) HorizontalDivider(modifier = Modifier.weight(1f), color = wash(tint, 0.6f))
     }
 }
 

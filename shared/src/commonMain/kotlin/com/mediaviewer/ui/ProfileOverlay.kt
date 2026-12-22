@@ -33,7 +33,7 @@ import com.mediaviewer.ui.compat.jformat
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -563,8 +563,10 @@ fun ProfileOverlay(
         did = author.did, avatarUrl = avatarUrl, bannerUrl = bannerUrl,
         bannerKnown = profile != null, resolve = false
     )
-    val bannerColor = profileColors.banner
-    val avatarColor = profileColors.avatar
+    // (v3: the one color for all of it.)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val bannerColor = if (v3) profileColors.blended else profileColors.banner
+    val avatarColor = if (v3) profileColors.blended else profileColors.avatar
     val blended = profileColors.blended
     // Their icon shape / colors / effect: the record is read the first time
     // this profile is opened each session, and reused after that.
@@ -767,6 +769,7 @@ fun ProfileOverlay(
     LaunchedEffect(backdrop, blended) { onBackdropChanged(backdrop, blended) }
 
     var editingProfile by remember { mutableStateOf(false) }
+    LaunchedEffect(Dock.taps) { editingProfile = false }
     /** A profile link's preview popup (long-press), or null when closed. */
     var linkPreview by remember { mutableStateOf<com.mediaviewer.model.BskyProfileLinkView?>(null) }
     // The profile picture opened full screen (tapped in the header).
@@ -1068,7 +1071,7 @@ fun ProfileOverlay(
             // screen's top edge, behind the camera.)
             contentPadding = PaddingValues(
                 top = if (com.mediaviewer.util.UiToggles.profileLayout == 1) rememberTopCutoutClearance() else 0.dp,
-                bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + 16.dp + 76.dp
+                bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
             ),
             modifier = Modifier.weight(1f).fillMaxHeight()
         ) {
@@ -1369,7 +1372,7 @@ fun ProfileOverlay(
                 Modifier.align(Alignment.TopCenter).padding(top = rememberTopCutoutClearance() + 4.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black.copy(alpha = 0.45f))
-                    .border(1.dp, androidx.compose.ui.graphics.lerp(blended, Color.White, 0.3f).copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    .border(1.dp, shade(blended, Color.White, 0.3f, 0.7f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text("This user has you blocked", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1398,8 +1401,8 @@ fun ProfileOverlay(
                 .align(Alignment.TopCenter)
                 .padding(top = rememberTopCutoutClearance())
                 .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout) - SCROLL_TOP_HIT_EXTRA + statusPush),
-            enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(initialScale = 0.8f),
-            exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(targetScale = 0.8f)
+            enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+            exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {
             ScrollToTopBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop) {
                 coroutineScope.launch {
@@ -1416,7 +1419,8 @@ fun ProfileOverlay(
         val fixedLandscape = rememberLandscape()
         val fixedLayout = com.mediaviewer.util.UiToggles.profileLayout
         val selecting = PostSelection.active
-        if (!fixedLandscape || fixedLayout != 1 || selecting) {
+        val ownV3 = v3 && selfDid.isNotBlank() && author.did == selfDid
+        if (!fixedLandscape || fixedLayout != 1 || selecting || ownV3) {
             val layout = fixedLayout
             Row(
                 Modifier.align(Alignment.TopStart).fillMaxWidth()
@@ -1428,9 +1432,17 @@ fun ProfileOverlay(
                 // becomes the count.
                 if (selecting) SelectionCancelBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
                 // (Landscape: Back is the side list's first row.)
+                // (v3, your own profile: Edit and the menu instead. The dock
+                // is how you leave it, or the phone's own Back.)
+                else if (ownV3) ProfileBackBubble(
+                    liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Edit, label = "Edit"
+                ) { editingProfile = true }
                 else if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, onClick = onClose)
                 Spacer(Modifier.weight(1f))
                 if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
+                else if (ownV3) ProfileBackBubble(
+                    liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
+                ) { LocalOverlays.profileMenuOpen = true }
                 else if (layout != 1) {
                     val own = selfDid.isNotBlank() && author.did == selfDid
                     if (own) {
@@ -1684,6 +1696,9 @@ private fun ProfileInteractionBar(
     /** v3, your own profile: Archived is in the bar (v2 has it beside it). */
     onArchived: (() -> Unit)? = null
 ) {
+    // (v3 has no second bar above the dock: this one only comes up while
+    // posts are being picked, with what to do with them.)
+    if (com.mediaviewer.util.UiToggles.v3Ui && !PostSelection.active) return
     // v3: the bar fills the width and stands on the dock.
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val shape = if (v3) RectangleShape else RoundedCornerShape(26.dp)
@@ -1746,7 +1761,7 @@ private fun ProfileInteractionBar(
                     androidx.compose.animation.core.rememberInfiniteTransition(label = "profileRefresh").animateFloat(
                         initialValue = 0f, targetValue = 360f,
                         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)
+                            com.mediaviewer.ui.theme.tween(900, easing = androidx.compose.animation.core.LinearEasing)
                         ),
                         label = "profileRefreshSpin"
                     )
@@ -1863,12 +1878,17 @@ private fun ProfileInteractionBar(
 internal val BACK_BUBBLE_SIZE = 38.dp
 
 @Composable
-internal fun ProfileBackBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onClick: () -> Unit) {
+internal fun ProfileBackBubble(
+    liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
+    /** The same button for something else in that spot (v3's own profile). */
+    image: androidx.compose.ui.graphics.vector.ImageVector = Icons.AutoMirrored.Filled.ArrowBack, label: String = "Back",
+    onClick: () -> Unit
+) {
     val tap = rememberHapticTap()
     val shape = CircleShape
     val base = Modifier.size(BACK_BUBBLE_SIZE).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
     }
     if (liquidGlass) {
         LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
@@ -2107,7 +2127,7 @@ private fun ProfileHeaderSection(
             ) {
                 Icon(
                     Icons.Filled.StickyNote2, contentDescription = "Your note",
-                    tint = androidx.compose.ui.graphics.lerp(noteTint, Color.White, 0.55f), modifier = Modifier.padding(top = 1.dp).size(13.dp)
+                    tint = shadeText(noteTint, 0.55f), modifier = Modifier.padding(top = 1.dp).size(13.dp)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(profileNote, color = Color.White.copy(alpha = 0.95f), fontSize = 12.sp, lineHeight = 15.sp)
@@ -2125,7 +2145,7 @@ private fun ProfileHeaderSection(
             // Music History row uses), lifted a little so it stays readable.
             val coverTint = rememberDominantColor(nowPlaying.albumArtUrl ?: "")
             val songColor = if (nowPlaying.albumArtUrl.isNullOrBlank()) Color.White
-                else androidx.compose.ui.graphics.lerp(coverTint, Color.White, 0.35f)
+                else shade(coverTint, Color.White, 0.35f)
             Row(
                 // One line that scrolls sideways on its own when the song is
                 // long, instead of wrapping. The side padding is inside the
@@ -2429,7 +2449,8 @@ private fun ProfileBannerOverlayLayout(
 
         val followPlaceable = subcompose("follow") {
             // (Picking posts: the count is at the top of the page instead.)
-            if (!showFollow || PostSelection.active) Box(Modifier) else if (isOwnProfile) {
+            // (v3: your own page's Edit is up in the corner, for every layout.)
+            if (!showFollow || PostSelection.active || (isOwnProfile && com.mediaviewer.util.UiToggles.v3Ui)) Box(Modifier) else if (isOwnProfile) {
                 // Item 19: the same pencil the blog editor uses, as a round
                 // bubble the size of the X on the left (and level with it).
                 EditGlassBubble(liquidGlass = liquidGlass, tint = bannerColor, onClick = onEditProfile, backdrop = backdrop)
@@ -2625,7 +2646,7 @@ private fun ProfileCompactIdentity(
                 }
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
                     Text(
-                        "@${author.handle}", color = androidx.compose.ui.graphics.lerp(linkColor, Color.White, 0.45f), fontSize = 13.sp,
+                        "@${author.handle}", color = shadeText(linkColor, 0.45f), fontSize = 13.sp,
                         maxLines = 1, softWrap = false,
                         modifier = Modifier.copyOnTap("@${author.handle}")
                     )
@@ -2751,6 +2772,27 @@ private fun CloseGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> U
 
 // ─── Small building blocks ──────────────────────────────────────────────────
 
+/** Someone's profile icon by itself, playing if they have a video one. */
+@Composable
+internal fun ProfileIconImage(did: String, url: String?, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) =
+    ProfileIconPicture(url, did, com.mediaviewer.util.ProfileStyles.of(did)?.iconVideo?.cid, shape, modifier)
+
+@Composable
+private fun ProfileIconPicture(url: String?, videoDid: String?, videoCid: String?, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) {
+    // A video icon is only the video (no picture under or before it:
+    // switching between the two flickered).
+    if (videoDid != null && videoCid != null) {
+        ProfileBannerVideo(
+            videoDid, videoCid, modifier.clip(shape),
+            cornerPercent = if (shape == AvatarShape) 50 else if (com.mediaviewer.util.UiToggles.squareCorners) 0 else 24
+        )
+    } else if (url != null) {
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
+    } else {
+        Box(modifier.clip(shape).background(Color.White.copy(0.15f)))
+    }
+}
+
 @Composable
 private fun ProfileAvatarGlass(
     url: String?, size: Dp, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop? = null,
@@ -2767,20 +2809,7 @@ private fun ProfileAvatarGlass(
     // (Live fills with the profile's own color.)
     val liveFill = tint
     @Composable
-    fun AvatarImage() {
-        // A video icon is only the video (no picture under or before it:
-        // switching between the two flickered).
-        if (videoDid != null && videoCid != null) {
-            ProfileBannerVideo(
-                videoDid, videoCid, Modifier.fillMaxSize().clip(shape),
-                cornerPercent = if (shape == AvatarShape) 50 else if (com.mediaviewer.util.UiToggles.squareCorners) 0 else 24
-            )
-        } else if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(shape))
-        } else {
-            Box(Modifier.fillMaxSize().clip(shape).background(Color.White.copy(0.15f)))
-        }
-    }
+    fun AvatarImage() = ProfileIconPicture(url, videoDid, videoCid, shape, Modifier.fillMaxSize())
     Box(Modifier.size(size)) {
         if (liquidGlass) {
             LiquidGlassSurface(modifier = Modifier.size(size).then(tapMod), shape = shape, tint = tint, backdrop = backdrop) {
@@ -3521,10 +3550,11 @@ private fun MediaItem.estimatedMasonryHeightUnits(): Float = if (isTextOnly && !
  *  which was the same 1.dp width as button rims but far less visible next
  *  to them because of that low, non-gradient opacity. */
 private fun Modifier.tileRim(tint: Color, shape: RoundedCornerShape, liquidGlass: Boolean): Modifier = composed {
+    if (com.mediaviewer.util.UiToggles.v3Ui) return@composed this
     if (!liquidGlass) return@composed this.border(1.dp, Color.White.copy(alpha = 0.35f), shape)
     val rimIntensity = LocalGlassRimIntensity.current
     // (Web: a flat rim of the same color — see LiteGlass.)
-    if (!LiteGlass.LIVE || com.mediaviewer.util.UiToggles.v3Ui) return@composed this.border(1.dp, tint.copy(alpha = 0.8f * rimIntensity), shape)
+    if (!LiteGlass.LIVE) return@composed this.border(1.dp, wash(tint, 0.8f * rimIntensity), shape)
     this.border(
         width = 1.dp,
         brush = Brush.linearGradient(listOf(tint.copy(alpha = 0.85f * rimIntensity), Color.White.copy(alpha = 0.5f * rimIntensity), tint.copy(alpha = 0.7f * rimIntensity))),
@@ -3564,6 +3594,7 @@ private fun <T> emptyAfterFilterLoadMore(
 private fun ThumbBox(item: MediaItem, tint: Color, shape: RoundedCornerShape, modifier: Modifier, liquidGlass: Boolean, playIconSize: Dp = 18.dp, rounded: Boolean = true, onClick: () -> Unit) {
     // Fix 9: the shared light tap, via the shared helper.
     val tap = rememberHapticTap()
+    @Suppress("NAME_SHADOWING") val shape = if (com.mediaviewer.util.UiToggles.v3Ui) RoundedCornerShape(0.dp) else shape
     // A video plays while it's hovered or held (see videoPreviewTrigger).
     val previewUrl = item.videoPlaylistUrl?.takeIf { item.isVideo && !item.nsfwBlurred(LocalHateFunBlurNsfw.current) }
     var previewing by remember(item.id) { mutableStateOf(false) }
@@ -3599,14 +3630,15 @@ private fun ThumbBox(item: MediaItem, tint: Color, shape: RoundedCornerShape, mo
             // Textshot with custom emoji: show the posted picture (its text
             // would lose the emoji), not the alt-text shortcodes.
             Box(contentModifier.background(OledBlack)) {
-                TextshotEmojiImage(item.textshotImageUrl, cornerRadius = 10.dp, modifier = Modifier.fillMaxSize())
+                TextshotEmojiImage(item.textshotImageUrl, cornerRadius = postGap(10.dp), modifier = Modifier.fillMaxSize())
             }
         } else if (item.isTextOnly) {
             // A square text bubble in the uploader's own color, inset in the
             // tile, with ALL of their words scaled to fit inside it.
             val authorTint = if (item.author.did.isNotBlank()) rememberAuthorProfileTint(item.author.did, item.author.avatarUrl) else tint
-            val bubbleShape = RoundedCornerShape(12.dp)
-            Box(contentModifier.background(OledBlack).padding(5.dp)) {
+            // (v3: it fills the tile.)
+            val bubbleShape = RoundedCornerShape(postGap(12.dp))
+            Box(contentModifier.background(OledBlack).padding(postGap(5.dp))) {
                 Box(
                     Modifier.fillMaxSize()
                         .textPostFill(authorTint, bubbleShape)
@@ -3653,6 +3685,7 @@ private fun SwipeableThumbBox(
     item: MediaItem, tint: Color, shape: RoundedCornerShape, modifier: Modifier, liquidGlass: Boolean,
     onSeedSubImageIndex: (String, Int) -> Unit, onClick: () -> Unit, rounded: Boolean = true
 ) {
+    @Suppress("NAME_SHADOWING") val shape = if (com.mediaviewer.util.UiToggles.v3Ui) RoundedCornerShape(0.dp) else shape
     // Keyed by the post: the masonry's tiles aren't, so when a page loads
     // a tile can be handed another post, and an unkeyed pager kept the old
     // post's page (clamped to this one's last picture).
@@ -3777,8 +3810,8 @@ private fun LazyListScope.postsPinterestGridRows(
     emptyAfterFilterLoadMore(this, matched, items, loading, onLoadMore, "pinterest_filtered_empty_loadmore")
     if (matched.isEmpty()) return
 
-    val mediaShape = RoundedCornerShape(14.dp)
-    val textShape = RoundedCornerShape(12.dp)
+    val mediaShape = RoundedCornerShape(postGap(14.dp))
+    val textShape = RoundedCornerShape(postGap(12.dp))
 
     // Bug fix (feature request #3): this used to split `assigned` into
     // fixed-size chunks (18 items) and render each chunk as its own Row of
@@ -3866,7 +3899,7 @@ private fun LazyListScope.postsPinterestGridRows(
         // Where the window is, in this masonry's own coordinates.
         val viewTop = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)
+            Modifier.fillMaxWidth().padding(horizontal = postGap(6.dp), vertical = postGap(3.dp))
                 .onGloballyPositioned { c ->
                     // Unclipped bottom edge vs. ~1.5 screens down.
                     val top = c.positionInWindow().y
@@ -3875,10 +3908,10 @@ private fun LazyListScope.postsPinterestGridRows(
                     if (near != masonryNearEnd) masonryNearEnd = near
                     viewTop.floatValue = -top
                 },
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(postGap(6.dp))
         ) {
             cols.forEach { colEntries ->
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(postGap(6.dp))) {
                     colEntries.forEach { e ->
                         key(e.item.id) {
                             MasonryWindowed(e.item, viewTop, windowHeightPx, mediaShape) {
@@ -3987,9 +4020,9 @@ private fun LazyListScope.postsTextRows(
                 c
             }
             LaunchedEffect(matched.size, loading) { if (!loading && items.isNotEmpty()) onLoadMore() }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = postGap(6.dp), vertical = postGap(3.dp)), horizontalArrangement = Arrangement.spacedBy(postGap(10.dp))) {
                 cols.forEach { col ->
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(postGap(10.dp))) {
                         col.forEach { (localIndex, item) ->
                             key(item.id) {
                                 Box(Modifier.fillMaxWidth().shrinkToWidth(TEXT_BUBBLE_REFERENCE * textLengthFactor(item.text))) {
@@ -4017,7 +4050,7 @@ private fun LazyListScope.postsTextRows(
             LaunchedEffect(localIndex, matched.size) { onLoadMore() }
         }
         TextPostBubble(item = item, liquidGlass = liquidGlass, tint = profileTint, onOpen = { onTapItem(matched, localIndex) },
-            modifier = Modifier.padding(horizontal = PROFILE_EDGE, vertical = 5.dp))
+            modifier = Modifier.padding(horizontal = postGap(PROFILE_EDGE), vertical = postGap(5.dp)))
     }
     if (loading && items.isNotEmpty()) {
         item(key = "textposts_loading_more") {
@@ -4047,7 +4080,7 @@ private fun LazyListScope.postsHorizontalVideoRows(
             if (!loading && items.isNotEmpty() && rowIndex >= rows.size - 3) {
                 LaunchedEffect(rowIndex, matched.size) { onLoadMore() }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = postGap(8.dp), vertical = postGap(6.dp)), horizontalArrangement = Arrangement.spacedBy(postGap(12.dp))) {
                 row.forEach { (localIndex, item) ->
                     VideoCard(item, profileTint, liquidGlass, Modifier.weight(1f)) { onTapItem(matched, localIndex) }
                 }
@@ -4074,7 +4107,7 @@ private fun LazyListScope.postsHorizontalVideoRows(
         // of every row stacked up to a 16.dp gap between videos — much more
         // than the thin one-line dividers a real YouTube-style list uses.
         Row(
-            Modifier.fillMaxWidth().clickable { tap(); onTapItem(matched, localIndex) }.padding(horizontal = 10.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().clickable { tap(); onTapItem(matched, localIndex) }.padding(start = postGap(10.dp), end = 10.dp, top = postGap(4.dp), bottom = postGap(4.dp)),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             ThumbBox(
@@ -4131,7 +4164,7 @@ private fun TimelineShapedTextTile(
     val sideways = screen.width > screen.height
     val cardWidth = if (sideways) minOf(screen.width * 0.94f, 640f).dp else (screen.width * 0.94f).dp
     val maxCardHeight = (screen.height - 104 - 176).coerceAtLeast(160).dp
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = RoundedCornerShape(postGap(cornerRadius))
     val blurNsfw = LocalHateFunBlurNsfw.current && item.isNsfwLabeled
     Box(Modifier.fillMaxWidth().shrinkToWidth(cardWidth)) {
         Box(
@@ -4237,10 +4270,11 @@ private val VIDEO_CARD_REFERENCE = 280.dp
 private fun VideoCard(item: MediaItem, tint: Color, liquidGlass: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     // (Shrinks as a whole in narrow columns, picture, icon and text alike.)
-    Column(modifier.shrinkToWidth(VIDEO_CARD_REFERENCE).clip(RoundedCornerShape(12.dp)).clickable { tap(); onClick() }) {
+    Column(modifier.shrinkToWidth(VIDEO_CARD_REFERENCE).clip(RoundedCornerShape(postGap(12.dp))).clickable { tap(); onClick() }) {
         ThumbBox(item, tint, RoundedCornerShape(12.dp), Modifier.fillMaxWidth().aspectRatio(16f / 9f), liquidGlass,
             playIconSize = 22.dp, onClick = onClick)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val textInset = if (com.mediaviewer.util.UiToggles.v3Ui) 8.dp else 2.dp
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = textInset, end = textInset, bottom = if (com.mediaviewer.util.UiToggles.v3Ui) 10.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(0.1f))) {
                 if (item.author.avatarUrl != null) AsyncImage(
                     model = item.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
@@ -4283,7 +4317,7 @@ private fun LazyListScope.postsVerticalVideoGridRows(
         if (!loading && items.isNotEmpty() && rowIndex >= indexedRows.size - 4) {
             LaunchedEffect(rowIndex, matched.size) { onLoadMore() }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = postGap(4.dp), vertical = postGap(2.dp)), horizontalArrangement = Arrangement.spacedBy(postGap(4.dp))) {
             row.forEach { (localIndex, item) ->
                 ThumbBox(item, profileTint, shape, Modifier.weight(1f).aspectRatio(9f / 16f), liquidGlass) { onTapItem(matched, localIndex) }
             }
@@ -4326,7 +4360,7 @@ fun HubPostTile(item: MediaItem, tint: Color, liquidGlass: Boolean, height: Dp, 
         HubTextTile(item, tint, liquidGlass, height, onClick)
     } else if (item.isEmojiTextshot) {
         Box(Modifier.width(hubPostTileWidth(item, height)).height(height)) {
-            CompactTextPostBubble(item = item, liquidGlass = liquidGlass, tint = tint, shape = shape, onOpen = onClick)
+            CompactTextPostBubble(item = item, liquidGlass = liquidGlass, tint = tint, shape = RoundedCornerShape(postGap(12.dp)), onOpen = onClick)
         }
     } else {
         ThumbBox(
@@ -4522,7 +4556,7 @@ private fun MusicHistoryRow(
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = coverTint, shape = shape)
                 else Modifier.clip(shape).background(Color.White.copy(0.06f))
-                    .border(1.dp, coverTint.copy(alpha = 0.6f), shape)
+                    .border(1.dp, wash(coverTint, 0.6f), shape)
             )
             .then(
                 if (onLongPress != null) Modifier.clip(shape).combinedClickable(
@@ -4684,12 +4718,12 @@ private fun WrappedSectionHeader(title: String, tint: Color) {
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))
+        HorizontalDivider(modifier = Modifier.weight(1f), color = wash(tint, 0.6f))
         Text(
-            title, color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.35f), fontSize = 12.sp,
+            title, color = shadeText(tint, 0.35f), fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 10.dp)
         )
-        HorizontalDivider(modifier = Modifier.weight(1f), color = tint.copy(alpha = 0.6f))
+        HorizontalDivider(modifier = Modifier.weight(1f), color = wash(tint, 0.6f))
     }
 }
 
@@ -4706,15 +4740,15 @@ private fun WrappedTotalsCard(w: com.mediaviewer.model.RockskyWrapped, liquidGla
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape)
                 else Modifier.clip(shape).background(
                     Brush.verticalGradient(listOf(tint.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f)))
-                ).border(1.dp, tint.copy(alpha = 0.45f), shape)
+                ).border(1.dp, wash(tint, 0.45f), shape)
             )
             .padding(horizontal = 14.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("TOTAL SCROBBLES", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
-        val light = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.7f)
-        val deep = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.15f)
+        val light = shade(tint, Color.White, 0.7f)
+        val deep = shade(tint, Color.White, 0.15f)
         Text(
             wrappedCount(w.totalScrobbles),
             style = androidx.compose.ui.text.TextStyle(
@@ -4755,12 +4789,12 @@ private fun WrappedStatTile(
         modifier
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = accent.copy(alpha = 0.55f), shape = shape)
-                else Modifier.clip(shape).background(Color.Black.copy(alpha = 0.25f)).border(1.dp, accent.copy(alpha = 0.3f), shape)
+                else Modifier.clip(shape).background(Color.Black.copy(alpha = 0.25f)).border(1.dp, wash(accent, 0.3f), shape)
             )
             .padding(12.dp)
     ) {
         Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.18f)),
+            Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(wash(accent, 0.18f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
@@ -4802,7 +4836,7 @@ private fun WrappedFeaturedRow(e: com.mediaviewer.model.RockskyWrappedEntry, bad
                 if (liquidGlass) Modifier.glassPanel(true, tint = coverTint, shape = shape)
                 else Modifier.clip(shape).background(
                     Brush.horizontalGradient(listOf(coverTint.copy(alpha = 0.35f), Color.White.copy(alpha = 0.05f)))
-                ).border(1.dp, coverTint.copy(alpha = 0.6f), shape)
+                ).border(1.dp, wash(coverTint, 0.6f), shape)
             )
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -4810,7 +4844,7 @@ private fun WrappedFeaturedRow(e: com.mediaviewer.model.RockskyWrappedEntry, bad
     ) {
         WrappedArt(e.imageUrl, circle, 76.dp)
         Column(Modifier.weight(1f)) {
-            Text(badge, color = androidx.compose.ui.graphics.lerp(coverTint, Color.White, 0.45f), fontSize = 11.sp,
+            Text(badge, color = shadeText(coverTint, 0.45f), fontSize = 11.sp,
                 letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
             Text(e.title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = listOfNotNull(e.subtitle.takeIf { it.isNotBlank() }, "${wrappedCount(e.plays)} plays").joinToString(" · ")
@@ -4831,7 +4865,7 @@ private fun WrappedRankRow(rank: Int, e: com.mediaviewer.model.RockskyWrappedEnt
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = coverTint, shape = shape)
-                else Modifier.clip(shape).background(Color.White.copy(0.06f)).border(1.dp, coverTint.copy(alpha = 0.6f), shape)
+                else Modifier.clip(shape).background(Color.White.copy(0.06f)).border(1.dp, wash(coverTint, 0.6f), shape)
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -4858,7 +4892,7 @@ private fun WrappedAlbumCard(rank: Int, e: com.mediaviewer.model.RockskyWrappedE
         modifier
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = coverTint, shape = shape)
-                else Modifier.clip(shape).background(Color.White.copy(0.06f)).border(1.dp, coverTint.copy(alpha = 0.6f), shape)
+                else Modifier.clip(shape).background(Color.White.copy(0.06f)).border(1.dp, wash(coverTint, 0.6f), shape)
             )
             .padding(6.dp)
     ) {
@@ -4871,7 +4905,7 @@ private fun WrappedAlbumCard(rank: Int, e: com.mediaviewer.model.RockskyWrappedE
             }
         }
         Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-            Text("#$rank", color = if (rank == 1) androidx.compose.ui.graphics.lerp(coverTint, Color.White, 0.45f) else DimGray,
+            Text("#$rank", color = if (rank == 1) shade(coverTint, Color.White, 0.45f) else DimGray,
                 fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(e.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (e.subtitle.isNotBlank()) {
@@ -4893,11 +4927,11 @@ private fun WrappedGenreChips(genres: List<Pair<String, Long>>, modifier: Modifi
             val accent = WrappedAccents[i % WrappedAccents.size]
             val shape = RoundedCornerShape(50)
             Row(
-                Modifier.clip(shape).background(accent.copy(alpha = 0.12f)).border(1.dp, accent.copy(alpha = 0.45f), shape)
+                Modifier.clip(shape).background(wash(accent, 0.12f)).border(1.dp, wash(accent, 0.45f), shape)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(genre, color = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.15f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(genre, color = shadeText(accent, 0.15f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(6.dp))
                 Text(wrappedCount(count), color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
             }
@@ -5018,7 +5052,7 @@ private fun TextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: Color, o
     // A text post wears its uploader's own profile color, wherever it shows.
     @Suppress("NAME_SHADOWING")
     val tint = if (item.author.did.isNotBlank()) rememberAuthorProfileTint(item.author.did, item.author.avatarUrl) else tint
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(postGap(16.dp))
     // Fix 9: the shared light tap, via the shared helper.
     val tap = rememberHapticTap()
     val emoji = item.isEmojiTextshot
@@ -5027,7 +5061,8 @@ private fun TextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: Color, o
             .fillMaxWidth()
             .postSelectable(item, shape)
             .then(
-                if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape)
+                if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.v3PostFill(tint)
+                else if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape)
                 else Modifier.clip(shape).background(Color.White.copy(0.06f))
             )
             // A Textshot with emoji is a picture: the bubble takes the
@@ -5040,7 +5075,7 @@ private fun TextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: Color, o
         val blurNsfw = LocalHateFunBlurNsfw.current && item.isNsfwLabeled
         if (emoji) {
             TextshotEmojiImage(
-                item.textshotImageUrl, cornerRadius = 16.dp,
+                item.textshotImageUrl, cornerRadius = postGap(16.dp),
                 modifier = (if (blurNsfw) Modifier.blur(40.dp) else Modifier).fillMaxSize()
             )
         } else DmMessageText(
@@ -5075,7 +5110,8 @@ private fun CompactTextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: C
             .fillMaxWidth()
             .postSelectable(item, shape)
             .then(
-                if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape)
+                if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.v3PostFill(tint)
+                else if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape)
                 else Modifier.clip(shape).background(Color.White.copy(0.06f))
             )
             // Textshot with emoji: bubble matches the picture's aspect ratio.
@@ -5086,7 +5122,7 @@ private fun CompactTextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: C
         val blurNsfw = LocalHateFunBlurNsfw.current && item.isNsfwLabeled
         if (emoji) {
             TextshotEmojiImage(
-                item.textshotImageUrl, cornerRadius = 12.dp,
+                item.textshotImageUrl, cornerRadius = postGap(12.dp),
                 modifier = (if (blurNsfw) Modifier.blur(36.dp) else Modifier).fillMaxSize()
             )
         } else DmMessageText(
@@ -5504,7 +5540,7 @@ private fun BlogDetailOverlay(
     val layer = rememberGraphicsLayer()
     var layerOrigin by remember { mutableStateOf(Offset.Zero) }
     val backdrop = if (liquidGlass) remember(layer) { GlassBackdrop(layer) { layerOrigin } } else null
-    val bubbleTint = remember(tint) { androidx.compose.ui.graphics.lerp(tint, Color.Black, 0.1f) }
+    val bubbleTint = remember(tint) { shade(tint, Color.Black, 0.1f) }
     val blogScroll = rememberScrollState()
     val blogScope = rememberCoroutineScope()
 
@@ -5522,7 +5558,7 @@ private fun BlogDetailOverlay(
                 .background(pageBrush)
         ) {
             Column(Modifier.fillMaxSize().verticalScroll(blogScroll).landscapeReadable().padding(horizontal = 20.dp)) {
-                Spacer(Modifier.height(rememberTopCutoutClearance() + 18.dp))
+                Spacer(Modifier.height(rememberTopCutoutClearance() + if (com.mediaviewer.util.UiToggles.v3Ui) BACK_BUBBLE_SIZE + 14.dp else 18.dp))
                 // Title, byline and date are part of the page itself now
                 // (they used to float above it as glass bubbles) — set like
                 // the top of a printed article, so they scroll away with
@@ -5535,7 +5571,7 @@ private fun BlogDetailOverlay(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
-                val accent = remember(tint) { androidx.compose.ui.graphics.lerp(tint, Color.White, 0.55f) }
+                val accent = remember(tint) { shade(tint, Color.White, 0.55f) }
                 val name = author.displayName.ifBlank { author.handle }
                 Text(
                     buildAnnotatedString {
@@ -5560,7 +5596,7 @@ private fun BlogDetailOverlay(
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                Box(Modifier.width(56.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent.copy(alpha = 0.8f)))
+                Box(Modifier.width(56.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(wash(accent, 0.8f)))
                 Spacer(Modifier.height(18.dp))
                 if (!blog.description.isNullOrBlank()) {
                     Text(
@@ -5586,7 +5622,7 @@ private fun BlogDetailOverlay(
                     } else Text(blog.bodyText.ifBlank { "This blog has no readable text content." },
                         color = Color.White.copy(0.92f), fontSize = 15.sp, lineHeight = 23.sp)
                 }
-                Spacer(Modifier.height(120.dp + WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding()))
+                Spacer(Modifier.height((if (com.mediaviewer.util.UiToggles.v3Ui) 24.dp else 120.dp) + WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding()))
             }
         }
 
@@ -5596,8 +5632,8 @@ private fun BlogDetailOverlay(
         androidx.compose.animation.AnimatedVisibility(
             visible = showTop,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = rememberTopCutoutClearance() + 8.dp),
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.8f)
+            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {
             ScrollToTopGlassBubble(liquidGlass = liquidGlass, tint = bubbleTint, backdrop = backdrop) {
                 blogScope.launch { blogScroll.animateScrollTo(0) }
@@ -5630,7 +5666,12 @@ private fun BlogDetailOverlay(
                 }
             }
         }
-        Box(
+        // v3 has no second bar above the dock: Back is at the top left, as on
+        // every other page.
+        if (com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = rememberTopCutoutClearance())) {
+            ProfileBackBubble(liquidGlass = liquidGlass, tint = bubbleTint, backdrop = backdrop, onClick = onClose)
+        }
+        else Box(
             Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navBarSpace)
                 .height(if (liquidGlass) 60.dp else 52.dp).fillMaxWidth(),
             contentAlignment = Alignment.Center
@@ -5812,7 +5853,7 @@ private fun LeafletBlocksContent(blocks: List<LeafletBlock>, liquidGlass: Boolea
                                     Box(
                                         Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))
                                             .then(
-                                                if (item.checked) Modifier.background(tint.copy(alpha = (tint.alpha).coerceAtLeast(0.7f)))
+                                                if (item.checked) Modifier.background(wash(tint, (tint.alpha).coerceAtLeast(0.7f)))
                                                 else Modifier.border(1.5.dp, Color.White.copy(0.4f), RoundedCornerShape(5.dp))
                                             ),
                                         contentAlignment = Alignment.Center
@@ -6268,7 +6309,7 @@ fun TitleDetailOverlay(
                 if (bannerImage != null) {
                     AsyncImage(model = bannerImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
-                    Box(Modifier.fillMaxSize().background(tint.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(wash(tint, 0.35f)), contentAlignment = Alignment.Center) {
                         Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                     }
                 }
@@ -6435,13 +6476,15 @@ fun TitleDetailOverlay(
 
                 // Room for the fixed bottom bar so it never covers the tail
                 // end of the scrolled content.
-                Spacer(Modifier.height(90.dp))
+                Spacer(Modifier.height(barRoom(90.dp)))
                 }
             }
 
             // ── Fixed bottom bar (item 3/12) ────────────────────────────
+            // (Not in v3, which has no second bar above the dock.)
             val currentReview = reviews.getOrNull(selectedIndex - 1)
-            if (selectedIndex == 0 || currentReview == null) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) Unit
+            else if (selectedIndex == 0 || currentReview == null) {
                 Box(Modifier.landscapeReadable(900.dp)) {
                 TitleReviewBar(
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, onClick = { onOpenReview(title) },
@@ -6579,7 +6622,7 @@ private fun TabConnectorNotch(centerX: Float?, tint: Color, liquidGlass: Boolean
                 Modifier
                     .offset(x = xDp)
                     .width(notchWidth).height(8.dp)
-                    .background(tint.copy(alpha = 0.35f), RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
+                    .background(wash(tint, 0.35f), RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
             )
         }
     }
@@ -7153,6 +7196,9 @@ fun ResultsInteractionBar(
     /** An extra button at the right end (Search › Tagged's Sort). */
     trailing: (@Composable () -> Unit)? = null
 ) {
+    // (v3 has no second bar above the dock: this one only comes up while
+    // posts are being picked, with what to do with them.)
+    if (com.mediaviewer.util.UiToggles.v3Ui && !PostSelection.active) return
     // v3: the bar fills the width and stands on the dock.
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val shape = if (v3) RectangleShape else RoundedCornerShape(26.dp)
@@ -7177,7 +7223,7 @@ fun ResultsInteractionBar(
                     androidx.compose.animation.core.rememberInfiniteTransition(label = "resultsRefresh").animateFloat(
                         initialValue = 0f, targetValue = 360f,
                         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)
+                            com.mediaviewer.ui.theme.tween(900, easing = androidx.compose.animation.core.LinearEasing)
                         ),
                         label = "resultsRefreshSpin"
                     )
@@ -7234,11 +7280,14 @@ data class ResultsLayoutSpec(val lanes: Int, val spacing: Dp, val horizontalPadd
  *  with more columns as the window widens (see [Landscape]). */
 fun resultsLayoutSpec(filter: PostKindFilter, storedGridMode: Int, roundedGridTiles: Boolean, wideDp: Int = 0): ResultsLayoutSpec {
     val gridMode = effectiveGridMode(filter, storedGridMode, wideDp > 0)
-    val spec = portraitResultsLayoutSpec(filter, gridMode, roundedGridTiles)
+    val spec = portraitResultsLayoutSpec(filter, gridMode, roundedGridTiles).let {
+        // (v3: posts touch each other and the edges.)
+        it.copy(spacing = postGap(it.spacing), horizontalPadding = postGap(it.horizontalPadding))
+    }
     if (wideDp <= 0) return spec
     val lanes = if (filter == PostKindFilter.HORIZONTAL_VIDEOS) Landscape.videoCardLanes(wideDp) else Landscape.postLanes(spec.lanes, wideDp)
-    return if (filter == PostKindFilter.HORIZONTAL_VIDEOS) ResultsLayoutSpec(lanes, 12.dp, 10.dp)
-        else if (filter == PostKindFilter.TEXT_POSTS && gridMode == 0) ResultsLayoutSpec(lanes, 10.dp, 10.dp)
+    return if (filter == PostKindFilter.HORIZONTAL_VIDEOS) ResultsLayoutSpec(lanes, postGap(12.dp), postGap(10.dp))
+        else if (filter == PostKindFilter.TEXT_POSTS && gridMode == 0) ResultsLayoutSpec(lanes, postGap(10.dp), postGap(10.dp))
         else spec.copy(lanes = lanes)
 }
 
@@ -7277,8 +7326,8 @@ fun PostResultTile(
     // postSelectable), which handles the tap before this.
     val openTile = onClick
     val onClick: () -> Unit = { if (!PostSelection.active) openTile() }
-    val mediaShape = RoundedCornerShape(14.dp)
-    val textShape = RoundedCornerShape(12.dp)
+    val mediaShape = RoundedCornerShape(postGap(14.dp))
+    val textShape = RoundedCornerShape(postGap(12.dp))
     if (videoCards && filter == PostKindFilter.HORIZONTAL_VIDEOS) {
         VideoCard(item, tint, liquidGlass, Modifier.fillMaxWidth(), onClick)
         return
@@ -7307,7 +7356,7 @@ fun PostResultTile(
         PostKindFilter.HORIZONTAL_VIDEOS -> {
             val tap = rememberHapticTap()
             Row(
-                Modifier.fillMaxWidth().clickable { tap(); onClick() }.padding(horizontal = 10.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().clickable { tap(); onClick() }.padding(start = postGap(10.dp), end = 10.dp, top = postGap(4.dp), bottom = postGap(4.dp)),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ThumbBox(item, tint, RoundedCornerShape(10.dp), Modifier.width(168.dp).aspectRatio(16f / 9f), liquidGlass,

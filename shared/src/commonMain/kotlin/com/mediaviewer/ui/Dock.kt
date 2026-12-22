@@ -1,19 +1,24 @@
 package com.mediaviewer.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Email
@@ -29,15 +34,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.i18n.tr
 import com.mediaviewer.ui.compat.platformNavBarSpace
+import com.mediaviewer.ui.theme.spring
 
 /** The dock's buttons, left to right. */
 enum class DockTab(val label: String, val icon: ImageVector) {
@@ -56,9 +66,17 @@ object Dock {
      *  Hub pages for its main one. */
     var homeRequest by mutableStateOf(0)
 
-    /** Set by the Hub while it's composed: opens Explore the way the Hub's
-     *  own button does, on the feed picked in its Feeds row. */
-    var hubExplore: (() -> Unit)? = null
+    /** Counts its buttons being tapped, for a popup that a page draws itself
+     *  to close on (Edit Profile): it would cover the page being opened. */
+    var taps by mutableStateOf(0)
+
+    /** Set by the menu on your profile: the homescreen opens this one of
+     *  Settings' pages. */
+    internal var settingsRequest by mutableStateOf<SettingsTab?>(null)
+
+    /** The Explore Page is showing instead of the homescreen. (It's its own
+     *  page, not Explore Mode, and black for now.) */
+    var explorePage by mutableStateOf(false)
 }
 
 /** True for everything laid out above the dock. The dock already covers the
@@ -83,15 +101,23 @@ fun Modifier.aboveDock(): Modifier {
 
 /**
  * v3's dock: always at the bottom, a plain black rectangle from edge to
- * edge, its five icons evenly spaced. Icons are white; the open tab's (and
- * one being pressed) is the profile color.
+ * edge under a line in the profile color, its five buttons evenly spaced.
+ * Icons are white; the open tab's (and one being pressed) is the profile
+ * color. Profile is your own profile icon, moving if yours does, outlined
+ * in the color where the others would light up.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BottomDock(selected: DockTab?, tint: Color, inboxUnread: Int, onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier) {
-    // (A very dark profile color wouldn't show on the dock's black.)
-    val accent = remember(tint) { if (tint.luminance() < 0.12f) lerp(tint, Color.White, 0.4f) else tint }
+fun BottomDock(
+    selected: DockTab?, tint: Color, inboxUnread: Int, selfDid: String, selfAvatarUrl: String?,
+    onOpen: (DockTab) -> Unit, onHold: (DockTab) -> Unit, modifier: Modifier = Modifier
+) {
+    val accent = remember(tint) { v3Fill(tint) }
     Box(modifier.fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.platformNavBarSpace)) {
-        Row(Modifier.fillMaxWidth().height(Dock.HEIGHT)) {
+        Row(
+            Modifier.fillMaxWidth().height(Dock.HEIGHT)
+                .drawBehind { drawRect(accent, size = Size(size.width, 1.dp.toPx())) }
+        ) {
             DockTab.entries.forEach { tab ->
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
@@ -99,16 +125,42 @@ fun BottomDock(selected: DockTab?, tint: Color, inboxUnread: Int, onOpen: (DockT
                     Modifier.weight(1f).fillMaxHeight()
                         // (The first-time tips point at these two on the Hub.)
                         .tipAnchor(when (tab) { DockTab.EXPLORE -> "hub.explore"; DockTab.CREATE -> "hub.post"; else -> null })
-                        .selectable(tab == selected, interactionSource = interaction, indication = null, role = Role.Tab) { onOpen(tab) },
+                        .semantics { this.selected = tab == selected }
+                        .combinedClickable(
+                            interactionSource = interaction, indication = null, role = Role.Tab,
+                            onLongClick = { onHold(tab) }
+                        ) { onOpen(tab) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
+                    val lit = pressed || tab == selected
+                    val press by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "dockPress")
+                    Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
+                    if (tab == DockTab.PROFILE) DockProfileIcon(selfDid, selfAvatarUrl, if (lit) accent else null)
+                    else Icon(
                         tab.icon, contentDescription = tr(tab.label),
-                        tint = if (pressed || tab == selected) accent else Color.White, modifier = Modifier.size(26.dp)
+                        tint = if (lit) accent else Color.White, modifier = Modifier.size(26.dp)
                     )
+                    }
                     if (tab == DockTab.INBOX) HubCountBadge(inboxUnread, tint, Modifier.offset(x = 13.dp, y = (-10).dp))
                 }
             }
         }
+    }
+}
+
+/** Your profile icon in the dock: its own shape, and playing if it's one of
+ *  Stellar's moving ones. [ring] outlines it (the open tab, or pressed). */
+@Composable
+private fun DockProfileIcon(did: String, avatarUrl: String?, ring: Color?) {
+    val shape = profileIconShape(did)
+    val label = tr(DockTab.PROFILE.label)
+    val base = Modifier.size(28.dp).semantics { contentDescription = label }
+    if (did.isBlank() || avatarUrl == null) {
+        Icon(DockTab.PROFILE.icon, contentDescription = null, tint = ring ?: Color.White, modifier = base)
+        return
+    }
+    // (The picture stays the same size whether or not it's outlined.)
+    Box(base.then(if (ring != null) Modifier.border(2.dp, ring, shape) else Modifier).padding(3.dp)) {
+        ProfileIconImage(did, avatarUrl, shape, Modifier.fillMaxSize())
     }
 }

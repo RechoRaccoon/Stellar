@@ -71,8 +71,8 @@ fun InAppNoticeBanner(tint: Color, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(top = rememberTopCutoutClearance() + 6.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = incoming != null,
-            enter = slideInVertically { -it * 2 } + fadeIn(),
-            exit = slideOutVertically { -it * 2 } + fadeOut()
+            enter = slideInVertically(com.mediaviewer.ui.theme.motion()) { -it * 2 } + fadeIn(com.mediaviewer.ui.theme.motion()),
+            exit = slideOutVertically(com.mediaviewer.ui.theme.motion()) { -it * 2 } + fadeOut(com.mediaviewer.ui.theme.motion())
         ) {
             val notice = shown ?: return@AnimatedVisibility
             val shape = RoundedCornerShape(22.dp)
@@ -80,7 +80,7 @@ fun InAppNoticeBanner(tint: Color, modifier: Modifier = Modifier) {
                 Modifier.padding(horizontal = 12.dp).widthIn(max = 460.dp).fillMaxWidth()
                     .clip(shape)
                     .background(lerp(Color(0xFF131318), tint, 0.28f))
-                    .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = 0.75f), shape)
+                    .border(1.dp, shade(tint, Color.White, 0.3f, 0.75f), shape)
                     .pointerInput(notice.id) {
                         var dragged = 0f
                         detectVerticalDragGestures(

@@ -130,7 +130,7 @@ fun InboxOverlay(
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(17.dp)) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Email, contentDescription = null, tint = lerp(profileTint, Color.White, 0.55f), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Email, contentDescription = null, tint = shadeText(profileTint, 0.55f), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Inbox", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light)
                 }
@@ -245,7 +245,7 @@ private fun InboxCard(
                 if (liquidGlass) Modifier.glassPanel(true, shape = shape, tint = tint)
                 else Modifier.clip(shape).background(lerp(Color(0xFF16161B), tint, 0.18f))
             )
-            .then(if (unread) Modifier.border(1.2.dp, lerp(tint, Color.White, 0.25f).copy(alpha = 0.9f), shape) else Modifier)
+            .then(if (unread) Modifier.border(1.2.dp, shade(tint, Color.White, 0.25f, 0.9f), shape) else Modifier)
             // The card opens the post it's about; only the avatars open
             // whoever it's from (a follow has no post, so it opens them).
             .clickable {
@@ -278,7 +278,7 @@ private fun InboxCard(
                 Text(ago(item.indexedAt), color = DimGray, fontSize = 11.sp)
                 if (unread) {
                     Spacer(Modifier.width(6.dp))
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(lerp(tint, Color.White, 0.35f)))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(shade(tint, Color.White, 0.35f)))
                 }
             }
             Spacer(Modifier.height(6.dp))

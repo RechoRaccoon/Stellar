@@ -1,7 +1,7 @@
 package com.mediaviewer.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import com.mediaviewer.ui.theme.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,7 +123,7 @@ fun ConfirmPopup(
                     AsyncImage(
                         model = preview, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, tint.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                            .border(1.dp, wash(tint, 0.6f), RoundedCornerShape(12.dp))
                     )
                     Spacer(Modifier.height(12.dp))
                 }
@@ -150,7 +150,7 @@ fun ConfirmPopup(
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (!busy && confirmEnabled) onConfirm() }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus).clip(fieldShape)
-                            .background(Color.White.copy(alpha = 0.08f)).border(1.dp, tint.copy(alpha = 0.5f), fieldShape)
+                            .background(Color.White.copy(alpha = 0.08f)).border(1.dp, wash(tint, 0.5f), fieldShape)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         decorationBox = { inner ->
                             Box {
@@ -168,11 +168,11 @@ fun ConfirmPopup(
                 if (progress != null) {
                     Spacer(Modifier.height(14.dp))
                     val barShape = RoundedCornerShape(3.dp)
-                    val fill by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), label = "popupProgress")
+                    val fill by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "popupProgress")
                     Box(Modifier.fillMaxWidth().height(6.dp).clip(barShape).background(Color.White.copy(alpha = 0.12f))) {
                         Box(
                             Modifier.fillMaxHeight().fillMaxWidth(if (progress < 0f) 0f else fill).clip(barShape)
-                                .background(androidx.compose.ui.graphics.lerp(tint, Color.White, 0.35f))
+                                .background(shade(tint, Color.White, 0.35f))
                         )
                     }
                     if (progressLabel != null) {

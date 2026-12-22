@@ -9,8 +9,8 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.spring
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -261,8 +261,8 @@ fun LocalChip(
             .then(
                 if (filled && !selected) Modifier.popupButtonFill(tint, shape)
                 else Modifier
-                    .background(if (selected) lerp(tint, Color.White, 0.15f).copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.28f))
-                    .border(1.dp, lerp(tint, Color.White, 0.3f).copy(alpha = if (selected) 0.9f else 0.35f), shape)
+                    .background(if (selected) shade(tint, Color.White, 0.15f, 0.55f) else Color.Black.copy(alpha = 0.28f))
+                    .border(1.dp, shade(tint, Color.White, 0.3f, if (selected) 0.9f else 0.35f), shape)
             )
             .combinedClickable(
                 onClick = { tap(); onClick() },

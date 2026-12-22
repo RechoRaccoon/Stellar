@@ -5,8 +5,8 @@ import com.mediaviewer.ui.theme.AvatarShape
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.mediaviewer.ui.theme.spring
+import com.mediaviewer.ui.theme.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -157,7 +157,7 @@ fun NewChatDialog(
                         val enabled = selected.isNotEmpty()
                         Box(
                             Modifier.clip(RoundedCornerShape(16.dp))
-                                .background(if (enabled) lerp(tint, Color.White, 0.1f) else Color.White.copy(alpha = 0.08f))
+                                .background(if (enabled) shade(tint, Color.White, 0.1f) else Color.White.copy(alpha = 0.08f))
                                 .clickable(enabled = enabled) { tap(); naming = true }
                                 .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) { Text("Next", color = if (enabled) Color.White else DimGray, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
@@ -199,8 +199,8 @@ fun NewChatDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
-                                        Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.35f))
-                                            .border(1.dp, tint.copy(alpha = 0.8f), CircleShape),
+                                        Modifier.size(44.dp).clip(CircleShape).background(wash(tint, 0.35f))
+                                            .border(1.dp, wash(tint, 0.8f), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) { Icon(Icons.Default.Groups, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
                                     Spacer(Modifier.width(12.dp))
@@ -211,7 +211,7 @@ fun NewChatDialog(
                             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
                             if (query.isBlank()) {
                                 Text(
-                                    "Suggested", color = lerp(tint, Color.White, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    "Suggested", color = shadeText(tint, 0.55f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp)
                                 )
                             }
@@ -273,11 +273,11 @@ private fun SearchField(value: String, tint: Color, onChange: (String) -> Unit) 
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(44.dp)
             .clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.28f))
-            .border(1.dp, tint.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+            .border(1.dp, wash(tint, 0.55f), RoundedCornerShape(22.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Search, contentDescription = null, tint = lerp(tint, Color.White, 0.5f), modifier = Modifier.size(19.dp))
+        Icon(Icons.Default.Search, contentDescription = null, tint = shadeText(tint, 0.5f), modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
@@ -305,8 +305,8 @@ private fun SearchField(value: String, tint: Color, onChange: (String) -> Unit) 
 private fun SelectedChip(author: AuthorInfo, tint: Color, onRemove: () -> Unit) {
     val personTint = rememberAuthorProfileTint(author.did, author.avatarUrl)
     Row(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(lerp(personTint, Color.Black, 0.35f).copy(alpha = 0.8f))
-            .border(1.dp, lerp(personTint, Color.White, 0.3f).copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+        Modifier.clip(RoundedCornerShape(18.dp)).background(shade(personTint, Color.Black, 0.35f, 0.8f))
+            .border(1.dp, shade(personTint, Color.White, 0.3f, 0.8f), RoundedCornerShape(18.dp))
             .clickable(onClick = onRemove).padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -333,11 +333,11 @@ private fun CandidateRow(
     c: MainViewModel.ChatCandidate, groupMode: Boolean, selected: Boolean, tint: Color, onClick: () -> Unit
 ) {
     val a = c.author
-    val rowAlpha by animateFloatAsState(if (c.canMessage) 1f else 0.42f, label = "candidateAlpha")
+    val rowAlpha by animateFloatAsState(if (c.canMessage) 1f else 0.42f, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "candidateAlpha")
     Row(
         Modifier.fillMaxWidth()
             .graphicsLayer { alpha = rowAlpha }
-            .then(if (selected) Modifier.background(tint.copy(alpha = 0.16f)) else Modifier)
+            .then(if (selected) Modifier.background(wash(tint, 0.16f)) else Modifier)
             .clickable(enabled = c.canMessage, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -356,8 +356,8 @@ private fun CandidateRow(
             Box(
                 Modifier.size(26.dp).graphicsLayer { scaleX = boxScale; scaleY = boxScale }
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) lerp(tint, Color.White, 0.1f) else Color.Transparent)
-                    .border(1.5.dp, if (selected) lerp(tint, Color.White, 0.3f) else Color.White.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
+                    .background(if (selected) shade(tint, Color.White, 0.1f) else Color.Transparent)
+                    .border(1.5.dp, if (selected) shade(tint, Color.White, 0.3f) else Color.White.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center
             ) { if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
@@ -391,7 +391,7 @@ private fun GroupNamingStep(
         Spacer(Modifier.height(16.dp))
         Row(
             Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = 0.28f))
-                .border(1.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
+                .border(1.dp, wash(tint, 0.7f), RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -412,7 +412,7 @@ private fun GroupNamingStep(
         Spacer(Modifier.height(18.dp))
         Box(
             Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-                .background(solidOr(tint) { Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.12f), tint)) })
+                .background(solidOr(tint) { Brush.horizontalGradient(listOf(shade(tint, Color.White, 0.12f), tint)) })
                 .clickable(enabled = !creating, onClick = onCreate),
             contentAlignment = Alignment.Center
         ) {

@@ -213,7 +213,7 @@ internal fun MarkdownView(
             when {
                 check != null -> {
                     val done = check.groupValues[2] != " "
-                    val accent = lerp(tint, Color.White, 0.5f)
+                    val accent = shade(tint, Color.White, 0.5f)
                     Row(
                         Modifier.fillMaxWidth().padding(start = (check.groupValues[1].length * 6).dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -223,8 +223,8 @@ internal fun MarkdownView(
                     ) {
                         Box(
                             Modifier.padding(start = 2.dp, end = 9.dp, top = 2.dp).size(17.dp).clip(RoundedCornerShape(5.dp))
-                                .background(if (done) accent.copy(alpha = 0.9f) else Color.Transparent)
-                                .border(1.5.dp, accent.copy(alpha = if (done) 0.9f else 0.7f), RoundedCornerShape(5.dp)),
+                                .background(if (done) wash(accent, 0.9f) else Color.Transparent)
+                                .border(1.5.dp, wash(accent, if (done) 0.9f else 0.7f), RoundedCornerShape(5.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (done) Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
@@ -237,7 +237,7 @@ internal fun MarkdownView(
                     }
                 }
                 numbered != null -> Row(Modifier.padding(start = (numbered.groupValues[1].length * 6).dp)) {
-                    Text(numbered.groupValues[2] + ".", color = lerp(tint, Color.White, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+                    Text(numbered.groupValues[2] + ".", color = shadeText(tint, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
                     Text(markdownInline(numbered.groupValues[3]), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 image != null -> AsyncImage(
@@ -250,11 +250,11 @@ internal fun MarkdownView(
                 line.startsWith("## ") -> Text(markdownInline(line.drop(3)), color = Color.White, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
                 line.startsWith("# ") -> Text(markdownInline(line.drop(2)), color = Color.White, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                 line.startsWith("- ") || line.startsWith("* ") -> Row {
-                    Text("•", color = lerp(tint, Color.White, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+                    Text("•", color = shadeText(tint, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
                     Text(markdownInline(line.drop(2)), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 line.startsWith("> ") -> Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-                    Box(Modifier.width(3.dp).fillMaxSize().background(lerp(tint, Color.White, 0.4f), RoundedCornerShape(2.dp)))
+                    Box(Modifier.width(3.dp).fillMaxSize().background(shade(tint, Color.White, 0.4f), RoundedCornerShape(2.dp)))
                     Text(
                         markdownInline(line.drop(2)), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 21.sp,
                         fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 10.dp)
@@ -369,7 +369,7 @@ private fun NotesList(
                                 Text(
                                     DateText.format(note.updatedAt, "MMM d, h:mm a") +
                                         (folders.firstOrNull { it.id == note.folderId }?.let { " · " + it.name } ?: ""),
-                                    color = lerp(tint, Color.White, 0.5f).copy(alpha = 0.8f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp)
+                                    color = shadeText(tint, 0.5f, 0.8f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp)
                                 )
                             }
                             Box(
@@ -667,7 +667,7 @@ private fun NoteEditor(initial: NoteEntry, tint: Color, liquidGlass: Boolean, on
  */
 internal fun markdownEditTransformation(tint: Color): androidx.compose.ui.text.input.VisualTransformation {
     val dim = SpanStyle(color = Color.White.copy(alpha = 0.35f))
-    val accent = SpanStyle(color = lerp(tint, Color.White, 0.5f))
+    val accent = SpanStyle(color = shadeText(tint, 0.5f))
     val bold = Regex("\\*\\*(.+?)\\*\\*")
     val italic = Regex("(?<![*\\w])\\*(?!\\*)(.+?)(?<!\\*)\\*(?![*\\w])")
     val code = Regex("`([^`]+)`")

@@ -107,7 +107,7 @@ fun VideoCropDialog(
         frameY = frameY.coerceIn(0f, 1f - h)
     }
     com.mediaviewer.ui.compat.BackHandler(onBack = { if (!busy) onDismiss() })
-    val accent = lerp(tint, Color.White, 0.35f)
+    val accent = shade(tint, Color.White, 0.35f)
     val panelShape = RoundedCornerShape(24.dp)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
@@ -195,13 +195,13 @@ fun VideoCropDialog(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .border(1.dp, tint.copy(0.6f), RoundedCornerShape(22.dp))
+                        .border(1.dp, wash(tint, 0.6f), RoundedCornerShape(22.dp))
                         .clickable(enabled = !busy) { tap(); onDismiss() },
                     contentAlignment = Alignment.Center
                 ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Box(
                     Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(lerp(tint, Color.Black, 0.12f))
+                        .background(shade(tint, Color.Black, 0.12f))
                         .clickable(enabled = !busy) {
                             tap(); busy = true; error = null
                             scope.launch {

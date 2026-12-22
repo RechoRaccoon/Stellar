@@ -111,6 +111,8 @@ object LocalOverlays {
     var loadFeedRow: ((String, com.mediaviewer.util.LocalFeed, Boolean) -> Unit)? = null
     /** Opens a Home tab row in Explore (see MainViewModel.openHomeRowExplore): the row's key. */
     var openHomeRowExplore: ((String) -> Unit)? = null
+    /** v3: your own profile's menu (see ProfileMenu). */
+    var profileMenuOpen by mutableStateOf(false)
     /** Launchpad page two: the open app. */
     var launchApp by mutableStateOf<LaunchApp?>(null)
     /** A note to open straight away when Notes opens (a widget tap). */
@@ -163,6 +165,7 @@ object LocalOverlays {
     /** Closes the popups (not the floating web pages — those stay until
      *  their own X is tapped). */
     fun closeAll() {
+        profileMenuOpen = false
         editHistoryFor = null
         bookmarkFolderFor = null
         bookmarkFolderForMany = null

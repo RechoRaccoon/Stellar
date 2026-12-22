@@ -1,0 +1,63 @@
+package com.mediaviewer.ui.theme
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import com.mediaviewer.util.UiToggles
+import androidx.compose.animation.core.spring as coreSpring
+import androidx.compose.animation.core.tween as coreTween
+
+/*
+ * How everything in Stellar moves (the rules are in CLAUDE.md). The app
+ * imports its tween and spring from here instead of Compose's own, as it
+ * does its rounded corners: in v3 a time asked for becomes the nearest of
+ * three, on one curve, and every spring is the same one. In v2 they're
+ * exactly Compose's.
+ */
+object Motion {
+    /** Something small changes where it is: a press, a fade, an icon, a tick. */
+    const val QUICK = 110
+    /** Something moves or opens: a popup, a menu, a tab, a row. */
+    const val STANDARD = 180
+    /** Something the size of the screen: a page, a side menu, the comments. */
+    const val LARGE = 240
+
+    /** Off at full speed, then easing into place. */
+    val EASE: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    /** What pops or follows a finger: quick, going a hair past and back. */
+    const val DAMPING = 0.75f
+    const val STIFFNESS = 600f
+
+    /** Longer than this isn't the UI moving but something playing (a loop, a
+     *  loading shimmer): it keeps its own time. */
+    private const val PLAYING = 600
+    /** One thing after another never waits longer than this. */
+    private const val MAX_STAGGER = 40
+
+    private val v3: Boolean get() = UiToggles.v3Ui
+
+    internal fun <T> tweenFor(ms: Int, delay: Int, easing: Easing): TweenSpec<T> =
+        if (!v3 || ms <= 0 || ms > PLAYING || easing === LinearEasing) coreTween(ms, delay, easing)
+        else coreTween(if (ms <= 150) QUICK else if (ms < LARGE) STANDARD else LARGE, delay.coerceAtMost(MAX_STAGGER), EASE)
+
+    internal fun <T> springFor(damping: Float, stiffness: Float, threshold: T?): SpringSpec<T> =
+        if (v3) coreSpring(DAMPING, STIFFNESS, threshold) else coreSpring(damping, stiffness, threshold)
+}
+
+fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
+    Motion.tweenFor(durationMillis, delayMillis, easing)
+
+fun <T> spring(
+    dampingRatio: Float = Spring.DampingRatioNoBouncy, stiffness: Float = Spring.StiffnessMedium, visibilityThreshold: T? = null
+): SpringSpec<T> = Motion.springFor(dampingRatio, stiffness, visibilityThreshold)
+
+/** For animations that would otherwise be left on Compose's default (which
+ *  v2 keeps: [v2Stiffness] is the one that kind of animation has). */
+fun <T> motion(v2Stiffness: Float = Spring.StiffnessMediumLow): FiniteAnimationSpec<T> =
+    if (UiToggles.v3Ui) tween(Motion.STANDARD) else coreSpring(stiffness = v2Stiffness)
