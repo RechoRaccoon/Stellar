@@ -4,7 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -15,6 +21,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -122,15 +131,29 @@ fun solidOr(tint: Color, v2: () -> Brush): Brush = if (UiToggles.v3Ui) SolidColo
 /** A gap or corner around posts: none in v3. */
 fun postGap(v2: Dp): Dp = if (UiToggles.v3Ui) 0.dp else v2
 
-/** A text post's fill in v3: its author's color, with a black hairline under
- *  it, or two by the same person would read as one. */
-fun Modifier.v3PostFill(tint: Color): Modifier =
-    this.background(v3Fill(tint)).drawWithContent {
-        drawContent()
-        val line = 1.dp.toPx()
-        drawRect(Color.Black, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
-        drawRect(Color.Black, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
-    }
+/** False where text posts aren't next to each other (a playlist's stack,
+ *  whose posts have an outline of their own): no lines between them. */
+val LocalPostDividers = staticCompositionLocalOf { true }
+
+/** A text post in v3: black, with a line in its author's color under it and
+ *  beside it, dividing it from the next one. (Not beside it at the screen's
+ *  own edge, where there's nothing to divide.) */
+fun Modifier.v3PostFill(tint: Color): Modifier = composed {
+    val fill = remember(tint) { v3Fill(tint) }
+    if (!LocalPostDividers.current) return@composed this.background(Color.Black)
+    var atEdge by remember { mutableStateOf(false) }
+    this.onPlaced { atEdge = it.positionInRoot().x + it.size.width >= it.findRootCoordinates().size.width - 1 }
+        .background(Color.Black).drawWithContent {
+            drawContent()
+            val line = 1.dp.toPx()
+            drawRect(fill, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+            if (!atEdge) drawRect(fill, topLeft = Offset(size.width - line, 0f), size = Size(line, size.height))
+        }
+}
+
+/** The tint for a [LiquidGlassSurface] that is a post itself (the Timeline's
+ *  cards): in v3 black, outlined in the color. */
+fun postCardTint(tint: Color): Color = if (UiToggles.v3Ui) tint.copy(alpha = 0f) else tint
 
 /** Room at the end of a page for the bar standing at its bottom. In v3 only
  *  picking posts brings one up. */

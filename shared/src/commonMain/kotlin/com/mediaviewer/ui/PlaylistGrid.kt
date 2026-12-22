@@ -123,10 +123,9 @@ private fun StackedPost(post: MediaItem, depth: Int, liquidGlass: Boolean, modif
                 translationY = -size.height * 0.04f * depth
             }
             .clip(shape).background(Color.Black)
-            // (A black edge keeps two dark pictures apart.)
-            .border(1.5.dp, Color.Black, shape).padding(1.5.dp).clip(shape)
+            .border(1.5.dp, Color.White, shape).padding(1.5.dp).clip(shape)
     ) {
-        CompositionLocalProvider(LocalPostSelectable provides false) {
+        CompositionLocalProvider(LocalPostSelectable provides false, LocalPostDividers provides false) {
             PostResultTile(
                 item = post, filter = PostKindFilter.ALL, gridMode = 2, tint = rememberAuthorProfileTint(post.author.did, post.author.avatarUrl),
                 liquidGlass = liquidGlass, roundedGridTiles = false, onSeedSubImageIndex = { _, _ -> }, onClick = {}

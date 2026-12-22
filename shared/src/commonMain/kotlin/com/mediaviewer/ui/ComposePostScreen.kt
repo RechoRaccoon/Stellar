@@ -1066,7 +1066,8 @@ fun ComposePostScreen(
 
                 // Top row: X close — status bubble — Post button
                 Box(Modifier.fillMaxWidth().height(40.dp)) {
-                    GlassCircleButton(
+                    // (v3: the dock is the way out, as on every page it opens.)
+                    if (!com.mediaviewer.util.UiToggles.v3Ui) GlassCircleButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
                         liquidGlass = liquidGlass, tint = dominantColor,
                         modifier = Modifier.align(Alignment.CenterStart), onClick = onClose

@@ -26,7 +26,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
    darker or see-through version of it (but for `v3Glass`, rule 4), and no
    gradient, blur or rim.
-   Buttons, bars, cards and rows are filled with it; text and icons on them
+   Buttons, bars and rows are filled with it (posts aren't, rule 5); text and icons on them
    are white. What isn't picked or is off (a tab, a chip, a switch) is black
    with a 1dp outline in the color. An icon that's on (liked, saved) is in
    the color on a white cell (`v3LitCell` + `v3LitIcon`). Build from
@@ -50,10 +50,13 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    alpha, and never on something over plain black.
 5. **Posts touch** each other and the screen's edges in every feed and grid,
    and so do the images of one post: no gap, corner or outline (`postGap`).
-   Text posts have a black hairline between them (`v3PostFill`).
+   A text post is black, with a hairline in its author's color between it
+   and the next (`v3PostFill`); a card of its own (Timeline, polls, quotes)
+   is black with a 1dp outline in the color (`postCardTint`).
    A profile's Home tab is the exception: its feeds are playlist buttons
    (`playlistGrid`), two across, each a stack of its newest posts leaning
-   to the right behind the front one, its name underneath.
+   to the right behind the front one, each outlined in white, its name
+   underneath.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the profile color: Home, Explore, Communities, Create, DMs, Inbox,
    Profile (your own icon, moving if yours does). Icons are white; the open tab's, or one

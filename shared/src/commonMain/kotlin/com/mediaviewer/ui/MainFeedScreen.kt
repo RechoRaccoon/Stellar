@@ -3053,7 +3053,7 @@ private fun TextOnlyPostCard(
             modifier = Modifier.then(if (sideways) Modifier.widthIn(max = 520.dp) else Modifier)
                 .fillMaxWidth(0.94f).aspectRatio((emojiAspectRatio ?: 1f).coerceIn(0.66f, 2f)),
             shape = RoundedCornerShape(28.dp),
-            tint = dominantColor
+            tint = postCardTint(dominantColor)
         ) {
             TextshotEmojiImage(emojiImageUrl, cornerRadius = 28.dp, modifier = Modifier.fillMaxSize())
         }
@@ -3128,7 +3128,7 @@ private fun TextOnlyPostCard(
                 .heightIn(min = 160.dp, max = maxCardHeight)
                 .wrapContentHeight(),
             shape = RoundedCornerShape(28.dp),
-            tint = dominantColor
+            tint = postCardTint(dominantColor)
         ) {
             Box(
                 // Scrolls only when even the smallest size can't fit it all,
@@ -3223,7 +3223,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                 .wrapContentHeight()
                 .quickTap(quoted.uri) { onOpen() },
             shape = RoundedCornerShape(24.dp),
-            tint = tint
+            tint = postCardTint(tint)
         ) {
             Column(Modifier.fillMaxWidth().padding(pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Whose post it is.

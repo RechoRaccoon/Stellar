@@ -163,7 +163,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
             }
         }
         if (liquidGlass) {
-            LiquidGlassSurface(Modifier.fillMaxWidth(0.94f), shape = shape, tint = dominantColor) { body() }
+            LiquidGlassSurface(Modifier.fillMaxWidth(0.94f), shape = shape, tint = postCardTint(dominantColor)) { body() }
         } else {
             Box(
                 Modifier.fillMaxWidth(0.94f).clip(shape).background(Color.Black.copy(alpha = 0.55f))
