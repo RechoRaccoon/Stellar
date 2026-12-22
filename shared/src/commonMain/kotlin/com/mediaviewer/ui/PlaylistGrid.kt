@@ -71,6 +71,8 @@ internal class ProfileStack(
     val key: String, val name: String, val shape: StackShape,
     val cards: List<StackCard>,
     val loading: Boolean, val failed: Boolean,
+    /** Shows its name before what's in it has loaded. */
+    val named: Boolean = false,
     /** Loads what it shows, for as long as it's on the page. */
     val load: @Composable () -> Unit = {},
     val onRetry: () -> Unit = {}, val onOpen: () -> Unit
@@ -134,22 +136,24 @@ internal fun postCards(posts: List<MediaItem>, liquidGlass: Boolean): List<Stack
 /** One stack: its newest cards, those behind the front one leaning to the
  *  right, and its name underneath. */
 @Composable
-private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
+internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, held: () -> Boolean = { false }) {
     stack.load()
     val tap = rememberHapticTap()
     val empty = stack.cards.isEmpty()
     // (Your profile being edited: they aren't part of that.)
     val off = LocalPageEdited.current
-    val shown by androidx.compose.animation.core.animateFloatAsState(if (off) 0.3f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
-    fun open() = StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen)
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named) 0f else if (off) 0.3f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
+    // (Let go of after being held: that wasn't a tap.)
+    fun tapped() { if (held()) return; tap(); if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && !stack.loading && (!empty || stack.failed)) { tap(); if (empty) stack.onRetry() else open() }
+        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && !stack.loading && (!empty || stack.failed)) { tapped() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
             when {
-                stack.loading -> ShimmerBox(RoundedCornerShape(12.dp), front)
+                // (Nothing in its place while it loads: it's there once it is.)
+                stack.loading -> {}
                 empty -> Box(front.v3Panel(tint.copy(alpha = 0f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Text(
                         if (stack.failed) "Try Again" else "Nothing here yet",
@@ -159,7 +163,7 @@ private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
                 else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack, depth, tint, front)
             }
             // (Over the cards: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tap(); open() })
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tapped() })
         }
         Text(
             stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,

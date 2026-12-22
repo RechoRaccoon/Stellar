@@ -2,10 +2,9 @@ package com.mediaviewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,13 +16,16 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.StarHalf
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -64,7 +66,7 @@ internal fun profileKindStacks(
             StackCard(t.uri) { PictureCard(t.albumArtUrl, t.title) }
         }
         ProfileTab.VODS -> st?.vods.orEmpty().take(STACKED).map { v -> StackCard(v.uri) { PictureCard(v.thumbUrl, v.title) } }
-        ProfileTab.BLOGS -> st?.blogs.orEmpty().take(STACKED).map { b -> StackCard(b.uri) { BlogCard(b.thumbnailUrl, b.title) } }
+        ProfileTab.BLOGS -> st?.blogs.orEmpty().take(STACKED).map { b -> StackCard(b.uri) { BlogCard(b, state.author, tint, liquidGlass) } }
         ProfileTab.LISTS_FEEDS -> state.lists.entries.take(STACKED).map { e -> StackCard(e.uri) { PictureCard(e.avatarUrl, e.name) } }
     }
     val loading = cards.isEmpty() && (if (tab == ProfileTab.LISTS_FEEDS) !state.lists.loaded else st?.loaded != true)
@@ -72,7 +74,7 @@ internal fun profileKindStacks(
     else ProfileStack(
         key = "kind_" + tab.name, name = label(tab),
         shape = when (tab) {
-            ProfileTab.REVIEWS, ProfileTab.BACKLOG -> StackShape.TALL
+            ProfileTab.REVIEWS, ProfileTab.BACKLOG, ProfileTab.BLOGS -> StackShape.TALL
             ProfileTab.VODS -> StackShape.WIDE
             else -> StackShape.SQUARE
         },
@@ -89,12 +91,16 @@ private fun PictureCard(url: String?, name: String) {
     }
 }
 
+/** The Hub's blog card, a page of it, drawn at the size it has there and
+ *  scaled to the stack's. */
 @Composable
-private fun BlogCard(picture: String?, title: String) {
-    if (picture.isNullOrBlank()) { PictureCard(null, title); return }
-    Column(Modifier.fillMaxSize()) {
-        AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().fillMaxHeight(0.56f))
-        Box(Modifier.fillMaxSize().padding(8.dp)) { CardTitle(title, TextAlign.Start) }
+private fun BlogCard(blog: com.mediaviewer.model.LeafletBlog, author: com.mediaviewer.model.AuthorInfo, tint: Color, liquidGlass: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val real = LocalDensity.current
+        val scale = maxWidth / HUB_BLOG_CARD_WIDTH
+        CompositionLocalProvider(LocalDensity provides Density(real.density * scale, real.fontScale)) {
+            HubBlogCard(blog, author, tint, liquidGlass, onOpen = {}, onOpenAuthor = {}, stacked = true)
+        }
     }
 }
 

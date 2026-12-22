@@ -155,3 +155,10 @@ expect val androidx.compose.foundation.layout.WindowInsets.Companion.platformNav
 val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = if (com.mediaviewer.ui.LocalDockBelow.current) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
         else platformNavBarSpace
+
+/** How a phone or tablet is being held: how many quarter turns the screen has
+ *  made from the way it's normally held (Android's Surface.ROTATION_*). 1:
+ *  the edge that's normally its bottom is at the right; 3: at the left.
+ *  Always 0 on a computer or the web. */
+@Composable
+expect fun rememberScreenTurn(): Int

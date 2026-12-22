@@ -363,6 +363,7 @@ object LocalData {
     private val folderSlot = Slot("bookmark_folders", ListSerializer(BookmarkFolder.serializer()), emptyList(), accountScoped = true)
     private val noteSlot = Slot("profile_notes", MapSerializer(String.serializer(), String.serializer()), emptyMap(), accountScoped = true)
     private val feedSlot = Slot("local_feeds", ListSerializer(LocalFeed.serializer()), emptyList(), accountScoped = true)
+    private val feedOrderSlot = Slot("home_feed_order", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
     private val streakSlot = Slot("dm_streaks", MapSerializer(String.serializer(), DmStreak.serializer()), emptyMap(), accountScoped = true)
     private val pinSlot = Slot("dm_pins", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
     private val effectSlot = Slot("dm_effects_played", ListSerializer(String.serializer()), emptyList())
@@ -392,7 +393,7 @@ object LocalData {
      *  are this device's alone, like the settings below.) */
     private val accountSlots: List<Slot<*>>
         get() = listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, streakSlot, pinSlot,
+            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, streakSlot, pinSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         )
 
@@ -630,7 +631,7 @@ object LocalData {
         val suffix = "@" + accountDid.ifBlank { "signed_out" }
         for (slot in accountSlots) slot.suffix = suffix
         listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, streakSlot, pinSlot, effectSlot,
+            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, streakSlot, pinSlot, effectSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         ).forEach { it.load(p) }
         notifyDms = p.getBoolean(KEY_NOTIFY_DMS, false)
@@ -785,6 +786,11 @@ object LocalData {
     }
 
     fun deleteLocalFeed(id: String) { feedSlot.save(prefs, feedSlot.value.filterNot { it.id == id }) }
+
+    /** v3's homescreen: the feeds' URIs in the order they were dragged into
+     *  (Bluesky's own order, and what it has pinned, stay as they are). */
+    val homeFeedOrder: List<String> get() = feedOrderSlot.value
+    fun saveHomeFeedOrder(order: List<String>) { if (order != feedOrderSlot.value) feedOrderSlot.save(prefs, order) }
 
     // ── DMs: streaks, pins, effects ──────────────────────────────────────
 

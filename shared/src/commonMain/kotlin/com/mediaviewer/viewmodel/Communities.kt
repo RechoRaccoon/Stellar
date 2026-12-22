@@ -151,6 +151,9 @@ class CommunitiesController(
      *  pick, only the button that asks for it. */
     fun showSignIn() { spaceOpen = true }
 
+    /** Back on the DMs page with the space (and channel) it was left on. */
+    fun showSpace() { spaceOpen = true }
+
     fun openPage() {
         openDms?.takeIf { com.mediaviewer.util.UiToggles.v3Ui }?.let { spaceOpen = true; it(); return }
         // (Another account since last time: nothing of the last one stays.)

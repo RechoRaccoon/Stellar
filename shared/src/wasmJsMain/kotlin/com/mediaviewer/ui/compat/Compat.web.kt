@@ -174,3 +174,6 @@ actual fun applyReducedAnimations(context: PlatformContext, reduced: Boolean) {}
 /** No navigation bar in a browser. */
 actual val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
+
+@Composable
+actual fun rememberScreenTurn(): Int = 0

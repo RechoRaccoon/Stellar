@@ -210,7 +210,7 @@ fun LocalOverlayHost(
 
     // ── Launchpad apps (full pages over the Hub) ──
     LocalOverlays.launchApp?.let { app ->
-        androidx.compose.runtime.CompositionLocalProvider(LocalDockBelow provides dockShown) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalDockBelow provides (dockShown && rememberDockEdge() == DockEdge.BOTTOM)) {
         Box(Modifier.fillMaxSize().zIndex(10.55f).then(if (dockShown) Modifier.aboveDock() else Modifier)) {
             val close = { LocalOverlays.launchApp = null }
             when (app) {

@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -65,6 +67,10 @@ internal fun MessageInputBox(
     field: @Composable BoxScope.() -> Unit
 ) {
     val tap = rememberHapticTap()
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        DockInput(tint, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, field)
+        return
+    }
 
     // The box is cut into segments by real gaps: media | the text | emoji |
     // GIF | Send. The outer ends keep the box's rounded corners; the cut
@@ -126,6 +132,44 @@ internal fun MessageInputBox(
                 }
             }
         }
+    }
+}
+
+/**
+ * v3's: the dock itself, with what's being typed and plain icons in place of
+ * its buttons. As black, as tall and under the same line as the dock is, and
+ * growing upward for a message of a few lines. See [DockGivesWay].
+ */
+@Composable
+private fun DockInput(
+    tint: Color, canSend: Boolean, sending: Boolean, onSend: () -> Unit, modifier: Modifier,
+    onMedia: (() -> Unit)?, mediaEnabled: Boolean, onEmoji: (() -> Unit)?, onGif: (() -> Unit)?, gifEnabled: Boolean,
+    singleLine: Boolean, field: @Composable BoxScope.() -> Unit
+) {
+    val tap = rememberHapticTap()
+    val line = v3Fill(tint)
+
+    @Composable
+    fun Key(icon: ImageVector, label: String, enabled: Boolean, size: Dp, onClick: () -> Unit) =
+        Box(Modifier.width(46.dp).height(Dock.HEIGHT).clickable(interactionSource = null, indication = null, enabled = enabled) { tap(); onClick() }, contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(size))
+        }
+
+    Row(
+        modifier.fillMaxWidth().background(Color.Black).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (onMedia != null) Key(Icons.Default.Image, "Add media", mediaEnabled, 24.dp, onMedia)
+        Box(
+            Modifier.weight(1f).then(if (singleLine) Modifier.height(Dock.HEIGHT) else Modifier.heightIn(min = Dock.HEIGHT)),
+            contentAlignment = Alignment.CenterStart, content = field
+        )
+        if (onEmoji != null) Key(Icons.Default.Star, "Emoji", true, 24.dp, onEmoji)
+        // (Mostly empty space inside its box, so it's drawn larger.)
+        if (onGif != null) Key(Icons.Default.Gif, "GIF", gifEnabled, 36.dp, onGif)
+        if (sending) Box(Modifier.width(46.dp).height(Dock.HEIGHT), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+        } else Key(Icons.AutoMirrored.Filled.Send, "Send", canSend, 22.dp, onSend)
     }
 }
 

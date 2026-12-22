@@ -1738,6 +1738,7 @@ class MainViewModel(
         if (_composePostOpen.value) _composeTucked.value = true
         com.mediaviewer.ui.LocalOverlays.closeAll()
         com.mediaviewer.ui.Dock.menuPage = null
+        com.mediaviewer.ui.Dock.keepPlace = null
         dismissSendPopup(); dismissQuoteRepost(); dismissListPicker(); dismissReport()
         closeNewChat(); closeListMembers(); closeBlockedAccounts(); closeLivePlayer()
         closeSearch()
@@ -1753,28 +1754,139 @@ class MainViewModel(
         }
     }
 
+    /** The dock's tab that what's on screen is part of: the one it was opened
+     *  from, until that's been left for the homescreen. */
+    fun dockTabHere(): com.mediaviewer.ui.DockTab = when {
+        _composePostOpen.value && !_composeTucked.value -> com.mediaviewer.ui.DockTab.CREATE
+        _inboxOpen.value -> com.mediaviewer.ui.DockTab.INBOX
+        _dmInboxOpen.value -> com.mediaviewer.ui.DockTab.DMS
+        com.mediaviewer.ui.Dock.menuPage != null -> com.mediaviewer.ui.DockTab.PROFILE
+        _profileOverlay.value == null && _screenState.value == ScreenState.SETTINGS && !_searchOpen.value -> com.mediaviewer.ui.DockTab.HOME
+        else -> com.mediaviewer.ui.Dock.tab.takeIf { it != com.mediaviewer.ui.DockTab.CREATE } ?: com.mediaviewer.ui.DockTab.HOME
+    }
+
+    /** Where one of the dock's tabs was left: every page that was open in it,
+     *  the post it was on and what that was scrolled through. */
+    private inner class TabPlace {
+        val did = _bskyDid.value
+        val screen = _screenState.value.let { if (it == ScreenState.COMMENTS) ScreenState.FEED else it }
+        val overlay = _profileOverlay.value
+        val inbox = _inboxOpen.value
+        val dms = _dmInboxOpen.value
+        val thread = _dmThread.value?.convo
+        val space = communities.spaceOpen
+        private val items = _mediaItems.value
+        private val index = _currentIndex.value
+        private val cursor = feedCursor
+        private val author = _authorFeedState.value
+        private val mode = activeFeedMode
+        private val actor = activeFeedActorDid
+        private val feed = _selectedFeedUri.value
+        private val seen = localFeedSeen.toSet()
+        private val under = screenUnderProfilePost
+        private val fromGrid = postFromGrid
+        private val fromStack = feedStackOpen
+        private val profileReturn = profileFeedReturn
+        private val external = externalFeedUri
+        private val rowKey = homeRowExploreKey
+        private val rowReturn = homeRowExploreReturn
+        private val rowStyle = _exploreFeedStyle.value
+        private val folder = _bookmarkFolderId.value
+        private val folderReturn = bookmarkFolderReturn
+        private val folderBack = restoreBookmarkFolder
+        private val source = pagerSource
+        private val sourceFirst = pagerSourceFirstId
+        private val search = _searchState.value
+        private val searchOpen = _searchOpen.value
+        private val searchBehindPost = _searchHiddenBehindPost.value
+        private val searchBehindFeed = _searchHiddenBehindFeed.value
+        private val dmsBehindFeed = _dmHiddenBehindFeed.value
+        private val menuPage = com.mediaviewer.ui.Dock.menuPage
+        private val grid = com.mediaviewer.ui.GridScrollMemory.keep()
+
+        /** More than the tab's own first page, which opens by itself. (A feed
+         *  left before its first posts were in is opened again instead.) */
+        val worthKeeping = when {
+            did != _bskyDid.value -> false
+            screen != ScreenState.SETTINGS && items.isEmpty() -> false
+            overlay?.loadingProfile == true -> false
+            screen != ScreenState.SETTINGS || searchOpen || menuPage != null || thread != null || space -> true
+            overlay == null -> false
+            else -> overlay.parent != null || overlay.stackOpen || overlay.openBlog != null || overlay.openReview != null || overlay.openTitle != null ||
+                overlay.author.did != did
+        }
+
+        fun comeBack() {
+            feedLoadGeneration++
+            isLoadingMore = false
+            _isLoading.value = false
+            _mediaItems.value = items
+            _currentIndex.value = index
+            feedCursor = cursor
+            _authorFeedState.value = author
+            activeFeedMode = mode
+            activeFeedActorDid = actor
+            _selectedFeedUri.value = feed
+            localFeedSeen.clear(); localFeedSeen += seen
+            screenUnderProfilePost = under
+            postFromGrid = fromGrid
+            feedStackOpen = fromStack
+            profileFeedReturn = profileReturn
+            externalFeedUri = external
+            homeRowExploreKey = rowKey
+            homeRowExploreReturn = rowReturn
+            _exploreFeedStyle.value = rowStyle
+            _bookmarkFolderId.value = folder
+            bookmarkFolderReturn = folderReturn
+            restoreBookmarkFolder = folderBack
+            pagerSource = source
+            pagerSourceFirstId = sourceFirst
+            _searchState.value = search.copy(loading = false, loadingMorePosts = false)
+            _searchOpen.value = searchOpen
+            _searchHiddenBehindPost.value = searchBehindPost
+            _searchHiddenBehindFeed.value = searchBehindFeed
+            _dmHiddenBehindFeed.value = dmsBehindFeed
+            com.mediaviewer.ui.Dock.menuPage = menuPage
+            grid()
+            // (What was still being read then never arrived: it's asked for again.)
+            val waiting = overlay?.tabStates.orEmpty().filterValues { it.loading }.keys
+            _profileOverlay.value = overlay?.copy(tabStates = overlay.tabStates.mapValues { (_, t) -> if (t.loading) t.copy(loading = false) else t })
+            waiting.forEach { loadProfileTab(it, reset = true) }
+            _navDirection.value = 0
+            _screenState.value = screen
+            if (rowKey != null) followHomeRow(rowKey)
+            if (inbox) openInbox()
+            if (dms) {
+                if (space) communities.showSpace()
+                openDmInbox()
+                thread?.let(::openDmThread)
+            }
+        }
+    }
+    private val tabPlaces = HashMap<com.mediaviewer.ui.DockTab, TabPlace>()
+
     fun openDockTab(tab: com.mediaviewer.ui.DockTab) {
         if (!_bskyLoggedIn.value) return
+        val here = dockTabHere()
+        if (tab == here) return
         tapHaptic()
         com.mediaviewer.ui.Dock.taps++
-        when (tab) {
-            com.mediaviewer.ui.DockTab.HOME -> { dockToHub(); com.mediaviewer.ui.Dock.homeRequest++ }
-            com.mediaviewer.ui.DockTab.CREATE -> {
-                com.mediaviewer.ui.LocalOverlays.closeAll()
-                if (!_composePostOpen.value || _composeTucked.value) {
-                    // (A profile and most other pages are drawn over the
-                    // composer, so they're left first.)
-                    dockToHub()
-                    openComposePost()
-                }
-            }
-            com.mediaviewer.ui.DockTab.INBOX -> {
-                if (_composePostOpen.value) _composeTucked.value = true
-                com.mediaviewer.ui.LocalOverlays.closeAll()
-                if (!_inboxOpen.value) openInbox()
-            }
-            com.mediaviewer.ui.DockTab.DMS -> { dockToHub(); openDmInbox() }
-            com.mediaviewer.ui.DockTab.PROFILE -> { dockToHub(); openOwnProfile() }
+        if (here != com.mediaviewer.ui.DockTab.CREATE) {
+            com.mediaviewer.ui.Dock.keepPlace?.invoke()
+            tabPlaces[here] = TabPlace()
+        }
+        // (Its messages are kept, to be there right away on coming back.)
+        closeDmThread()
+        dockToHub()
+        com.mediaviewer.ui.Dock.tab = tab
+        val place = tabPlaces.remove(tab)?.takeIf { it.worthKeeping }
+        when {
+            tab == com.mediaviewer.ui.DockTab.CREATE -> openComposePost()
+            place != null -> com.mediaviewer.ui.StackFlight.atOnce { place.comeBack() }
+            tab == com.mediaviewer.ui.DockTab.HOME -> com.mediaviewer.ui.Dock.homeRequest++
+            tab == com.mediaviewer.ui.DockTab.INBOX -> openInbox()
+            tab == com.mediaviewer.ui.DockTab.DMS -> openDmInbox()
+            else -> openOwnProfile()
         }
     }
 
@@ -5636,27 +5748,40 @@ class MainViewModel(
         _profileOverlay.value = transform(cur)
     }
 
-    /** Finds which years [did] has Music History in (one "Top <year>"
-     *  sub-tab each) by loading each candidate year's Wrapped from Rocksky,
-     *  a few at a time, newest first; a year with no plays gets no tab.
-     *  The Wrapped data is kept, so opening a Top tab afterwards is instant. */
+    /** Which years [did] has Music History in, one "Top <year>" sub-tab each.
+     *  The tabs come straight from the first and last year there are plays in:
+     *  Rocksky takes seconds to put each year's Wrapped together, too long to
+     *  wait for before showing that the year is there. The Wrappeds load
+     *  behind them, a few at a time, newest first, and are kept, so opening a
+     *  tab afterwards is instant; one that turns out empty loses its tab. */
     private fun loadMusicYears(did: String) {
         val cached = musicYearsCache[did]?.takeIf { com.mediaviewer.platform.currentTimeMillis() - it.at < 30 * 60_000L }
         if (cached != null) {
             applyMusicYears(did) { it.copy(musicYears = cached.years, musicWrapped = cached.wrapped + it.musicWrapped) }
             return
         }
+        // (Known from last time, if only too long ago for their numbers.)
+        musicYearsCache[did]?.let { old -> applyMusicYears(did) { it.copy(musicYears = old.years) } }
         if (!musicYearsLoading.add(did)) return
         viewModelScope.launch(ioDispatcher) {
             try {
                 val candidates = rockskyRepo.getCandidateYears(did)
+                withContext(Dispatchers.Main) {
+                    applyMusicYears(did) { st -> st.copy(musicYears = (st.musicYears + candidates).distinct().sortedDescending()) }
+                }
                 val gate = Semaphore(3)
                 val found = com.mediaviewer.platform.ConcurrentHashMap<Int, com.mediaviewer.model.RockskyWrapped>()
                 coroutineScope {
                     candidates.map { year ->
                         async {
                             val w = gate.withPermit { rockskyRepo.getWrapped(did, year).getOrNull() } ?: return@async
-                            if (w.totalScrobbles <= 0L) return@async
+                            if (w.totalScrobbles <= 0L) {
+                                withContext(Dispatchers.Main) {
+                                    // (Not the one being looked at: it says it's empty by itself.)
+                                    applyMusicYears(did) { st -> if (st.musicYear == year) st else st.copy(musicYears = st.musicYears - year) }
+                                }
+                                return@async
+                            }
                             found[year] = w
                             withContext(Dispatchers.Main) {
                                 applyMusicYears(did) { st ->
@@ -6096,7 +6221,16 @@ class MainViewModel(
                 // (On the main thread, as several stacks are read at once.)
                 withContext(Dispatchers.Main) {
                     val now = _profileOverlay.value?.takeIf { it.author.did == did } ?: return@withContext
-                    val items = if (succeeded) accumulated.toList() else now.tabStates[tab]?.items.orEmpty()
+                    val had = now.tabStates[tab]?.items.orEmpty()
+                    // What's already there from last time stays under the new
+                    // ones (they'd be gone for a moment, and back with the
+                    // whole page), and an open stack waits for that page.
+                    val reached = accumulated.lastOrNull()?.let { last -> had.indexOfFirst { it.id == last.id } } ?: -1
+                    val items = when {
+                        !succeeded || (now.stackOpen && now.selectedTab == tab && had.isNotEmpty()) -> had
+                        reached >= 0 -> (accumulated + had.drop(reached + 1)).distinctBy { it.id }
+                        else -> accumulated.toList()
+                    }
                     val updated = now.copy(tabStates = now.tabStates + (tab to ProfileTabState(preview = true, items = items, loaded = true, fromCache = true)))
                     _profileOverlay.value = updated
                     if (succeeded) persistProfileTabCache(updated)
@@ -10921,8 +11055,12 @@ class MainViewModel(
         _screenState.value = ScreenState.GRID
         // (A stack only had its first few: the rest of a page follows now.)
         if (isStackRow(key, feed) && row.posts.size < 12) loadFeedRow(key, feed, more = true)
-        // The row keeps paging under the grid (see loadMore): mirror its
-        // posts into the grid as they arrive.
+        followHomeRow(key)
+    }
+
+    /** The row keeps paging under the grid (see loadMore): its posts are
+     *  mirrored into the grid as they arrive. */
+    private fun followHomeRow(key: String) {
         homeRowExploreMirrorJob?.cancel()
         homeRowExploreMirrorJob = viewModelScope.launch(ioDispatcher) {
             _hubLists.map { it[key]?.posts.orEmpty() }.distinctUntilChanged()

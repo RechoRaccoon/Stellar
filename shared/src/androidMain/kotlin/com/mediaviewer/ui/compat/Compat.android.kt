@@ -133,3 +133,24 @@ actual fun applyReducedAnimations(context: PlatformContext, reduced: Boolean) =
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 actual val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = WindowInsets.navigationBarsIgnoringVisibility
+
+@Composable
+actual fun rememberScreenTurn(): Int {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    var turn by remember(config.orientation) { androidx.compose.runtime.mutableIntStateOf(view.display?.rotation ?: 0) }
+    // (Turned from one side straight to the other, nothing about the window
+    // changes: only the display says so.)
+    androidx.compose.runtime.DisposableEffect(view, config.orientation) {
+        val displays = view.context.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val listener = object : android.hardware.display.DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) { turn = view.display?.rotation ?: 0 }
+        }
+        displays.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+        turn = view.display?.rotation ?: 0
+        onDispose { displays.unregisterDisplayListener(listener) }
+    }
+    return turn
+}

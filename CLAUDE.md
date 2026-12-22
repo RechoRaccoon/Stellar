@@ -20,9 +20,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 
 ### v3
 
-1. **Pages are black.** Plain OLED black (`Color.Black`, `dimSpaceColor`,
-   `SpaceSky`), no tint, stars or gradient. (The login page, the loading
-   animation and a profile's QR code keep their stars.)
+1. **Pages are black, with stars** (`SpaceSky`): OLED black, no tint or
+   gradient. The dock is plain black over them.
 2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
    darker or see-through version of it (but for `v3Glass`, rule 4), and no
    gradient, blur or rim.
@@ -47,8 +46,12 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 4. **Compact, edge to edge.** Bars fill the width and touch the edge or the
    bar next to them, with square corners. They don't float with a gap
    around them. Neighbouring cells are 1dp apart.
-   A post's text is a bar like that, standing on the dock; it opens with a
-   tap or by pulling it.
+   A post in the Timeline is between two of them, as tall as each other
+   (`TIMELINE_BAR`): the poster's (picture, name, Follow) from the top of the
+   screen to below the camera, and its text, standing on the dock, which opens
+   with a tap or by pulling it. The post is centered between the two. Its
+   buttons are a column at the bottom right (Like, Repost, Save, Share, More),
+   with the text's one free corner rounded beside them.
    **See-through is only for what lies over a picture**, like that text bar,
    and there is one amount of it: `v3Glass(tint)`, which lets a third
    of the picture through, with its words in `v3GlassText()`. Never another
@@ -78,13 +81,25 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    being pressed, is the profile color. Pages are laid out above it
    (`aboveDock`, and `navBarSpace` is 0 there), and slide behind it, never
    over it. A page the dock opens has no Back button of its own.
-   Timeline posts are centered on the whole screen, not on what the dock
-   leaves of it (`behindDock`), with no name or Follow button above them.
+   **Each tab stays where it was left** (`MainViewModel.TabPlace`): its page,
+   post and scroll. Something new that a tab can have open has to be kept
+   there too. Tapping the open tab does nothing. A list that a tab opens on
+   uses `Dock.listState`.
+   **A message box takes the dock's place** (`DockGivesWay`, `MessageInputBox`):
+   the dock's own shape, with the text and plain icons in it. Not on the
+   posting page, or in part of a wide window.
+   **On its side** the phone keeps the dock on the same edge of the phone
+   (`DockEdge`), and only its icons turn. A profile is split then: who it is
+   at the left, its stacks at the right.
    **No page has a second bar** on top of it; only picking posts brings one
    up, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home is your feeds as stacks** (`HomeFeeds.kt`), like a profile's, with
-   their names underneath and Search at the top right. It's the homescreen,
-   not the Hub. Put nothing else on it unless the owner asks.
+   their names underneath, and Search as a bar at the top of the page itself,
+   edge to edge and only outlined. It's the homescreen, not the Hub. Put
+   nothing else on it unless the owner asks.
+   **Dragging works one way everywhere** (`ui/DragSort.kt`): hold until it
+   lifts, the rest make room, and what can be removed is dropped on the trash
+   that comes up above the dock's Create.
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`). What's picked is shown underneath: the chats, or
    the space's banner (edge to edge, nothing around it) and its channels.
@@ -120,6 +135,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
       What's about to move is composed before it's asked for.
     - One spring, for what pops or follows a finger. Nothing waits longer
       than 40ms to start.
+    - What shoots out from under a finger (the shortcuts wheel) uses
+      `Motion.burst()`, with a haptic tick on each thing the finger crosses.
+    - Nothing pretends to load: no shimmer where a stack will be, it's just
+      there once it is.
     - What's pulled open by hand bounces (`Motion.bounce()`): one big swing
       past the end, then a soft landing, never a wobble.
     - Things leave the way they came. Loops, progress and the big scenes

@@ -338,8 +338,10 @@ fun CommentsSheet(
     var addingTag by remember(currentItem?.id) { mutableStateOf(false) }
     var tagInput by remember { mutableStateOf("") }
 
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    DockGivesWay(v3 && !showTags && !closing && !sideList) { reach ->
     Box(
-        Modifier
+        reach
             .fillMaxSize()
             .onSizeChanged { sheetHeightPx = it.height.coerceAtLeast(1) }
             .graphicsLayer { translationY = dragOffset }
@@ -540,6 +542,8 @@ fun CommentsSheet(
 
             // ── Input — same look and keyboard behaviour as the DM box ──
             if (!showTags) {
+                // (v3: what goes with the comment sits on the bar, edge to edge.)
+                val above = if (v3) Modifier.background(Color.Black).padding(horizontal = 8.dp).padding(top = 8.dp) else Modifier
                 Column(
                     Modifier.fillMaxWidth()
                         // With the menu up, the row takes no bottom insets:
@@ -547,11 +551,12 @@ fun CommentsSheet(
                         // insets plus the column's own padding were the gap
                         // under the row.)
                         .then(if (emojiPanelOpen || gifPanelOpen) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .then(if (v3) Modifier.background(Color.Black) else Modifier)
+                        .padding(horizontal = if (v3) 0.dp else 10.dp, vertical = if (v3) 0.dp else 10.dp)
                 ) {
                     replyTarget?.let { target ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                            modifier = Modifier.fillMaxWidth().then(above).padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -568,13 +573,13 @@ fun CommentsSheet(
                         }
                     }
                     attachedGif?.let { gif ->
-                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp)) {
+                        Row(Modifier.fillMaxWidth().then(above).padding(start = 4.dp, bottom = 8.dp)) {
                             AttachedGifThumb(gif) { attachedGif = null }
                         }
                     }
                     if (attached.isNotEmpty()) {
                         Row(
-                            Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 8.dp),
+                            Modifier.fillMaxWidth().then(above).padding(start = 4.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             attached.forEach { uri ->
@@ -906,6 +911,7 @@ fun CommentsSheet(
         }
         }
 }
+} // DockGivesWay
 }
 
 /** A GIF from the GIF picker attached to the comment being written: the

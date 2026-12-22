@@ -713,6 +713,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // v3's dock, and every page above it. (The loading animations are
         // drawn over both.)
         val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null
+        val dockEdge = com.mediaviewer.ui.rememberDockEdge()
         if (dockShown) {
             // The color of the page or post that's on top. (The rest of the
             // app's pages are in yours.)
@@ -725,25 +726,28 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> currentDominantColor
                 else -> selfProfileTint
             }
+            androidx.compose.animation.AnimatedVisibility(
+                com.mediaviewer.ui.Dock.inputs.isEmpty(), modifier = Modifier.align(
+                    when (dockEdge) {
+                        com.mediaviewer.ui.DockEdge.BOTTOM -> Alignment.BottomCenter
+                        com.mediaviewer.ui.DockEdge.RIGHT -> Alignment.CenterEnd
+                        com.mediaviewer.ui.DockEdge.LEFT -> Alignment.CenterStart
+                    }
+                ).zIndex(1f),
+                enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()), exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion())
+            ) {
             BottomDock(
-                selected = when {
-                    composePostOpen && !composeTucked -> DockTab.CREATE
-                    inboxOpen -> DockTab.INBOX
-                    dmInboxOpen -> DockTab.DMS
-                    // (Hidden: one of your posts, opened from it.)
-                    com.mediaviewer.ui.Dock.menuPage != null -> DockTab.PROFILE
-                    profileOverlay?.author?.did == bskyDid -> DockTab.PROFILE
-                    else -> DockTab.HOME
-                },
+                // (Everything it goes by is collected above.)
+                selected = viewModel.dockTabHere().also { com.mediaviewer.ui.Dock.tab = it },
                 tint = dockTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
-                onOpen = viewModel::openDockTab,
+                onOpen = viewModel::openDockTab, edge = dockEdge,
                 // (In front of the pages: a post on its way in or out slides
                 // behind it.)
-                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
             )
+            }
         }
-        CompositionLocalProvider(LocalDockBelow provides dockShown) {
+        CompositionLocalProvider(LocalDockBelow provides (dockShown && dockEdge == com.mediaviewer.ui.DockEdge.BOTTOM)) {
         Box(if (dockShown) Modifier.fillMaxSize().aboveDock() else Modifier.fillMaxSize()) {
         // Feature request #8: lifted out of MainFeedScreen so a multi-image
         // grid tile in ProfileOverlay's Pinterest/All layout can seed which

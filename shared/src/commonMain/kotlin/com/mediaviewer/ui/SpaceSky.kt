@@ -64,7 +64,7 @@ object SpaceSkyControl {
 /** How much of the page color the background keeps (0 = black). */
 const val SPACE_BACKGROUND_DIM = 0.26f
 
-/** A page's own background color. (v3 UI: every page is plain black.) */
+/** A page's own background color. (v3 UI: every page is black space.) */
 fun dimSpaceColor(c: Color, dim: Float = SPACE_BACKGROUND_DIM): Color =
     if (UiToggles.v3Ui) Color.Black else Color(red = c.red * dim, green = c.green * dim, blue = c.blue * dim, alpha = 1f)
 
@@ -132,9 +132,6 @@ fun Modifier.skyOccluder(): Modifier = composed {
 
 @Composable
 fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null) {
-    // (v3 UI: black, nothing drawn over it. The pages that ask for black
-    // space itself — the login page, a profile's QR code — keep their stars.)
-    if (UiToggles.v3Ui && color != Color.Black) { Box(modifier.background(Color.Black)); return }
     val base = remember(color, dim) { dimSpaceColor(color, dim) }
     val baseBottom = remember(bottomColor, dim) { bottomColor?.let { dimSpaceColor(it, dim) } }
     if (!UiToggles.starryBackground || com.mediaviewer.util.LocalData.batterySaverActive) {

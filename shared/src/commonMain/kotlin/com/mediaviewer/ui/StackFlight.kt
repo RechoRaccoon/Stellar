@@ -271,7 +271,8 @@ private fun DrawScope.placed(center: Offset, size: Size, lean: Float, draw: Draw
  *  the way one page draws it into the way the other does. */
 private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line: Color) {
     val a = card.from
-    val b = card.to
+    // (Where it is now: the page may still be filling in around it.)
+    val b = card.end.place() ?: card.to
     val size = Size(mix(a.size.width, b.size.width, t), mix(a.size.height, b.size.height, t))
     val corner = mix(a.corner, b.corner, t)
     // (Only a stack's card has an outline.)

@@ -45,6 +45,10 @@ object Motion {
      *  the end and a soft landing. Any looser and it wobbles. */
     fun <T> bounce(): SpringSpec<T> = coreSpring(dampingRatio = 0.48f, stiffness = 340f)
 
+    /** For the shortcuts wheel, thrown open by a hold: out in a flash, a
+     *  little too far, and back. */
+    fun <T> burst(): SpringSpec<T> = coreSpring(dampingRatio = 0.55f, stiffness = 1100f)
+
     /** [ms] exactly as given, in v3 too: for sliding from post to post, which
      *  has its own time (the owner's rule: any faster feels rushed). */
     fun <T> asGiven(ms: Int, easing: Easing = FastOutSlowInEasing): TweenSpec<T> = coreTween(ms, easing = easing)

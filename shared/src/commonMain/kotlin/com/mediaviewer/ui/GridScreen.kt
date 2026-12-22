@@ -91,6 +91,16 @@ internal object GridScrollMemory {
 
     /** A grid opened from its stack starts at the top, wherever it was left. */
     fun forget() { state = null; stateScope = null; scope = null; anchorId = null }
+
+    /** The grid a dock tab was come back to with: just where it was left,
+     *  whatever other grids were opened since. */
+    var cameBackTo: String? = null
+
+    /** Holds on to where the grid is now; what it answers puts it back. */
+    fun keep(): () -> Unit {
+        val s = state; val its = stateScope
+        return { state = s; stateScope = its; cameBackTo = its }
+    }
 }
 
 private const val POST_KEY_PREFIX = "p:"
@@ -257,6 +267,7 @@ fun GridScreen(
         restored = true
         val mem = GridScrollMemory
         val sameSpot = mem.scope == memoryScope && mem.feedIndex == currentIndex && mem.anchorId != null
+        if (keptState && mem.cameBackTo == memoryScope) { mem.cameBackTo = null; return@LaunchedEffect }
         // Same grid, same post: the kept state is still exactly where it was.
         if (sameSpot && keptState) return@LaunchedEffect
         if (sameSpot) {
@@ -370,19 +381,25 @@ fun GridScreen(
         val sideways = wideDp > 0
         // Saved Posts, From Friends, a folder…: the page's name sits level
         // with the Back button (centered on it) instead of on a row below it.
+        // (v3: a feed's too. The others are on the homescreen, not here.)
+        val feedName = if (!com.mediaviewer.util.UiToggles.v3Ui || appMode != AppMode.BLUESKY) null
+            else authorFeedState?.author?.let { it.displayName.ifBlank { "@" + it.handle } }
+                ?: availableFeeds.firstOrNull { it.uri == selectedFeedUri }?.displayName
+                ?: com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.name?.ifBlank { "My Feed" } ?: "Following"
         val titleBesideBack = onBack != null && !sideways &&
-            authorFeedState?.author?.let { appMode == AppMode.BLUESKY && it.isSpecialFeed() } == true
+            (feedName != null || authorFeedState?.author?.let { appMode == AppMode.BLUESKY && it.isSpecialFeed() } == true)
         @Composable
         fun HeaderRows() {
             // ── Feeds (profile-style main tabs) / e621 tag search ─────────────
             val specialFeed = authorFeedState?.author?.takeIf { appMode == AppMode.BLUESKY && it.isSpecialFeed() }
-            if (specialFeed != null) {
+            val pageName = feedName ?: specialFeed?.displayName
+            if (pageName != null) {
                 // Saved Posts / From Friends: their name, big and
                 // centered, in place of the feed selector.
                 if (titleBesideBack) {
                     Box(Modifier.fillMaxWidth().height(BACK_BUBBLE_SIZE).padding(horizontal = 60.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            specialFeed.displayName,
+                            pageName,
                             color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -393,7 +410,7 @@ fun GridScreen(
                     // (In the side list it's beside Back instead.)
                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                     Text(
-                        specialFeed.displayName,
+                        pageName,
                         color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
@@ -403,7 +420,7 @@ fun GridScreen(
                 // always first) and a bubble per bookmark folder, like the
                 // feed row — tap one to see just that folder.
                 val folders = com.mediaviewer.util.LocalData.bookmarkFolders
-                if (specialFeed.displayName == "Saved Posts" && com.mediaviewer.util.Supporter.active && folders.isNotEmpty()) {
+                if (specialFeed?.displayName == "Saved Posts" && com.mediaviewer.util.Supporter.active && folders.isNotEmpty()) {
                     val openFolder = LocalOverlays.bookmarkFolderId
                     if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                     ProfileStyleTabRow(
@@ -491,7 +508,7 @@ fun GridScreen(
         if (sideways) {
             LandscapeSideList(
                 tint = tint, liquidGlass = liquidGlass, backLabel = "Back", onBack = onSwipeDown,
-                title = authorFeedState?.author?.takeIf { appMode == AppMode.BLUESKY && it.isSpecialFeed() }?.displayName,
+                title = feedName ?: authorFeedState?.author?.takeIf { appMode == AppMode.BLUESKY && it.isSpecialFeed() }?.displayName,
                 footer = { GridSizeSlider(tint) }
             ) { HeaderRows() }
             SideListEdge(tint)

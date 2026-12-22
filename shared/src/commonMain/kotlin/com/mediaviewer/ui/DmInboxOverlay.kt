@@ -334,14 +334,14 @@ fun DmInboxOverlay(
         }
         @Composable
         fun ThreadPane(t: MainViewModel.DmThreadState) {
-            DmThreadView(
+            DockGivesWay(com.mediaviewer.util.UiToggles.v3Ui) { reach -> Box(reach) { DmThreadView(
                 thread = t, liquidGlass = liquidGlass, selfAvatarUrl = selfAvatarUrl,
                 profileTint = profileTint,
                 backdrop = dmBackdrop, onSendReply = onSendReply,
                 onLoadMoreMessages = onLoadMoreMessages, onOpenSharedPostsFeed = onOpenSharedPostsFeed,
                 onToggleReaction = onToggleReaction, selfDid = selfDid,
                 gifs = gifs, onGifSignIn = onGifSignIn
-            )
+            ) } }
         }
         // v3: the spaces, and under them the chats or the picked space.
         @Composable
@@ -352,11 +352,11 @@ fun DmInboxOverlay(
         }
         @Composable
         fun Channel(showName: Boolean) {
-            ChannelPane(
+            DockGivesWay(com.mediaviewer.util.UiToggles.v3Ui) { reach -> Box(reach) { ChannelPane(
                 spaces!!, liquidGlass, profileTint, dmBackdrop, selfAvatarUrl, selfDid, showName = showName,
                 onSignInAgain = { spaceActions?.onSignInAgain?.invoke() },
                 onOpenProfile = { spaceActions?.onOpenProfile?.invoke(it) }, onOpenLink = { spaceActions?.onOpenLink?.invoke(it) }
-            )
+            ) } }
         }
         if (spaces != null && !twoPane && thread == null) {
             Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
@@ -459,7 +459,8 @@ private fun DmConversationPicker(
                 val unpinned = remember(withHistory, pinned) { if (pinned.isEmpty()) withHistory else withHistory - pinned.toSet() }
                 val v3 = com.mediaviewer.util.UiToggles.v3Ui
                 LazyColumn(
-                    Modifier.fillMaxSize(), contentPadding = PaddingValues(if (v3) 0.dp else 12.dp),
+                    Modifier.fillMaxSize(), state = if (v3) Dock.listState("chats") else androidx.compose.foundation.lazy.rememberLazyListState(),
+                    contentPadding = PaddingValues(if (v3) 0.dp else 12.dp),
                     verticalArrangement = Arrangement.spacedBy(if (v3) LIST_ROW_GAP else 8.dp)
                 ) {
                     if (pinned.isNotEmpty()) {
@@ -997,7 +998,8 @@ private fun DmThreadView(
         // keyboard's place, edge to edge like the composer's, and the field
         // rides on top of it instead of the keyboard.)
         // (Where blur is off: a dim fade behind the bar instead.)
-        if (!(liquidGlass && LiteGlass.LIVE)) Box(
+        val v3 = com.mediaviewer.util.UiToggles.v3Ui
+        if (!v3 && !(liquidGlass && LiteGlass.LIVE)) Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { barHeightPx.toDp() } + 24.dp)
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
         )
@@ -1005,7 +1007,7 @@ private fun DmThreadView(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onSizeChanged { barHeightPx = it.height }
                 .then(if ((emojiPanelOpen || gifPanelOpen) && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .then(if (v3) Modifier.background(Color.Black) else Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
         ) {
             // "Replying to …" — slides in above the field while a reply is set.
             androidx.compose.animation.AnimatedVisibility(
@@ -1065,7 +1067,7 @@ private fun DmThreadView(
             Box(
                 Modifier.fillMaxWidth().heightIn(max = 132.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                    .padding(horizontal = 16.dp, vertical = if (v3) 14.dp else 13.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }

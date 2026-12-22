@@ -56,6 +56,8 @@ internal fun LazyListScope.profileHomeRows(
     onSeeAll: (String) -> Unit = {},
     // Landscape only, like the Hub: the rows are drawn at the Home Size.
     rowScaled: Boolean = false,
+    /** v3: how many stacks to a line. */
+    columns: Int = 2,
     /** v3: the profile's own stacks (posts, likes…), before the playlists. */
     kinds: List<ProfileStack> = emptyList()
 ) {
@@ -127,7 +129,7 @@ internal fun LazyListScope.profileHomeRows(
         item(key = "playlists_hidden") { HiddenPlaylists(playlists, stateOf, load) }
         stackGrid(
             kinds + playlistStacks(playlists, liquidGlass, stateOf, load) { onSeeAll("home:$did:${it.id}") },
-            columns = if (rowScaled) 4 else 2, tint = tint
+            columns = columns, tint = tint
         )
     }
     feeds.forEachIndexed { index, feed ->

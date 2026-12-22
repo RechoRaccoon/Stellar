@@ -83,7 +83,10 @@ internal fun HubBlogCard(
     tint: Color,
     liquidGlass: Boolean,
     onOpen: () -> Unit,
-    onOpenAuthor: () -> Unit
+    onOpenAuthor: () -> Unit,
+    /** The card of a profile's stack, which has its size, outline and taps
+     *  itself. */
+    stacked: Boolean = false
 ) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(18.dp)
@@ -103,7 +106,7 @@ internal fun HubBlogCard(
     }
     val page = remember(tint) { blogPageBrush(tint) }
     Column(
-        Modifier.size(width = HUB_BLOG_CARD_WIDTH, height = HUB_BLOG_CARD_PAGE_HEIGHT)
+        if (stacked) Modifier.fillMaxSize().background(page) else Modifier.size(width = HUB_BLOG_CARD_WIDTH, height = HUB_BLOG_CARD_PAGE_HEIGHT)
             .clip(shape)
             // The same page the blog opens onto (BlogDetailOverlay).
             .background(page)

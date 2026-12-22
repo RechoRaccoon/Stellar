@@ -178,3 +178,6 @@ object DesktopLinks {
         }.apply { isDaemon = true }.start()
     }
 }
+
+@Composable
+actual fun rememberScreenTurn(): Int = 0

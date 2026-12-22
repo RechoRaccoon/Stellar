@@ -605,7 +605,9 @@ fun ProfileOverlay(
     if (v3 && !stackOpen) LaunchedEffect(author.did, state.loadingProfile) {
         if (!state.loadingProfile) { onLoadStack(MainViewModel.ProfileTab.REPOSTS); onLoadStack(MainViewModel.ProfileTab.LIKES) }
     }
-    val stacksState = rememberLazyListState()
+    val stacksState = if (v3 && selfDid.isNotBlank() && author.did == selfDid) Dock.listState("profile:$selfDid") else rememberLazyListState()
+    // (Landscape: the side with the bio.)
+    val headState = rememberLazyListState()
 
     // Bug fix: seed from the last explicitly-saved position too (not just
     // relied on the LazyListState surviving the hide/show cycle on its
@@ -631,6 +633,9 @@ fun ProfileOverlay(
         }
     }
 
+    if (v3 && stackOpen && !state.hidden) androidx.compose.runtime.SideEffect {
+        Dock.keepPlace = { onSaveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
     LaunchedEffect(stackOpen, state.selectedTab) {
         if (stackOpen) listState.scrollToItem(state.scrollIndex, state.scrollOffset)
     }
@@ -1071,52 +1076,7 @@ fun ProfileOverlay(
         // [stacks]: v3's page of stacks. Otherwise it's the tabs' page, or
         // (v3) the open stack's, which has a title where the profile was.
         @Composable
-        fun Page(stacks: Boolean) {
-        val sideList = sideways && !stacks
-        Row(Modifier.fillMaxSize()) {
-        if (sideList) LandscapeSideList(
-            tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = { if (v3) onOpenStack(null) else onClose() },
-            footer = {
-                // (Home up: its rows scale smoothly, like the Hub's, with
-                // their own size — not a count of grid columns.)
-                if (homeShowing) HomeSizeSlider(blended)
-                else GridSizeSlider(blended, cards = state.selectedTab.usesCardGrid())
-            }
-        ) { TabsAndFilters() }
-        if (sideList) SideListEdge(blended)
-        LazyColumn(
-            state = if (stacks) stacksState else listState,
-            // Bug fix (per feedback): the last item in a tab (e.g. the
-            // bottom-most Blogs card) used to end flush with the very
-            // bottom of the screen, so on gesture-nav devices it sat
-            // partly hidden under the gesture bar with nothing but its own
-            // padding between them. A little reserved space at the end of
-            // the scroll content — the actual navigation-bar/gesture-bar
-            // inset, plus a small fixed buffer so it's not flush even
-            // against that — keeps the last item fully visible and clear
-            // of it once scrolled all the way down.
-            // Item 22: the notch-row gap above the banner is CONTENT padding,
-            // not layout padding — so it's there at rest, but once you scroll
-            // the banner slides up behind the notch and off the top instead
-            // of being cut off at the gap's edge.
-            // (Profile Layouts 2 and 3: no gap — the banner runs up to the
-            // screen's top edge, behind the camera.)
-            contentPadding = PaddingValues(
-                top = if (com.mediaviewer.util.UiToggles.profileLayout == 1 || (v3 && !stacks)) rememberTopCutoutClearance() else 0.dp,
-                bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
-            ),
-            // (Edited: what's being typed stays above the keyboard.)
-            modifier = Modifier.weight(1f).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier)
-        ) {
-            if (v3 && !stacks) item(key = "profile_header") {
-                // (Level with the fixed Back button.)
-                Box(
-                    Modifier.fillMaxWidth().padding(top = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout), bottom = 8.dp).height(BACK_BUBBLE_SIZE),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(state.selectedTab.label(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            } else item(key = "profile_header") {
+        fun Header() {
                 ProfileHeaderSection(
                     author = author,
                     profile = profile,
@@ -1144,6 +1104,61 @@ fun ProfileOverlay(
                     layout = if (edit != null) 4 else com.mediaviewer.util.UiToggles.profileLayout,
                     edit = edit, justSaved = justSaved
                 )
+        }
+        @Composable
+        fun Page(stacks: Boolean) {
+        val sideList = sideways && !stacks
+        // v3, on its side: who it is at the left, the stacks at the right.
+        val split = sideways && stacks
+        val rememberedSide = rememberSideListWidth()
+        Row(Modifier.fillMaxSize()) {
+        if (sideList) LandscapeSideList(
+            tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = { if (v3) onOpenStack(null) else onClose() },
+            footer = {
+                // (Home up: its rows scale smoothly, like the Hub's, with
+                // their own size — not a count of grid columns.)
+                if (homeShowing) HomeSizeSlider(blended)
+                else GridSizeSlider(blended, cards = state.selectedTab.usesCardGrid())
+            }
+        ) { TabsAndFilters() }
+        if (split) LazyColumn(Modifier.width(rememberSideListWidth()).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier), state = headState) {
+            item { Header() }
+        }
+        if (sideList || split) SideListEdge(blended)
+        LazyColumn(
+            state = if (stacks) stacksState else listState,
+            // Bug fix (per feedback): the last item in a tab (e.g. the
+            // bottom-most Blogs card) used to end flush with the very
+            // bottom of the screen, so on gesture-nav devices it sat
+            // partly hidden under the gesture bar with nothing but its own
+            // padding between them. A little reserved space at the end of
+            // the scroll content — the actual navigation-bar/gesture-bar
+            // inset, plus a small fixed buffer so it's not flush even
+            // against that — keeps the last item fully visible and clear
+            // of it once scrolled all the way down.
+            // Item 22: the notch-row gap above the banner is CONTENT padding,
+            // not layout padding — so it's there at rest, but once you scroll
+            // the banner slides up behind the notch and off the top instead
+            // of being cut off at the gap's edge.
+            // (Profile Layouts 2 and 3: no gap — the banner runs up to the
+            // screen's top edge, behind the camera.)
+            contentPadding = PaddingValues(
+                top = if (com.mediaviewer.util.UiToggles.profileLayout == 1 || (v3 && !stacks) || split) rememberTopCutoutClearance() else 0.dp,
+                bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
+            ),
+            // (Edited: what's being typed stays above the keyboard.)
+            modifier = Modifier.weight(1f).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier)
+        ) {
+            if (v3 && !stacks) item(key = "profile_header") {
+                // (Level with the fixed Back button.)
+                Box(
+                    Modifier.fillMaxWidth().padding(top = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout), bottom = 8.dp).height(BACK_BUBBLE_SIZE),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(state.selectedTab.label(), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            } else if (!split) item(key = "profile_header") {
+                Header()
             }
 
             // (Landscape: these are in the side list instead.)
@@ -1158,6 +1173,7 @@ fun ProfileOverlay(
                     onOpenPost = { key, i -> if (!PostSelection.active) feedRows[key]?.posts?.let { if (i in it.indices) onTapItem(it, i) } },
                     onSeeAll = { key -> LocalOverlays.openHomeRowExplore?.invoke(key) },
                     rowScaled = sideways,
+                    columns = if (split) ((wideDp.dp - rememberedSide) / 150.dp).toInt().coerceIn(2, 6) else 2,
                     kinds = profileKindStacks(state, liquidGlass, blended, { it.label() }, { onOpenStack(it) })
                 )
                 return@LazyColumn
@@ -1479,10 +1495,22 @@ fun ProfileOverlay(
         val fixedLayout = com.mediaviewer.util.UiToggles.profileLayout
         val selecting = PostSelection.active
         val ownV3 = v3 && selfDid.isNotBlank() && author.did == selfDid
-        if (!fixedLandscape || fixedLayout != 1 || selecting || ownV3) {
+        // (v3's stacks have no side list with a Back: it's over the banner.)
+        val fixedSplit = v3 && fixedLandscape && !stackOpen
+        val topState = if (fixedSplit) headState else stacksState
+        if (!fixedLandscape || fixedLayout != 1 || selecting || ownV3 || fixedSplit) {
             val layout = fixedLayout
+            // v3, your own profile: Edit and the menu are part of the page.
+            // They leave with it as it scrolls, fading, and come back with
+            // it. (While it's edited they stay: Save has to be in reach.)
+            val held by androidx.compose.animation.core.animateFloatAsState(if (edit != null) 1f else 0f, motion(), label = "editHeld")
             Row(
-                Modifier.align(Alignment.TopStart).fillMaxWidth()
+                Modifier.align(Alignment.TopStart).then(if (fixedSplit && !selecting) Modifier.width(rememberSideListWidth()) else Modifier.fillMaxWidth())
+                    .then(if (!ownV3 || stackOpen || selecting) Modifier else Modifier.graphicsLayer {
+                        val gone = if (topState.firstVisibleItemIndex > 0) size.height * 4 else topState.firstVisibleItemScrollOffset.toFloat()
+                        translationY = -gone * (1f - held)
+                        alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
+                    })
                     .padding(top = rememberTopCutoutClearance())
                     .padding(top = profileFixedRowGap(layout), start = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1501,7 +1529,7 @@ fun ProfileOverlay(
                         if (profile != null) {
                             edit = ProfileEdit(author, profile, com.mediaviewer.util.ProfileStyles.peek(author.did) ?: com.mediaviewer.util.ProfileStyle())
                                 .also { Dock.editing = it }
-                            coroutineScope.launch { stacksState.animateScrollToItem(0) }
+                            coroutineScope.launch { topState.animateScrollToItem(0) }
                         }
                     },
                     onSave = {
@@ -1509,7 +1537,7 @@ fun ProfileOverlay(
                         edit?.let { e -> e.save(onSaveOwnProfile) { if (e.changed) justSaved = SavedPictures(e, author, profile); leaveEdit() } }
                     }
                 )
-                else if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, onClick = onClose)
+                else if (!fixedLandscape || fixedSplit) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, onClick = onClose)
                 Spacer(Modifier.weight(1f))
                 if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
                 else if (stackOpen) Unit
@@ -3937,6 +3965,22 @@ private fun assignMasonryColumns(matched: List<MediaItem>, columns: Int): List<L
     return cols
 }
 
+/** Which masonry each post was last in, by that masonry's first post. */
+private val masonryOf = LinkedHashMap<String, String>()
+
+/** What a masonry of [posts] is known by: its first post, and still that one
+ *  when a newer post comes in on top (or it's deleted). Going by whatever is
+ *  first now, one new post took every tile down and put them all up again. */
+private fun masonryKey(posts: List<MediaItem>): String {
+    val first = posts.firstOrNull()?.id ?: return "empty"
+    if (!com.mediaviewer.util.UiToggles.v3Ui) return first
+    val top = posts.take(30)
+    val key = top.firstNotNullOfOrNull { masonryOf[it.id] } ?: first
+    top.forEach { masonryOf.remove(it.id); masonryOf[it.id] = key }
+    while (masonryOf.size > 2000) masonryOf.remove(masonryOf.keys.first())
+    return key
+}
+
 private fun LazyListScope.postsPinterestGridRows(
     items: List<MediaItem>, loading: Boolean, profileTint: Color, liquidGlass: Boolean,
     onTapItem: (List<MediaItem>, Int) -> Unit, onSeedSubImageIndex: (String, Int) -> Unit,
@@ -4003,7 +4047,7 @@ private fun LazyListScope.postsPinterestGridRows(
     // does its normal job of only composing the newly-appended tiles
     // instead of every tile again — same visual result, without the
     // rebuild.
-    item(key = "pinterest_grid_${columns}_${matched.firstOrNull()?.id ?: "empty"}") {
+    item(key = "pinterest_grid_${columns}_${masonryKey(matched)}") {
         // Load more only once the bottom of the masonry is actually coming
         // into view. This used to fire on every page that arrived while the
         // masonry was on screen at all — so just opening a profile kept
@@ -4038,16 +4082,51 @@ private fun LazyListScope.postsPinterestGridRows(
         // drawing too). They're back long before they scroll into view.
         // Where the window is, in this masonry's own coordinates.
         val viewTop = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = postGap(6.dp), vertical = postGap(3.dp))
-                .onGloballyPositioned { c ->
-                    // Unclipped bottom edge vs. ~1.5 screens down.
-                    val top = c.positionInWindow().y
-                    val bottom = top + c.size.height
-                    val near = bottom < windowHeightPx * 2.5f
-                    if (near != masonryNearEnd) masonryNearEnd = near
-                    viewTop.floatValue = -top
-                },
+        val placed = Modifier.fillMaxWidth().padding(horizontal = postGap(6.dp), vertical = postGap(3.dp))
+            .onGloballyPositioned { c ->
+                // Unclipped bottom edge vs. ~1.5 screens down.
+                val top = c.positionInWindow().y
+                val bottom = top + c.size.height
+                val near = bottom < windowHeightPx * 2.5f
+                if (near != masonryNearEnd) masonryNearEnd = near
+                viewTop.floatValue = -top
+            }
+        // v3: all in one layout, so a tile that ends up in another column (a
+        // new post came in above it) is moved there with its picture, not
+        // taken down and loaded again.
+        if (com.mediaviewer.util.UiToggles.v3Ui) {
+            val laneOf = remember(cols) {
+                IntArray(matched.size).also { lanes -> cols.forEachIndexed { lane, entries -> entries.forEach { lanes[it.localIndex] = lane } } }
+            }
+            androidx.compose.ui.layout.Layout(
+                modifier = placed,
+                content = {
+                    matched.forEachIndexed { i, item ->
+                        key(item.id) {
+                            // (One tile, one thing to place.)
+                            MasonryWindowed(item, viewTop, windowHeightPx, mediaShape) {
+                                PinterestEntryTile(item, profileTint, mediaShape, textShape, liquidGlass, onSeedSubImageIndex) { onTapItem(matched, i) }
+                            }
+                        }
+                    }
+                }
+            ) { tiles, constraints ->
+                val gap = postGap(6.dp).roundToPx()
+                val full = constraints.maxWidth
+                fun left(lane: Int) = (full + gap) * lane / columns
+                val heights = IntArray(columns)
+                val spots = tiles.mapIndexed { i, tile ->
+                    val lane = laneOf[i]
+                    val width = left(lane + 1) - gap - left(lane)
+                    val p = tile.measure(androidx.compose.ui.unit.Constraints.fixedWidth(width))
+                    val y = heights[lane]
+                    heights[lane] = y + p.height + gap
+                    Triple(p, left(lane), y)
+                }
+                layout(full, (heights.max() - gap).coerceAtLeast(0)) { spots.forEach { (p, x, y) -> p.place(x, y) } }
+            }
+        } else Row(
+            placed,
             horizontalArrangement = Arrangement.spacedBy(postGap(6.dp))
         ) {
             cols.forEach { colEntries ->

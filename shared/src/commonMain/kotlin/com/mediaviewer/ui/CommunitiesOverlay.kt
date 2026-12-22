@@ -358,75 +358,53 @@ private fun askForInvite(c: CommunitiesController, tint: Color, link: String = "
 /**
  * v3: the row at the top of the DMs page. Your chats first, then your
  * spaces, then + (join with an invite link). What's picked is shown under
- * it. Spaces are held and dragged into another order, as in v2's rail.
+ * it. Spaces are held and dragged into another order ([DragSort]).
  */
 @Composable
 internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit) {
     val tap = rememberHapticTap()
-    val view = com.mediaviewer.ui.compat.rememberPlatformView()
-    fun buzz() { runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) } }
-    val size = 48.dp
-    val gap = 8.dp
-    val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { (size + gap).toPx() }
-    var dragging by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(0f) }
-    val shape = RoundedCornerShape(12.dp)
+    val size = 60.dp
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    val sort = rememberDragSort(row, vertical = false)
+    // (A bar like any other: from edge to edge, its cells touching.)
     @Composable
     fun Cell(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, picked: Boolean, onClick: () -> Unit) {
         Box(
-            Modifier.size(size).clip(shape)
-                .then(if (picked) Modifier.background(v3Fill(tint)) else Modifier.border(1.dp, v3Fill(tint), shape))
-                .clickable { tap(); onClick() },
+            Modifier.size(size).background(if (picked) v3Fill(tint) else Color.Black).clickable { tap(); onClick() },
             contentAlignment = Alignment.Center
-        ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
+        ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(26.dp)) }
     }
-    androidx.compose.foundation.lazy.LazyRow(
-        Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(gap)
-    ) {
-        item(key = "dms") { Cell(Icons.Default.Chat, "DMs", !c.spaceOpen) { c.showDms() } }
-        if (c.needsSignIn) item(key = "signin") {
-            Cell(Icons.Default.Groups, "Communities", c.spaceOpen) { onPick(); c.showSignIn() }
-        } else items(c.spaces, key = { it.did }) { s ->
-            val picked = c.spaceOpen && s.did == c.selectedSpace
-            val lifted = dragging == s.did
-            val lift by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1.08f else 1f, com.mediaviewer.ui.theme.motion(), label = "spaceLift")
-            Box(
-                Modifier.then(if (lifted) Modifier else Modifier.animateItem(placementSpec = com.mediaviewer.ui.theme.motion()))
-                    .zIndex(if (lifted) 1f else 0f)
-                    .graphicsLayer { translationX = if (lifted) dragOffset else 0f; scaleX = lift; scaleY = lift }
-                    .then(if (!s.isMember) Modifier else Modifier.pointerInput(s.did) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { dragging = s.did; dragOffset = 0f; buzz() },
-                            onDragEnd = { dragging = null; dragOffset = 0f; c.saveSpaceOrder() },
-                            onDragCancel = { dragging = null; dragOffset = 0f; c.saveSpaceOrder() },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                dragOffset += amount.x
-                                val i = c.spaces.indexOfFirst { it.did == s.did }
-                                if (i < 0) return@detectDragGesturesAfterLongPress
-                                if (dragOffset > stepPx / 2f && i < c.spaces.lastIndex && c.spaces[i + 1].isMember) {
-                                    c.moveSpace(i, i + 1); dragOffset -= stepPx; buzz()
-                                } else if (dragOffset < -stepPx / 2f && i > 0 && c.spaces[i - 1].isMember) {
-                                    c.moveSpace(i, i - 1); dragOffset += stepPx; buzz()
-                                }
-                            }
-                        )
-                    })
-                    .size(size).clip(shape).background(v3Fill(tint))
-                    .clickable { tap(); onPick(); c.pickSpace(s.did) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                if (!s.picture.isNullOrBlank()) AsyncImage(
-                    model = s.picture, contentDescription = s.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                )
-                // (Black inside the color, so it shows on any picture.)
-                if (picked) Box(Modifier.fillMaxSize().border(3.dp, v3Fill(tint), shape).padding(3.dp).border(2.dp, Color.Black, RoundedCornerShape(9.dp)))
+    Box(Modifier.fillMaxWidth().height(size + 1.dp).background(Color.Black)) {
+        androidx.compose.foundation.lazy.LazyRow(
+            Modifier.fillMaxWidth().dragSort(
+                sort, canMove = { key -> c.spaces.any { it.did == key && it.isMember } },
+                onMove = { from, to -> c.moveSpace(c.spaces.indexOfFirst { it.did == from }, c.spaces.indexOfFirst { it.did == to }) },
+                onDone = { c.saveSpaceOrder() }
+            ),
+            state = row, horizontalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            item(key = "dms") { Cell(Icons.Default.Chat, "DMs", !c.spaceOpen) { c.showDms() } }
+            if (c.needsSignIn) item(key = "signin") {
+                Cell(Icons.Default.Groups, "Communities", c.spaceOpen) { onPick(); c.showSignIn() }
+            } else items(c.spaces, key = { it.did }) { s ->
+                val picked = c.spaceOpen && s.did == c.selectedSpace
+                Box(
+                    Modifier.dragSorted(sort, s.did, Modifier.animateItem(placementSpec = com.mediaviewer.ui.theme.motion()))
+                        .size(size).background(v3Fill(tint))
+                        .clickable { if (sort.held == null) { tap(); onPick(); c.pickSpace(s.did) } },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    if (!s.picture.isNullOrBlank()) AsyncImage(
+                        model = s.picture, contentDescription = s.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                    )
+                    // (Black inside the color, so it shows on any picture.)
+                    if (picked) Box(Modifier.fillMaxSize().border(3.dp, v3Fill(tint)).padding(3.dp).border(2.dp, Color.Black))
+                }
             }
+            if (!c.needsSignIn && c.loaded) item(key = "join") { Cell(Icons.Default.Add, "Join a space", false) { askForInvite(c, tint) } }
         }
-        if (!c.needsSignIn && c.loaded) item(key = "join") { Cell(Icons.Default.Add, "Join a space", false) { askForInvite(c, tint) } }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(v3Fill(tint)))
     }
 }
 
@@ -1529,7 +1507,7 @@ private fun Composer(
         MessageInputBox(
             liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
             canSend = canSend, sending = c.sending, onSend = { send() },
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = if (com.mediaviewer.util.UiToggles.v3Ui) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             onMedia = {
                 picker.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(com.mediaviewer.ui.compat.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             },
@@ -1566,7 +1544,7 @@ private fun Composer(
             Box(
                 Modifier.fillMaxWidth().heightIn(max = 132.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 13.dp),
+                    .padding(horizontal = 12.dp, vertical = if (com.mediaviewer.util.UiToggles.v3Ui) 14.dp else 13.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }

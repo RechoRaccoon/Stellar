@@ -3,7 +3,9 @@ package com.mediaviewer.ui
 import com.mediaviewer.ui.theme.tween
 import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.ui.theme.Motion
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -74,6 +76,17 @@ object Dock {
      *  Hub pages for its main one. */
     var homeRequest by mutableStateOf(0)
 
+    /** The tab that was tapped last (see MainViewModel.dockTabHere). */
+    var tab by mutableStateOf(DockTab.HOME)
+
+    /** Set by a page that has something to write down before its tab is left
+     *  for another (how far it's scrolled). */
+    var keepPlace: (() -> Unit)? = null
+
+    /** Lists that a tab opens on again, still where they were. */
+    private val lists = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+    fun listState(key: String) = lists.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState() }
+
     /** Counts its buttons being tapped, for a popup that a page draws itself
      *  to close on (Edit Profile): it would cover the page being opened. */
     var taps by mutableStateOf(0)
@@ -89,6 +102,10 @@ object Dock {
     /** Your profile while it's being edited: its two buttons take the
      *  dock's place. */
     internal var editing by mutableStateOf<ProfileEdit?>(null)
+
+    /** The message boxes on screen that are where the dock is (see
+     *  [DockGivesWay]): it's out of the way as long as there's one. */
+    internal val inputs = mutableStateListOf<Any>()
 
     /** The colors of the pages open inside others (a blog, a review), the
      *  one on top last. See [DockWears]. */
@@ -107,16 +124,56 @@ fun DockWears(tint: Color) {
     DisposableEffect(Unit) { onDispose { Dock.pageTints.removeAll { it.first === page } } }
 }
 
+/**
+ * For a page with a message box at its foot (a chat, a channel, the comments):
+ * while it's [here], the page reaches down to the screen's edge and its box is
+ * where the dock was, the dock itself gone. [content] gets what makes the page
+ * that tall. A page in part of a wide window keeps its box above the dock.
+ */
+@Composable
+fun DockGivesWay(here: Boolean, content: @Composable (Modifier) -> Unit) {
+    val takes = here && LocalDockBelow.current && !rememberLandscape()
+    if (takes) DisposableEffect(Unit) {
+        val box = Any()
+        Dock.inputs.add(box)
+        onDispose { Dock.inputs.remove(box) }
+    }
+    val tall = Modifier.behindDock()
+    val below = LocalDockBelow.current && !takes
+    androidx.compose.runtime.CompositionLocalProvider(LocalDockBelow provides below) { content(if (takes) tall else Modifier) }
+}
+
 /** True for everything laid out above the dock. The dock already covers the
  *  phone's navigation bar, so nothing there leaves room for it again (see
  *  navBarSpace). */
 val LocalDockBelow = staticCompositionLocalOf { false }
+
+/** The edge of the screen the dock is on: always the same edge of the phone,
+ *  its bottom when it's held upright, so turned on its side that's the
+ *  screen's right or left. (A computer's window has it at the bottom.) */
+enum class DockEdge { BOTTOM, RIGHT, LEFT }
+
+@Composable
+fun rememberDockEdge(): DockEdge {
+    val turn = com.mediaviewer.ui.compat.rememberScreenTurn()
+    return when {
+        !rememberLandscape() -> DockEdge.BOTTOM
+        turn == 1 -> DockEdge.RIGHT
+        turn == 3 -> DockEdge.LEFT
+        else -> DockEdge.BOTTOM
+    }
+}
 
 /** Leaves the dock's room at the bottom. With the keyboard up the dock is
  *  behind it, so that room shrinks as the keyboard rises and a message box
  *  sits right on the keyboard, never a dock's height above it. */
 @Composable
 fun Modifier.aboveDock(): Modifier {
+    when (rememberDockEdge()) {
+        DockEdge.RIGHT -> return this.padding(end = dockSideWidth())
+        DockEdge.LEFT -> return this.padding(start = dockSideWidth())
+        DockEdge.BOTTOM -> {}
+    }
     val ime = WindowInsets.ime
     val nav = WindowInsets.platformNavBarSpace
     return this.layout { measurable, constraints ->
@@ -125,6 +182,19 @@ fun Modifier.aboveDock(): Modifier {
         val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
         layout(placeable.width, constraints.maxHeight) { placeable.place(0, 0) }
     }
+}
+
+/** How wide the dock is at the screen's side: its own height, and the room of
+ *  a navigation bar that's on that side too. */
+@Composable
+private fun dockSideWidth(): Dp {
+    val density = LocalDensity.current
+    val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val nav = WindowInsets.platformNavBarSpace
+    // (iOS keeps the same room free at both sides, for the camera: that isn't
+    // a bar, and it's at the other end.)
+    if (com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.IOS) return Dock.HEIGHT
+    return Dock.HEIGHT + with(density) { maxOf(nav.getLeft(density, dir), nav.getRight(density, dir)).toDp() }
 }
 
 /** The opposite of [aboveDock], for the picture of a Timeline post: as tall
@@ -144,12 +214,11 @@ fun Modifier.behindDock(): Modifier {
     }
 }
 
-/** What a card in the middle of a Timeline post keeps clear at the top and
- *  the bottom alike in v3: the dock and a closed text bar. */
-@Composable
-fun dockClearance(): Dp = with(LocalDensity.current) {
-    (if (LocalDockBelow.current) Dock.HEIGHT + WindowInsets.platformNavBarSpace.getBottom(this).toDp() else 0.dp) + 44.dp
-}
+/** v3: how tall the Timeline's bars are, the poster's at the top and the text's
+ *  (closed) at the bottom. A post's own box runs from the camera to the dock,
+ *  behind both, so its middle is the middle of what's between them; a card
+ *  that shouldn't be behind them keeps this clear at either end. */
+val TIMELINE_BAR = 40.dp
 
 /**
  * v3's dock: always at the bottom, a plain black rectangle from edge to
@@ -161,11 +230,27 @@ fun dockClearance(): Dp = with(LocalDensity.current) {
 @Composable
 fun BottomDock(
     selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
-    onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier
+    onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier, edge: DockEdge = DockEdge.BOTTOM
 ) {
+    // The phone turned on its side: the dock stays where it is on the phone,
+    // so it's laid out as always and turned with it, and only its icons come
+    // round to stand upright.
+    val turned = edge.degrees
+    val upright = remember { Animatable(-turned) }
+    val was = remember { floatArrayOf(turned) }
+    LaunchedEffect(turned) {
+        if (was[0] == turned) return@LaunchedEffect
+        // (From how they stood on the phone a moment ago.)
+        val by = turned - was[0]
+        was[0] = turned
+        upright.snapTo(-turned + by)
+        upright.animateTo(-turned, spring())
+    }
     // (Follows the page or post that's open, which may be swiped through fast.)
     val accent by animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
-    Box(modifier.fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.platformNavBarSpace)) {
+    val barRoom = if (edge == DockEdge.BOTTOM) Modifier.windowInsetsPadding(WindowInsets.platformNavBarSpace)
+        else Modifier.padding(bottom = dockSideWidth() - Dock.HEIGHT)
+    Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(Color.Black).then(barRoom)) {
         Crossfade(
             Dock.editing, Modifier.fillMaxWidth().height(Dock.HEIGHT)
                 .drawBehind { drawRect(accent, size = Size(size.width, 1.dp.toPx())) },
@@ -186,6 +271,7 @@ fun BottomDock(
                 ) {
                     val lit = pressed || tab == selected
                     val press by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "dockPress")
+                    Box(Modifier.graphicsLayer { rotationZ = upright.value }, contentAlignment = Alignment.Center) {
                     Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
                     if (tab == DockTab.PROFILE) DockProfileIcon(selfDid, selfAvatarUrl, if (lit) accent else null)
                     else Icon(
@@ -195,10 +281,22 @@ fun BottomDock(
                     }
                     val unread = when (tab) { DockTab.INBOX -> inboxUnread; DockTab.DMS -> dmUnread; else -> 0 }
                     if (tab == DockTab.INBOX || tab == DockTab.DMS) HubCountBadge(unread, tint, Modifier.offset(x = 13.dp, y = (-10).dp))
+                    }
                 }
             }
         }
         }
+    }
+}
+
+/** How the dock lies on this edge, next to how it does at the bottom. */
+private val DockEdge.degrees: Float get() = when (this) { DockEdge.BOTTOM -> 0f; DockEdge.RIGHT -> -90f; DockEdge.LEFT -> 90f }
+
+/** Laid out as wide as the screen is tall, then turned, bottom edge out. */
+private fun Modifier.turnedOnItsSide(degrees: Float) = layout { measurable, constraints ->
+    val p = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = constraints.maxHeight, maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
+    layout(p.height, p.width) {
+        p.placeWithLayer((p.height - p.width) / 2, (p.width - p.height) / 2) { rotationZ = degrees }
     }
 }
 

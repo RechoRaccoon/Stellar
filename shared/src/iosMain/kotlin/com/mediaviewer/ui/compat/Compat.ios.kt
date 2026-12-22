@@ -131,3 +131,26 @@ actual fun applyReducedAnimations(context: PlatformContext, reduced: Boolean) {}
 
 actual val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = WindowInsets.navigationBars
+
+@Suppress("DEPRECATION")
+private fun iosScreenTurn(): Int = when (platform.UIKit.UIApplication.sharedApplication.statusBarOrientation) {
+    // (Named after the side the home button, so the phone's bottom, is on.)
+    platform.UIKit.UIInterfaceOrientationLandscapeRight -> 1
+    platform.UIKit.UIInterfaceOrientationLandscapeLeft -> 3
+    else -> 0
+}
+
+@Composable
+actual fun rememberScreenTurn(): Int {
+    val size = LocalWindowInfo.current.containerSize
+    val turn = remember(size) { androidx.compose.runtime.mutableIntStateOf(iosScreenTurn()) }
+    // (Turned from one side straight to the other, the window's size stays.)
+    androidx.compose.runtime.DisposableEffect(turn) {
+        val center = platform.Foundation.NSNotificationCenter.defaultCenter
+        val observer = center.addObserverForName(
+            platform.UIKit.UIDeviceOrientationDidChangeNotification, null, platform.Foundation.NSOperationQueue.mainQueue
+        ) { _ -> turn.intValue = iosScreenTurn() }
+        onDispose { center.removeObserver(observer) }
+    }
+    return turn.intValue
+}

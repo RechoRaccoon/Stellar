@@ -22,6 +22,7 @@ import androidx.compose.foundation.gestures.*
 import com.mediaviewer.ui.compat.horizontalScroll
 import androidx.compose.foundation.horizontalScroll as foundationHorizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import com.mediaviewer.ui.theme.CircleShape
@@ -1446,6 +1447,8 @@ private fun PostContent(
     // needs to sit outside the recorded box but aligned to something inside
     // it) converts root-space coordinates back into local placement offsets with.
     var postBoxRootOrigin    by remember { mutableStateOf(Offset.Zero) }
+    // …and of the box the picture itself is laid out in.
+    var mediaOrigin          by remember { mutableStateOf(Offset.Zero) }
     // The top of the bottom bubbles (the text bubble, or the interaction bar
     // when there's none), in the root: a video's seek bar never goes below
     // the interaction bar, and while it's over the text bubble they both
@@ -1488,6 +1491,8 @@ private fun PostContent(
     var repostMenuExpanded by remember(item.id) { mutableStateOf(false) }
     var repostButtonOrigin by remember(item.id) { mutableStateOf<Offset?>(null) }
     var repostButtonSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
+    // v3: where the text bar starts, which the More bubbles stand on.
+    var textBarTop       by remember(item.id) { mutableFloatStateOf(0f) }
     var actionBarOrigin  by remember(item.id) { mutableStateOf<Offset?>(null) }
     var actionBarSize    by remember(item.id) { mutableStateOf(IntSize.Zero) }
     // The More button's own bounds: the More bubbles stand right on it.
@@ -1645,6 +1650,10 @@ private fun PostContent(
         }
     }
 
+    // v3: the post is laid out from the camera down (see TIMELINE_BAR).
+    val mediaTop = if (com.mediaviewer.util.UiToggles.v3Ui && !landscape) rememberTopCutoutClearance() else 0.dp
+    val mediaTopPx = with(LocalDensity.current) { mediaTop.toPx() }
+    fun mediaMiddle() = Offset(containerSize.width / 2f, (containerSize.height + mediaTopPx) / 2f)
     fun clampOffset(raw: Offset, s: Float): Offset {
         if (s <= 1.001f || containerSize == IntSize.Zero) return Offset.Zero
         val maxX = containerSize.width  * (s - 1f) / 2f
@@ -1694,7 +1703,6 @@ private fun PostContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .behindDock()
                 .onSizeChanged { containerSize = it }
                 .then(if (liquidGlass) Modifier.onGloballyPositioned { backdropOrigin = it.positionInRoot() } else Modifier)
                 .then(
@@ -1745,7 +1753,7 @@ private fun PostContent(
                                     val newScale = (startScale * kotlin.math.exp(totalDy / perDoubling)).coerceIn(1f, 8f)
                                     scale = newScale
                                     offset = if (newScale > 1.02f) {
-                                        val containerCenter = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                                        val containerCenter = mediaMiddle()
                                         val ratio = if (oldScale != 0f) newScale / oldScale else 1f
                                         clampOffset(offset * ratio + (downPos - containerCenter) * (1f - ratio), newScale)
                                     } else Offset.Zero
@@ -1927,7 +1935,7 @@ private fun PostContent(
                                             // on top of the existing finger-follow pan, which still
                                             // handles panning while scale itself stays constant.
                                             offset = if (newScale > 1.02f) {
-                                                val containerCenter = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                                                val containerCenter = mediaMiddle()
                                                 val ratio = if (oldScale != 0f) newScale / oldScale else 1f
                                                 val pivotCorrected = offset * ratio + (centroid - containerCenter) * (1f - ratio)
                                                 clampOffset(pivotCorrected + (centroid - prevCentroid), newScale)
@@ -1964,6 +1972,7 @@ private fun PostContent(
         ) {
             // The post's background: its own color, dimmed, under the stars.
             if (liquidGlass) SpaceSky(dominantColor, Modifier.matchParentSize())
+            Box(Modifier.fillMaxSize().padding(top = mediaTop).onGloballyPositioned { mediaOrigin = it.positionInRoot() }, contentAlignment = Alignment.Center) {
             val mediaModifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
             }.let { if (item.isBlocked || nsfwBlurred) it.blur(90.dp) else it }
@@ -2000,7 +2009,9 @@ private fun PostContent(
                     // so the hide and the tap-to-pause switchover both kick
                     // in together, right at the start of a pinch.
                     onToggleControls = {
-                        if (scale > VIDEO_UI_ZOOM_EPSILON) {
+                        // (Letting go of the shortcuts wheel isn't a tap.)
+                        if (menuCenter != null) Unit
+                        else if (scale > VIDEO_UI_ZOOM_EPSILON) {
                             videoPlayerRef?.let { p -> if (p.isPlaying) p.pause() else p.play() }
                         } else {
                             videoControlsVisible = !videoControlsVisible
@@ -2043,7 +2054,7 @@ private fun PostContent(
                         // The uncropped pager takes over once the zoom has
                         // fully come to rest (the spring may overshoot a hair).
                         settled = !viewerClosing && !viewerAnim.isRunning && progress >= 0.99f,
-                        fromRect = tile?.translate(-postBoxRootOrigin),
+                        fromRect = tile?.translate(-mediaOrigin),
                         aspectFor = { i -> imageAspects[i] ?: item.mediaGroup.getOrNull(i)?.aspectRatio },
                         zoomScale = scale,
                         zoomOffset = offset,
@@ -2111,6 +2122,7 @@ private fun PostContent(
                     }
                 }
             }
+            }
             // The NSFW notices are the app's, so they're in your own colors.
             val selfTint = rememberSelfTint(null, dominantColor)
             if (item.isBlocked) {
@@ -2172,7 +2184,8 @@ private fun PostContent(
         // since both are plain fillMaxSize with no offset) keeps `menuCenter`'s
         // coordinates valid while no longer feeding back into its own source layer.
         val mc = menuCenter
-        if (mc != null) QuickActionMenu(center = mc, hoveredAction = hoveredAction, appMode = appMode, item = item, liquidGlass = liquidGlass, dominantColor = dominantColor, backdrop = glassBackdrop, isOwnPost = isOwnPost)
+        if (com.mediaviewer.util.UiToggles.v3Ui) ShortcutsWheel(mc, hoveredAction, appMode, item, dominantColor, isOwnPost)
+        else if (mc != null) QuickActionMenu(center = mc, hoveredAction = hoveredAction, appMode = appMode, item = item, liquidGlass = liquidGlass, dominantColor = dominantColor, backdrop = glassBackdrop, isOwnPost = isOwnPost)
 
         // Video controls bar: same crash-avoidance reasoning as QuickActionMenu
         // above — it reads the live `glassBackdrop`, so it has to live outside
@@ -2203,8 +2216,12 @@ private fun PostContent(
             minOf(top - postBoxRootOrigin.y, videoBoundsOrigin.y - postBoxRootOrigin.y + videoBoundsSize.height)
         }
         val seekBarHeightPx = with(LocalDensity.current) { 60.dp.toPx() }
-        val seekBarOverBubbles = videoControlsBottom != null && !uiHidden &&
-            bottomUiTopRoot?.let { videoControlsBottom - seekBarHeightPx < it - postBoxRootOrigin.y } == true
+        val seekBarOverBubbles = videoControlsBottom != null && !uiHidden && bottomUiTopRoot?.let {
+            val top = it - postBoxRootOrigin.y
+            // (v3: the buttons at the side stand higher than the text, so it's
+            // only when the seek bar really is behind them.)
+            if (com.mediaviewer.util.UiToggles.v3Ui) videoControlsBottom > top else videoControlsBottom - seekBarHeightPx < top
+        } == true
         if (item.isVideo && !item.isBlocked && scale <= VIDEO_UI_ZOOM_EPSILON && videoBoundsSize != IntSize.Zero) {
             val density = LocalDensity.current
             val localOrigin = videoBoundsOrigin - postBoxRootOrigin
@@ -2258,10 +2275,16 @@ private fun PostContent(
                     .then(if (landscape) Modifier.landscapeSideSafe() else Modifier)
             ) {
                 // Item 7: "Sent by" header shown above the regular post header for DM-shared posts
-                // (v3 names nobody up here, so not who reposted it either;
-                // a post sent to you in a DM still has its message.)
+                // (v3: the poster's bar is always at the top, with this under it,
+                // and only for a post sent to you in a DM.)
                 val v3 = com.mediaviewer.util.UiToggles.v3Ui
                 val sentBy = item.sentByAuthor?.takeUnless { item.sentByIsRepost && (v3 || item.quoted != null) }
+                if (v3) TimelineTopBar(
+                    item, dominantColor, cutout = if (landscape) 0.dp else rememberTopCutoutClearance(),
+                    onTapAuthor = onTapAuthor, onHorizontalSwipe = handleHorizontalSwipe,
+                    onToggleFollow = if (appMode != AppMode.BLUESKY || isOwnPost || item.isBlocked) null else onToggleFollow,
+                    followEnabled = !authorBlocksViewer
+                )
                 sentBy?.let { sender ->
                     SentByHeader(
                         sender = sender, message = item.sentByMessage,
@@ -2273,7 +2296,7 @@ private fun PostContent(
                         showReply = !item.sentByIsRepost,
                         modifier = Modifier.fillMaxWidth()
                             .then(if (v3) Modifier.v3Glass(dominantColor) else Modifier.background(Color.Black.copy(0.55f)))
-                            .padding(top = if (landscape) 6.dp else rememberTopCutoutClearance())
+                            .padding(top = if (v3) 0.dp else if (landscape) 6.dp else rememberTopCutoutClearance())
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
@@ -2284,9 +2307,7 @@ private fun PostContent(
                 // false) reveals it again automatically since this is driven
                 // straight off that same state.
                 if (!item.isBlocked) {
-                    // v3: no name or Follow button, only the room they left
-                    // under the camera for the status bubbles.
-                    if (v3) Spacer(Modifier.height(if (sentBy != null) 6.dp else if (landscape) 6.dp else rememberTopCutoutClearance()))
+                    if (v3) Spacer(Modifier.height(6.dp))
                     else AuthorRow(item, appMode, onToggleFollow, onTapAuthor,
                         Modifier.fillMaxWidth()
                             // Sideways: right at the very top (no notch row there).
@@ -2347,17 +2368,22 @@ private fun PostContent(
             // the size set by pinching on the bar — from that corner, so it
             // grows up and to the right (portrait: edge to edge, as always).
             Box(
-                if (landscape) Modifier.align(Alignment.BottomStart).landscapeSideSafe()
+                // (v3: edge to edge as ever, the text at one end and the buttons at the other.)
+                if (landscape && com.mediaviewer.util.UiToggles.v3Ui) Modifier.fillMaxWidth().landscapeSideSafe()
+                else if (landscape) Modifier.align(Alignment.BottomStart).landscapeSideSafe()
                 else Modifier.fillMaxWidth()
             ) {
             LandscapeBarScale(landscape) {
             Column(
                 // (Sideways, the visualizer runs along the whole bottom of the
                 // window and steps up onto this — see AudioVisualizerSkyline.)
-                modifier = if (landscape) Modifier.width(landscapeClusterWidth(appMode, liquidGlass)).visualizerFloor("feed.cluster." + item.id, "feed")
+                modifier = if (landscape && !com.mediaviewer.util.UiToggles.v3Ui) Modifier.width(landscapeClusterWidth(appMode, liquidGlass)).visualizerFloor("feed.cluster." + item.id, "feed")
                     else Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
+                @Composable
+                fun Visualizer() {
                 // The visualizer takes up no layout space at all (drawn upward
                 // from a zero-height slot), so turning it on never moves anything.
                 if (!landscape && (com.mediaviewer.util.UiToggles.audioVisualizer && !com.mediaviewer.util.LocalData.batterySaverActive)) {
@@ -2373,6 +2399,7 @@ private fun PostContent(
                             }
                             .padding(horizontal = 20.dp)
                     )
+                }
                 }
                 val viewerShowing = isImageGrid && viewerIndex != null && !viewerClosing
                 // Text posts show their text on the card itself — except a
@@ -2402,7 +2429,6 @@ private fun PostContent(
                         folderPrompt = false
                     }
                 }
-                val v3 = com.mediaviewer.util.UiToggles.v3Ui
                 val bubbleText = if (folderPrompt) "Tap to Add Saved Post to Folder" else postBubbleText
                 // The row under the full text: counts (unless hidden in
                 // Settings) and the date (unless that's hidden too).
@@ -2417,7 +2443,10 @@ private fun PostContent(
                     // (v3: the bubble is that color itself.)
                     iconTint = if (v3) Color.White else vividAccent(dominantColor)
                 )
-                // v3: the text is a bar from edge to edge, standing on the dock.
+                @Composable
+                fun TextSlot() {
+                // v3: the text is a bar standing on the dock, from the screen's edge
+                // to the buttons.
                 val bubblePlace = if (v3) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)
                 AnimatedContent(
                     targetState = viewerShowing,
@@ -2479,8 +2508,35 @@ private fun PostContent(
                         Spacer(Modifier.fillMaxWidth().height(0.dp))
                     }
                 }
-                // v3: no bar here. (The video controls still need to know where
-                // the post's own bubbles end.)
+                }
+                if (v3) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    val slot = if (landscape) Modifier.width(landscapeClusterWidth(appMode, liquidGlass)).visualizerFloor("feed.cluster." + item.id, "feed") else Modifier.weight(1f)
+                    Column(slot.onGloballyPositioned { textBarTop = it.positionInRoot().y }) { Visualizer(); TextSlot() }
+                    if (landscape) Spacer(Modifier.weight(1f))
+                    TimelineButtons(
+                        item, appMode, dominantColor, interactionsBlocked = authorBlocksViewer,
+                        moreOpen = moreMenuExpanded, repostOpen = repostMenuExpanded,
+                        onLike = {
+                            likeButtonCenterRoot?.let { burstAt(it - postBoxRootOrigin, big = false) }
+                            onToggleLike()
+                        },
+                        onLikeCenter = { likeButtonCenterRoot = it },
+                        onRepost = {
+                            if (authorBlocksViewer) onToggleRepost()
+                            else { repostMenuExpanded = !repostMenuExpanded; if (repostMenuExpanded) moreMenuExpanded = false }
+                        },
+                        onRepostBounds = { origin, size -> repostButtonOrigin = origin; repostButtonSize = size },
+                        onBookmark = onToggleBookmark, onShare = onSendPost,
+                        onMore = {
+                            moreMenuExpanded = !moreMenuExpanded
+                            if (moreMenuExpanded) { repostMenuExpanded = false; if (appMode == AppMode.BLUESKY) onPrefetchListMemberships(item.author.did) }
+                        },
+                        onMoreBounds = { origin, size -> moreButtonOrigin = origin; moreButtonSize = size },
+                        onVote = onE621Vote, onDownload = onDownload, onUnblock = onBlockAccount
+                    )
+                } else { Visualizer(); TextSlot() }
+                // (The video controls still need to know where the post's own
+                // bubbles end.)
                 if (v3) Spacer(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navBarSpace)
                         .onGloballyPositioned { if (bottomUiAway == 0f) interactionTopRoot = it.positionInRoot().y }
@@ -2525,7 +2581,8 @@ private fun PostContent(
                     Modifier.align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.navBarSpace)
                         .landscapeSideSafe()
-                        .padding(end = 12.dp, bottom = if (liquidGlass) 8.dp else 4.dp)
+                        // (v3: beside the post's own buttons.)
+                        .padding(end = if (com.mediaviewer.util.UiToggles.v3Ui) TIMELINE_BUTTON + 12.dp else 12.dp, bottom = if (liquidGlass) 8.dp else 4.dp)
                 ) {
                     LandscapeBarScale(landscape) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2568,13 +2625,17 @@ private fun PostContent(
         // being disposed — which happens automatically the moment the user
         // swipes to a different post, or navigates to the hub, comments, or
         // grid — never from an outside tap.
-        val barOrigin = actionBarOrigin
-        val moreOrigin = moreButtonOrigin
-        val repostOrigin = repostButtonOrigin
+        // (v3: beside the column of buttons, not over it: the repost ones level
+        // with their button, More's on the text bar.)
+        val beside = com.mediaviewer.util.UiToggles.v3Ui
+        val besideBy = with(LocalDensity.current) { 54.dp.toPx() }
+        val barOrigin = if (beside) Offset(0f, textBarTop) else actionBarOrigin
+        val moreOrigin = moreButtonOrigin?.let { if (beside) it - Offset(besideBy, 0f) else it }
+        val repostOrigin = repostButtonOrigin?.let { if (beside) it - Offset(besideBy, 0f) else it }
         if (barOrigin != null && repostOrigin != null && appMode == AppMode.BLUESKY) {
             BubbleActionStack(
                 visible = repostMenuExpanded && !uiHidden,
-                anchorOriginRoot = Offset(repostOrigin.x, barOrigin.y),
+                anchorOriginRoot = Offset(repostOrigin.x, if (beside) repostOrigin.y + repostButtonSize.height else barOrigin.y),
                 anchorSize = repostButtonSize,
                 containerRootOrigin = postBoxRootOrigin,
                 actions = listOf(
@@ -2584,7 +2645,7 @@ private fun PostContent(
                 ),
                 liquidGlass = liquidGlass, tint = dominantColor, backdrop = glassBackdrop,
                 onDismissRequest = { repostMenuExpanded = false },
-                gapAboveAnchor = 6.dp
+                gapAboveAnchor = if (beside) 0.dp else 6.dp
             )
         }
         if (barOrigin != null && moreOrigin != null) {
@@ -2864,19 +2925,9 @@ private fun SentByHeader(
 
 // ─── Quick Action Menu ────────────────────────────────────────────────────────
 
-@Composable
-private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode: AppMode, item: MediaItem, liquidGlass: Boolean, dominantColor: Color, backdrop: GlassBackdrop?, isOwnPost: Boolean = false) {
-    val density = LocalDensity.current
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
-    val menuScale by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "ms"
-    )
-    val cx = with(density) { center.x.toDp() }; val cy = with(density) { center.y.toDp() }
-    val radius = 70.dp
-    val diag = radius * 0.7071f // equal distance from center on the diagonals
-    val actions = if (appMode == AppMode.BLUESKY) listOf(
+/** What the shortcuts wheel offers, and each one's color when it's already on. */
+private fun quickActions(appMode: AppMode, item: MediaItem, dominantColor: Color, isOwnPost: Boolean): List<Triple<QuickAction, ImageVector, Color>> =
+    if (appMode == AppMode.BLUESKY) listOf(
         Triple(QuickAction.TOP,          Icons.Filled.Favorite,  if (item.isLiked) vividAccent(dominantColor) else Color.White),
         Triple(QuickAction.TOP_RIGHT,    Icons.Default.Send,     Color.White),
         Triple(QuickAction.RIGHT,        Icons.Default.Repeat,   if (item.isReposted) vividAccent(dominantColor) else Color.White),
@@ -2892,6 +2943,83 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
         Triple(QuickAction.BOTTOM, Icons.Default.ArrowDownward, if (item.e621UserVote == -1) vividAccent(dominantColor) else Color.White),
         Triple(QuickAction.LEFT,   Icons.Default.Download,      if (item.isDownloaded) vividAccent(dominantColor) else Color.White)
     )
+
+/** Where on the wheel each one is: a step of length 1 from its middle. */
+private fun QuickAction.direction(): Offset = when (this) {
+    QuickAction.TOP          -> Offset(0f, -1f)
+    QuickAction.TOP_RIGHT    -> Offset(0.7071f, -0.7071f)
+    QuickAction.RIGHT        -> Offset(1f, 0f)
+    QuickAction.BOTTOM_RIGHT -> Offset(0.7071f, 0.7071f)
+    QuickAction.BOTTOM       -> Offset(0f, 1f)
+    QuickAction.BOTTOM_LEFT  -> Offset(-0.7071f, 0.7071f)
+    QuickAction.LEFT         -> Offset(-1f, 0f)
+    QuickAction.TOP_LEFT     -> Offset(-0.7071f, -0.7071f)
+}
+
+/**
+ * v3's shortcuts wheel: the buttons shoot out from under the finger, past
+ * their places and back into them, and are pulled back in when it's let go.
+ * The one the finger is on swells and lights up, with a tick.
+ */
+@Composable
+private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppMode, item: MediaItem, tint: Color, isOwnPost: Boolean) {
+    val out = remember { Animatable(0f) }
+    var at by remember { mutableStateOf(Offset.Zero) }
+    // (What was picked, for the way back in: by then nothing's under the finger.)
+    var picked by remember { mutableStateOf<QuickAction?>(null) }
+    if (center != null) { at = center; picked = hovered }
+    val open = center != null
+    LaunchedEffect(open) { if (open) out.animateTo(1f, Motion.burst()) else if (out.value > 0f) out.animateTo(0f, tween(Motion.QUICK)) }
+    val view = com.mediaviewer.ui.compat.rememberPlatformView()
+    LaunchedEffect(hovered) {
+        if (hovered != null) runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.KEYBOARD_TAP) }
+    }
+    if (!open && out.value <= 0f) return
+    val fill = v3Fill(tint)
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxSize().zIndex(3f)) {
+        quickActions(appMode, item, tint, isOwnPost).forEach { (action, icon, color) ->
+            val isHovered = picked == action
+            val swell by animateFloatAsState(if (isHovered) 1.35f else 1f, Motion.burst(), label = "wheelSwell")
+            val on = color != Color.White
+            Box(
+                Modifier.graphicsLayer {
+                    val p = out.value
+                    val way = action.direction() * (76.dp.toPx() * p * if (isHovered) 1.08f else 1f)
+                    translationX = at.x + way.x - size.width / 2
+                    translationY = at.y + way.y - size.height / 2
+                    val s = (0.3f + 0.7f * p) * swell
+                    scaleX = s; scaleY = s
+                    alpha = (p * 3f).coerceIn(0f, 1f)
+                }.size(48.dp).clip(shape).background(if (isHovered) Color.White else fill).border(1.dp, if (isHovered) fill else Color.Black, shape),
+                contentAlignment = Alignment.Center
+            ) {
+                val ink = if (isHovered) fill else Color.White
+                if (action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY) Text(
+                    "GIF", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
+                ) else Icon(
+                    icon, contentDescription = null, tint = if (on) fill else ink,
+                    modifier = (if (on && !isHovered) Modifier.background(Color.White, shape) else Modifier).size(28.dp).padding(2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode: AppMode, item: MediaItem, liquidGlass: Boolean, dominantColor: Color, backdrop: GlassBackdrop?, isOwnPost: Boolean = false) {
+    val density = LocalDensity.current
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    val menuScale by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "ms"
+    )
+    val cx = with(density) { center.x.toDp() }; val cy = with(density) { center.y.toDp() }
+    val radius = 70.dp
+    val diag = radius * 0.7071f // equal distance from center on the diagonals
+    val actions = quickActions(appMode, item, dominantColor, isOwnPost)
     Box(Modifier.fillMaxSize().zIndex(3f)) {
         actions.forEach { (action, icon, tint) ->
             val (bx, by) = when (action) {
@@ -3090,7 +3218,7 @@ private fun TextOnlyPostCard(
     // centering would run it into either (same rule as multi-image grids).
     // (v3: the same at both ends, so it's always exactly in the middle.)
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    val topClear = if (v3) dockClearance() else 104.dp
+    val topClear = if (v3) TIMELINE_BAR else 104.dp
     val bottomClear = if (v3) topClear else 176.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -3199,8 +3327,9 @@ private fun MediaItem.forTimeline(): MediaItem {
 @Composable
 private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, onOpen: () -> Unit) {
     val sideways = rememberLandscape()
-    val topClear = 104.dp
-    val bottomClear = 176.dp
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val topClear = if (v3) TIMELINE_BAR else 104.dp
+    val bottomClear = if (v3) topClear else 176.dp
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val cardWidth = if (sideways) minOf(maxWidth - 20.dp, 560.dp) else maxWidth - 20.dp
@@ -3388,6 +3517,122 @@ private fun AuthorRow(
     }
 }
 
+/**
+ * v3: whose post it is, in a bar from edge to edge at the top of the screen.
+ * It starts behind the camera; what's in it is below that, as tall as the
+ * closed text bar at the other end. A tap opens their profile.
+ */
+@Composable
+private fun TimelineTopBar(
+    item: MediaItem, tint: Color, cutout: Dp, onTapAuthor: () -> Unit, onHorizontalSwipe: (Float) -> Unit,
+    /** null: no Follow button (your own post). */
+    onToggleFollow: (() -> Unit)?, followEnabled: Boolean
+) {
+    val author = item.author
+    val tap = rememberHapticTap()
+    androidx.compose.material3.ProvideTextStyle(v3GlassText()) {
+        Row(
+            Modifier.fillMaxWidth().horizontalSwipeWatcher(onHorizontalSwipe).v3Glass(tint).padding(top = cutout).height(TIMELINE_BAR),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                Modifier.weight(1f).fillMaxHeight().tipAnchor("tl.author")
+                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { tap(); onTapAuthor() }
+                    .padding(start = 12.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!item.isBlocked) {
+                    if (author.avatarUrl != null) AsyncImage(
+                        model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(28.dp).clip(AvatarShape)
+                    ) else Box(Modifier.size(28.dp).clip(AvatarShape).background(Color.Black))
+                    Text(
+                        author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (author.handle.isNotBlank()) Text(
+                        "@${author.handle}", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            }
+            if (onToggleFollow != null) Box(
+                Modifier.width(TIMELINE_BUTTON).fillMaxHeight().tipAnchor("tl.follow").graphicsLayer { alpha = if (followEnabled) 1f else 0.4f }
+                    .clickable { tap(); onToggleFollow() },
+                contentAlignment = Alignment.Center
+            ) {
+                Crossfade(author.isFollowing, animationSpec = motion(), label = "follow") { following ->
+                    Icon(
+                        if (following) Icons.Default.HowToReg else Icons.Default.PersonAdd,
+                        contentDescription = com.mediaviewer.i18n.tr(if (following) "Unfollow" else "Follow"), tint = Color.White, modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** How wide v3's Timeline buttons are. */
+private val TIMELINE_BUTTON = 48.dp
+
+/**
+ * v3: a post's buttons, one on top of the other at the bottom right, the last
+ * one level with the closed text bar beside it.
+ */
+@Composable
+private fun TimelineButtons(
+    item: MediaItem, appMode: AppMode, tint: Color, interactionsBlocked: Boolean, moreOpen: Boolean, repostOpen: Boolean,
+    onLike: () -> Unit, onLikeCenter: (Offset) -> Unit,
+    onRepost: () -> Unit, onRepostBounds: (Offset, IntSize) -> Unit,
+    onBookmark: () -> Unit, onShare: () -> Unit, onMore: () -> Unit, onMoreBounds: (Offset, IntSize) -> Unit,
+    onVote: (Int) -> Unit, onDownload: () -> Unit, onUnblock: () -> Unit
+) {
+    val tap = rememberHapticTap()
+    val fill = v3Fill(tint)
+    @Composable
+    fun Button(icon: ImageVector, label: String, on: Boolean = false, tip: String? = null, first: Boolean = false, enabled: Boolean = true, place: Modifier = Modifier, onClick: () -> Unit) {
+        val press = remember { MutableInteractionSource() }
+        val pressed by press.collectIsPressedAsState()
+        val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "timelineButton")
+        Box(
+            Modifier.size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(tip).then(place)
+                .then(if (first) Modifier.clip(RoundedCornerShape(topStart = 12.dp)) else Modifier)
+                .v3Glass(tint).clickable(interactionSource = press, indication = null) { tap(); onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = if (on) fill else Color.White.copy(alpha = if (enabled) 1f else 0.4f),
+                modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+                    .then(if (on) Modifier.background(Color.White, RoundedCornerShape(12.dp)) else Modifier).size(28.dp).padding(if (on) 3.dp else 1.dp)
+            )
+        }
+    }
+    Column(Modifier.width(TIMELINE_BUTTON).tipAnchor("tl.actions"), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        if (item.isBlocked) { Button(Icons.Default.Block, "Unblock", on = true, first = true, onClick = onUnblock); return@Column }
+        if (appMode != AppMode.BLUESKY) {
+            Button(Icons.Default.ArrowUpward, "Upvote", on = item.e621UserVote == 1, first = true) { onVote(1) }
+            Button(Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) }
+            Button(if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder, "Favorite", on = item.isBookmarked, onClick = onBookmark)
+            Button(Icons.Default.Download, "Download", on = item.isDownloaded, onClick = onDownload)
+            return@Column
+        }
+        Button(
+            if (item.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Like", on = item.isLiked, tip = "tl.like", first = true,
+            enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onLikeCenter(it.boundsInRoot().center) }, onClick = onLike
+        )
+        Button(
+            if (repostOpen) Icons.Default.Close else Icons.Default.Repeat, "Repost", on = !repostOpen && (item.isReposted || item.isQuoteReposted), tip = "tl.repost",
+            enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onRepostBounds(it.positionInRoot(), it.size) }, onClick = onRepost
+        )
+        Button(if (item.isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, tip = "tl.save", onClick = onBookmark)
+        Button(Icons.Default.Send, "Share", tip = "tl.send", onClick = onShare)
+        Button(
+            if (moreOpen) Icons.Default.Close else Icons.Default.Menu, "More", tip = "tl.more",
+            place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
+        )
+    }
+}
+
 /** Watches a touch on a bubble that sits above the post's own gesture area
  *  (so the post never sees it): a clear horizontal swipe is claimed — so the
  *  bubble's own tap/scroll don't also fire — and handed to [onSwipe] with its
@@ -3463,7 +3708,8 @@ private fun PostTextBubble(
     facets: List<kotlinx.serialization.json.JsonElement>? = null
 ) {
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    val shape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(18.dp)
+    // (v3: at the screen's edges but for the top right, where the buttons are.)
+    val shape = if (v3) RoundedCornerShape(topEnd = 12.dp) else RoundedCornerShape(18.dp)
     val density = LocalDensity.current
     val progress = remember { Animatable(if (expanded) 1f else 0f) }
     // v3: it can be pulled open and shut too. It follows the finger, and
@@ -3549,7 +3795,7 @@ private fun PostTextBubble(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = if (v3) 12.dp else 14.dp, vertical = if (v3) 6.dp else 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (v3) 12.dp else 14.dp, vertical = if (v3) 11.dp else 10.dp)
         ) { measurables, constraints ->
             val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
             val one = measurables[0].measure(loose)
@@ -3584,7 +3830,8 @@ private fun PostStatsBubble(
     onHorizontalSwipe: (Float) -> Unit, modifier: Modifier = Modifier
 ) {
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    val shape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(18.dp)
+    // (v3: at the screen's edges but for the top right, where the buttons are.)
+    val shape = if (v3) RoundedCornerShape(topEnd = 12.dp) else RoundedCornerShape(18.dp)
     val style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
     var open by remember { mutableStateOf(false) }
     val bubbleModifier = modifier.tipAnchor("tl.text").clip(shape).horizontalSwipeWatcher(onHorizontalSwipe)
@@ -3592,7 +3839,7 @@ private fun PostStatsBubble(
     @Composable
     fun Body() {
         // (v3's bar is only as tall as the counts, so they're simply there.)
-        if (v3) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { PostStatsRow(stats, style, gap = 0.dp) }
+        if (v3) Box(Modifier.fillMaxWidth().height(TIMELINE_BAR).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { PostStatsRow(stats, style, gap = 0.dp) }
         else Crossfade(open, animationSpec = tween(240), label = "statsBubble") { showing ->
             if (showing) {
                 // (The row's own top gap is for sitting under text; here
@@ -3870,7 +4117,7 @@ private fun MultiImageGrid(
     // (Landscape: the author row and the bars sit off to the sides, so the
     // tiles get nearly the full height, in as many rows as makes them biggest.)
     // (v3: the same at both ends, so it's always exactly in the middle.)
-    val topClear = if (v3) dockClearance() else if (landscape) 76.dp else 104.dp
+    val topClear = if (v3) TIMELINE_BAR else if (landscape) 76.dp else 104.dp
     val bottomClear = if (v3) topClear else if (landscape) 76.dp else 176.dp
     BoxWithConstraints(
         // (Portrait: edged like the text bubble and bars under it.)
@@ -4485,6 +4732,8 @@ private fun MoreBubbleMenu(
             add(BubbleAction("Show more like this", icon = Icons.Default.ThumbUp) { onShowMoreLikeThis() })
             add(BubbleAction("Show less like this", icon = Icons.Default.ThumbDown) { onShowLessLikeThis() })
         }
+        // (v3: it has no button of its own there.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) add(BubbleAction("Add To", icon = Icons.Filled.PlaylistAdd) { onAddAccountToList() })
         if (!isOwnPost) {
             add(BubbleAction("Report", icon = Icons.Default.Flag) { onReport() })
             add(BubbleAction("Block", icon = Icons.Default.Block) { onBlock() })
@@ -5230,6 +5479,10 @@ private fun Modifier.landscapeSideSafe(): Modifier {
     val cutout = WindowInsets.displayCutout
     val density = androidx.compose.ui.platform.LocalDensity.current
     val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    // (v3's bars touch the edges, all but the camera's.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return with(density) {
+        this@landscapeSideSafe.padding(start = cutout.getLeft(this, dir).toDp(), end = cutout.getRight(this, dir).toDp())
+    }
     val side = with(density) {
         maxOf(cutout.getLeft(this, dir), cutout.getRight(this, dir)).toDp()
     }.coerceAtLeast(16.dp)

@@ -153,12 +153,13 @@ fun InboxOverlay(
                     Text("Nothing here yet", color = DimGray, fontSize = 13.sp)
                 }
                 else -> {
-                    val listState = rememberLazyListState()
+                    val listState = if (v3) Dock.listState("inbox") else rememberLazyListState()
                     // Opens at the top every time: newer notifications that
                     // arrive after it opens would otherwise push the list down
                     // (a list keeps its place on the item it showed first).
                     // Once it's been touched, it's left where it's put.
-                    var touched by remember { mutableStateOf(false) }
+                    // (v3: left partway down, it's still there.)
+                    var touched by remember { mutableStateOf(v3 && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) }
                     LaunchedEffect(items.firstOrNull()?.key) { if (!touched) listState.scrollToItem(0) }
                     LaunchedEffect(listState, items.size, loading) {
                         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }

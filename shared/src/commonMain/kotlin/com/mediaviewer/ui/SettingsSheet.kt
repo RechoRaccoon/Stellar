@@ -574,7 +574,7 @@ fun SettingsSheet(
                         // v3: the homescreen. None of the Hub is composed, so
                         // none of it loads or runs. (Signed out, this page is
                         // the login page in both looks.)
-                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) HomeFeeds(availableFeeds, liquidGlass, dominantColor, wide = hubLandscape, onOpenSearch = onOpenSearch)
+                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) HomeFeeds(availableFeeds, liquidGlass, dominantColor, wide = hubLandscape, onOpenSearch = onOpenSearch, onRemoveFeed = onRemoveFeed)
                         else AtProtocolPageContent(
                             bskyLoggedIn = bskyLoggedIn, bskyHandle = bskyHandle,
                             availableFeeds = availableFeeds, selectedFeedUri = selectedFeedUri, authorFeedState = authorFeedState,
