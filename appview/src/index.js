@@ -2,6 +2,7 @@
 //
 //   GET  /titles?q=words[&kind=movie]      titles that have reviews
 //   GET  /reviews?title=id | ?kind=&ids={} everyone's reviews of one title
+//   GET  /reviews/new[?cursor=]            everyone's newest reviews
 //   POST /reviews/by {"dids": […]}         the newest reviews by these people
 //   GET  /tags?q=start                     tags in use, most used first
 //   GET  /posts?tag=a[&tag=b][&cursor=]    posts with all of these tags
@@ -17,6 +18,7 @@ class Bad extends Error {}
 const TITLE = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, CASE WHEN t.rated THEN round(1.0 * t.stars / t.rated, 1) END AS rating";
 const title = (r) => ({ ...r, ids: JSON.parse(r.ids) });
 const review = ({ did, rkey, ...r }) => ({ uri: `at://${did}/social.popfeed.feed.review/${rkey}`, did, ...r, spoiler: !!r.spoiler });
+const withTitle = ({ did, rkey, rating, spoiler, text, at, ...of }) => ({ ...review({ did, rkey, rating, spoiler, text, at }), title: title(of) });
 
 export default {
   async scheduled(_, env, ctx) {
@@ -67,6 +69,24 @@ const ROUTES = {
     return answer({ title: title(found), reviews: results.map(review), cursor: results.length === 100 ? results.at(-1).at : undefined });
   },
 
+  // One of each title, and three of each person: someone bringing all of
+  // theirs over from elsewhere would fill it.
+  "GET /reviews/new": async (q, { DB }) => {
+    const { results } = await DB.prepare(
+      `SELECT r.did, r.rkey, r.rating, r.spoiler, r.text, r.at, t.id, t.kind, t.title, t.year, t.ids, t.reviews FROM reviews r
+       JOIN titles t ON t.id = r.title WHERE r.at < ?1 ORDER BY r.at DESC LIMIT 200`,
+    ).bind(Number(q.get("cursor")) || 1e12).all();
+    const titles = new Set(), people = new Map();
+    const reviews = results.filter(({ id, did }) => {
+      const n = people.get(did) ?? 0;
+      if (titles.has(id) || n >= 3) return false;
+      titles.add(id);
+      people.set(did, n + 1);
+      return true;
+    });
+    return answer({ reviews: reviews.map(withTitle), cursor: results.length === 200 ? results.at(-1).at : undefined });
+  },
+
   "POST /reviews/by": async (_, { DB }, request) => {
     const { dids } = await request.json().catch(() => ({}));
     if (!Array.isArray(dids) || dids.length > 5000 || !dids.every((d) => typeof d === "string")) throw new Bad("dids: up to 5000 of them");
@@ -76,9 +96,7 @@ const ROUTES = {
        JOIN reviews r ON r.did = j.value AND r.rkey IN (SELECT rkey FROM reviews WHERE did = j.value ORDER BY rkey DESC LIMIT 5)
        JOIN titles t ON t.id = r.title ORDER BY r.at DESC LIMIT 60`,
     ).bind(JSON.stringify(dids)).all();
-    return answer({
-      reviews: results.map(({ did, rkey, rating, spoiler, text, at, ...of }) => ({ ...review({ did, rkey, rating, spoiler, text, at }), title: title(of) })),
-    });
+    return answer({ reviews: results.map(withTitle) });
   },
 
   "GET /tags": async (q, { DB }) => {

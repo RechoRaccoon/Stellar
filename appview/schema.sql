@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS reviews (
   PRIMARY KEY (did, rkey)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS reviews_of ON reviews (title, at);
+CREATE INDEX IF NOT EXISTS reviews_new ON reviews (at);
 
 -- A title's numbers follow its reviews by themselves.
 CREATE TRIGGER IF NOT EXISTS review_in AFTER INSERT ON reviews BEGIN
