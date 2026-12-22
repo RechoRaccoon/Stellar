@@ -51,7 +51,12 @@ internal class PageAction(
 internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modifier = Modifier, words: Boolean = false) {
     val tap = rememberHapticTap()
     val fill = v3Fill(tint)
-    Column(modifier.then(if (words) Modifier.width(IntrinsicSize.Max) else Modifier), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    // (A black line around them: what they lie on can be filled with the same color.)
+    Column(
+        modifier.background(Color.Black, RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
+            .then(if (words) Modifier.width(IntrinsicSize.Max) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
         actions.forEachIndexed { i, action ->
             androidx.compose.runtime.key(action.label) {
                 val press = remember { MutableInteractionSource() }
