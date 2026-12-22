@@ -782,32 +782,37 @@ data class BskyFeedInfo(
 
 // ── e621 ─────────────────────────────────────────────────────────────────────
 
-@Serializable
-data class E621PostsResponse(val posts: List<E621Post> = emptyList())
-
+/** A post as e621 answers since Nov 18, 2026 (its "v2" answers: a plain
+ *  list of these, no longer `{"posts": […]}`), with `mode=extended`, which
+ *  keeps the tags sorted by kind. */
 @Serializable
 data class E621Post(
     val id: Int = 0,
-    val file: E621File = E621File(),
-    val preview: E621Preview = E621Preview(),
-    val sample: E621Sample? = null,
-    val score: E621Score = E621Score(),
+    val files: E621Files = E621Files(),
+    val stats: E621Stats = E621Stats(),
     val tags: E621Tags = E621Tags(),
-    val fav_count: Int = 0,
-    val is_favorited: Boolean = false,
     val description: String = "",
     val created_at: String = "",
     val updated_at: String = "",
-    val rating: String = "",
-    val comment_count: Int = 0
+    val rating: String = ""
 )
 
 @Serializable
-data class E621File(val width: Int = 0, val height: Int = 0, val ext: String = "", val url: String? = null, val md5: String = "")
+data class E621Files(
+    val meta: E621FileMeta = E621FileMeta(),
+    val original: E621File = E621File(),
+    val preview: E621Picture = E621Picture(),
+    val sample: E621Picture? = null
+)
 @Serializable
-data class E621Preview(val width: Int = 0, val height: Int = 0, val url: String? = null)
+data class E621FileMeta(val md5: String = "", val ext: String = "")
 @Serializable
-data class E621Sample(val has: Boolean = false, val width: Int = 0, val height: Int = 0, val url: String? = null)
+data class E621File(val width: Int = 0, val height: Int = 0, val url: String? = null)
+/** One of the smaller pictures e621 makes of a post (also as webp). */
+@Serializable
+data class E621Picture(val width: Int = 0, val height: Int = 0, val jpg: String? = null)
+@Serializable
+data class E621Stats(val score: E621Score = E621Score(), val fav_count: Int = 0, val is_favorited: Boolean = false, val comment_count: Int = 0)
 @Serializable
 data class E621Score(val up: Int = 0, val down: Int = 0, val total: Int = 0)
 @Serializable

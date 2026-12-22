@@ -327,7 +327,7 @@ internal fun FeedMaker(
             Text(if (initial.id.isBlank()) "Create" else "Save", color = Color.White.copy(alpha = if (ready) 1f else 0.4f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
-    Box(Modifier.padding(top = rememberTopCutoutClearance()).padding(top = 8.dp, start = 10.dp)) {
+    Box(Modifier.padding(top = rememberTopCutoutClearance(), start = 12.dp)) {
         ProfileBackBubble(liquidGlass = true, tint = tint, backdrop = null, onClick = onClose)
     }
 }

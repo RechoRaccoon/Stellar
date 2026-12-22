@@ -33,14 +33,14 @@ class E621Repository {
         val auth = authOrNull(username, apiKey)
         val resp = api.searchPosts(auth, tags.ifBlank { "order:hot" }, page, limit)
         if (auth == null) guestsRefused = resp.code() == 401 || resp.code() == 403
-        val posts = resp.body()?.posts ?: error("e621 search failed (${resp.code()})")
+        val posts = resp.body() ?: error("e621 search failed (${resp.code()})")
         posts.mapNotNull { it.toMediaItem() } to (posts.size >= limit)
     }
 
     suspend fun getFavorites(username: String, apiKey: String, page: Int = 1)
         : Result<List<MediaItem>> = runCatching {
         val resp = api.getFavorites(basicAuth(username, apiKey), page)
-        resp.body()?.posts?.mapNotNull { it.toMediaItem() } ?: error("Favorites failed: ${resp.code()}")
+        resp.body()?.mapNotNull { it.toMediaItem() } ?: error("Favorites failed: ${resp.code()}")
     }
 
     /** Batch-hydrates arbitrary e621 post URIs into MediaItems — used by
@@ -54,7 +54,7 @@ class E621Repository {
         val items = mutableListOf<MediaItem>()
         ids.chunked(40).forEach { batch ->
             val resp = api.searchPosts(authOrNull(username, apiKey), "id:${batch.joinToString(",")}", 1)
-            resp.body()?.posts?.mapNotNullTo(items) { it.toMediaItem() }
+            resp.body()?.mapNotNullTo(items) { it.toMediaItem() }
         }
         items
     }
@@ -104,9 +104,10 @@ class E621Repository {
     private fun E621Post.toMediaItem(): MediaItem? {
         // Never shown, whatever the account's own settings are.
         if (rating != "s" && (tags.general + tags.species + tags.character + tags.meta).any { it == "young" }) return null
+        val file  = files.original
         val url   = file.url ?: return null
-        val thumb = preview.url ?: sample?.url ?: url
-        val isVid = file.ext in listOf("webm", "mp4")
+        val thumb = files.preview.jpg ?: files.sample?.jpg ?: url
+        val isVid = files.meta.ext in listOf("webm", "mp4")
         val artist = tags.artist.firstOrNull() ?: "unknown"
         // Profile "Posts" tab redesign: e621 always reports the original
         // file's pixel dimensions, so the ratio is exact (unlike Bluesky,
@@ -123,17 +124,17 @@ class E621Repository {
             // PNG. Only used by TaggingRepository; falls back to `url`
             // itself when a post has no sample (small originals below the
             // site's sample threshold don't get one).
-            taggingUrl       = sample?.url ?: url,
+            taggingUrl       = files.sample?.jpg ?: url,
             isVideo          = isVid,
             videoPlaylistUrl = if (isVid) url else null,
             postUri          = "https://e621.net/posts/$id",
             postCid          = id.toString(),
             author           = AuthorInfo(did = artist, handle = artist, displayName = artist, avatarUrl = null),
-            isBookmarked     = is_favorited,
-            likeCount        = score.total,
-            replyCount       = comment_count,
+            isBookmarked     = stats.is_favorited,
+            likeCount        = stats.score.total,
+            replyCount       = stats.comment_count,
             e621PostId       = id,
-            e621Score        = score.total,
+            e621Score        = stats.score.total,
             tags             = (tags.general + tags.species + tags.character + tags.artist).take(20).joinToString(" "),
             aspectRatio      = ratio,
             // (As Bluesky's times are written, so the two sort together.)

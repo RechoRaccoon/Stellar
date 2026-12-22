@@ -7,8 +7,8 @@ import kotlinx.serialization.Serializable
  * can't answer. Everyone's Popfeed reviews by title, and the tags people put
  * on posts made in Stellar.
  *
- * It's asked without saying who's asking, and never has pictures: a title's
- * cover is found the way it is for one without its own (rememberTitleCover).
+ * It's asked without saying who's asking, and has no pictures: only which
+ * cover on Bluesky is a title's (one without is found by rememberTitleCover).
  */
 class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY) : ApiClient(baseUrl, profile) {
     suspend fun titles(words: String): Response<TitlesAnswer> = call("GET", "titles", query = listOf("q" to words))
@@ -16,6 +16,9 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     /** The reviews of what a Popfeed record calls [kind] and [ids]. */
     suspend fun reviews(kind: String?, ids: String?, name: String, year: String?): Response<ReviewsAnswer> =
         call("GET", "reviews", query = listOf("kind" to kind, "ids" to ids, "name" to name, "year" to year))
+
+    /** Everyone's newest reviews, one of each title. */
+    suspend fun newReviews(cursor: Long? = null): Response<NewReviewsAnswer> = call("GET", "reviews/new", query = listOf("cursor" to cursor))
 
     /** Posts with every one of [tags], newest first. */
     suspend fun posts(tags: List<String>, cursor: Long? = null): Response<PostsAnswer> =
@@ -27,16 +30,23 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,
         val ids: Map<String, String> = emptyMap(), val reviews: Int = 0,
         /** Out of 10. */
-        val rating: Float? = null
-    )
+        val rating: Float? = null,
+        /** Whose record holds its cover on Bluesky, and which (did/cid). */
+        val cover: String? = null
+    ) {
+        val coverUrl: String? get() = cover?.split('/')?.takeIf { it.size == 2 }?.let { (did, cid) -> com.mediaviewer.util.ImageUrls.bskyCdnUrl(did, cid, wide = false) }
+    }
     @Serializable data class Review(
         val uri: String = "", val did: String = "", val rating: Float? = null, val spoiler: Boolean = false, val text: String? = null,
         /** In seconds. */
-        val at: Long = 0
+        val at: Long = 0,
+        /** What it's of (newReviews only). */
+        val title: Title? = null
     )
     @Serializable data class Tag(val tag: String = "", val posts: Int = 0)
     @Serializable data class TitlesAnswer(val titles: List<Title> = emptyList())
     @Serializable data class ReviewsAnswer(val title: Title? = null, val reviews: List<Review> = emptyList(), val cursor: Long? = null)
+    @Serializable data class NewReviewsAnswer(val reviews: List<Review> = emptyList(), val cursor: Long? = null)
     @Serializable data class PostsAnswer(val posts: List<String> = emptyList(), val cursor: Long? = null)
     @Serializable data class TagsAnswer(val tags: List<Tag> = emptyList())
 

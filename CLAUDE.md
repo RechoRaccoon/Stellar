@@ -69,6 +69,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    alpha, and never on something over plain black.
 5. **Posts touch** each other and the screen's edges in every feed and grid,
    and so do the images of one post: no gap, corner or outline (`postGap`).
+   In the Timeline a post's images each have the one corner and a 1dp outline
+   in its author's color, `PROFILE_EDGE` apart (`MultiImageGrid`).
    A text post is black, with a hairline in its author's color between it
    and the next (`v3PostFill`); a card of its own (Timeline, polls, quotes)
    is black with a 1dp outline in the color (`postCardTint`).
@@ -111,6 +113,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **On its side** the phone keeps the dock on the same edge of the phone
    (`DockEdge`), and only its icons turn. A profile is split then: who it is
    at the left, its stacks at the right.
+   A profile's left side is drawn smaller, as an upright phone would have it
+   (`ProfileSideScale`).
+   **Holding Profile** switches to your other account; with more of them they
+   come up out of your icon to slide onto (`AccountFan`).
    **No page has a second bar** on top of it; only picking posts brings one
    up, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home is your feeds as stacks** (`HomeFeeds.kt`), like a profile's, with
@@ -310,10 +316,12 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
 - Shapes: use `com.mediaviewer.ui.theme.RoundedCornerShape` / `CircleShape`
   (they follow v3's one corner and Squared-Off Corners); `AvatarShape` /
   `TrueCircleShape` stay round.
+- e621 answers posts in the format asked for by name (`E621Api.format`).
 - The AppView (`appview/`, a Cloudflare Worker, `network/AppView.kt`) knows
   every Popfeed review and every post made in Stellar with its tags: Search's
   Titles and Tagged tabs and a title's reviews ask it (v3 only). It never
-  holds pictures or links to them. Its workflow deploys it.
+  holds pictures or links to them, only the id of a cover a review keeps on
+  Bluesky (Wikipedia's is for titles without one). Its workflow deploys it.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or

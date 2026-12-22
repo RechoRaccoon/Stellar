@@ -2501,12 +2501,17 @@ class MainViewModel(
         val loadingMorePosts: Boolean = false,
         /** Films, shows, games, music and books with reviews (v3). */
         val titles: List<com.mediaviewer.network.AppView.Title> = emptyList(),
+        /** Titles before anything's typed: everyone's newest reviews. */
+        val newReviews: List<NewReview> = emptyList(),
+        val newReviewsCursor: Long? = null,
         /** What e621 has for it: its own tab, and a row in All. */
         val e621: List<MediaItem> = emptyList(),
         /** The next page of those (0 = no more). */
         val e621Page: Int = 0,
         val e621Loading: Boolean = false
     )
+
+    class NewReview(val review: FriendPopfeedReview, val title: com.mediaviewer.network.AppView.Title)
 
     private val _searchOpen = MutableStateFlow(false)
     val searchOpen: StateFlow<Boolean> = _searchOpen
@@ -2522,7 +2527,8 @@ class MainViewModel(
     val searchState: StateFlow<SearchState> = combine(_searchState, com.mediaviewer.util.BlockedAccounts.version) { st, _ ->
         st.copy(
             posts = st.posts.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.author.did) },
-            accounts = st.accounts.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.author.did) }
+            accounts = st.accounts.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.author.did) },
+            newReviews = st.newReviews.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.review.author.did) }
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SearchState())
 
@@ -2572,6 +2578,33 @@ class MainViewModel(
             searchJob?.cancel()
             _searchState.value = _searchState.value.copy(loading = false)
         } else if (_searchState.value.query.isNotBlank()) runSearch(_searchState.value.query)
+        if (filter == SearchFilter.TITLES && _searchState.value.newReviews.isEmpty()) loadNewReviews()
+    }
+
+    private var newReviewsJob: Job? = null
+
+    /** Search › Titles, before anything's typed: the next of everyone's
+     *  newest reviews. */
+    fun loadNewReviews() {
+        val from = _searchState.value.newReviewsCursor
+        if (newReviewsJob?.isActive == true || (from == null && _searchState.value.newReviews.isNotEmpty())) return
+        newReviewsJob = viewModelScope.launch(ioDispatcher) {
+            val answer = runCatching { appView.newReviews(from).body() }.getOrNull()
+            if (answer == null) { if (from == null) _errorMessage.value = "Couldn't load reviews"; return@launch }
+            val people = bskyRepo.getAuthorInfos(bskyToken, answer.reviews.map { it.did })
+            val found = answer.reviews.mapNotNull { r ->
+                val title = r.title ?: return@mapNotNull null
+                // (Someone who can't be looked up is gone, or was taken down.)
+                val author = people[r.did] ?: return@mapNotNull null
+                NewReview(FriendPopfeedReview(author, reviewOf(title).copy(
+                    uri = r.uri, ratingOutOf5 = (r.rating ?: 0f) / 2f, reviewText = r.text.orEmpty(), createdAt = com.mediaviewer.util.isoStringOf(r.at * 1000)
+                )), title)
+            }
+            _searchState.update { st ->
+                val shown = st.newReviews.mapTo(HashSet()) { it.title.id }
+                st.copy(newReviews = st.newReviews + found.filter { it.title.id !in shown }, newReviewsCursor = answer.cursor)
+            }
+        }
     }
 
     /** Search › All: searches as you type, like the other tabs (see
@@ -6664,7 +6697,13 @@ class MainViewModel(
         releaseDate = review.releaseDate, creator = review.mainCredit, creatorRole = review.mainCreditRole,
         genres = review.genres, mediaCategory = review.mediaCategory,
         identifiersJson = review.identifiersJson
-    )
+    ).let { title ->
+        // (Wikipedia's cover at once, if its card had looked it up already.)
+        val cover = WikipediaRepository.cachedCover(
+            WikipediaRepository.coverKey(review.mediaTitle, review.mediaCategory, review.identifiersJson, review.releaseDate, review.imdbId)
+        )?.getOrNull()
+        if (cover == null) title else title.copy(wikipediaCoverUrl = cover.url, wikipediaCoverWide = cover.isWide)
+    }
 
     /** Same "patch in a Wikipedia synopsis a moment after the page opens"
      *  step openProfileTitle does for Backlog cards, reused for the
@@ -6730,14 +6769,17 @@ class MainViewModel(
         _profileOverlay.value = cur.copy(openTitle = titleFromReview(review), openTitlePreselectedReview = FriendPopfeedReview(cur.author, review))
         fetchTitleOverviewFor(review)
     }
+    /** [found] the way a review of it says what it's of. */
+    private fun reviewOf(found: com.mediaviewer.network.AppView.Title) = PopfeedReview(
+        uri = "title:${found.id}", mediaTitle = found.title, mediaImageUrl = found.coverUrl, mediaCategory = found.kind, imdbId = found.ids["imdbId"],
+        releaseDate = found.year?.toString().orEmpty(),
+        identifiersJson = com.mediaviewer.json.StellarJson.default.encodeToString<Map<String, String>>(found.ids)
+    )
+
     /** v3: a title found by Search opens on its own page. */
     fun openSearchedTitle(found: com.mediaviewer.network.AppView.Title) {
-        val ids = com.mediaviewer.json.StellarJson.default.encodeToString<Map<String, String>>(found.ids)
-        val review = PopfeedReview(
-            uri = "title:${found.id}", mediaTitle = found.title, mediaCategory = found.kind, imdbId = found.ids["imdbId"],
-            releaseDate = found.year?.let { "$it-01-01T00:00:00Z" }.orEmpty(), identifiersJson = ids
-        )
-        openProfile(AuthorInfo(did = _bskyDid.value), initialTab = ProfileTab.REVIEWS, title = titleFromReview(review).copy(releaseDate = found.year?.toString().orEmpty()))
+        val review = reviewOf(found)
+        openProfile(AuthorInfo(did = _bskyDid.value), initialTab = ProfileTab.REVIEWS, title = titleFromReview(review))
         _profileOverlay.value = _profileOverlay.value?.copy(standaloneDetail = true)
         fetchTitleOverviewFor(review)
     }

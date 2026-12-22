@@ -33,12 +33,13 @@ import com.mediaviewer.util.rememberHapticTap
 import kotlinx.serialization.encodeToString
 
 /** Something with reviews, in Search's Titles: its cover, touching the ones
- *  beside it, its name on it until there's one, and a bar with its rating. */
+ *  beside it, its name on it until there's one, and a bar with its rating. With [review],
+ *  the bar is that review's: who wrote it, and their own rating. */
 @Composable
-internal fun TitleTile(title: AppView.Title, tint: Color, onClick: () -> Unit) {
+internal fun TitleTile(title: AppView.Title, tint: Color, review: com.mediaviewer.model.FriendPopfeedReview? = null, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     val ids = remember(title) { StellarJson.default.encodeToString<Map<String, String>>(title.ids) }
-    val cover = rememberTitleCover(null, title.title, title.kind, ids, title.year?.toString(), imdbId = title.ids["imdbId"])
+    val cover = rememberTitleCover(title.coverUrl, title.title, title.kind, ids, title.year?.toString(), imdbId = title.ids["imdbId"])
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(Color.Black).clickable { tap(); onClick() }) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
             Text(
@@ -51,12 +52,15 @@ internal fun TitleTile(title: AppView.Title, tint: Color, onClick: () -> Unit) {
             Modifier.fillMaxWidth().height(28.dp).background(v3Fill(tint)), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
         ) {
-            title.rating?.let { rating ->
+            if (review != null) BlockedAvatar(review.author, 18.dp)
+            // (Out of 10, as an average is.)
+            val stars = if (review == null) title.rating else review.review.ratingOutOf5.takeIf { it > 0f }?.let { it * 2 }
+            stars?.let { rating ->
                 Icon(Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                 val tenths = kotlin.math.round(rating * 5).toInt()
                 Text("${tenths / 10}.${tenths % 10}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-            Text("(${title.reviews})", color = Color.White, fontSize = 12.sp)
+            if (review == null) Text("(${title.reviews})", color = Color.White, fontSize = 12.sp)
         }
     }
 }

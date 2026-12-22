@@ -4236,8 +4236,8 @@ private fun gridRowsFor(count: Int): List<Int> = when {
 }
 
 /** Every image of a multi-image post at once: rounded squares with the
- *  author's profile color as their outline (v3: edge to edge, touching, with
- *  neither), centered in the space between the author row and the bottom
+ *  author's profile color as their outline (v3's one corner, a hairline and
+ *  small even gaps), centered in the space between the author row and the bottom
  *  bubbles. */
 @Composable
 private fun MultiImageGrid(
@@ -4255,7 +4255,7 @@ private fun MultiImageGrid(
     val count = images.size
     val landscape = rememberLandscape()
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    val shape = RoundedCornerShape(postGap(16.dp))
+    val shape = RoundedCornerShape(if (v3) 12.dp else 16.dp)
     val rim = remember(outline) {
         solidOr(outline) { Brush.linearGradient(listOf(shade(outline, Color.White, 0.35f), outline, shade(outline, Color.White, 0.2f))) }
     }
@@ -4270,10 +4270,10 @@ private fun MultiImageGrid(
     val bottomClear = if (v3) topClear else if (landscape) 76.dp else 176.dp
     BoxWithConstraints(
         // (Portrait: edged like the text bubble and bars under it.)
-        Modifier.fillMaxSize().padding(horizontal = postGap(if (landscape) 16.dp else 12.dp)),
+        Modifier.fillMaxSize().padding(horizontal = if (v3) PROFILE_EDGE else if (landscape) 16.dp else 12.dp),
         contentAlignment = Alignment.TopCenter
     ) {
-        val gap = postGap(8.dp)
+        val gap = if (v3) PROFILE_EDGE else 8.dp
         fun cellFor(rows: List<Int>): Dp {
             val cols = rows.maxOrNull() ?: 1
             val cellW = (maxWidth - gap * (cols - 1)) / cols
@@ -4344,7 +4344,7 @@ private fun MultiImageGrid(
                                     val d = st.result.image
                                     if (d.width > 0 && d.height > 0) onAspect(i, d.width.toFloat() / d.height)
                                 },
-                                modifier = Modifier.fillMaxSize().padding(postGap(2.dp)).clip(RoundedCornerShape(postGap(14.dp)))
+                                modifier = Modifier.fillMaxSize().then(if (v3) Modifier else Modifier.padding(2.dp).clip(RoundedCornerShape(14.dp)))
                             )
                             if (i == shown - 1 && count > shown) {
                                 Box(
@@ -4355,6 +4355,8 @@ private fun MultiImageGrid(
                                     Text("+${count - shown}", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
+                            // (Over the picture, which reaches the corners.)
+                            if (v3) Box(Modifier.matchParentSize().border(1.dp, v3Fill(outline), shape))
                         }
                     }
                 }

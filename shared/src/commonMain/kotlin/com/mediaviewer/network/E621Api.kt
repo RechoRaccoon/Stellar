@@ -4,9 +4,13 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 import com.mediaviewer.model.E621Comment
-import com.mediaviewer.model.E621PostsResponse
+import com.mediaviewer.model.E621Post
 
 class E621Api(baseUrl: String = "https://e621.net/", profile: HttpProfile = HttpProfile.E621) : ApiClient(baseUrl, profile) {
+    /** Which of its formats e621 answers posts in (see E621Post): asked for by
+     *  name, so a new one becoming its usual one doesn't break anything. */
+    private val format = listOf("v2" to true, "mode" to "extended")
+
     /** (Without an account too, [auth] null: e621 only keeps a few posts for
      *  its members.) */
     suspend fun searchPosts(
@@ -14,21 +18,21 @@ class E621Api(baseUrl: String = "https://e621.net/", profile: HttpProfile = Http
         tags: String = "",
         page: Int = 1,
         limit: Int = 75
-    ): Response<E621PostsResponse> = call(
+    ): Response<List<E621Post>> = call(
         "GET",
         "posts.json",
         headers = listOf("Authorization" to auth),
-        query = listOf("tags" to tags, "page" to page, "limit" to limit)
+        query = listOf("tags" to tags, "page" to page, "limit" to limit) + format
     )
     suspend fun getFavorites(
         auth: String,
         page: Int = 1,
         limit: Int = 75
-    ): Response<E621PostsResponse> = call(
+    ): Response<List<E621Post>> = call(
         "GET",
         "favorites.json",
         headers = listOf("Authorization" to auth),
-        query = listOf("page" to page, "limit" to limit)
+        query = listOf("page" to page, "limit" to limit) + format
     )
     suspend fun getComments(
         auth: String?,

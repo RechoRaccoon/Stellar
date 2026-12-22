@@ -34,12 +34,12 @@ internal fun AboutV3(tint: Color) {
     val wide = rememberLandscape()
     fun open(url: String) { runCatching { uriHandler.openUri(url) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth().background(v3Fill(tint)).padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // (The logo says the app's name itself.)
             androidx.compose.foundation.Image(
-                painterResource(com.mediaviewer.resources.Res.drawable.stellar_logo_vector), contentDescription = null, modifier = Modifier.size(84.dp)
+                painterResource(com.mediaviewer.resources.Res.drawable.stellar_logo_vector), contentDescription = "Stellar", modifier = Modifier.width(240.dp)
             )
-            androidx.compose.material3.Text("Stellar", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            androidx.compose.material3.Text(com.mediaviewer.AppVersion.NAME, color = Color.White, fontSize = 13.sp)
+            androidx.compose.material3.Text(com.mediaviewer.AppVersion.NAME, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.Black)) {
             Person("Recho Raccoon", "Created by", Color(0xFF00FF07), Modifier.weight(1f))

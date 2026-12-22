@@ -83,6 +83,24 @@ fun rememberSideListWidth(): Dp {
     return com.mediaviewer.util.UiToggles.sideListWidthDp.coerceIn(com.mediaviewer.util.UiToggles.SIDE_LIST_MIN_DP, max).dp
 }
 
+/**
+ * v3: a profile's own side of a page split in two (its banner, icon, name, bio
+ * and links): drawn at the size that makes it look as it does on a phone held
+ * upright, which is what it's laid out for, however narrow the side is. It
+ * stops shrinking where its words would be too small to read, and only grows
+ * past its usual size on screens as tall as a tablet's.
+ */
+@Composable
+fun ProfileSideScale(content: @Composable () -> Unit) {
+    val screen = com.mediaviewer.ui.compat.rememberScreenSizeDp()
+    val scale = minOf(rememberSideListWidth() / UPRIGHT_PHONE, landscapeUiBaseScale(screen.height, screen.width)).coerceAtLeast(0.66f)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * scale, density.fontScale), content = content
+    )
+}
+private val UPRIGHT_PHONE = 400.dp
+
 /** A side list's usual content width: what the landscape comments column
  *  shrinks to fit when it's narrower (see shrinkToFit). The side lists
  *  themselves no longer scale with their width (see sideListScaled). */

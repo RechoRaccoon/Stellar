@@ -747,6 +747,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 tint = dockTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onOpen = viewModel::openDockTab, edge = dockEdge,
+                otherAccounts = otherBskyAccounts, switching = accountSwitching, onSwitchAccount = viewModel::switchBskyAccount,
                 // (In front of the pages: a post on its way in or out slides
                 // behind it.)
             )
@@ -1161,6 +1162,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onOpenE621Post     = viewModel::openE621Post,
                 onLoadMoreE621     = viewModel::loadMoreE621Search,
                 onOpenTitle        = viewModel::openSearchedTitle,
+                onOpenNewReview    = viewModel::openMutualReview,
+                onLoadMoreNewReviews = viewModel::loadNewReviews,
                 onOpenAccount      = { author -> viewModel.openProfileFrom(author) { viewModel.closeSearch() } },
                 onLoadMorePosts    = viewModel::loadMoreSearchPosts,
                 trendingTopics     = trendingTopics,

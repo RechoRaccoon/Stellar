@@ -133,6 +133,8 @@ fun SearchOverlay(
     onOpenE621Post: (MediaItem) -> Unit = {},
     onLoadMoreE621: () -> Unit = {},
     onOpenTitle: (com.mediaviewer.network.AppView.Title) -> Unit = {},
+    onOpenNewReview: (com.mediaviewer.model.FriendPopfeedReview) -> Unit = {},
+    onLoadMoreNewReviews: () -> Unit = {},
     onTagSuggestionSelected: (String) -> Unit = {},
     onSelectFilter: (MainViewModel.SearchFilter) -> Unit,
     onOpenPost: (Int) -> Unit,
@@ -685,6 +687,20 @@ fun SearchOverlay(
                             liquidGlass = liquidGlass, backdrop = searchBackdrop,
                             onOpen = { author -> com.mediaviewer.util.RecentAccountSearches.record(author); onOpenAccount(author) }
                         )
+                    }
+                    state.filter == MainViewModel.SearchFilter.TITLES && state.query.isBlank() -> {
+                        val lanes = if (rememberLandscape()) 6 else 3
+                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                            androidx.compose.foundation.lazy.grid.GridCells.Fixed(lanes), Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = barRoom(96.dp)),
+                            horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            items(state.newReviews.size, key = { state.newReviews[it].review.review.uri }) { i ->
+                                if (i == state.newReviews.lastIndex) LaunchedEffect(i) { onLoadMoreNewReviews() }
+                                val new = state.newReviews[i]
+                                TitleTile(new.title, profileTint, new.review) { onOpenNewReview(new.review) }
+                            }
+                        }
                     }
                     !state.hasSearched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (!com.mediaviewer.util.UiToggles.v3Ui) Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)

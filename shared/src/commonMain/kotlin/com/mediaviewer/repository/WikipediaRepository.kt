@@ -46,7 +46,6 @@ object WikipediaRepository {
 
     private const val WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
     private const val WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
-    private const val WIKIPEDIA_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
     /** Wikimedia's API policy asks every client to identify itself. */
     private const val USER_AGENT = BlockedHosts.WIKIMEDIA_USER_AGENT
 
@@ -75,12 +74,13 @@ object WikipediaRepository {
 
     private object None
     private val memo = ConcurrentHashMap<String, Any>()
-    // Gentle on Wikimedia: at most two lookups at a time, app-wide.
-    private val gate = Semaphore(2)
+    // Gentle on Wikimedia: at most three lookups at a time, app-wide.
+    private val gate = Semaphore(3)
 
     // v2: lookups now also find seasons and mislabelled series, so the
     // old "nothing found" answers are dropped rather than kept for days.
-    private const val PREFS = "wiki_title_covers_v2"
+    // v3: so are those of lookups that were only cut short (see lookup).
+    private const val PREFS = "wiki_title_covers_v3"
     private const val POSITIVE_TTL_MS = 60L * 24 * 60 * 60 * 1000
     private const val NEGATIVE_TTL_MS = 3L * 24 * 60 * 60 * 1000
     private var prefs: SharedPreferences? = null
@@ -161,7 +161,11 @@ object WikipediaRepository {
         gate.withPermit {
             memo[k]?.let { return@withPermit it as? WikiTitleInfo }
             val ctx = Ctx()
-            val info = runCatching { resolve(title, category, ids, releaseDate, creator, ctx) }.getOrNull()
+            // Once started it's finished, even if its card is gone by then
+            // (scrolled away, or another letter typed in Search): stopped
+            // halfway, it looked like there was no article, and that was
+            // remembered for days.
+            val info = withContext(kotlinx.coroutines.NonCancellable) { runCatching { resolve(title, category, ids, releaseDate, creator, ctx) }.getOrNull() }
             // A failed request (offline, rate-limited, server error) isn't
             // remembered as "no cover" — it's simply tried again next time.
             if (info == null && ctx.failed) return@withPermit null
@@ -191,23 +195,18 @@ object WikipediaRepository {
         // 1. Exact match by ID through Wikidata.
         val byId = ids?.let { resolveEnwikiTitleByIds(it, bucket, ctx) }
         if (byId != null) {
-            fetchSummary(byId, ctx)?.let { s -> return s.toInfo(withImage = true) }
+            fetchSummaries(listOf(byId), ctx).firstOrNull()?.let { s -> return s.toInfo(withImage = true) }
         }
         // 2. By title, checked against the type (and year).
         val year = releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-        val tried = HashSet<String>()
-        for (candidate in candidateTitles(title.trim(), bucket, year, creator)) {
-            if (!tried.add(candidate.lowercase())) continue
-            val s = fetchSummary(candidate, ctx) ?: continue
+        fetchSummaries(candidateTitles(title.trim(), bucket, year, creator), ctx).forEach { s ->
             if (bucket == null) return s.toInfo(withImage = false)
             if (matchesLoosely(s.description, bucket, year)) return s.toInfo(withImage = true)
         }
         // 3. Wikipedia's own search, for names that aren't an article title
         //    as written ("Show - Subtitle - Season 4", odd punctuation).
         if (bucket != null) {
-            for (hit in search(baseTitles(title.trim(), bucket).first(), ctx)) {
-                if (!tried.add(hit.lowercase())) continue
-                val s = fetchSummary(hit, ctx) ?: continue
+            search(baseTitles(title.trim(), bucket).first(), ctx).forEach { s ->
                 if (matchesLoosely(s.description, bucket, year)) return s.toInfo(withImage = true)
             }
         }
@@ -271,7 +270,6 @@ object WikipediaRepository {
         val first = forms(bases.first())
         list += if (bucket == Bucket.MOVIE) first.dropLast(1) + "${bases.first()} (TV series)" + first.last() else first
         bases.drop(1).forEach { list += forms(it) }
-        // Missing pages answer quickly, but keep it to a handful per title.
         return list.distinct().take(8)
     }
 
@@ -307,21 +305,27 @@ object WikipediaRepository {
     private fun matchesLoosely(description: String?, bucket: Bucket, year: String?): Boolean =
         matches(description, bucket, year) || (bucket == Bucket.MOVIE && matches(description, Bucket.TV, null))
 
-    /** Up to three article titles from Wikipedia's search for [q]. */
-    private suspend fun search(q: String, ctx: Ctx): List<String> = runCatching {
-        val resp = PlainHttp.get(
-            WIKIPEDIA_API,
-            query = listOf(
-                "action" to "query", "list" to "search", "srsearch" to q, "srlimit" to "3",
-                "srnamespace" to "0", "format" to "json", "origin" to "*"
-            ),
-            headers = listOf("User-Agent" to USER_AGENT)
-        )
-        if (!resp.isSuccessful) { ctx.failed = true; return@runCatching emptyList<String>() }
-        val hits = JSONObject(resp.bodyString()).optJSONObject("query")?.optJSONArray("search")
-            ?: return@runCatching emptyList<String>()
-        (0 until hits.length()).mapNotNull { hits.optJSONObject(it)?.optString("title")?.takeIf { t -> t.isNotBlank() } }
-    }.onFailure { if (it is com.mediaviewer.platform.IOException) ctx.failed = true }.getOrNull().orEmpty()
+    /** Up to three articles from Wikipedia's search for [q], best first. */
+    private suspend fun search(q: String, ctx: Ctx): List<Summary> =
+        articles(listOf("generator" to "search", "gsrsearch" to q, "gsrlimit" to "3", "gsrnamespace" to "0"), ctx)
+            ?.pages?.sortedBy { it.optInt("index") }?.mapNotNull(::summaryOf).orEmpty()
+
+    /** Wikipedia answers "too many requests" to a screenful of titles asked
+     *  for at once, and says how long to wait: everything waits then, and
+     *  asks again. */
+    private var quietUntil = 0L
+
+    private suspend fun get(url: String, query: List<Pair<String, String>>, accept: String? = null): com.mediaviewer.network.HttpResponseData {
+        var tries = 0
+        while (true) {
+            val wait = quietUntil - com.mediaviewer.platform.currentTimeMillis()
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            val resp = PlainHttp.get(url, query = query, headers = listOfNotNull(accept?.let { "Accept" to it }, "User-Agent" to USER_AGENT))
+            if (resp.code != 429 || ++tries == 3) return resp
+            val seconds = resp.headers.firstOrNull { it.first.equals("retry-after", ignoreCase = true) }?.second?.toLongOrNull() ?: 5
+            quietUntil = com.mediaviewer.platform.currentTimeMillis() + seconds.coerceIn(1, 30) * 1000
+        }
+    }
 
     /** Wikidata properties for the IDs Popfeed records carry. */
     private fun idProperties(ids: JSONObject, bucket: Bucket?): List<Pair<String, String>> {
@@ -350,11 +354,7 @@ object WikipediaRepository {
                        schema:isPartOf <https://en.wikipedia.org/> .
             } LIMIT 1
         """.trimIndent()
-        val resp = PlainHttp.get(
-            WIKIDATA_SPARQL,
-            query = listOf("query" to query, "format" to "json"),
-            headers = listOf("Accept" to "application/sparql-results+json", "User-Agent" to USER_AGENT)
-        )
+        val resp = get(WIKIDATA_SPARQL, listOf("query" to query, "format" to "json"), accept = "application/sparql-results+json")
         run {
             if (!resp.isSuccessful) { ctx.failed = true; return@runCatching null }
             val bodyStr = resp.bodyString()
@@ -363,7 +363,7 @@ object WikipediaRepository {
             if (bindings.length() == 0) return@runCatching null
             val articleUrl = bindings.getJSONObject(0).optJSONObject("article")?.optString("value")
                 ?: return@runCatching null
-            // Already percent-encoded; decoded here so fetchSummary's own
+            // Already percent-encoded; decoded here so the request's own
             // encoding doesn't double-encode it.
             com.mediaviewer.platform.urlDecode(articleUrl.substringAfterLast("/wiki/")).takeIf { it.isNotBlank() }
         }
@@ -381,39 +381,53 @@ object WikipediaRepository {
         )
     }
 
-    /** Wikipedia's REST summary for one exact page title. Null when the
-     *  page doesn't exist, is a disambiguation page, or the call fails. */
-    private suspend fun fetchSummary(pageTitle: String, ctx: Ctx): Summary? = runCatching {
-        val encoded = urlEncode(pageTitle.replace(' ', '_')).replace("+", "%20")
-        val resp = PlainHttp.get(WIKIPEDIA_SUMMARY + encoded, headers = listOf("User-Agent" to USER_AGENT))
-        run {
-            if (!resp.isSuccessful) {
-                if (resp.code != 404) ctx.failed = true
-                return@runCatching null
-            }
-            val bodyStr = resp.bodyString()
-            val json = JSONObject(bodyStr)
-            if (json.optString("type") == "disambiguation") return@runCatching null
-            val extract = json.optString("extract").takeIf { it.isNotBlank() }
-            val canonicalTitle = json.optString("title").takeIf { it.isNotBlank() } ?: pageTitle
-            val pageUrl = json.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page")
-                ?.takeIf { it.isNotBlank() }
-                ?: "https://en.wikipedia.org/wiki/${urlEncode(canonicalTitle.replace(' ', '_'))}"
-            // The lead image: the original when it's modest in size (non-free
-            // posters/covers always are) and not an SVG, else the thumbnail.
-            val original = json.optJSONObject("originalimage")
-            val thumb = json.optJSONObject("thumbnail")
-            val origUrl = original?.optString("source")?.takeIf { it.isNotBlank() }
-            val useOriginal = origUrl != null && !origUrl.lowercase().endsWith(".svg") && (original?.optInt("width") ?: 0) in 1..1000
-            val img = if (useOriginal) original else thumb
-            val imgUrl = img?.optString("source")?.takeIf { it.isNotBlank() && BlockedHosts.isAllowedCoverUrl(it) }
-            Summary(
-                extract = extract, title = canonicalTitle, pageUrl = pageUrl,
-                description = json.optString("description").takeIf { it.isNotBlank() },
-                imageUrl = imgUrl,
-                imageWidth = if (imgUrl != null) (img?.optInt("width") ?: 0) else 0,
-                imageHeight = if (imgUrl != null) (img?.optInt("height") ?: 0) else 0
-            )
-        }
+    private class Articles(val pages: List<JSONObject>, /** What a title asked for became (redirects, capitals). */ val renamed: Map<String, String>)
+
+    /** The articles [which] picks, with all a cover and a synopsis need. */
+    private suspend fun articles(which: List<Pair<String, String>>, ctx: Ctx): Articles? = runCatching {
+        val resp = get(WIKIPEDIA_API, which + listOf(
+            "action" to "query", "redirects" to "1", "prop" to "description|pageimages|extracts|pageprops|info", "ppprop" to "disambiguation", "inprop" to "url",
+            // (Posters and covers aren't free pictures: left out unless asked for.)
+            "piprop" to "original|thumbnail", "pithumbsize" to "640", "pilicense" to "any", "pilimit" to "20",
+            "exintro" to "1", "explaintext" to "1", "exlimit" to "20", "format" to "json", "formatversion" to "2", "origin" to "*"
+        ))
+        if (!resp.isSuccessful) { ctx.failed = true; return@runCatching null }
+        val query = JSONObject(resp.bodyString()).optJSONObject("query") ?: return@runCatching null
+        fun list(k: String) = query.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        Articles(list("pages"), (list("normalized") + list("redirects")).associate { it.optString("from") to it.optString("to") })
     }.onFailure { if (it is com.mediaviewer.platform.IOException) ctx.failed = true }.getOrNull()
+
+    /** The articles with exactly these titles, in this order, all in one
+     *  request; those that don't exist are left out. */
+    private suspend fun fetchSummaries(titles: List<String>, ctx: Ctx): List<Summary> {
+        val found = articles(listOf("titles" to titles.joinToString("|") { it.replace("|", " ") }), ctx) ?: return emptyList()
+        val byTitle = found.pages.associateBy { it.optString("title") }
+        return titles.mapNotNull { asked ->
+            var t = asked
+            // (Capitals first, then where it redirects to.)
+            repeat(3) { t = found.renamed[t] ?: t }
+            byTitle[t]
+        }.distinct().mapNotNull(::summaryOf)
+    }
+
+    /** Null when the page doesn't exist or is a disambiguation page. */
+    private fun summaryOf(page: JSONObject): Summary? {
+        val title = page.optString("title")
+        if (title.isBlank() || page.has("missing") || page.has("invalid") || page.optJSONObject("pageprops")?.has("disambiguation") == true) return null
+        // The lead image: the original when it's modest in size (non-free
+        // posters/covers always are) and not an SVG, else the thumbnail.
+        val original = page.optJSONObject("original")
+        val origUrl = original?.optString("source")?.takeIf { it.isNotBlank() }
+        val useOriginal = origUrl != null && !origUrl.substringBefore('?').lowercase().endsWith(".svg") && (original?.optInt("width") ?: 0) in 1..1000
+        val img = if (useOriginal) original else page.optJSONObject("thumbnail")
+        val imgUrl = img?.optString("source")?.takeIf { it.isNotBlank() && BlockedHosts.isAllowedCoverUrl(it) }
+        return Summary(
+            extract = page.optString("extract").trim().takeIf { it.isNotBlank() }, title = title,
+            pageUrl = page.optString("canonicalurl").takeIf { it.isNotBlank() } ?: "https://en.wikipedia.org/wiki/${urlEncode(title.replace(' ', '_'))}",
+            description = page.optString("description").takeIf { it.isNotBlank() },
+            imageUrl = imgUrl,
+            imageWidth = if (imgUrl != null) (img?.optInt("width") ?: 0) else 0,
+            imageHeight = if (imgUrl != null) (img?.optInt("height") ?: 0) else 0
+        )
+    }
 }

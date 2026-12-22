@@ -230,8 +230,13 @@ val TIMELINE_BAR = 40.dp
 @Composable
 fun BottomDock(
     selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
-    onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier, edge: DockEdge = DockEdge.BOTTOM
+    onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier, edge: DockEdge = DockEdge.BOTTOM,
+    otherAccounts: List<com.mediaviewer.util.StoredBskyAccount> = emptyList(), switching: Boolean = false,
+    onSwitchAccount: (String) -> Unit = {}
 ) {
+    val fan = remember { AccountFan() }
+    // (The app starts again as that account. If it couldn't, yours is back.)
+    LaunchedEffect(switching) { if (!switching) fan.switchingTo = null }
     // The phone turned on its side: the dock stays where it is on the phone,
     // so it's laid out as always and turned with it, and only its icons come
     // round to stand upright.
@@ -266,14 +271,19 @@ fun BottomDock(
                         // (The first-time tips point at it on the Hub.)
                         .tipAnchor(if (tab == DockTab.CREATE) "hub.post" else null)
                         .semantics { this.selected = tab == selected }
-                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onOpen(tab) },
+                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onOpen(tab) }
+                        .then(if (tab == DockTab.PROFILE) Modifier.accountFan(fan, otherAccounts) { onSwitchAccount(it.did) } else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     val lit = pressed || tab == selected
-                    val press by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "dockPress")
+                    val fanned = tab == DockTab.PROFILE && (fan.open || fan.switchingTo != null)
+                    val press by animateFloatAsState(if (fanned) 1.3f else if (pressed) 0.86f else 1f, if (fanned) Motion.burst() else spring(), label = "dockPress")
+                    if (tab == DockTab.PROFILE) AccountFanIcons(fan, otherAccounts, accent) { upright.value }
                     Box(Modifier.graphicsLayer { rotationZ = upright.value }, contentAlignment = Alignment.Center) {
                     Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
-                    if (tab == DockTab.PROFILE) DockProfileIcon(selfDid, selfAvatarUrl, if (lit) accent else null)
+                    if (tab == DockTab.PROFILE) Crossfade(fan.switchingTo, animationSpec = motion(), label = "dockAccount") { to ->
+                        DockProfileIcon(to?.did ?: selfDid, if (to != null) to.avatarUrl else selfAvatarUrl, if (lit || fanned) accent else null)
+                    }
                     else Icon(
                         tab.icon, contentDescription = tr(tab.label),
                         tint = if (lit) accent else Color.White, modifier = Modifier.size(26.dp)

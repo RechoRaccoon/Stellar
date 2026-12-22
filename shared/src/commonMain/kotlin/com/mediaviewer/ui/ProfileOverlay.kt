@@ -1163,7 +1163,7 @@ fun ProfileOverlay(
             }
         ) { TabsAndFilters() }
         if (split) LazyColumn(Modifier.width(rememberSideListWidth()).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier), state = headState) {
-            item { Header() }
+            item { ProfileSideScale { Header() } }
         }
         if (sideList || split) SideListEdge(blended)
         val board = rememberStackBoard(stacksState)
@@ -1576,8 +1576,9 @@ fun ProfileOverlay(
                 translationY = -gone * (1f - held)
                 alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
             }
-            Row(
-                Modifier.align(Alignment.TopStart).then(if (fixedSplit && !selecting) Modifier.width(rememberSideListWidth()) else Modifier.fillMaxWidth())
+            val sideWidth = rememberSideListWidth()
+            val fixedRow = @Composable { Row(
+                (if (fixedSplit && !selecting) Modifier else Modifier.align(Alignment.TopStart)).fillMaxWidth()
                     .then(if (!ownV3 || stackOpen || selecting) Modifier else leaving)
                     .padding(top = rememberTopCutoutClearance())
                     .padding(top = profileFixedRowGap(layout), start = 12.dp, end = 12.dp),
@@ -1643,7 +1644,9 @@ fun ProfileOverlay(
                         )
                     }
                 }
-            }
+            } }
+            // (Over the banner, so the same size as what's around it.)
+            if (fixedSplit && !selecting) Box(Modifier.align(Alignment.TopStart).width(sideWidth)) { ProfileSideScale(fixedRow) } else fixedRow()
         }
 
         // The tagging status, under the camera (between Back and Follow).
@@ -6765,12 +6768,15 @@ fun TitleDetailOverlay(
                     // now stretch to fill the poster's full height evenly
                     // (top edge to bottom edge) instead of leaving the extra
                     // room as gaps between them.
+                    // (v3 leaves out a row it has nothing for: the others stay
+                    // as tall as they are when all four are there.)
+                    fun ColumnScope.quarter() = if (v3) Modifier.height((posterHeight - 18.dp) / 4) else Modifier.weight(1f)
                     Column(Modifier.weight(1f).height(posterHeight), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         ShrinkToFitTitleBubble(
                             title.title.ifBlank { "Placeholder" }, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            modifier = quarter().fillMaxWidth()
                         )
-                        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(quarter().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             // Item 7: Popfeed's own full release date, not
                             // just the year.
                             // (v3 leaves out what isn't known.)
@@ -6808,12 +6814,12 @@ fun TitleDetailOverlay(
                             text = title.creator?.let { "${creatorRoleLabel(title.creatorRole, title.mediaCategory)} $it" } ?: "Placeholder",
                             liquidGlass = liquidGlass, tint = tint, fontSize = 12.sp, bold = false, compact = true,
                             backdrop = backdrop, textAlign = TextAlign.Center, centerContent = true,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            modifier = quarter().fillMaxWidth()
                         )
                         // Item 6: each genre gets its own bubble now,
                         // instead of one bubble with a comma-joined string.
                         if (title.genres.isNotEmpty() || !v3) Row(
-                            Modifier.weight(1f).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            quarter().fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             val genreList = title.genres.takeIf { it.isNotEmpty() } ?: if (v3) emptyList() else listOf("Placeholder")
@@ -7017,12 +7023,14 @@ private fun TabBubble(
     // see this function's own doc comment on TitleDetailOverlay for why
     // that's a deliberate simplification of the fuller effect described in
     // spec.
-    val bubbleTint = if (selected) tint.copy(alpha = (tint.alpha + 0.25f).coerceAtMost(1f)) else tint
+    // (v3: as every tab is there, filled or black with an outline.)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val bubbleTint = if (v3) tint.copy(alpha = if (selected) 1f else 0.3f) else if (selected) tint.copy(alpha = (tint.alpha + 0.25f).coerceAtMost(1f)) else tint
     // Fix 9: the shared light tap, via the shared helper.
     val tap = rememberHapticTap()
     val outerModifier = Modifier
         .onGloballyPositioned { onPositioned(it.positionInRoot().x + it.size.width / 2f) }
-        .then(if (selected) Modifier.border(1.5.dp, Color.White.copy(0.5f), shape) else Modifier)
+        .then(if (selected && !v3) Modifier.border(1.5.dp, Color.White.copy(0.5f), shape) else Modifier)
         .clickable(onClick = { tap(); onClick() })
     @Composable
     fun Inner() {
@@ -7044,6 +7052,27 @@ private fun TabBubble(
  *  around" connector effect (see TitleDetailOverlay's own doc comment). */
 @Composable
 private fun TabConnectorNotch(centerX: Float?, tint: Color, liquidGlass: Boolean) {
+    // v3: everything here is one solid color, so it's a neck the tab and the
+    // panel flow into, not a tab of its own hanging in the gap.
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+            val x = centerX ?: return@Canvas
+            val half = 8.dp.toPx()
+            val flare = size.height
+            val path = androidx.compose.ui.graphics.Path().apply {
+                // (Half a pixel into both, so no seam shows.)
+                moveTo(x - half - flare, -0.5f); lineTo(x + half + flare, -0.5f)
+                quadraticTo(x + half, 0f, x + half, size.height / 2)
+                quadraticTo(x + half, size.height, x + half + flare, size.height + 0.5f)
+                lineTo(x - half - flare, size.height + 0.5f)
+                quadraticTo(x - half, size.height, x - half, size.height / 2)
+                quadraticTo(x - half, 0f, x - half - flare, -0.5f)
+                close()
+            }
+            drawPath(path, v3Fill(tint))
+        }
+        return
+    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxWidth().height(8.dp)) {
         if (centerX != null && liquidGlass) {
