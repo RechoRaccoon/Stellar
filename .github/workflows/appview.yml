@@ -1,0 +1,55 @@
+name: AppView
+
+# Stellar's AppView (appview/), put on Cloudflare. Needs two repository
+# secrets: CLOUDFLARE_API_TOKEN (Workers Scripts and D1, both Edit) and
+# CLOUDFLARE_ACCOUNT_ID.
+on:
+  push:
+    branches: [main, claude/project-thread-v4teg2]
+    paths: [appview/**, .github/workflows/appview.yml]
+  workflow_dispatch:
+
+concurrency: appview
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Test & Deploy AppView
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: appview
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER: npx --yes wrangler@4.177.0
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        run: node --test
+      - name: Check the secrets are there
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The secret CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          [ ${#CLOUDFLARE_ACCOUNT_ID} = 32 ] || { echo "::error::CLOUDFLARE_ACCOUNT_ID should be 32 letters and numbers, and is ${#CLOUDFLARE_ACCOUNT_ID}"; exit 1; }
+      - name: Database
+        run: |
+          id() { $WRANGLER d1 list --json | jq -r '.[] | select(.name == "stellar") | .uuid'; }
+          db=$(id)
+          if [ -z "$db" ]; then $WRANGLER d1 create stellar; db=$(id); fi
+          sed -i "s/filled-in-by-the-workflow/$db/" wrangler.toml
+          $WRANGLER d1 execute stellar --remote --yes --file schema.sql
+      - name: Deploy
+        run: |
+          $WRANGLER deploy | tee /tmp/deploy.txt
+          echo "url=$(grep -o 'https://[^ ]*workers.dev' /tmp/deploy.txt | head -1)" >> "$GITHUB_ENV"
+      - name: Is it answering, and reading?
+        run: |
+          for i in 1 2 3 4 5 6; do sleep 30; curl -sS --max-time 20 "$url/stats" && echo; done
+          curl -sSf --max-time 20 "$url/stats" | jq -e '.read_until != null'

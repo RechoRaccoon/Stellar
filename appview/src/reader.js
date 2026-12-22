@@ -1,0 +1,182 @@
+// Reads what's new: Jetstream (Bluesky's own feed of every change) from where
+// it was left a minute ago, and then some of what was there before us.
+import { DurableObject } from "cloudflare:workers";
+import { POST, REVIEW, STELLAR, postRow, reviewRow } from "./records.js";
+import { dropAccounts, dropPosts, dropReviews, getState, putState, savePosts, saveReviews, saveUsers } from "./store.js";
+
+const JETSTREAM = "https://jetstream2.us-east.bsky.network/subscribe";
+const RELAY = "https://relay1.us-west.bsky.network";
+/** How long one minute's reading may take. */
+const LISTEN_MS = 25_000;
+/** Older records stop for the day here, so new ones always have room (the
+ *  free plan stops at 100,000). */
+const WRITES_A_DAY = 60_000;
+/** Accounts whose older records are read in one go (each is a request or
+ *  more; the free plan stops at 50). */
+const AT_ONCE = 12;
+/** Whose accounts are listed at the start, and what of theirs is read. */
+const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post"].map((c) => STELLAR + c)];
+
+export class Reader extends DurableObject {
+  /** Users that are already written down. */
+  known = new Set();
+  running = null;
+
+  tick() {
+    return (this.running ??= this.read().finally(() => (this.running = null)));
+  }
+
+  async read() {
+    const db = this.env.DB;
+    const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
+    report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
+    return report;
+  }
+
+  // ── What's new ──
+
+  async follow(db) {
+    const from = await getState(db, "cursor");
+    const url = new URL(JETSTREAM);
+    for (const c of [REVIEW, STELLAR + "*"]) url.searchParams.append("wantedCollections", c);
+    // (A little again of what was read: nothing is written twice for it.)
+    if (from) url.searchParams.set("cursor", String(Number(from) - 2_000_000));
+    const { events, gone, cursor } = await listen(url);
+    const writes = (await this.keep(db, events)) + (await dropAccounts(db, [...gone]));
+    for (const did of gone) this.known.delete(did);
+    // (Last: whatever failed is read again.)
+    if (cursor) await putState(db, "cursor", cursor);
+    await this.count(db, writes);
+    return { changes: events.length, writes };
+  }
+
+  /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
+  async keep(db, events) {
+    const last = new Map(events.map((e) => [`${e.did}/${e.coll}/${e.rkey}`, e]));
+    const reviews = [], posts = [], noReview = [], noPost = [], users = new Set();
+    for (const { did, coll, rkey, record } of last.values()) {
+      if (coll === REVIEW) {
+        const row = record && reviewRow(did, rkey, record);
+        row ? reviews.push(row) : noReview.push({ did, rkey });
+        continue;
+      }
+      if (record && !this.known.has(did)) users.add(did);
+      if (coll === POST) {
+        const row = record && postRow(did, rkey, record);
+        row ? posts.push(row) : noPost.push({ did, rkey });
+      }
+    }
+    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveUsers(db, [...users], Date.now()));
+    for (const did of users) this.known.add(did);
+    return writes;
+  }
+
+  // ── What was there before ──
+
+  async catchUp(db) {
+    if (!(await getState(db, "listed"))) return this.listAll(db);
+    const today = new Date().toISOString().slice(0, 10);
+    const [day, n] = ((await getState(db, "writes")) ?? "").split(" ");
+    if (day === today && Number(n) > WRITES_A_DAY) return { waiting: "tomorrow" };
+    const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries LIMIT ?").bind(AT_ONCE).all()).results;
+    if (!todo.length) return { done: true };
+    const pages = await Promise.all(todo.map((t) => page(t).catch((e) => ({ t, error: String(e) }))));
+    let writes = await this.keep(db, pages.flatMap((p) => p.events ?? []));
+    const more = pages.filter((p) => p.next).map((p) => ({ ...p.t, cursor: p.next, tries: 0 }));
+    // (An account that can't be read is tried five times.)
+    const again = pages.filter((p) => p.error && p.t.tries < 4).map((p) => ({ ...p.t, tries: p.t.tries + 1 }));
+    const kept = new Set([...more, ...again].map((t) => t.did + t.coll));
+    const done = pages.map((p) => p.t).filter((t) => !kept.has(t.did + t.coll));
+    const one = "SELECT j.value->>'did', j.value->>'coll'";
+    await db.batch([
+      db.prepare(`DELETE FROM todo WHERE (did, coll) IN (${one} FROM json_each(?1) j)`).bind(JSON.stringify(done)),
+      db.prepare(`INSERT OR REPLACE INTO todo (did, coll, cursor, tries) ${one}, j.value->>'cursor', j.value->>'tries' FROM json_each(?1) j`).bind(JSON.stringify([...more, ...again])),
+    ]);
+    writes += todo.length;
+    await this.count(db, writes);
+    return { accounts: todo.length, failed: pages.filter((p) => p.error).map((p) => `${p.t.did}: ${p.error}`), writes };
+  }
+
+  /** Everyone who has any of what we read, by the relay. */
+  async listAll(db) {
+    let accounts = 0;
+    for (const coll of LISTED) {
+      let cursor = "";
+      do {
+        const list = await get(`${RELAY}/xrpc/com.atproto.sync.listReposByCollection?collection=${coll}&limit=2000${cursor && `&cursor=${encodeURIComponent(cursor)}`}`);
+        const dids = list.repos.map((r) => r.did);
+        accounts += dids.length;
+        cursor = dids.length ? (list.cursor ?? "") : "";
+        if (coll !== REVIEW) await saveUsers(db, dids, Date.now());
+        if (coll === REVIEW || coll === POST) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
+      } while (cursor);
+    }
+    await putState(db, "listed", new Date().toISOString());
+    return { listed: accounts };
+  }
+
+  async count(db, writes) {
+    if (!writes) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const [day, n] = ((await getState(db, "writes")) ?? "").split(" ");
+    await putState(db, "writes", `${today} ${(day === today ? Number(n) : 0) + writes}`);
+  }
+}
+
+async function get(url) {
+  const r = await fetch(url, { headers: { "User-Agent": "stellar-appview" }, signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) {
+    await r.body?.cancel();
+    throw new Error(`${r.status} from ${new URL(url).host}`);
+  }
+  return r.json();
+}
+
+/** Where [did]'s records are. */
+async function home(did) {
+  const doc = await get(did.startsWith("did:web:") ? `https://${did.slice(8)}/.well-known/did.json` : `https://plc.directory/${did}`);
+  const at = doc.service?.find((s) => s.id?.endsWith("#atproto_pds"))?.serviceEndpoint;
+  if (!at?.startsWith("https://")) throw new Error("no server");
+  return at.replace(/\/$/, "");
+}
+
+/** One page of [t]'s records, oldest first. */
+async function page(t) {
+  const q = new URLSearchParams({ repo: t.did, collection: t.coll, limit: "100" });
+  if (t.cursor) q.set("cursor", t.cursor);
+  const got = await get(`${await home(t.did)}/xrpc/com.atproto.repo.listRecords?${q}`);
+  const events = got.records.map((r) => ({ did: t.did, coll: t.coll, rkey: r.uri.split("/").pop(), record: r.value })).reverse();
+  return { t, events, next: got.records.length ? got.cursor : null };
+}
+
+/** Everything Jetstream has from its cursor until now. */
+async function listen(url) {
+  const answer = await fetch(url, { headers: { Upgrade: "websocket" } });
+  const socket = answer.webSocket;
+  if (!socket) throw new Error(`Jetstream answered ${answer.status}`);
+  const events = [], gone = new Set();
+  let cursor = null;
+  await new Promise((done) => {
+    const end = setTimeout(done, LISTEN_MS);
+    const stop = () => { clearTimeout(end); done(); };
+    socket.addEventListener("close", stop);
+    socket.addEventListener("error", stop);
+    socket.addEventListener("message", ({ data }) => {
+      if (typeof data !== "string") return;
+      // (Every account's comings and goings are in it too, by far most of it:
+      // only their time is read.)
+      const time = Number(/"time_us":(\d+)/.exec(data)?.[1]);
+      if (data.includes('"kind":"commit"')) {
+        const { did, commit: c } = JSON.parse(data);
+        events.push({ did, coll: c.collection, rkey: c.rkey, record: c.operation === "delete" ? null : c.record });
+      } else if (data.includes('"status":"deleted"')) {
+        gone.add(JSON.parse(data).did);
+      }
+      if (time) cursor = time;
+      if (time > Date.now() * 1000 - 2_000_000) stop();
+    });
+    socket.accept();
+  });
+  try { socket.close(1000); } catch {}
+  return { events, gone, cursor };
+}

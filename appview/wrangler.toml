@@ -1,0 +1,23 @@
+name = "stellar-appview"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Reads what's new once a minute (see Reader).
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stellar"
+database_id = "filled-in-by-the-workflow"
+
+# One place that does the reading, so two minutes never overlap, and which may
+# take longer over it than a plain request may.
+[[durable_objects.bindings]]
+name = "READER"
+class_name = "Reader"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Reader"]

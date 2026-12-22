@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { cleanTag, postRow, reviewRow, timeOf } from "../src/records.js";
+import { dropAccounts, dropPosts, dropReviews, savePosts, saveReviews } from "../src/store.js";
+
+/** As much of D1 as store.js uses, on Node's own SQLite. */
+function database() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  return {
+    all: (sql, ...a) => db.prepare(sql).all(...a).map((r) => ({ ...r })),
+    prepare: (sql) => ({ bind: (...a) => ({ run: () => ({ meta: { rows_written: db.prepare(sql).run(...a).changes } }) }) }),
+    batch: async (list) => list.map((s) => s.run()),
+  };
+}
+
+const review = (rkey, rating, more = {}) =>
+  reviewRow("did:plc:a", rkey, { title: "Dune", creativeWorkType: "movie", rating, identifiers: { tmdbId: "438631", imdbId: "tt1" }, createdAt: "2026-01-01T00:00:00Z", posterUrl: "https://image.tmdb.org/x.jpg", ...more });
+const numbers = (db) => db.all("SELECT title, reviews, rated, stars FROM titles ORDER BY id");
+const RKEY = "3mabcdefghi2x", AT = `at://did:plc:a/app.bsky.feed.post/${RKEY}`;
+
+test("a review never keeps a picture", () => assert.ok(!/poster|image/.test(JSON.stringify(review("1", 8)))));
+
+test("the same work is one title, whoever has more ids", () => {
+  assert.equal(review("1", 8).key, review("2", 8, { identifiers: { tmdbId: "438631" }, title: "Dune: Part One" }).key);
+  assert.notEqual(review("1", 8).key, review("1", 8, { creativeWorkType: "tv_show" }).key);
+});
+
+test("a title's numbers follow its reviews", async () => {
+  const db = database();
+  await saveReviews(db, [review("1", 8), review("2", 5), review("3", undefined)]);
+  assert.deepEqual(numbers(db), [{ title: "Dune", reviews: 3, rated: 2, stars: 13 }]);
+  assert.equal(await saveReviews(db, [review("1", 8)]), 0, "unchanged: nothing written");
+  await saveReviews(db, [review("1", 10)]);
+  assert.deepEqual(numbers(db), [{ title: "Dune", reviews: 3, rated: 2, stars: 15 }]);
+  await saveReviews(db, [review("1", 10, { title: "Arrival", identifiers: { tmdbId: "329865" } })]);
+  await dropReviews(db, [{ did: "did:plc:a", rkey: "2" }]);
+  assert.deepEqual(numbers(db), [{ title: "Dune", reviews: 1, rated: 0, stars: 0 }, { title: "Arrival", reviews: 1, rated: 1, stars: 10 }]);
+  assert.equal(db.all("SELECT rowid FROM titles_fts WHERE titles_fts MATCH 'arr*'").length, 1);
+});
+
+test("a post's tags follow its record, and ours stay", async () => {
+  const db = database(), tags = () => db.all("SELECT tag FROM tags WHERE by_us >= 0 ORDER BY tag").map((t) => t.tag);
+  const post = (...t) => postRow("did:plc:a", RKEY, { post: AT, tags: t });
+  await savePosts(db, [post("furry", "#Red Panda", "furry", "no!")]);
+  assert.deepEqual(tags(), ["furry", "red_panda"]);
+  await db.batch([db.prepare("INSERT INTO tags VALUES ('art', ?, 'did:plc:a', ?, 1)").bind(timeOf(RKEY), RKEY), db.prepare("UPDATE tags SET by_us = -1 WHERE tag = 'furry'").bind()]);
+  await savePosts(db, [post("furry", "fursuit")]);
+  assert.deepEqual(tags(), ["art", "fursuit"]);
+  await dropPosts(db, [{ did: "did:plc:a", rkey: RKEY }]);
+  assert.deepEqual(tags(), []);
+});
+
+test("someone else's post, or one from the future, isn't kept", () => {
+  assert.equal(postRow("did:plc:b", RKEY, { post: AT }), null);
+  assert.equal(postRow("did:plc:a", RKEY, { post: AT }, 0), null);
+});
+
+test("a deleted account leaves nothing", async () => {
+  const db = database();
+  await saveReviews(db, [review("1", 8)]);
+  await dropAccounts(db, ["did:plc:a"]);
+  assert.deepEqual(numbers(db), [{ title: "Dune", reviews: 0, rated: 0, stars: 0 }]);
+});
+
+test("tags are written one way", () => {
+  assert.equal(cleanTag(" Virtual Reality "), "virtual_reality");
+  assert.equal(cleanTag("a".repeat(65)), null);
+  assert.equal(cleanTag(3), null);
+});

@@ -1,0 +1,106 @@
+// Stellar's AppView: what the app asks for that Bluesky itself can't answer.
+//
+//   GET  /titles?q=words[&kind=movie]      titles that have reviews
+//   GET  /reviews?title=id | ?kind=&ids={} everyone's reviews of one title
+//   POST /reviews/by {"dids": […]}         the newest reviews by these people
+//   GET  /tags?q=start                     tags in use, most used first
+//   GET  /posts?tag=a[&tag=b][&cursor=]    posts with all of these tags
+//   GET  /stats
+export { Reader } from "./reader.js";
+import { cleanTag, reviewRow } from "./records.js";
+import { getState } from "./store.js";
+
+const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+const answer = (body, seconds = 60) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": `public, max-age=${seconds}` } });
+class Bad extends Error {}
+
+const TITLE = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, CASE WHEN t.rated THEN round(1.0 * t.stars / t.rated, 1) END AS rating";
+const title = (r) => ({ ...r, ids: JSON.parse(r.ids) });
+const review = ({ did, rkey, ...r }) => ({ uri: `at://${did}/social.popfeed.feed.review/${rkey}`, did, ...r, spoiler: !!r.spoiler });
+
+export default {
+  async scheduled(_, env, ctx) {
+    ctx.waitUntil(reader(env).tick());
+  },
+
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { headers: HEADERS });
+    try {
+      const route = ROUTES[`${request.method} ${url.pathname}`];
+      if (route) return await route(url.searchParams, env, request);
+      return new Response('{"error":"Not found"}', { status: 404, headers: HEADERS });
+    } catch (e) {
+      if (!(e instanceof Bad)) console.error(e);
+      return new Response(JSON.stringify({ error: e instanceof Bad ? e.message : "Something went wrong" }), { status: e instanceof Bad ? 400 : 500, headers: HEADERS });
+    }
+  },
+};
+
+const reader = (env) => env.READER.get(env.READER.idFromName("one"));
+
+const ROUTES = {
+  "GET /titles": async (q, { DB }) => {
+    // Every word, the last one as far as it's typed.
+    const words = (q.get("q") ?? "").slice(0, 100).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+    if (!words.length) return answer({ titles: [] });
+    const { results } = await DB.prepare(
+      `SELECT ${TITLE} FROM titles_fts f JOIN titles t ON t.id = f.rowid
+       WHERE titles_fts MATCH ?1 AND t.reviews > 0 AND (?2 IS NULL OR t.kind = ?2) ORDER BY t.reviews DESC, t.id LIMIT 50`,
+    ).bind(words.map((w) => `"${w}"`).join(" ") + "*", q.get("kind")).all();
+    return answer({ titles: results.map(title) }, 300);
+  },
+
+  "GET /reviews": async (q, { DB }) => {
+    let found;
+    if (q.get("title")) found = await DB.prepare(`SELECT ${TITLE} FROM titles t WHERE id = ?`).bind(Number(q.get("title")) || 0).first();
+    else {
+      // By what a review of it says it is, the same way ours are filed.
+      let identifiers;
+      try { identifiers = JSON.parse(q.get("ids") ?? "{}"); } catch { throw new Bad("ids isn't JSON"); }
+      const row = reviewRow("", "", { title: q.get("name") || "?", creativeWorkType: q.get("kind"), identifiers, releaseDate: q.get("year") ?? "" });
+      found = await DB.prepare(`SELECT ${TITLE} FROM titles t WHERE key = ?`).bind(row.key).first();
+    }
+    if (!found) return answer({ title: null, reviews: [] });
+    const { results } = await DB.prepare("SELECT did, rkey, rating, spoiler, text, at FROM reviews WHERE title = ?1 AND at < ?2 ORDER BY at DESC LIMIT 100")
+      .bind(found.id, Number(q.get("cursor")) || 1e12).all();
+    return answer({ title: title(found), reviews: results.map(review), cursor: results.length === 100 ? results.at(-1).at : undefined });
+  },
+
+  "POST /reviews/by": async (_, { DB }, request) => {
+    const { dids } = await request.json().catch(() => ({}));
+    if (!Array.isArray(dids) || dids.length > 5000 || !dids.every((d) => typeof d === "string")) throw new Bad("dids: up to 5000 of them");
+    // (Who among them has any is few: each one's own newest, then sorted.)
+    const { results } = await DB.prepare(
+      `SELECT r.did, r.rkey, r.rating, r.spoiler, r.text, r.at, t.id, t.kind, t.title, t.year, t.ids, t.reviews FROM json_each(?1) j
+       JOIN reviews r ON r.did = j.value AND r.rkey IN (SELECT rkey FROM reviews WHERE did = j.value ORDER BY rkey DESC LIMIT 5)
+       JOIN titles t ON t.id = r.title ORDER BY r.at DESC LIMIT 60`,
+    ).bind(JSON.stringify(dids)).all();
+    return answer({
+      reviews: results.map(({ did, rkey, rating, spoiler, text, at, ...of }) => ({ ...review({ did, rkey, rating, spoiler, text, at }), title: title(of) })),
+    });
+  },
+
+  "GET /tags": async (q, { DB }) => {
+    const start = cleanTag(q.get("q") ?? "") ?? "";
+    const { results } = await DB.prepare("SELECT tag, count(*) AS posts FROM tags WHERE by_us >= 0 AND tag >= ?1 AND tag < ?1 || char(1114111) GROUP BY tag ORDER BY posts DESC LIMIT 20").bind(start).all();
+    return answer({ tags: results });
+  },
+
+  "GET /posts": async (q, { DB }) => {
+    const tags = [...new Set(q.getAll("tag").map(cleanTag))];
+    if (!tags.length || tags.length > 5 || tags.includes(null)) throw new Bad("tag: one to five of them");
+    const { results } = await DB.prepare(
+      `SELECT a.did, a.rkey, a.at FROM tags a WHERE a.tag = ?1 AND a.at < ?2 AND a.by_us >= 0
+       ${tags.slice(1).map((_, i) => `AND EXISTS (SELECT 1 FROM tags WHERE tag = ?${i + 3} AND at = a.at AND did = a.did AND rkey = a.rkey AND by_us >= 0)`).join(" ")}
+       ORDER BY a.at DESC LIMIT 100`,
+    ).bind(tags[0], Number(q.get("cursor")) || 1e12, ...tags.slice(1)).all();
+    return answer({ posts: results.map((r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`), cursor: results.length === 100 ? results.at(-1).at : undefined });
+  },
+
+  "GET /stats": async (_, { DB }) => {
+    const n = await DB.prepare("SELECT (SELECT count(*) FROM titles) titles, (SELECT count(*) FROM reviews) reviews, (SELECT count(*) FROM users) users, (SELECT count(*) FROM posts) posts, (SELECT count(*) FROM todo) left_to_read").first();
+    const cursor = await getState(DB, "cursor");
+    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString() }, 30);
+  },
+};
