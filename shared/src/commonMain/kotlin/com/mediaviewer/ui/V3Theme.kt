@@ -151,6 +151,15 @@ fun Modifier.v3PostFill(tint: Color): Modifier = composed {
         }
 }
 
+/** A row of a list that's one per person (the chats, the notifications):
+ *  black, from edge to edge, outlined in their color. [strong]: there's
+ *  something new in it. */
+fun Modifier.v3ListRow(tint: Color, strong: Boolean = false): Modifier =
+    this.background(Color.Black).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
+
+/** The gap between two such rows. */
+val LIST_ROW_GAP = 1.dp
+
 /** The tint for a [LiquidGlassSurface] that is a post itself (the Timeline's
  *  cards): in v3 black, outlined in the color. */
 fun postCardTint(tint: Color): Color = if (UiToggles.v3Ui) tint.copy(alpha = 0f) else tint

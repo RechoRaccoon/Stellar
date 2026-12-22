@@ -1264,8 +1264,11 @@ class MainViewModel(
         val indexedAt: String,
         val isRead: Boolean,
         /** Likes/reposts: the post itself, drawn as a tile at the card's right. */
-        val preview: MediaItem? = null
+        val preview: MediaItem? = null,
+        /** Several in one: each on its own (empty for a single one). */
+        val parts: List<InboxPart> = emptyList()
     )
+    class InboxPart(val author: AuthorInfo, val indexedAt: String, val isRead: Boolean)
     private val _inboxOpen = MutableStateFlow(false)
     val inboxOpen: StateFlow<Boolean> = _inboxOpen
     private val _inboxItems = MutableStateFlow<List<InboxItem>>(emptyList())
@@ -1275,7 +1278,10 @@ class MainViewModel(
             when {
                 visible.isEmpty() && item.authors.isNotEmpty() -> null
                 visible.size == item.authors.size -> item
-                else -> item.copy(authors = visible)
+                else -> item.copy(
+                    authors = visible,
+                    parts = item.parts.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.author.did) }.takeIf { it.size > 1 }.orEmpty()
+                )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -1485,7 +1491,8 @@ class MainViewModel(
                 thumbUrl = thumb,
                 indexedAt = first.indexedAt,
                 isRead = g.all { it.isRead },
-                preview = if (first.reason.startsWith("like") || first.reason.startsWith("repost")) subject?.let { bskyRepo.postPreviewItem(it) } else null
+                preview = if (first.reason.startsWith("like") || first.reason.startsWith("repost")) subject?.let { bskyRepo.postPreviewItem(it) } else null,
+                parts = if (g.size > 1) g.map { InboxPart(author(it.author), it.indexedAt, it.isRead) } else emptyList()
             )
         }
     }

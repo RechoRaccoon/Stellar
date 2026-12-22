@@ -27,7 +27,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    darker or see-through version of it (but for `v3Glass`, rule 4), and no
    gradient, blur or rim.
    Buttons, bars and rows are filled with it (posts aren't, rule 5); text and icons on them
-   are white. What isn't picked or is off (a tab, a chip, a switch) is black
+   are white. A list with one row per person (the chats, the
+   notifications) isn't filled: its rows are black, from edge to edge,
+   outlined in that person's color, thicker for something new
+   (`v3ListRow`, `LIST_ROW_GAP`). What isn't picked or is off (a tab, a chip, a switch) is black
    with a 1dp outline in the color. An icon that's on (liked, saved) is in
    the color on a white cell (`v3LitCell` + `v3LitIcon`). Build from
    `LiquidGlassSurface`, `glassPanel`, `popupButtonFill` or `v3Panel`, which
@@ -64,7 +67,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    opened, and it opens at once, with no animation.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the color of the page or post that's open (`DockWears` for a page
-   inside another): Home, Create, DMs, Inbox,
+   inside another): Home, DMs, Create, Inbox,
    Profile (your own icon, moving if yours does). Icons are white; the open tab's, or one
    being pressed, is the profile color. Pages are laid out above it
    (`aboveDock`, and `navBarSpace` is 0 there), and slide behind it, never

@@ -58,8 +58,8 @@ import com.mediaviewer.ui.theme.spring
 /** The dock's buttons, left to right. */
 enum class DockTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
-    CREATE("Create", Icons.Default.Add),
     DMS("DMs", Icons.Default.Chat),
+    CREATE("Create", Icons.Default.Add),
     INBOX("Inbox", Icons.Default.Email),
     PROFILE("Profile", Icons.Default.Person)
 }

@@ -1,5 +1,9 @@
 package com.mediaviewer.ui
 
+import com.mediaviewer.ui.theme.motion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import com.mediaviewer.ui.compat.BackHandler
 import com.mediaviewer.ui.theme.AvatarShape
 import androidx.compose.foundation.background
@@ -160,16 +164,40 @@ fun InboxOverlay(
                         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                             .collect { last -> if (last >= items.size - 5) onLoadMore() }
                     }
+                    // v3: the ones holding several that are opened up.
+                    val opened = remember { mutableStateListOf<String>() }
                     // (Landscape: the cards in a column of a comfortable width.)
                     val side = rememberLandscapeSidePadding()
                     LazyColumn(
                         Modifier.fillMaxSize().pointerInput(Unit) {
                             awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); touched = true }
                         }, state = listState,
-                        contentPadding = PaddingValues(start = 12.dp + side, end = 12.dp + side, top = 12.dp, bottom = 40.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        contentPadding = if (v3) PaddingValues(horizontal = side)
+                            else PaddingValues(start = 12.dp + side, end = 12.dp + side, top = 12.dp, bottom = 40.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (v3) LIST_ROW_GAP else 8.dp)
                     ) {
-                        items(items, key = { it.key }) { item ->
+                        if (v3) items.forEach { item ->
+                            val open = item.key in opened
+                            item(key = item.key) {
+                                InboxRow(
+                                    item, profileTint, open,
+                                    onToggle = { tap(); if (open) opened.remove(item.key) else opened.add(item.key) },
+                                    onOpenPost = { uri -> tap(); onOpenPost(uri) },
+                                    onOpenProfile = { a -> tap(); onOpenProfile(a) },
+                                    modifier = Modifier.animateItem(motion(), motion(), motion())
+                                )
+                            }
+                            if (open) items(item.parts.size, key = { item.key + "#" + it }) { i ->
+                                val part = item.parts[i]
+                                InboxRow(
+                                    item.copy(authors = listOf(part.author), indexedAt = part.indexedAt, isRead = part.isRead, snippet = "", thumbUrl = null, preview = null, parts = emptyList()),
+                                    profileTint, open = false, onToggle = {},
+                                    onOpenPost = { uri -> tap(); onOpenPost(uri) },
+                                    onOpenProfile = { a -> tap(); onOpenProfile(a) },
+                                    modifier = Modifier.animateItem(motion(), motion(), motion()), inside = true
+                                )
+                            }
+                        } else items(items, key = { it.key }) { item ->
                             InboxCard(
                                 item, liquidGlass = liquidGlass, fallbackTint = profileTint, backdrop = backdrop,
                                 onOpenPost = { uri -> tap(); onOpenPost(uri) },
@@ -229,6 +257,96 @@ private fun ago(iso: String): String = runCatching {
     }
 }.getOrDefault("")
 
+/** Who and what: "Sam and 3 others liked your post". */
+private fun androidx.compose.ui.text.AnnotatedString.Builder.headline(item: MainViewModel.InboxItem) {
+    val lead = item.authors.first()
+    val others = item.authors.size - 1
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead.displayName.ifBlank { "@" + lead.handle }) }
+    if (others > 0) append(" and $others ${if (others == 1) "other" else "others"}")
+    append(" ")
+    append(reasonText(item.reason))
+}
+
+/**
+ * v3's notification: a row from edge to edge, outlined in the color of
+ * whoever it's from (thicker while it's new). Their pictures, then what
+ * happened with how long ago at its end, then the post. One that holds
+ * several has an arrow at its top right, which lists them under it
+ * ([inside]: one of those).
+ */
+@Composable
+private fun InboxRow(
+    item: MainViewModel.InboxItem, fallbackTint: Color, open: Boolean, onToggle: () -> Unit,
+    onOpenPost: (String) -> Unit, onOpenProfile: (AuthorInfo) -> Unit, modifier: Modifier = Modifier, inside: Boolean = false
+) {
+    val lead = item.authors.first()
+    val tint = if (lead.did.isNotBlank()) rememberAuthorProfileTint(lead.did, lead.avatarUrl) else fallbackTint
+    val uri = item.postUri
+    val picture = if (inside) 24 else 32
+    val step = 14
+    Box(modifier.fillMaxWidth().v3ListRow(tint, strong = !item.isRead).clickable { if (uri != null) onOpenPost(uri) else onOpenProfile(lead) }) {
+        val several = item.parts.size > 1
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (inside) 36.dp else 48.dp)
+                // (What's inside starts where the pictures above it end.)
+                .padding(start = if (inside) 32.dp else 12.dp, end = if (several) 40.dp else 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val shown = item.authors.take(3)
+            Box(Modifier.height(picture.dp).width((picture + (shown.size - 1) * step).dp)) {
+                shown.forEachIndexed { i, a ->
+                    Box(
+                        Modifier.zIndex(-i.toFloat()).offset(x = (i * step).dp).size(picture.dp).clip(AvatarShape)
+                            .background(Color.Black).border(1.5.dp, Color.Black, AvatarShape).clickable { onOpenProfile(a) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (a.avatarUrl != null) AsyncImage(
+                            model = a.avatarUrl, contentDescription = a.displayName, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().padding(1.dp).clip(AvatarShape)
+                        ) else Text(a.displayName.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    buildAnnotatedString {
+                        headline(item)
+                        withStyle(SpanStyle(color = DimGray, fontSize = 12.sp)) { append("\u00A0 " + ago(item.indexedAt)) }
+                    },
+                    color = Color.White, fontSize = 13.sp, lineHeight = 17.sp
+                )
+                if (item.preview == null && item.snippet.isNotBlank()) Text(
+                    item.snippet, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 16.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+            }
+            val preview = item.preview
+            if (preview != null && uri != null) {
+                Spacer(Modifier.width(10.dp))
+                // (No hold-to-select here: a tap on it always opens the post.)
+                androidx.compose.runtime.CompositionLocalProvider(LocalPostSelectable provides false, LocalTinyTiles provides true) {
+                    Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                        HubPostTile(preview, tint, true, height = 48.dp, onClick = { onOpenPost(uri) })
+                    }
+                }
+            } else if (item.thumbUrl != null) {
+                Spacer(Modifier.width(10.dp))
+                AsyncImage(model = item.thumbUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp))
+            }
+        }
+        if (several) {
+            val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, motion(), label = "inboxArrow")
+            Box(Modifier.align(Alignment.TopEnd).size(40.dp).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.KeyboardArrowDown, contentDescription = if (open) "Collapse" else "Expand", tint = Color.White,
+                    modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun InboxCard(
     item: MainViewModel.InboxItem,
@@ -285,14 +403,8 @@ private fun InboxCard(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            val others = item.authors.size - 1
             Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead.displayName.ifBlank { "@" + lead.handle }) }
-                    if (others > 0) append(" and $others ${if (others == 1) "other" else "others"}")
-                    append(" ")
-                    append(reasonText(item.reason))
-                },
+                buildAnnotatedString { headline(item) },
                 color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (item.preview == null && (item.snippet.isNotBlank() || item.thumbUrl != null)) {

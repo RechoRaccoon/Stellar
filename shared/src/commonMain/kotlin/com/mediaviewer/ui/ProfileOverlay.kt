@@ -3715,10 +3715,10 @@ private fun ThumbBox(item: MediaItem, tint: Color, shape: RoundedCornerShape, mo
         if (previewing && previewUrl != null) VideoTilePreview(previewUrl, Modifier.matchParentSize())
         if (!blurNsfw) {
             if (item.isVideo) {
-                VideoCoverBadge(iconSize = (playIconSize - 4.dp).coerceAtLeast(12.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                VideoCoverBadge(iconSize = (playIconSize - 4.dp).coerceAtLeast(12.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(if (LocalTinyTiles.current) 0.dp else 6.dp))
             }
             if (item.mediaGroup.size > 1) {
-                MultiImageCountBadge(count = item.mediaGroup.size, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
+                MultiImageCountBadge(count = item.mediaGroup.size, modifier = Modifier.align(Alignment.BottomEnd).padding(if (LocalTinyTiles.current) 0.dp else 6.dp))
             }
         }
         // Feature request #8: rendered last so it sits on top of everything
@@ -4389,12 +4389,24 @@ private fun LazyListScope.postsVerticalVideoGridRows(
     }
 }
 
+/** Tiles hardly bigger than their label (a notification's post): the label is
+ *  smaller, and right in the tile's corner instead of over its picture. */
+internal val LocalTinyTiles = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+@Composable
+private fun TinyTileLabel(text: String, modifier: Modifier) {
+    Box(modifier.background(Color.Black).padding(start = 3.dp, end = 2.dp, top = 1.dp, bottom = 1.dp)) {
+        Text(text, color = Color.White, fontSize = 7.sp, lineHeight = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
 // ─── Shared: multi-image post cover badge ───────────────────────────────────
 // Per feature request: grids across the app show only a multi-image post's
 // first image, with this small pill marking how many more there are, rather
 // than laying out every image in the post as its own separate tile.
 @Composable
 private fun MultiImageCountBadge(count: Int, currentPage: Int = 0, modifier: Modifier = Modifier) {
+    if (LocalTinyTiles.current) { TinyTileLabel("${currentPage + 1}/$count", modifier); return }
     Box(
         modifier
             .clip(RoundedCornerShape(6.dp))
@@ -4421,7 +4433,7 @@ fun HubPostTile(item: MediaItem, tint: Color, liquidGlass: Boolean, height: Dp, 
     } else {
         ThumbBox(
             item, tint, shape,
-            Modifier.width(hubPostTileWidth(item, height)).height(height),
+            Modifier.width(if (LocalTinyTiles.current) height else hubPostTileWidth(item, height)).height(height),
             liquidGlass, playIconSize = 16.dp, onClick = onClick
         )
     }
@@ -4508,6 +4520,7 @@ fun hubPostTileWidth(item: MediaItem, height: Dp): Dp = height * item.tileAspect
  *  exactly the same backing (and text size) as [MultiImageCountBadge]. */
 @Composable
 private fun VideoCoverBadge(modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") iconSize: Dp = 14.dp) {
+    if (LocalTinyTiles.current) { TinyTileLabel("Video", modifier); return }
     Box(
         modifier
             .clip(RoundedCornerShape(6.dp))

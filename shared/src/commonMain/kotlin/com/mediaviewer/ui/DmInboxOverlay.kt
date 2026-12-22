@@ -457,7 +457,11 @@ private fun DmConversationPicker(
                     if (!showPins) emptyList() else withHistory.filter { it.convoId in pins }.sortedByDescending { it.lastActivityAt }
                 }
                 val unpinned = remember(withHistory, pinned) { if (pinned.isEmpty()) withHistory else withHistory - pinned.toSet() }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
+                LazyColumn(
+                    Modifier.fillMaxSize(), contentPadding = PaddingValues(if (v3) 0.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (v3) LIST_ROW_GAP else 8.dp)
+                ) {
                     if (pinned.isNotEmpty()) {
                         item(key = "pinned_header") { DmSectionTitle("Pinned") }
                         items(pinned, key = { it.convoId }) { convo ->
@@ -492,8 +496,14 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
         else rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl)
     val unread = convo.unreadCount
     val shape = RoundedCornerShape(16.dp)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
     Row(
-        Modifier.fillMaxWidth()
+        if (v3) Modifier.fillMaxWidth().v3ListRow(rowTint, strong = unread > 0)
+            // (The chat open beside the list.)
+            .then(if (selected) Modifier.background(v3Fill(rowTint)) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+        else Modifier.fillMaxWidth()
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, shape = shape, tint = rowTint)
                 else Modifier.clip(shape).background(androidx.compose.ui.graphics.lerp(Color(0xFF16161B), rowTint, 0.18f))
@@ -506,7 +516,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        DmConvoAvatar(convo, 44.dp)
+        DmConvoAvatar(convo, if (v3) 36.dp else 44.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -526,7 +536,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                 // The streak, at the top right of the chat (1:1 chats).
                 if (!convo.isGroup) DmStreakBadge(convo.convoId, fontSize = 12)
             }
-            Spacer(Modifier.height(2.dp))
+            if (!v3) Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val preview = (sharedFeedLink(convo.lastMessageText)?.let { it.rest.ifBlank { if (it.kind == "lists") "Shared a list" else "Shared a feed" } }
                     ?: sharedProfileActor(convo.lastMessageText)?.let { (_, rest) -> rest.ifBlank { "Shared a profile" } } ?: convo.lastMessageText).ifBlank {
@@ -539,7 +549,11 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                 )
                 if (unread > 0) {
                     Spacer(Modifier.width(8.dp))
-                    Text(
+                    if (v3) Text(
+                        if (unread > 99) "99+" else unread.toString(),
+                        color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(v3Fill(rowTint)).padding(horizontal = 6.dp)
+                    ) else Text(
                         "(${if (unread > 99) "99+" else unread}) unread",
                         color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         modifier = Modifier.clip(RoundedCornerShape(9.dp))
@@ -1937,7 +1951,9 @@ private fun SharedProfileCard(actor: String, onLongPress: () -> Unit = {}) {
 private fun DmSectionTitle(text: String) {
     Text(
         text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp)
+        modifier = Modifier.fillMaxWidth().then(
+            if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.padding(horizontal = 12.dp, vertical = 6.dp) else Modifier.padding(start = 6.dp, top = 2.dp)
+        )
     )
 }
 
