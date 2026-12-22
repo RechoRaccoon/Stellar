@@ -828,6 +828,15 @@ class MainViewModel(
             val error = result.exceptionOrNull()?.message
             if (error == null && newHandle != null) bskyHandle = newHandle
             withContext(Dispatchers.Main) {
+                if (error == null) {
+                    // On the page at once, not only when it's read again.
+                    fun changed(a: AuthorInfo) = a.copy(displayName = displayName, handle = newHandle ?: a.handle)
+                    fun changed(p: ProfileData) = p.copy(author = changed(p.author), description = description)
+                    _selfProfile.value = _selfProfile.value?.let(::changed)
+                    _profileOverlay.value?.takeIf { it.author.did == _bskyDid.value }?.let { o ->
+                        _profileOverlay.value = o.copy(author = changed(o.author), profile = o.profile?.let(::changed))
+                    }
+                }
                 onDone(error)
                 if (error == null) {
                     // TEMPORARY diagnostic — remove once the icon-fetch

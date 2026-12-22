@@ -45,6 +45,10 @@ object Motion {
      *  the end and a soft landing. Any looser and it wobbles. */
     fun <T> bounce(): SpringSpec<T> = coreSpring(dampingRatio = 0.48f, stiffness = 340f)
 
+    /** [ms] exactly as given, in v3 too: for sliding from post to post, which
+     *  has its own time (the owner's rule: any faster feels rushed). */
+    fun <T> asGiven(ms: Int, easing: Easing = FastOutSlowInEasing): TweenSpec<T> = coreTween(ms, easing = easing)
+
     /** Longer than this isn't the UI moving but something playing (a loop, a
      *  loading shimmer): it keeps its own time. */
     private const val PLAYING = 600

@@ -14,6 +14,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import com.mediaviewer.ui.theme.spring
 import com.mediaviewer.ui.theme.tween
+import com.mediaviewer.ui.theme.Motion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,7 +106,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.*
 import androidx.compose.foundation.combinedClickable
 
-private val SWIPE_ANIM get() = tween<IntOffset>(200, easing = FastOutSlowInEasing)
+// From one post (or picture) to the next. Not one of v3's times: it stays as
+// it has always been.
+private val SWIPE_ANIM = Motion.asGiven<IntOffset>(200)
+private val SWIPE_FADE = Motion.asGiven<Float>(150)
 
 // Item 11 follow-up: threshold used to decide whether the video transport
 // controls (bar + buttons) should be visible/interactive at all, and
@@ -129,7 +133,7 @@ private val FADE_ANIM get() = tween<Float>(150)
 @Composable
 private fun androidx.compose.animation.AnimatedVisibilityScope.swipeFade(enabled: Boolean): Modifier {
     if (!enabled) return Modifier
-    val alpha by transition.animateFloat(transitionSpec = { FADE_ANIM }, label = "swipeFade") {
+    val alpha by transition.animateFloat(transitionSpec = { SWIPE_FADE }, label = "swipeFade") {
         if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f
     }
     return Modifier.graphicsLayer {

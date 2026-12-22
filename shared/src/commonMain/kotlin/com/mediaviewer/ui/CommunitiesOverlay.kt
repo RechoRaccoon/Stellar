@@ -847,7 +847,7 @@ private fun MessageRow(
                     style?.iconVideo?.cid?.let { cid ->
                         ProfileBannerVideo(
                             m.author.did, cid, Modifier.fillMaxSize().clip(shape),
-                            cornerPercent = if (shape == AvatarShape) 50 else if (com.mediaviewer.util.UiToggles.squareCorners) 0 else 24
+                            cornerPercent = cornerPercentOf(shape, 38.dp)
                         )
                     }
                 }

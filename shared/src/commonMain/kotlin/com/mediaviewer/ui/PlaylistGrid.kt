@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,10 +138,13 @@ private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
     stack.load()
     val tap = rememberHapticTap()
     val empty = stack.cards.isEmpty()
+    // (Your profile being edited: they aren't part of that.)
+    val off = LocalPageEdited.current
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (off) 0.3f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
     fun open() = StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen)
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.clickable(interactionSource = null, indication = null, enabled = !stack.loading && (!empty || stack.failed)) { tap(); if (empty) stack.onRetry() else open() }
+        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && !stack.loading && (!empty || stack.failed)) { tap(); if (empty) stack.onRetry() else open() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
@@ -155,7 +159,7 @@ private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
                 else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack, depth, tint, front)
             }
             // (Over the cards: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty) { tap(); open() })
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tap(); open() })
         }
         Text(
             stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,

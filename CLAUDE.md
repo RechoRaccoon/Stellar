@@ -40,7 +40,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 3. **One corner.** Everything rounded has the Launchpad buttons' corner:
    12dp, a third of the height on anything smaller. `RoundedCornerShape`
    and `CircleShape` from `ui.theme` give it whatever size they're asked
-   for. Only profile pictures (`AvatarShape`) are round. The other choice is
+   for. Only profile pictures (`AvatarShape`) are round, and a profile that
+   picked a square one has this corner too (`profileIconShape`; inside a
+   frame `insideFrame`, for a video `cornerPercentOf`). The other choice is
    fully square, for anything that touches the screen's edges.
 4. **Compact, edge to edge.** Bars fill the width and touch the edge or the
    bar next to them, with square corners. They don't float with a gap
@@ -95,6 +97,12 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    closes them.
    Every page opened from one comes in from the right over it and leaves to
    the right, back to where the menu was (`PageSlide.go`).
+   **Editing happens where the thing is**, not in a popup: your profile's
+   Edit (`ProfileEditMode.kt`) turns the page itself into fields. What can
+   be tapped to change a picture has `UploadTint` over it, what can be typed
+   in shows a typing mark, everything else dims (`LocalPageEdited`), and the
+   dock swaps to that mode's own buttons. The Edit button becomes a
+   checkmark that saves; Back asks before losing changes.
 10. **One way of moving** (`ui/theme/Motion.kt`): fast, and easing into
     place. Import `tween` and `spring` from `ui.theme`, never Compose's own,
     and pass `motion()` where Compose has a default (`fadeIn(motion())`).
@@ -105,6 +113,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
     - `Motion.LARGE` (220ms): something the size of the screen.
     - `Motion.FLIGHT` (280ms, on `Motion.GLIDE`): only a stack's cards on
       their way to a page, which are meant to be seen going.
+    - Sliding from post to post (and between a post's pictures) keeps the
+      time it always had (`Motion.asGiven`), never one of the above.
     - One curve, `Motion.EASE`: at full speed from the first frame, then
       easing into place. Never one that starts slowly, it feels heavy.
       What's about to move is composed before it's asked for.

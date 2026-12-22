@@ -78,6 +78,8 @@ fun VideoCropDialog(
     maxHeight: Int,
     tint: Color,
     liquidGlass: Boolean,
+    /** [round], but the icon is a square one: no circle in the frame. */
+    square: Boolean = false,
     onCropped: (PlatformUri) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -116,7 +118,10 @@ fun VideoCropDialog(
     ) {
         Column(
             Modifier.padding(16.dp).widthIn(max = 560.dp).fillMaxWidth()
-                .clip(panelShape).background(lerp(Color(0xFF111114), tint, 0.22f))
+                .then(
+                    if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.popupPanel(tint, panelShape)
+                    else Modifier.clip(panelShape).background(lerp(Color(0xFF111114), tint, 0.22f))
+                )
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -163,7 +168,7 @@ fun VideoCropDialog(
                         drawRect(dim, Offset(0f, t), Size(l, h))
                         drawRect(dim, Offset(l + w, t), Size(size.width - l - w, h))
                         drawRect(Color.White, Offset(l, t), Size(w, h), style = Stroke(2.dp.toPx()))
-                        if (round) drawCircle(Color.White.copy(alpha = 0.7f), radius = w / 2f, center = Offset(l + w / 2f, t + h / 2f), style = Stroke(1.dp.toPx()))
+                        if (round && !square) drawCircle(Color.White.copy(alpha = 0.7f), radius = w / 2f, center = Offset(l + w / 2f, t + h / 2f), style = Stroke(1.dp.toPx()))
                     }
                     // The corner handle: drag it to size the frame (mouse too).
                     val handle = 22.dp

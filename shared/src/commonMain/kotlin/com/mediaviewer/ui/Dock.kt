@@ -1,9 +1,11 @@
 package com.mediaviewer.ui
 
 import com.mediaviewer.ui.theme.tween
+import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.ui.theme.Motion
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -84,6 +86,10 @@ object Dock {
      *  the profile, the way it came. */
     internal var menuPage by mutableStateOf<ProfileMenuItem?>(null)
 
+    /** Your profile while it's being edited: its two buttons take the
+     *  dock's place. */
+    internal var editing by mutableStateOf<ProfileEdit?>(null)
+
     /** The colors of the pages open inside others (a blog, a review), the
      *  one on top last. See [DockWears]. */
     internal val pageTints = mutableStateListOf<Pair<Any, Color>>()
@@ -160,10 +166,13 @@ fun BottomDock(
     // (Follows the page or post that's open, which may be swiped through fast.)
     val accent by animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
     Box(modifier.fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.platformNavBarSpace)) {
-        Row(
-            Modifier.fillMaxWidth().height(Dock.HEIGHT)
-                .drawBehind { drawRect(accent, size = Size(size.width, 1.dp.toPx())) }
-        ) {
+        Crossfade(
+            Dock.editing, Modifier.fillMaxWidth().height(Dock.HEIGHT)
+                .drawBehind { drawRect(accent, size = Size(size.width, 1.dp.toPx())) },
+            animationSpec = motion(), label = "dockEdit"
+        ) { edit ->
+        if (edit != null) ProfileEditDock(edit, accent)
+        else Row(Modifier.fillMaxSize()) {
             DockTab.entries.forEach { tab ->
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
@@ -189,6 +198,7 @@ fun BottomDock(
                 }
             }
         }
+        }
     }
 }
 
@@ -205,6 +215,6 @@ private fun DockProfileIcon(did: String, avatarUrl: String?, ring: Color?) {
     }
     // (The picture stays the same size whether or not it's outlined.)
     Box(base.then(if (ring != null) Modifier.border(2.dp, ring, shape) else Modifier).padding(3.dp)) {
-        ProfileIconImage(did, avatarUrl, shape, Modifier.fillMaxSize())
+        ProfileIconImage(did, avatarUrl, shape, 22.dp, Modifier.fillMaxSize())
     }
 }

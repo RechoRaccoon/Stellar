@@ -1,6 +1,9 @@
 package com.mediaviewer.util
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.mediaviewer.platform.ioDispatcher
 import com.mediaviewer.json.StellarJson
 import com.mediaviewer.platform.PlatformContext
@@ -127,6 +130,10 @@ object ProfileStyles {
         FeatureFlags.ALL_FEATURES_FREE || StellarSupporters.isSupporter(did)
 
     private val styles = mutableStateMapOf<String, ProfileStyle>()
+    /** Your own, as it's being edited (v3's edit mode): shown in place of
+     *  the saved one, everywhere, until it's saved or left. Never stored. */
+    var preview by mutableStateOf<Pair<String, ProfileStyle>?>(null)
+    private fun shown(did: String): ProfileStyle? = preview?.takeIf { it.first == did }?.second ?: styles[did]
     /** When each account was last looked up (whatever the answer was). */
     private val asked = HashMap<String, Long>()
     /** A record is read again after this long, so a status someone just
@@ -162,7 +169,7 @@ object ProfileStyles {
 
     /** What's known right now, without asking (safe from any thread). */
     fun peek(did: String?): ProfileStyle? =
-        if (did.isNullOrBlank() || !lookupAllowed(did)) null else styles[did]
+        if (did.isNullOrBlank() || !lookupAllowed(did)) null else shown(did)
 
     /**
      * [did]'s style, for drawing — only what's already known (Compose state,
@@ -173,7 +180,7 @@ object ProfileStyles {
      */
     fun of(did: String?): ProfileStyle? {
         if (did.isNullOrBlank() || !lookupAllowed(did)) return null
-        return styles[did]
+        return shown(did)
     }
 
     /**

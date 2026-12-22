@@ -456,6 +456,22 @@ fun styledProfileColors(did: String?): ProfileColors? {
 fun profileIconShape(did: String?): Shape =
     if (com.mediaviewer.util.ProfileStyles.of(did)?.squareIcon == true) com.mediaviewer.ui.theme.SquareIconShape else com.mediaviewer.ui.theme.AvatarShape
 
+/** [shape]'s corner on something [side] wide, as a part of its size: videos
+ *  are rounded by the phone's own player and only take that. */
+@Composable
+fun cornerPercentOf(shape: Shape, side: Dp): Int = with(androidx.compose.ui.platform.LocalDensity.current) {
+    val px = side.toPx()
+    val corner = (shape as? androidx.compose.foundation.shape.CornerBasedShape)?.topStart ?: return 0
+    kotlin.math.round(corner.toPx(androidx.compose.ui.geometry.Size(px, px), this) / px * 100f).toInt()
+}
+
+/** What's inside a frame [edge] thick of this [shape], so the frame is as
+ *  thick at the corners as along the sides. (v3 only; round stays round.) */
+fun insideFrame(shape: Shape, edge: Dp): Shape =
+    if (com.mediaviewer.util.UiToggles.v3Ui && !com.mediaviewer.util.UiToggles.squareCorners && shape != com.mediaviewer.ui.theme.AvatarShape)
+        androidx.compose.foundation.shape.RoundedCornerShape((12.dp - edge).coerceAtLeast(0.dp))
+    else shape
+
 /** A profile's UI color — identical to ProfileOverlay's own: its one color
  *  from the picture and banner together (see [profileColorOf]). Prefer
  *  [rememberProfileColors] when the DID is known. */

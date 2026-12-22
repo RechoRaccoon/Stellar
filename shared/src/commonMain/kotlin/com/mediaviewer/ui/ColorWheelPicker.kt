@@ -71,7 +71,9 @@ fun ColorWheelDialog(
     initial: Color,
     title: String,
     onDismiss: () -> Unit,
-    onPick: (Color) -> Unit
+    onPick: (Color) -> Unit,
+    /** Non-null: a Reset button, back to the color that was there before any was picked. */
+    onReset: (() -> Unit)? = null
 ) {
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
@@ -84,14 +86,18 @@ fun ColorWheelDialog(
     var hex by remember { mutableStateOf(hexOf(initial)) }
     var hexError by remember { mutableStateOf(false) }
     val picked = current()
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val shape = RoundedCornerShape(24.dp)
         Column(
             Modifier.padding(horizontal = 24.dp).widthIn(max = 380.dp).fillMaxWidth()
-                .clip(shape)
-                .background(androidx.compose.ui.graphics.lerp(Color(0xFF111115), picked, 0.18f))
-                .border(1.5.dp, Brush.linearGradient(listOf(picked, Color.White.copy(0.5f), picked)), shape)
+                .then(
+                    if (v3) Modifier.popupPanel(picked, shape)
+                    else Modifier.clip(shape)
+                        .background(androidx.compose.ui.graphics.lerp(Color(0xFF111115), picked, 0.18f))
+                        .border(1.5.dp, Brush.linearGradient(listOf(picked, Color.White.copy(0.5f), picked)), shape)
+                )
                 .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -224,14 +230,24 @@ fun ColorWheelDialog(
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val pill = RoundedCornerShape(19.dp)
+                (if (onReset != null) listOf("Cancel" to onDismiss, "Reset" to onReset) else listOf("Cancel" to onDismiss)).forEach { (label, act) ->
+                    Box(
+                        Modifier.weight(1f).height(40.dp)
+                            .then(
+                                if (v3) Modifier.v3Panel(picked.copy(alpha = 0f), pill)
+                                else Modifier.clip(pill).background(Color.White.copy(0.1f)).border(1.dp, Color.White.copy(0.2f), pill)
+                            )
+                            .clickable { tap(); act() },
+                        contentAlignment = Alignment.Center
+                    ) { Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                }
                 Box(
-                    Modifier.weight(1f).height(40.dp).clip(pill).background(Color.White.copy(0.1f))
-                        .border(1.dp, Color.White.copy(0.2f), pill).clickable { tap(); onDismiss() },
-                    contentAlignment = Alignment.Center
-                ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                Box(
-                    Modifier.weight(1f).height(40.dp).clip(pill).background(picked.copy(alpha = 0.55f))
-                        .border(1.dp, androidx.compose.ui.graphics.lerp(picked, Color.White, 0.4f), pill)
+                    Modifier.weight(1f).height(40.dp)
+                        .then(
+                            if (v3) Modifier.v3Panel(picked, pill)
+                            else Modifier.clip(pill).background(picked.copy(alpha = 0.55f))
+                                .border(1.dp, androidx.compose.ui.graphics.lerp(picked, Color.White, 0.4f), pill)
+                        )
                         .clickable {
                             view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CONFIRM)
                             onPick(picked)

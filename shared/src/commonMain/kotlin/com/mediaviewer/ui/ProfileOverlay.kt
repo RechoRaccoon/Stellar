@@ -34,6 +34,7 @@ import com.mediaviewer.ui.compat.jformat
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloat
 import com.mediaviewer.ui.theme.tween
+import com.mediaviewer.ui.theme.motion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -787,6 +788,13 @@ fun ProfileOverlay(
 
     var editingProfile by remember { mutableStateOf(false) }
     LaunchedEffect(Dock.taps) { editingProfile = false }
+    // v3's Edit Profile: the page itself (see ProfileEditMode).
+    var edit by remember(author.did) { mutableStateOf<ProfileEdit?>(null) }
+    var justSaved by remember(author.did) { mutableStateOf<SavedPictures?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun leaveEdit() { focus.clearFocus(); edit = null; Dock.editing = null; com.mediaviewer.util.ProfileStyles.preview = null }
+    LaunchedEffect(state.hidden, stackOpen) { if (state.hidden || stackOpen) leaveEdit() }
+    DisposableEffect(author.did) { onDispose { if (edit != null) leaveEdit() } }
     /** A profile link's preview popup (long-press), or null when closed. */
     var linkPreview by remember { mutableStateOf<com.mediaviewer.model.BskyProfileLinkView?>(null) }
     // The profile picture opened full screen (tapped in the header).
@@ -821,10 +829,10 @@ fun ProfileOverlay(
     }
     val isSupporter = com.mediaviewer.util.StellarSupporters.isSupporter(author.did)
     // (A profile's posts can be picked — see PostSelection.)
-    CompositionLocalProvider(LocalHateFunBlurNsfw provides hateFunBlurNsfw, LocalPostSelectable provides true) {
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalHateFunBlurNsfw provides hateFunBlurNsfw, LocalPostSelectable provides true, LocalPageEdited provides (edit != null)) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned { edit?.linkDrag?.rootOrigin = it.positionInRoot() }) {
     // Item 19: the whole page blurs behind the edit popup.
-    Box(Modifier.fillMaxSize().pageBlur(if (editingProfile) 18.dp else if (viewingAvatar || viewingBanner) 26.dp else 0.dp)) {
+    Box(Modifier.fillMaxSize().pageBlur(if (editingProfile || edit?.popupOpen == true) 18.dp else if (viewingAvatar || viewingBanner) 26.dp else 0.dp)) {
         // Bug fix: this recording box must wrap *only* the scrollable
         // content (the LazyColumn) — not the interaction bar or anything
         // else on this page that itself reads [backdrop] to render. The
@@ -1097,7 +1105,8 @@ fun ProfileOverlay(
                 top = if (com.mediaviewer.util.UiToggles.profileLayout == 1 || (v3 && !stacks)) rememberTopCutoutClearance() else 0.dp,
                 bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
             ),
-            modifier = Modifier.weight(1f).fillMaxHeight()
+            // (Edited: what's being typed stays above the keyboard.)
+            modifier = Modifier.weight(1f).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier)
         ) {
             if (v3 && !stacks) item(key = "profile_header") {
                 // (Level with the fixed Back button.)
@@ -1131,7 +1140,9 @@ fun ProfileOverlay(
                         if (profile?.bannerUrl != null || com.mediaviewer.util.ProfileStyles.of(author.did)?.bannerVideo != null) viewingBanner = true
                     },
                     onShowLinkPreview = { linkPreview = it },
-                    layout = com.mediaviewer.util.UiToggles.profileLayout
+                    // (Edited, it's always the one that has everything to edit.)
+                    layout = if (edit != null) 4 else com.mediaviewer.util.UiToggles.profileLayout,
+                    edit = edit, justSaved = justSaved
                 )
             }
 
@@ -1149,12 +1160,6 @@ fun ProfileOverlay(
                     rowScaled = sideways,
                     kinds = profileKindStacks(state, liquidGlass, blended, { it.label() }, { onOpenStack(it) })
                 )
-                if (isOwn) item(key = "stacks_customize") {
-                    val customizing = ProfileHomeTab.customizing[author.did] == true
-                    Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
-                        LayoutPillButton(if (customizing) "Done" else "Customize", liquidGlass, blended, null, { ProfileHomeTab.customizing[author.did] = !customizing })
-                    }
-                }
                 return@LazyColumn
             }
 
@@ -1489,16 +1494,32 @@ fun ProfileOverlay(
                 // (Landscape: Back is the side list's first row.)
                 // (v3, your own profile: Edit and the menu instead. The dock
                 // is how you leave it, or the phone's own Back.)
-                else if (ownV3) ProfileBackBubble(
-                    liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Edit, label = "Edit"
-                ) { editingProfile = true }
+                else if (ownV3) EditProfileBubble(
+                    edit, liquidGlass, blended, backdrop,
+                    // (Not before the profile is in: there'd be nothing to edit yet.)
+                    onEdit = {
+                        if (profile != null) {
+                            edit = ProfileEdit(author, profile, com.mediaviewer.util.ProfileStyles.peek(author.did) ?: com.mediaviewer.util.ProfileStyle())
+                                .also { Dock.editing = it }
+                            coroutineScope.launch { stacksState.animateScrollToItem(0) }
+                        }
+                    },
+                    onSave = {
+                        focus.clearFocus()
+                        edit?.let { e -> e.save(onSaveOwnProfile) { if (e.changed) justSaved = SavedPictures(e, author, profile); leaveEdit() } }
+                    }
+                )
                 else if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, onClick = onClose)
                 Spacer(Modifier.weight(1f))
                 if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
                 else if (stackOpen) Unit
-                else if (ownV3) ProfileBackBubble(
-                    liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
-                ) { LocalOverlays.profileMenuOpen = true }
+                else if (ownV3) androidx.compose.animation.AnimatedVisibility(
+                    edit == null, enter = androidx.compose.animation.fadeIn(motion()), exit = androidx.compose.animation.fadeOut(motion())
+                ) {
+                    ProfileBackBubble(
+                        liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
+                    ) { LocalOverlays.profileMenuOpen = true }
+                }
                 else if (layout != 1) {
                     val own = selfDid.isNotBlank() && author.did == selfDid
                     if (own) {
@@ -1637,6 +1658,7 @@ fun ProfileOverlay(
                 onClose = { viewingBanner = false }
             )
         }
+        edit?.let { ProfileEditPopups(it, author, profile, liquidGlass, blended, backdrop, onLeave = ::leaveEdit) }
         if (editingProfile) {
             EditProfileDialog(
                 author = author, profile = profile, tint = blended, liquidGlass = liquidGlass,
@@ -2027,8 +2049,12 @@ private fun ProfileHeaderSection(
     /** A profile link was long-pressed: show its preview popup. */
     onShowLinkPreview: (com.mediaviewer.model.BskyProfileLinkView) -> Unit = {},
     /** Settings → Dev Tools → Profile Layout (1 in landscape). */
-    layout: Int = 1
+    layout: Int = 1,
+    /** v3's edit mode (your own profile), and what it last saved. */
+    edit: ProfileEdit? = null,
+    justSaved: SavedPictures? = null
 ) {
+    val pick = edit?.let { rememberProfilePicturePicker(it) }
     Column(Modifier.fillMaxWidth()) {
         // ── Banner ──
         // Big Update #4 (extended to profiles): a shared layer re-recorded
@@ -2069,14 +2095,17 @@ private fun ProfileHeaderSection(
                         if (liquidGlass) Modifier.recordBackdrop(backdropLayer) else Modifier
                     )
                     // A tap on the banner itself (not a button over it) shows it full screen.
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onOpenBanner() }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (pick != null) pick(false) else onOpenBanner() }
             ) {
                 val bannerVideo = com.mediaviewer.util.ProfileStyles.of(author.did)?.bannerVideo
-                if (profile?.bannerUrl != null) {
+                val bannerFile = edit?.bannerVideo ?: justSaved?.bannerVideo(bannerVideo?.cid)
+                val banner: Any? = edit?.banner ?: justSaved?.banner(profile?.bannerUrl) ?: profile?.bannerUrl
+                if (bannerFile != null) LoopingVideoPreview(bannerFile, Modifier.matchParentSize(), fill = true)
+                else if (banner != null) {
                     // (With a video banner the picture isn't shown at all —
                     // switching between the two flickered.)
                     if (bannerVideo == null) AsyncImage(
-                        model = profile.bannerUrl, contentDescription = null,
+                        model = banner, contentDescription = null,
                         contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()
                     )
                 } else if (bannerVideo == null) {
@@ -2084,11 +2113,12 @@ private fun ProfileHeaderSection(
                 }
                 // A video banner (muted, looping), when they have one: the
                 // same 3:1, filled like the picture.
-                bannerVideo?.let { video -> ProfileBannerVideo(author.did, video.cid, Modifier.matchParentSize(), fill = true) }
+                if (bannerFile == null) bannerVideo?.let { video -> ProfileBannerVideo(author.did, video.cid, Modifier.matchParentSize(), fill = true) }
                 // (No dark wash over it any more: that's what made banners look
                 // dimmer here than elsewhere. Just a faint shade along the
                 // bottom, under the name pills.)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(0.18f))))
+                UploadTint(edit, icon = false, tint = linkColor)
             }
 
             // Everything below is positioned by a single custom layout so the
@@ -2157,7 +2187,8 @@ private fun ProfileHeaderSection(
                 liquidGlass = liquidGlass, avatarColor = avatarColor, linkColor = linkColor, isOwnProfile = isOwnProfile,
                 isSupporter = isSupporter, onOpenSupportPage = onOpenSupportPage,
                 onOpenMention = onOpenMention, onResolveActor = onResolveActor,
-                onOpenStatus = onOpenStatus, onOpenAvatar = onOpenAvatar
+                onOpenStatus = onOpenStatus, onOpenAvatar = { if (pick != null) pick(true) else onOpenAvatar() },
+                edit = edit, justSaved = justSaved
             )
         }
 
@@ -2231,14 +2262,16 @@ private fun ProfileHeaderSection(
         // (Under the "Listening to" line. Layout 4: as far below the
         // picture's row as that row is below the banner.)
         val bio = profile?.description.orEmpty()
-        if (bio.isNotBlank()) {
+        val bioPlace = Modifier.fillMaxWidth().then(
+            // (Straight under a "Listening to" line there's no gap at all.)
+            if (layout == 4) Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (nowPlaying != null) 0.dp else 10.dp, bottom = 4.dp)
+            else Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (nowPlaying != null) 0.dp else 12.dp, bottom = 12.dp)
+        )
+        if (edit != null) BioField(edit, BIO_STYLE, bioPlace)
+        else if (bio.isNotBlank()) {
             LinkableBioText(
                 text = bio, linkColor = linkColor, onOpenMention = onOpenMention, onResolveActor = onResolveActor,
-                modifier = Modifier.fillMaxWidth().then(
-                    // (Straight under a "Listening to" line there's no gap at all.)
-                    if (layout == 4) Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (nowPlaying != null) 0.dp else 10.dp, bottom = 4.dp)
-                    else Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (nowPlaying != null) 0.dp else 12.dp, bottom = 12.dp)
-                )
+                modifier = bioPlace
             )
         } else if (loadingProfile) {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
@@ -2254,7 +2287,13 @@ private fun ProfileHeaderSection(
         // horizontally when there are too many to fit. A tap opens the
         // link; a long press shows the preview popup.
         val profileLinks = profile?.links.orEmpty()
-        if (profileLinks.isNotEmpty()) {
+        if (edit != null) LinksEditorRow(
+            links = edit.links, tint = linkColor, liquidGlass = liquidGlass, enabled = !edit.saving,
+            onChange = { edit.links = it }, onEdit = { edit.linkForm = it ?: -1 },
+            modifier = Modifier.fillMaxWidth().padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = 4.dp, bottom = 4.dp),
+            drag = edit.linkDrag
+        )
+        else if (profileLinks.isNotEmpty()) {
             val uriHandler = LocalUriHandler.current
             ProfileLinksRow(
                 links = profileLinks, tint = linkColor,
@@ -2287,6 +2326,9 @@ private fun ProfileHeaderSection(
         }
     }
 }
+
+/** The bio's words, read or being typed. */
+private val BIO_STYLE = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp)
 
 /** Renders a bio with any http(s)/www links styled in [linkColor] and made
  *  tappable — opened via the system's normal URL handler (whatever browser
@@ -2383,7 +2425,7 @@ private fun LinkableBioText(
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = annotated,
-        color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 18.sp,
+        style = androidx.compose.material3.LocalTextStyle.current.merge(BIO_STYLE),
         onTextLayout = { layoutResult = it },
         modifier = modifier.pointerInput(annotated) {
             detectTapGestures { tapPos ->
@@ -2669,7 +2711,8 @@ private fun ProfileCompactIdentity(
     liquidGlass: Boolean, avatarColor: Color, linkColor: Color, isOwnProfile: Boolean,
     isSupporter: Boolean, onOpenSupportPage: () -> Unit,
     onOpenMention: (String) -> Unit, onResolveActor: suspend (String) -> String?,
-    onOpenStatus: () -> Unit, onOpenAvatar: () -> Unit
+    onOpenStatus: () -> Unit, onOpenAvatar: () -> Unit,
+    edit: ProfileEdit? = null, justSaved: SavedPictures? = null
 ) {
     val avatarSize = 88.dp
     val liveUrl = profile?.liveUrl
@@ -2681,18 +2724,33 @@ private fun ProfileCompactIdentity(
         val w = constraints.maxWidth
         val gap = 12.dp.roundToPx()
         val avatar = subcompose("avatar") {
+            val videoCid = com.mediaviewer.util.ProfileStyles.of(author.did)?.iconVideo?.cid
             ProfileAvatarGlass(
-                url = author.avatarUrl, size = avatarSize, liquidGlass = liquidGlass, tint = avatarColor, backdrop = null,
+                url = edit?.avatar ?: justSaved?.avatar(author.avatarUrl) ?: author.avatarUrl,
+                size = avatarSize, liquidGlass = liquidGlass, tint = avatarColor, backdrop = null,
                 shape = profileIconShape(author.did),
-                videoDid = author.did, videoCid = com.mediaviewer.util.ProfileStyles.of(author.did)?.iconVideo?.cid,
+                videoDid = author.did, videoCid = videoCid,
+                videoFile = edit?.iconVideo ?: justSaved?.iconVideo(videoCid),
                 onClick = onOpenAvatar,
                 liveUrl = liveUrl
-            )
+            ) { UploadTint(edit, icon = true, tint = avatarColor) }
         }.first().measure(androidx.compose.ui.unit.Constraints.fixed(avatarSize.roundToPx(), avatarSize.roundToPx()))
         val liveBadge = if (liveUrl == null) null else subcompose("live") { ProfileLiveBadge(avatarColor, liveUrl) }
             .firstOrNull()?.measure(androidx.compose.ui.unit.Constraints())
         val info = subcompose("info") {
             Column(verticalArrangement = Arrangement.SpaceBetween) {
+                if (edit != null) {
+                    NameField(
+                        edit.name, { edit.name = it.take(64) },
+                        androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
+                        avatarColor, enabled = !edit.saving
+                    )
+                    NameField(
+                        edit.handle, { v -> edit.handle = v.filterNot { it.isWhitespace() }.removePrefix("@") },
+                        androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                        avatarColor, enabled = !edit.saving, prefix = "@"
+                    )
+                } else {
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
                     Text(
                         author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 20.sp, lineHeight = 24.sp,
@@ -2706,6 +2764,7 @@ private fun ProfileCompactIdentity(
                         maxLines = 1, softWrap = false,
                         modifier = Modifier.copyOnTap("@${author.handle}")
                     )
+                }
                 }
                 if (profile != null) {
                     ShrinkToFitRow(Modifier.fillMaxWidth()) {
@@ -2726,10 +2785,13 @@ private fun ProfileCompactIdentity(
         val tipY = avatarY + (avatar.height * 0.08f).toInt()
         val status = com.mediaviewer.util.ProfileStyles.statusOf(author.did)
         val statusPlaceable = if (status == null && !isOwnProfile) null else subcompose("status") {
-            ProfileStatusBubble(status = status, isOwn = isOwnProfile, tint = avatarColor, onClick = onOpenStatus)
+            androidx.compose.animation.AnimatedVisibility(
+                edit == null, enter = androidx.compose.animation.fadeIn(motion()), exit = androidx.compose.animation.fadeOut(motion())
+            ) { ProfileStatusBubble(status = status, isOwn = isOwnProfile, tint = avatarColor, onClick = onOpenStatus) }
         }.firstOrNull()?.measure(
             androidx.compose.ui.unit.Constraints(maxWidth = (w - tipX).coerceAtLeast(0), maxHeight = 80.dp.roundToPx())
         )
+        val shapeToggle = edit?.let { subcompose("shape") { IconShapeToggle(it, avatarColor) }.first().measure(androidx.compose.ui.unit.Constraints()) }
         // Dev Tools › Status Position (see UiToggles.statusPosition):
         // where the bubble sits against the pointer.
         val threeLines = 58.dp.roundToPx()
@@ -2737,6 +2799,8 @@ private fun ProfileCompactIdentity(
             avatar.placeRelative(0, avatarY)
             liveBadge?.let { it.placeRelative((avatar.width - it.width) / 2, liveBadgeTop(avatarY, avatar.width, it.height)) }
             info.placeRelative(avatar.width + gap, 0)
+            // (On the picture's top right corner, over its edge.)
+            shapeToggle?.let { it.placeRelative(avatar.width + 6.dp.roundToPx() - it.width, avatarY - it.height / 2) }
             statusPlaceable?.let {
                 val y = when (com.mediaviewer.util.UiToggles.statusPosition) {
                     2 -> tipY - threeLines / 2 - it.height / 2
@@ -2830,17 +2894,27 @@ private fun CloseGlassBubble(liquidGlass: Boolean, tint: Color, onClick: () -> U
 
 /** Someone's profile icon by itself, playing if they have a video one. */
 @Composable
-internal fun ProfileIconImage(did: String, url: String?, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) =
-    ProfileIconPicture(url, did, com.mediaviewer.util.ProfileStyles.of(did)?.iconVideo?.cid, shape, modifier)
+internal fun ProfileIconImage(did: String, url: String?, shape: androidx.compose.ui.graphics.Shape, side: Dp, modifier: Modifier) =
+    ProfileIconPicture(url, did, com.mediaviewer.util.ProfileStyles.of(did)?.iconVideo?.cid, shape, modifier, side)
 
 @Composable
-private fun ProfileIconPicture(url: String?, videoDid: String?, videoCid: String?, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier) {
+private fun ProfileIconPicture(
+    url: Any?, videoDid: String?, videoCid: String?, shape: androidx.compose.ui.graphics.Shape, modifier: Modifier,
+    /** How big it is, for a video's corners. */
+    side: Dp,
+    /** A video on this device, in place of the saved one. */
+    videoFile: com.mediaviewer.platform.PlatformUri? = null
+) {
+    if (videoFile != null) {
+        LoopingVideoPreview(videoFile, modifier.clip(shape), fill = true, cornerPercent = cornerPercentOf(shape, side))
+        return
+    }
     // A video icon is only the video (no picture under or before it:
     // switching between the two flickered).
     if (videoDid != null && videoCid != null) {
         ProfileBannerVideo(
             videoDid, videoCid, modifier.clip(shape),
-            cornerPercent = if (shape == AvatarShape) 50 else if (com.mediaviewer.util.UiToggles.squareCorners) 0 else 24
+            cornerPercent = cornerPercentOf(shape, side)
         )
     } else if (url != null) {
         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
@@ -2851,7 +2925,7 @@ private fun ProfileIconPicture(url: String?, videoDid: String?, videoCid: String
 
 @Composable
 private fun ProfileAvatarGlass(
-    url: String?, size: Dp, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop? = null,
+    url: Any?, size: Dp, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop? = null,
     /** Round, or a supporter's rounded square (see [profileIconShape]). */
     shape: androidx.compose.ui.graphics.Shape = AvatarShape,
     /** A video icon (whose, and its blob), played over the picture. */
@@ -2859,13 +2933,21 @@ private fun ProfileAvatarGlass(
     onClick: (() -> Unit)? = null,
     /** Live on Bluesky right now: the stream's link. The bubble is filled
      *  and a "Live" button over the picture opens the stream. */
-    liveUrl: String? = null
+    liveUrl: String? = null,
+    /** A video on this device, in place of the saved one. */
+    videoFile: com.mediaviewer.platform.PlatformUri? = null,
+    /** Drawn over the picture, clipped to it. */
+    over: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}
 ) {
     val tapMod = if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier
     // (Live fills with the profile's own color.)
     val liveFill = tint
     @Composable
-    fun AvatarImage() = ProfileIconPicture(url, videoDid, videoCid, shape, Modifier.fillMaxSize())
+    fun AvatarImage() {
+        val inside = insideFrame(shape, 5.dp)
+        ProfileIconPicture(url, videoDid, videoCid, inside, Modifier.fillMaxSize(), size - 10.dp, videoFile)
+        Box(Modifier.fillMaxSize().clip(inside), content = over)
+    }
     Box(Modifier.size(size)) {
         if (liquidGlass) {
             LiquidGlassSurface(modifier = Modifier.size(size).then(tapMod), shape = shape, tint = tint, backdrop = backdrop) {
