@@ -929,7 +929,7 @@ fun ProfileOverlay(
         ) {
         // Dim profile color + stars, recorded with the page so the glass
         // blurs them.
-        SpaceSky(blended, Modifier.matchParentSize(), profile = true)
+        SpaceSky(blended, Modifier.matchParentSize())
         // Landscape: the grids below get more columns as the window widens,
         // and the tabs and filters are a list down the left (see SideList).
         val wideDp = rememberLandscapeWidthDp()
@@ -1667,12 +1667,16 @@ fun ProfileOverlay(
             // in too, deduped by URI, so it's guaranteed to be present even
             // if its author isn't someone this account subscribes to.
             val titleImdb = title.id.removePrefix("imdb:").takeIf { title.id.startsWith("imdb:") }
-            val matched = friendsReviews.filter { fr ->
+            val v3 = com.mediaviewer.util.UiToggles.v3Ui
+            val matched = if (v3) state.openTitleReviews else friendsReviews.filter { fr ->
                 val r = fr.review
                 (titleImdb != null && r.imdbId == titleImdb) ||
                     (titleImdb == null && r.mediaTitle.equals(title.title, ignoreCase = true))
             }
-            val withPreselected = (state.openTitlePreselectedReview?.let { pre ->
+            // (v3: in the order they came, people you follow first; the one it
+            // was opened from before them all, so it stays the one picked.)
+            val withPreselected = if (v3) listOfNotNull(state.openTitlePreselectedReview) + matched.filter { it.review.uri != state.openTitlePreselectedReview?.review?.uri }
+            else (state.openTitlePreselectedReview?.let { pre ->
                 if (matched.any { it.review.uri == pre.review.uri }) matched else matched + pre
             } ?: matched).sortedByDescending { it.review.createdAt }
 

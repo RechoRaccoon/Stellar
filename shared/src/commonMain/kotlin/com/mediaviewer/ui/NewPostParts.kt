@@ -1,5 +1,15 @@
 package com.mediaviewer.ui
 
+import com.mediaviewer.ui.theme.RoundedCornerShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -223,6 +234,79 @@ internal fun PostVideo(
             if (label.isNotEmpty()) Box(Modifier.height(34.dp).v3Glass(tint).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                 Text(label, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+/** The top of a page that makes something: Back, what the page is, and Post
+ *  (or whatever comes next). It stays while the page scrolls. */
+@Composable
+internal fun CreateHeader(
+    tint: Color, onBack: () -> Unit, go: String, ready: Boolean, busy: Boolean, onGo: () -> Unit,
+    title: String = "", extra: @Composable () -> Unit = {}
+) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth().padding(top = rememberTopCutoutClearance(), start = 12.dp, end = 12.dp, bottom = 8.dp).height(BACK_BUBBLE_SIZE)) {
+        ProfileBackBubble(true, tint, null, onClick = onBack)
+        if (title.isNotEmpty()) Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            extra()
+            Box(
+                Modifier.height(BACK_BUBBLE_SIZE).widthIn(min = 72.dp).clip(shape)
+                    .then(if (ready || busy) Modifier.background(v3Fill(tint)) else Modifier.background(Color.Black).border(1.dp, v3Fill(tint), shape))
+                    .clickable(enabled = ready && !busy) { tap(); onGo() }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+                else Text(go, color = Color.White.copy(alpha = if (ready) 1f else 0.5f), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** What can be put in a post, in the dock's place: as black and as tall as
+ *  the dock, under the same line, and right on the keyboard. */
+@Composable
+internal fun CreateBar(tint: Color, keys: @Composable RowScope.() -> Unit) {
+    val line = v3Fill(tint)
+    Row(
+        Modifier.fillMaxWidth().height(Dock.HEIGHT).background(Color.Black)
+            .drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, content = keys
+    )
+}
+
+/** One of them. [on]: it's in use. */
+@Composable
+internal fun CreateKey(
+    tint: Color, icon: ImageVector?, name: String, enabled: Boolean = true, on: Boolean = false, size: Int = 22, onClick: () -> Unit
+) {
+    val tap = rememberHapticTap()
+    Box(
+        Modifier.width(42.dp).fillMaxHeight().clickable(interactionSource = null, indication = null, enabled = enabled) { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        val ink = if (on) v3LitIcon(tint) else Color.White.copy(alpha = if (enabled) 1f else 0.4f)
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).then(if (on) Modifier.background(Color.White) else Modifier), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, contentDescription = name, tint = ink, modifier = Modifier.requiredSize(size.dp))
+            else Text(name, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** How much of a post's room is used: a ring, and what's left. */
+@Composable
+internal fun LettersLeft(tint: Color, used: Int, limit: Int) {
+    val part = (used.toFloat() / limit).coerceIn(0f, 1f)
+    Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        androidx.compose.material3.Text("${limit - used}", color = Color.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Canvas(Modifier.size(20.dp)) {
+            val thick = 2.5.dp.toPx()
+            val at = Offset(thick / 2, thick / 2)
+            val box = Size(size.width - thick, size.height - thick)
+            drawArc(Color.White.copy(alpha = 0.25f), 0f, 360f, false, at, box, style = Stroke(thick))
+            drawArc(v3Fill(tint), -90f, 360f * part, false, at, box, style = Stroke(thick))
         }
     }
 }

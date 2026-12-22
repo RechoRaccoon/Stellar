@@ -2404,5 +2404,8 @@
 "Add to Thread": "スレッドに追加",
 "Posted, but the tags couldn't be saved": "投稿しましたが、タグを保存できませんでした",
 "This feed contains content from e621, and requires you to link an e621 account in settings.": "このフィードにはe621のコンテンツが含まれています。設定でe621アカウントを連携してください。",
-"Connect e621 in Settings first": "先に設定でe621を連携してください"
+"Connect e621 in Settings first": "先に設定でe621を連携してください",
+"Titles": "作品",
+"Couldn't search titles": "作品を検索できませんでした",
+"Caption": "キャプション"
 }

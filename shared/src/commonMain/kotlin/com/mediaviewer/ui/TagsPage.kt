@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -71,7 +72,7 @@ internal fun TagsPage(
     /** The post's own tags couldn't be read, so they can't be changed. */
     locked: Boolean,
     adult: AdultContentLabel?, graphic: Boolean, onAdult: (AdultContentLabel) -> Unit, onGraphic: () -> Unit,
-    postLabel: String, posting: Boolean, showing: Boolean, onBack: () -> Unit, onPost: () -> Unit
+    postLabel: String, posting: Boolean, onBack: () -> Unit, onPost: () -> Unit
 ) {
     val tap = rememberHapticTap()
     var asked by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -89,51 +90,36 @@ internal fun TagsPage(
         onPicked(next - (PostTags.stylesFor(picked).toSet() - PostTags.stylesFor(next).toSet()))
     }
 
-    DockGivesWay(showing) { reach ->
-        Column(reach.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).landscapeReadable()
-                    .padding(top = rememberTopCutoutClearance(), bottom = 20.dp)
-            ) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(BACK_BUBBLE_SIZE)) {
-                    ProfileBackBubble(false, tint, null) { onBack() }
-                    Text("Tags", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-                }
-                if (!locked) {
-                    TagGroup("Community") {
-                        communities.forEach { tag ->
-                            TagCell(tag, tag in picked, tint, onHold = if (tag !in own) null else ({ asked = tag to { if (tag in picked) flipCommunity(tag); PostTags.removeCommunity(tag) } })) { flipCommunity(tag) }
-                        }
-                        others.forEach { tag -> TagCell(tag, tag in picked, tint) { onPicked(if (tag in picked) picked - tag else picked + tag) } }
-                        AddTagCell(tint) { tag -> PostTags.addCommunity(tag); if (tag !in PostTags.COMMUNITIES || tag !in picked) onPicked(picked + tag) }
+    Column(Modifier.fillMaxSize()) {
+        CreateHeader(tint, onBack, postLabel, ready = true, busy = posting, onGo = onPost, title = "Tags")
+        Column(
+            Modifier.weight(1f).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).landscapeReadable().padding(bottom = 20.dp)
+        ) {
+            if (!locked) {
+                TagGroup("Community") {
+                    communities.forEach { tag ->
+                        TagCell(tag, tag in picked, tint, onHold = if (tag !in own) null else ({ asked = tag to { if (tag in picked) flipCommunity(tag); PostTags.removeCommunity(tag) } })) { flipCommunity(tag) }
                     }
-                    AnimatedVisibility(
-                        communities.any { it in picked },
-                        enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())
-                    ) {
-                        TagGroup("Style") {
-                            styles.forEach { tag ->
-                                TagCell(tag, tag in picked, tint, onHold = if (tag in PostTags.STYLES) null else ({ asked = tag to { onPicked(picked - tag); PostTags.removeStyle(tag, ownPicked) } })) {
-                                    onPicked(if (tag in picked) picked - tag else picked + tag)
-                                }
+                    others.forEach { tag -> TagCell(tag, tag in picked, tint) { onPicked(if (tag in picked) picked - tag else picked + tag) } }
+                    AddTagCell(tint) { tag -> PostTags.addCommunity(tag); if (tag !in PostTags.COMMUNITIES || tag !in picked) onPicked(picked + tag) }
+                }
+                AnimatedVisibility(
+                    communities.any { it in picked },
+                    enter = expandVertically(motion()) + fadeIn(motion()), exit = shrinkVertically(motion()) + fadeOut(motion())
+                ) {
+                    TagGroup("Style") {
+                        styles.forEach { tag ->
+                            TagCell(tag, tag in picked, tint, onHold = if (tag in PostTags.STYLES) null else ({ asked = tag to { onPicked(picked - tag); PostTags.removeStyle(tag, ownPicked) } })) {
+                                onPicked(if (tag in picked) picked - tag else picked + tag)
                             }
-                            if (ownPicked.isNotEmpty()) AddTagCell(tint) { tag -> PostTags.addStyle(tag, ownPicked); onPicked(picked + tag) }
                         }
+                        if (ownPicked.isNotEmpty()) AddTagCell(tint) { tag -> PostTags.addStyle(tag, ownPicked); onPicked(picked + tag) }
                     }
-                }
-                TagGroup("Labels") {
-                    AdultContentLabel.entries.forEach { TagCell(tr(it.title), it == adult, tint) { onAdult(it) } }
-                    TagCell(tr("Graphic Media"), graphic, tint) { onGraphic() }
                 }
             }
-            val density = LocalDensity.current
-            val under = with(density) { maxOf(WindowInsets.ime.getBottom(this), WindowInsets.navBarSpace.getBottom(this)).toDp() }
-            Box(
-                Modifier.fillMaxWidth().height(Dock.HEIGHT + under).background(v3Fill(tint)).clickable(enabled = !posting) { tap(); onPost() }.padding(bottom = under),
-                contentAlignment = Alignment.Center
-            ) {
-                if (posting) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text(postLabel, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            TagGroup("Labels") {
+                AdultContentLabel.entries.forEach { TagCell(tr(it.title), it == adult, tint) { onAdult(it) } }
+                TagCell(tr("Graphic Media"), graphic, tint) { onGraphic() }
             }
         }
     }

@@ -132,6 +132,7 @@ fun SearchOverlay(
     onE621SearchSubmit: () -> Unit = {},
     onOpenE621Post: (MediaItem) -> Unit = {},
     onLoadMoreE621: () -> Unit = {},
+    onOpenTitle: (com.mediaviewer.network.AppView.Title) -> Unit = {},
     onTagSuggestionSelected: (String) -> Unit = {},
     onSelectFilter: (MainViewModel.SearchFilter) -> Unit,
     onOpenPost: (Int) -> Unit,
@@ -364,6 +365,7 @@ fun SearchOverlay(
                 // Item 14: e621 filter only shows once logged into e621.
                 // (Tagged is always there: opening it offers the shared tags.)
                 !(filter == MainViewModel.SearchFilter.E621 && !e621LoggedIn) &&
+                    !(filter == MainViewModel.SearchFilter.TITLES && !com.mediaviewer.util.UiToggles.v3Ui) &&
                     // (v3 has no browser of its own.)
                     !(filter == MainViewModel.SearchFilter.WEB && com.mediaviewer.util.UiToggles.v3Ui)
             }
@@ -713,6 +715,16 @@ fun SearchOverlay(
                                     )
                                 }
                             }
+                        }
+                    }
+                    state.filter == MainViewModel.SearchFilter.TITLES -> if (state.titles.isEmpty()) EmptyResultsText() else {
+                        val lanes = if (rememberLandscape()) 6 else 3
+                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                            androidx.compose.foundation.lazy.grid.GridCells.Fixed(lanes), Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = barRoom(96.dp)),
+                            horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            items(state.titles.size, key = { state.titles[it].id }) { TitleTile(state.titles[it], profileTint) { onOpenTitle(state.titles[it]) } }
                         }
                     }
                     state.filter == MainViewModel.SearchFilter.POSTS -> {
@@ -1127,6 +1139,7 @@ private fun MainViewModel.SearchFilter.label(): String = when (this) {
     MainViewModel.SearchFilter.ACCOUNTS      -> "People"
     MainViewModel.SearchFilter.POSTS         -> "Posts"
     MainViewModel.SearchFilter.LIKED_TAGS    -> "Tagged"
+    MainViewModel.SearchFilter.TITLES        -> "Titles"
     MainViewModel.SearchFilter.FEEDS         -> "Feeds"
     MainViewModel.SearchFilter.STARTER_PACKS -> "Starter Packs"
     MainViewModel.SearchFilter.LIVESTREAMS   -> "Livestreams"

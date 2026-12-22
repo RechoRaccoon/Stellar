@@ -65,15 +65,15 @@ object SpaceSkyControl {
 /** How much of the page color the background keeps (0 = black). */
 const val SPACE_BACKGROUND_DIM = 0.26f
 
-/** A page's own background color. (v3 UI: every page is black space.) */
+/** A page's own background color. (v3 has one amount of it, everywhere.) */
 fun dimSpaceColor(c: Color, dim: Float = SPACE_BACKGROUND_DIM): Color =
-    if (UiToggles.v3Ui) Color.Black else dimmed(c, dim)
+    if (UiToggles.v3Ui) v3SpaceColor(c) else dimmed(c, dim)
 
 private fun dimmed(c: Color, dim: Float) = Color(red = c.red * dim, green = c.green * dim, blue = c.blue * dim, alpha = 1f)
 
-/** v3: a profile's own background, its color so dark that nothing filled with
- *  the color itself blends into it. The one page that isn't black. */
-fun profileSpaceColor(c: Color): Color = dimmed(v3Fill(c), 0.30f)
+/** v3: every page's background, its color so dark that nothing filled with
+ *  the color itself blends into it. (Where there's no color, it's black.) */
+fun v3SpaceColor(c: Color): Color = if (c == Color.Black) c else dimmed(v3Fill(c), 0.30f)
 
 // Fixed seed: the same sky everywhere, so moving between pages feels like
 // looking at one continuous night sky rather than a new random one.
@@ -138,9 +138,9 @@ fun Modifier.skyOccluder(): Modifier = composed {
 }
 
 @Composable
-fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null, profile: Boolean = false) {
-    val base = remember(color, dim, profile, UiToggles.v3Ui) { if (profile && UiToggles.v3Ui) profileSpaceColor(color) else dimSpaceColor(color, dim) }
-    val baseBottom = remember(bottomColor, dim) { bottomColor?.let { dimSpaceColor(it, dim) } }
+fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null) {
+    val base = remember(color, dim, UiToggles.v3Ui) { dimSpaceColor(color, dim) }
+    val baseBottom = remember(bottomColor, dim, UiToggles.v3Ui) { bottomColor?.let { dimSpaceColor(it, dim) } }
     if (!UiToggles.starryBackground || com.mediaviewer.util.LocalData.batterySaverActive) {
         Box(if (baseBottom != null) modifier.background(Brush.verticalGradient(listOf(base, baseBottom))) else modifier.background(base))
         return

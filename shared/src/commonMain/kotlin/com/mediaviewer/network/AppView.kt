@@ -1,0 +1,44 @@
+package com.mediaviewer.network
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Stellar's own AppView (the repo's appview/, on Cloudflare): what Bluesky
+ * can't answer. Everyone's Popfeed reviews by title, and the tags people put
+ * on posts made in Stellar.
+ *
+ * It's asked without saying who's asking, and never has pictures: a title's
+ * cover is found the way it is for one without its own (rememberTitleCover).
+ */
+class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY) : ApiClient(baseUrl, profile) {
+    suspend fun titles(words: String): Response<TitlesAnswer> = call("GET", "titles", query = listOf("q" to words))
+
+    /** The reviews of what a Popfeed record calls [kind] and [ids]. */
+    suspend fun reviews(kind: String?, ids: String?, name: String, year: String?): Response<ReviewsAnswer> =
+        call("GET", "reviews", query = listOf("kind" to kind, "ids" to ids, "name" to name, "year" to year))
+
+    /** Posts with every one of [tags], newest first. */
+    suspend fun posts(tags: List<String>, cursor: Long? = null): Response<PostsAnswer> =
+        call("GET", "posts", query = listOf("tag" to tags, "cursor" to cursor))
+
+    suspend fun tags(start: String): Response<TagsAnswer> = call("GET", "tags", query = listOf("q" to start))
+
+    @Serializable data class Title(
+        val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,
+        val ids: Map<String, String> = emptyMap(), val reviews: Int = 0,
+        /** Out of 10. */
+        val rating: Float? = null
+    )
+    @Serializable data class Review(
+        val uri: String = "", val did: String = "", val rating: Float? = null, val spoiler: Boolean = false, val text: String? = null,
+        /** In seconds. */
+        val at: Long = 0
+    )
+    @Serializable data class Tag(val tag: String = "", val posts: Int = 0)
+    @Serializable data class TitlesAnswer(val titles: List<Title> = emptyList())
+    @Serializable data class ReviewsAnswer(val title: Title? = null, val reviews: List<Review> = emptyList(), val cursor: Long? = null)
+    @Serializable data class PostsAnswer(val posts: List<String> = emptyList(), val cursor: Long? = null)
+    @Serializable data class TagsAnswer(val tags: List<Tag> = emptyList())
+
+    companion object { const val URL = "https://stellar-appview.creatorharbor.workers.dev/" }
+}

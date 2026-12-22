@@ -21,7 +21,7 @@ enum class HttpProfile(val userAgent: String) {
     /** api.bsky.app / api.bsky.chat with service auth (buildDirectServiceApi);
      *  drops the PDS-only `atproto-proxy` header. */
     DIRECT_SERVICE("Stellar/1.0 (ATProto client)"),
-    E621("Stellar/3.0 (Bluesky client)"),
+    E621("Stellar/3.0 (by RechoRaccoon on e621)"),
     STREAMPLACE("MediaViewer/1.0 (ATProto client)"),
     ROCKSKY("Stellar/1.0"),
     /** video.bsky.app uploads: long timeouts. */

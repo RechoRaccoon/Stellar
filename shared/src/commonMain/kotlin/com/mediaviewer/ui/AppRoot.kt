@@ -1160,6 +1160,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onOpenTaggedPost   = viewModel::openAllTaggedPost,
                 onOpenE621Post     = viewModel::openE621Post,
                 onLoadMoreE621     = viewModel::loadMoreE621Search,
+                onOpenTitle        = viewModel::openSearchedTitle,
                 onOpenAccount      = { author -> viewModel.closeSearch(); viewModel.openProfile(author) },
                 onLoadMorePosts    = viewModel::loadMoreSearchPosts,
                 trendingTopics     = trendingTopics,

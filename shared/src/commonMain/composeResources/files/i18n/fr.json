@@ -2404,5 +2404,8 @@
 "Add to Thread": "Ajouter au fil",
 "Posted, but the tags couldn't be saved": "Publié, mais les tags n'ont pas pu être enregistrés",
 "This feed contains content from e621, and requires you to link an e621 account in settings.": "Ce fil contient du contenu d'e621 et nécessite de lier un compte e621 dans les paramètres.",
-"Connect e621 in Settings first": "Connectez d'abord e621 dans les paramètres"
+"Connect e621 in Settings first": "Connectez d'abord e621 dans les paramètres",
+"Titles": "Titres",
+"Couldn't search titles": "Impossible de rechercher des titres",
+"Caption": "Légende"
 }

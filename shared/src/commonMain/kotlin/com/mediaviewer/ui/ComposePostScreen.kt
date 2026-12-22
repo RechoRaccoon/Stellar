@@ -2984,8 +2984,8 @@ private fun VideoAndThumbnailRow(
  *  its tight, content-hugging padding instead of sitting in a fixed square
  *  with a lot of dead space around short posts. */
 @Composable
-private fun TextshotPreview(text: String, liquidGlass: Boolean, tint: Color, emojiStore: EmojiStore) {
-    val shape = RoundedCornerShape(14.dp)
+internal fun TextshotPreview(text: String, liquidGlass: Boolean, tint: Color, emojiStore: EmojiStore) {
+    val shape = RoundedCornerShape(postGap(14.dp))
     var bitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     // Re-render when the emoji library changes too (e.g. after an import).
     val emojiState = emojiStore.state

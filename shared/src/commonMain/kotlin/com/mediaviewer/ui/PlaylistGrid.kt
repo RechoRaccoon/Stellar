@@ -207,7 +207,10 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
                         color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)
                     )
                 }
-                else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack, depth, tint, front)
+                else -> for (depth in stack.cards.indices.reversed()) {
+                    // (Known by its post: one that only moves back keeps its picture.)
+                    androidx.compose.runtime.key(stack.cards[depth].id) { StackedCard(stack, depth, tint, front) }
+                }
             }
             if (edit != null) Box(front, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(48.dp).v3Panel(tint, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {

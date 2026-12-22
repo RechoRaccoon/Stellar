@@ -2404,5 +2404,8 @@
 "Add to Thread": "Добавить в тред",
 "Posted, but the tags couldn't be saved": "Опубликовано, но теги не удалось сохранить",
 "This feed contains content from e621, and requires you to link an e621 account in settings.": "В этой ленте есть контент с e621. Чтобы его видеть, привяжите аккаунт e621 в настройках.",
-"Connect e621 in Settings first": "Сначала подключите e621 в настройках"
+"Connect e621 in Settings first": "Сначала подключите e621 в настройках",
+"Titles": "Произведения",
+"Couldn't search titles": "Не удалось найти произведения",
+"Caption": "Подпись"
 }

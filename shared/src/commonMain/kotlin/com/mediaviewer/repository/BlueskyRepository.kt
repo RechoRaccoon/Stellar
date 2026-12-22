@@ -1594,7 +1594,10 @@ class BlueskyRepository {
             async {
                 val resp = runCatching { retryOnce { api.getProfiles("Bearer $token", batch) } }.getOrNull()
                 resp?.takeIf { it.isSuccessful }?.body()?.profiles.orEmpty().map {
-                    it.did to AuthorInfo(did = it.did, handle = it.handle, displayName = it.displayName?.takeIf { n -> n.isNotBlank() } ?: it.handle, avatarUrl = it.avatar)
+                    it.did to AuthorInfo(
+                        did = it.did, handle = it.handle, displayName = it.displayName?.takeIf { n -> n.isNotBlank() } ?: it.handle, avatarUrl = it.avatar,
+                        followingUri = it.viewer?.following, isFollowing = it.viewer?.following != null
+                    )
                 }
             }
         }.awaitAll().flatten().toMap()

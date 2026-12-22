@@ -2404,5 +2404,8 @@
 "Add to Thread": "Añadir al hilo",
 "Posted, but the tags couldn't be saved": "Publicado, pero no se pudieron guardar las etiquetas",
 "This feed contains content from e621, and requires you to link an e621 account in settings.": "Este feed contiene contenido de e621 y requiere que vincules una cuenta de e621 en los ajustes.",
-"Connect e621 in Settings first": "Primero conecta e621 en Ajustes"
+"Connect e621 in Settings first": "Primero conecta e621 en Ajustes",
+"Titles": "Títulos",
+"Couldn't search titles": "No se pudieron buscar títulos",
+"Caption": "Pie de foto"
 }

@@ -1,5 +1,20 @@
 package com.mediaviewer.ui
 
+import com.mediaviewer.i18n.tr
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -93,8 +108,8 @@ import kotlinx.coroutines.withContext
 
 /*
  * v3's Create page. First what to make, as stacks (NewPostStacks.kt), then
- * the page for it: what will be posted, as it will look, with the message box
- * in the dock's place to write it in. There are no modes. A post is whatever
+ * the page for it: what will be posted, as it will look, written right there.
+ * Back and Post are at its top, what can be put in it in the dock's place. There are no modes. A post is whatever
  * is put in it, and one that has media goes by the Tags page (TagsPage.kt) on
  * its way out. (v2's page, with all of its modes, is ComposePostScreen.)
  */
@@ -123,6 +138,8 @@ private sealed interface Asking {
     data object Drafts : Asking
     data object SaveDraft : Asking
     data object Labels : Asking
+    /** A post with something in it, out of the thread. */
+    data class Remove(val id: Long) : Asking
 }
 
 @Composable
@@ -177,6 +194,12 @@ fun NewPostScreen(
     var tagsKnown by remember { mutableStateOf(editPost == null) }
     LaunchedEffect(Unit) { PostTags.load(); editPost?.let { e -> tagsOf(e.postUri)?.let { tags = it.toSet(); tagsKnown = true } } }
 
+    // A Textshot: the text is posted as a picture, however long it is, with
+    // [caption] as the post's own words. (There's just one part then.)
+    var shot by remember { mutableStateOf(false) }
+    var caption by remember { mutableStateOf(TextFieldValue("")) }
+    var onCaption by remember { mutableStateOf(false) }
+
     // A blog: its title is the first line, the rest are its rows.
     val rows = remember {
         mutableStateListOf<BlogEditorRow>().apply {
@@ -192,10 +215,12 @@ fun NewPostScreen(
         }
     }
     var row by remember { mutableStateOf(0) }
+    var description by remember { mutableStateOf((editBlog?.first?.description ?: "").let { TextFieldValue(it, TextRange(it.length)) }) }
 
     // A photo taken, or something shared in, while this page is open already.
     val seeded = remember { mutableSetOf<PlatformUri>().apply { initialImageUri?.let(::add); initialVideoUri?.let(::add) } }
     fun attach(images: List<PlatformUri>, video: PlatformUri?) {
+        if (shot) return
         val i = active.coerceIn(0, parts.lastIndex)
         val part = parts[i]
         // (One video or up to ten pictures, never both: Bluesky's own rule.)
@@ -206,19 +231,28 @@ fun NewPostScreen(
     LaunchedEffect(initialImageUri, initialVideoUri) {
         val image = initialImageUri?.takeIf { seeded.add(it) }
         val video = initialVideoUri?.takeIf { seeded.add(it) }
-        if (image != null || video != null) { kind = CreateKind.POST; tagging = false; attach(listOfNotNull(image), video) }
+        if (image != null || video != null) { shot = false; kind = CreateKind.POST; tagging = false; attach(listOfNotNull(image), video) }
     }
 
     // ── Writing ──
     val emojiStore = remember { EmojiStore.get(context) }
     LaunchedEffect(Unit) { emojiStore.load() }
-    val field = remember { FocusRequester() }
+    // Every post and every row of a blog is its own field, right on the page.
+    val fields = remember { HashMap<Long, FocusRequester>() }
+    fun field(id: Long) = fields.getOrPut(id) { FocusRequester() }
     var refocus by remember { mutableStateOf(0) }
-    LaunchedEffect(refocus) { if (refocus > 0) { androidx.compose.runtime.withFrameNanos { }; runCatching { field.requestFocus() }; keyboard?.show() } }
+    LaunchedEffect(refocus) {
+        if (refocus == 0) return@LaunchedEffect
+        // (One that was just made is there a frame later.)
+        repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+        val id = if (kind == CreateKind.BLOG) rows.getOrNull(row)?.takeIf { it.kind != BlogRowKind.IMAGE }?.id else if (onCaption) CAPTION else parts.getOrNull(active)?.id
+        if (id != null) { runCatching { field(id).requestFocus() }; keyboard?.show() }
+    }
 
     /** What's typed past the limit goes on in a post after this one. */
     fun write(index: Int, value: TextFieldValue) {
         val part = parts.getOrNull(index) ?: return
+        if (shot) { parts[index] = part.copy(text = value); return }
         val chunks = greedyChunks(value.text, POST_CHAR_LIMIT)
         if (chunks.size == 1) { parts[index] = part.copy(text = value); return }
         // (An edited post stays one post.)
@@ -237,24 +271,44 @@ fun NewPostScreen(
         if (!goesOn) active = index
     }
 
-    fun select(i: Int) {
-        // One left empty is gone, like an empty line of a blog.
-        val keep = parts.getOrNull(i)?.id ?: return
-        parts.removeAll { it.id != keep && it.isEmpty }
-        active = parts.indexOfFirst { it.id == keep }.coerceAtLeast(0)
+    fun removePart(id: Long) {
+        val at = parts.indexOfFirst { it.id == id }
+        if (at < 0 || parts.size == 1) return
+        parts.removeAt(at)
+        // (What the one before it goes on in isn't that one's anymore.)
+        if (active >= at) active = (active - 1).coerceAtLeast(0)
         refocus++
     }
 
+    fun flipShot() {
+        if (!shot) {
+            // (What went on in the next post goes right on; a new one starts anew.)
+            val all = parts.filterNot { it.isEmpty }.foldIndexed("") { i, before, p -> before + (if (i == 0 || p.spill) "" else "\n\n") + p.text.text }
+            val id = parts.first().id
+            parts.clear()
+            parts.add(PostPart(id, TextFieldValue(all, TextRange(all.length))))
+            active = 0
+            shot = true
+        } else {
+            // (What was written beside it isn't lost.)
+            val all = listOf(parts.first().text.text.trimEnd(), caption.text.trim()).filter { it.isNotEmpty() }.joinToString("\n\n")
+            shot = false; onCaption = false; caption = TextFieldValue("")
+            write(0, TextFieldValue(all, TextRange(all.length)))
+        }
+        refocus++
+    }
+
+    /** Writing in row [i]: one left empty is gone. */
     fun selectRow(i: Int) {
         val keep = rows.getOrNull(i)?.id ?: return
         val title = rows.first().id
         rows.removeAll { it.id != keep && it.id != title && it.kind != BlogRowKind.IMAGE && it.text.text.isEmpty() }
         row = rows.indexOfFirst { it.id == keep }.coerceAtLeast(0)
-        if (rows[row].kind != BlogRowKind.IMAGE) refocus++
     }
 
-    fun writeRow(value: TextFieldValue) {
-        val at = row.coerceIn(0, rows.lastIndex)
+    fun writeRow(id: Long, value: TextFieldValue) {
+        val at = rows.indexOfFirst { it.id == id }
+        if (at < 0) return
         val current = rows[at]
         val v = if (at > 0 && current.kind == BlogRowKind.TEXT) continueMarkdownList(current.text, value) else value
         val nl = v.text.indexOf('\n')
@@ -268,13 +322,29 @@ fun NewPostScreen(
         refocus++
     }
 
+    /** Backspace at the start of a row: it joins the one before it. */
+    fun joinRow(id: Long): Boolean {
+        val at = rows.indexOfFirst { it.id == id }
+        if (at < 1) return false
+        val text = rows[at].text.text
+        val before = rows[at - 1]
+        if (before.kind == BlogRowKind.IMAGE || at == 1 && text.isNotEmpty()) return false
+        val from = before.text.text.length
+        rows[at - 1] = before.copy(text = TextFieldValue(before.text.text + text, TextRange(from)))
+        rows.removeAt(at)
+        row = at - 1
+        refocus++
+        return true
+    }
+
     fun insertEmoji(entry: EmojiEntry) {
         val i = active.coerceIn(0, parts.lastIndex)
-        val t = parts[i].text
+        val t = if (onCaption) caption else parts[i].text
         val token = emojiStore.charFor(entry).toString()
         val a = t.selection.min.coerceIn(0, t.text.length)
         val b = t.selection.max.coerceIn(a, t.text.length)
-        write(i, TextFieldValue(t.text.substring(0, a) + token + t.text.substring(b), TextRange(a + token.length)))
+        val with = TextFieldValue(t.text.substring(0, a) + token + t.text.substring(b), TextRange(a + token.length))
+        if (!onCaption) write(i, with) else if (with.text.length <= POST_CHAR_LIMIT) caption = with
     }
 
     // ── The menus under the box ──
@@ -351,7 +421,7 @@ fun NewPostScreen(
         val draft = if (blog) ComposePostDraft(
             mode = ComposeMode.BLOG,
             blog = com.mediaviewer.model.BlogDraft(
-                title = rows.first().text.text.trim(), description = editBlog?.first?.description.orEmpty(),
+                title = rows.first().text.text.trim(), description = description.text.trim(),
                 rows = rows.drop(1).filter { it.kind == BlogRowKind.IMAGE || it.text.text.isNotBlank() || editBlog != null }.map { r ->
                     com.mediaviewer.model.BlogRowDraft(
                         kind = r.kind, text = r.text.text.trimEnd(), align = r.align, imageUri = r.imageUri, existingBlob = r.existingBlob,
@@ -361,6 +431,10 @@ fun NewPostScreen(
                 editingUri = editBlog?.first?.editingUri
             )
         ) else {
+            if (shot) {
+                onSubmit(ComposePostDraft(mode = ComposeMode.TEXTSHOT, textshotText = parts.first().text.text, textshotPostText = caption.text.trim(), selfLabels = labels, fromDraftId = draftId))
+                return
+            }
             val full = parts.filterNot { it.isEmpty }
             val sent = full.map { p ->
                 ThreadPostDraft(
@@ -403,10 +477,13 @@ fun NewPostScreen(
         // (One saved in v2 may be of a mode there isn't here.)
         val saved = when (d.mode) {
             "VIDEO" -> listOf(PostPart(newId(), text(listOf(d.videoTitle, d.videoDescription).filter { it.isNotBlank() }.joinToString("\n\n")), video = d.videoUri?.let(::uri), thumbnail = d.videoThumbUri?.let(::uri)))
-            "TEXTSHOT" -> listOf(PostPart(newId(), text(listOf(first, d.textshotPostText).filter { it.isNotBlank() }.joinToString("\n\n"))))
+            "TEXTSHOT" -> listOf(PostPart(newId(), text(first)))
             "POLL" -> listOf(PostPart(newId(), text((listOf(first) + d.pollOptions).filter { it.isNotBlank() }.joinToString("\n"))))
             else -> d.posts.map { p -> PostPart(newId(), text(p.text), p.images.map(::uri), p.video?.let(::uri), p.videoThumb?.let(::uri), p.videoAlt) }
         }
+        shot = d.mode == "TEXTSHOT"
+        caption = text(if (shot) d.textshotPostText else "")
+        onCaption = false
         parts.clear()
         parts.addAll(saved.ifEmpty { listOf(PostPart(newId())) })
         active = 0
@@ -419,7 +496,7 @@ fun NewPostScreen(
         fun keep(uri: PlatformUri) = com.mediaviewer.platform.LocalPlatform.importMedia(context, uri, "drafts")?.toString()
         val entry = withContext(ioDispatcher) {
             val posts = parts.filterNot { it.isEmpty }.map { p -> DraftThreadPost(p.text.text, p.images.mapNotNull(::keep), p.video?.let(::keep), p.thumbnail?.let(::keep), p.videoAlt) }
-            PostDraftEntry(id = draftId ?: "", adultLabel = adult?.value, graphicMedia = graphic, mode = if (posts.size == 1 && posts[0].video == null) "SINGLE" else "THREAD", posts = posts)
+            PostDraftEntry(id = draftId ?: "", adultLabel = adult?.value, graphicMedia = graphic, textshotPostText = if (shot) caption.text else "", mode = if (shot) "TEXTSHOT" else if (posts.size == 1 && posts[0].video == null) "SINGLE" else "THREAD", posts = posts)
         }
         LocalData.saveDraft(entry)
         com.mediaviewer.ui.compat.showPlatformToast("Saved to Drafts")
@@ -445,91 +522,96 @@ fun NewPostScreen(
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },
-                    postLabel = if (editPost != null) "Save" else "Post", posting = submitting, showing = showing,
+                    postLabel = if (editPost != null) "Save" else "Post", posting = submitting,
                     onBack = { tagging = false }, onPost = ::post
                 )
                 else -> DockGivesWay(showing) { reach ->
                     Column(reach.fillMaxSize()) {
-                        val scroll = rememberScrollState()
-                        Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
-                                .padding(top = rememberTopCutoutClearance(), bottom = 14.dp)
+                        val next = !blog && hasMedia
+                        CreateHeader(
+                            tint, onBack = ::back, go = if (next) "Next" else if (editPost != null || editBlog != null) "Save" else "Post",
+                            ready = ready && !fetching, busy = submitting || fetching,
+                            onGo = { if (next) { focusManager.clearFocus(); closeMenus(); tagging = true } else post() }
                         ) {
-                            Writer(selfProfile)
+                            if (!blog && editPost == null) Box(
+                                Modifier.size(BACK_BUBBLE_SIZE).clickable(interactionSource = null, indication = null) {
+                                    tap(); focusManager.clearFocus(); closeMenus()
+                                    asking = if (parts.all { it.isEmpty }) Asking.Drafts else Asking.SaveDraft
+                                }, contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Default.EditNote, contentDescription = tr("Drafts"), tint = Color.White, modifier = Modifier.size(28.dp)) }
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
+                                .padding(bottom = 14.dp)
+                        ) {
                             if (blog) BlogRows(
-                                tint, rows, row, onSelect = ::selectRow,
+                                tint, selfProfile, rows, row, description, onDescription = { description = it }, fieldOf = ::field,
+                                onSelect = { closeMenus(); selectRow(it) }, onWrite = ::writeRow, onJoin = ::joinRow,
                                 onRemove = { i -> rows.removeAt(i); row = (i - 1).coerceAtLeast(0) }
-                            ) else parts.forEachIndexed { i, part ->
-                                key(part.id) {
-                                    PostPreview(
-                                        part, tint, emojiStore, on = i == active || parts.size == 1, first = i == 0, alts = alts,
-                                        editable = editPost?.imagesEditable != false,
-                                        onSelect = { select(i) },
-                                        onChange = { p -> val at = parts.indexOfFirst { it.id == part.id }; if (at >= 0) parts[at] = p },
-                                        onAlt = { uri, video -> focusManager.clearFocus(); closeMenus(); active = i; asking = Asking.Alt(uri, video) },
-                                        onThumbnail = {
-                                            thumbnailFor = part.id
-                                            thumbnails.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                        }
-                                    )
+                            ) else {
+                                parts.forEachIndexed { i, part ->
+                                    key(part.id) {
+                                        PostWriter(
+                                            part, selfProfile, tint, emojiStore, field(part.id), on = i == active || parts.size == 1, first = i == 0, alts = alts,
+                                            editable = editPost?.imagesEditable != false,
+                                            onFocus = { closeMenus(); onCaption = false; active = parts.indexOfFirst { it.id == part.id }.coerceAtLeast(0) },
+                                            onWrite = { v -> write(parts.indexOfFirst { it.id == part.id }, v) },
+                                            onRemove = if (parts.size == 1) null else ({ if (part.isEmpty) removePart(part.id) else { focusManager.clearFocus(); closeMenus(); asking = Asking.Remove(part.id) } }),
+                                            onChange = { p -> val at = parts.indexOfFirst { it.id == part.id }; if (at >= 0) parts[at] = p },
+                                            onAlt = { uri, video -> focusManager.clearFocus(); closeMenus(); active = i; asking = Asking.Alt(uri, video) },
+                                            onThumbnail = {
+                                                thumbnailFor = part.id
+                                                thumbnails.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            }
+                                        )
+                                    }
+                                }
+                                if (shot) {
+                                    if (parts.first().text.text.isNotBlank()) TextshotPreview(parts.first().text.text, false, tint, emojiStore)
+                                    Box(Modifier.fillMaxWidth().padding(start = 14.dp + WRITER_ICON + 10.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
+                                        GrowingTextField(
+                                            value = caption, onValueChange = { if (it.text.length <= POST_CHAR_LIMIT) caption = it }, placeholder = "Caption",
+                                            onFocus = { closeMenus(); onCaption = true }, focusRequester = field(CAPTION), emojiStore = emojiStore, textStyle = POST_TEXT
+                                        )
+                                    }
                                 }
                             }
                         }
                         val part = parts[active.coerceIn(0, parts.lastIndex)]
                         val here = rows[row.coerceIn(0, rows.lastIndex)]
-                        ToolBar {
+                        CreateBar(tint) {
+                            CreateKey(
+                                tint, Icons.Default.Image, "Add media",
+                                enabled = blog || !shot && part.video == null && part.images.size < MAX_IMAGES && editPost?.imagesEditable != false
+                            ) { picker.launch(PickVisualMediaRequest(if (blog) ActivityResultContracts.PickVisualMedia.ImageOnly else ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                            // (Mostly empty space inside its box, so it's drawn larger.)
+                            if (gifs != null) CreateKey(tint, Icons.Default.Gif, "GIF", enabled = blog || !shot && !part.hasMedia && editPost == null, on = gifOpen, size = 34) { toggle(gif = true) }
+                            // (A blog's text has nowhere to keep an emoji's picture.)
+                            if (!blog) CreateKey(tint, Icons.Default.Star, "Emoji", on = emojiOpen) { toggle(gif = false) }
                             if (blog) {
                                 val able = row > 0 && here.kind != BlogRowKind.IMAGE
-                                listOf("Text" to BlogRowKind.TEXT, "H1" to BlogRowKind.H1, "H2" to BlogRowKind.H2, "H3" to BlogRowKind.H3).forEach { (name, k) ->
-                                    ToolCell(tint, name, on = able && here.kind == k, enabled = able) { rows[row] = here.copy(kind = k) }
+                                listOf("H1" to BlogRowKind.H1, "H2" to BlogRowKind.H2, "H3" to BlogRowKind.H3).forEach { (name, k) ->
+                                    // (Tapped again, it's text.)
+                                    CreateKey(tint, null, name, enabled = able, on = able && here.kind == k) { rows[row] = here.copy(kind = if (here.kind == k) BlogRowKind.TEXT else k) }
                                 }
-                                ToolCell(
-                                    tint, "Change alignment", enabled = row > 0,
-                                    icon = when (here.align) {
+                                CreateKey(
+                                    tint, when (here.align) {
                                         LeafletAlign.START -> Icons.AutoMirrored.Filled.FormatAlignLeft
                                         LeafletAlign.CENTER -> Icons.Default.FormatAlignCenter
                                         LeafletAlign.END -> Icons.AutoMirrored.Filled.FormatAlignRight
-                                    }
+                                    }, "Change alignment", enabled = row > 0
                                 ) { rows[row] = here.copy(align = LeafletAlign.entries[(here.align.ordinal + 1) % LeafletAlign.entries.size]) }
-                                ToolCell(tint, "Labels", on = labels.isNotEmpty()) { focusManager.clearFocus(); closeMenus(); asking = Asking.Labels }
-                            } else {
-                                if (editPost == null) {
-                                    ToolCell(tint, "Drafts") {
-                                        focusManager.clearFocus(); closeMenus()
-                                        asking = if (parts.all { it.isEmpty }) Asking.Drafts else Asking.SaveDraft
-                                    }
-                                    ToolCell(tint, "Add to Thread", enabled = !part.isEmpty) {
-                                        parts.add(active + 1, PostPart(newId())); active++; refocus++
-                                    }
+                            } else if (editPost == null) CreateKey(tint, Icons.Default.FontDownload, "Textshot", enabled = !hasMedia, on = shot) { closeMenus(); flipShot() }
+                            // (With media, they're on the Tags page.)
+                            if (blog || !hasMedia) CreateKey(tint, Icons.Default.Shield, "Labels", on = labels.isNotEmpty()) { focusManager.clearFocus(); closeMenus(); asking = Asking.Labels }
+                            Spacer(Modifier.weight(1f))
+                            if (!blog) {
+                                if (!shot) LettersLeft(tint, part.text.text.length, POST_CHAR_LIMIT)
+                                else if (onCaption) LettersLeft(tint, caption.text.length, POST_CHAR_LIMIT)
+                                if (editPost == null) CreateKey(tint, Icons.Default.AddCircleOutline, "Add to Thread", enabled = !shot && !part.isEmpty) {
+                                    closeMenus()
+                                    parts.add(active + 1, PostPart(newId())); active++; refocus++
                                 }
-                                val used = part.text.text.length
-                                ToolCell(tint, "$used/$POST_CHAR_LIMIT", enabled = false, dim = false) {}
-                            }
-                        }
-                        val next = !blog && hasMedia
-                        MessageInputBox(
-                            liquidGlass = false, tint = tint, backdrop = null, canSend = ready && !fetching, sending = submitting || fetching,
-                            onSend = { if (next) { focusManager.clearFocus(); closeMenus(); tagging = true } else post() },
-                            sendLabel = if (next) "Next" else if (editPost != null || editBlog != null) "Save" else "Post",
-                            sendNamed = true,
-                            onMedia = {
-                                picker.launch(PickVisualMediaRequest(if (blog) ActivityResultContracts.PickVisualMedia.ImageOnly else ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                            },
-                            mediaEnabled = blog || (part.video == null && part.images.size < MAX_IMAGES && editPost?.imagesEditable != false),
-                            // (A blog's text has nowhere to keep an emoji's picture.)
-                            onEmoji = if (blog) null else ({ toggle(gif = false) }),
-                            onGif = if (gifs == null) null else ({ toggle(gif = true) }),
-                            gifEnabled = blog || (!part.hasMedia && editPost == null)
-                        ) {
-                            Box(Modifier.fillMaxWidth().heightIn(max = 156.dp).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 15.dp, bottom = 9.dp)) {
-                                if (blog && here.kind == BlogRowKind.IMAGE) Spacer(Modifier.height(28.dp))
-                                else GrowingTextField(
-                                    value = if (blog) here.text else part.text,
-                                    onValueChange = { v -> if (blog) writeRow(v) else write(active.coerceIn(0, parts.lastIndex), v) },
-                                    placeholder = if (!blog) "What's new?" else if (row == 0) "Title" else "Write your blog…",
-                                    focusRequester = field, emojiStore = if (blog) null else emojiStore,
-                                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp, lineHeight = 21.sp)
-                                )
                             }
                         }
                         MenuRoom(place, Modifier.background(Color.Black)) {
@@ -568,6 +650,10 @@ fun NewPostScreen(
                 onConfirm = { if (!savingDraft) { savingDraft = true; scope.launch { try { saveDraft() } finally { savingDraft = false } } } },
                 onDismiss = { asking = null }
             )
+            is Asking.Remove -> ConfirmPopup(
+                title = "Remove this post?", message = "", confirmLabel = "Remove", liquidGlass = false, tint = tint, backdrop = null,
+                onConfirm = { asking = null; removePart(ask.id) }, onDismiss = { asking = null }
+            )
             Asking.Labels -> ContentLabelsPopup(
                 adult = adult, graphic = graphic, liquidGlass = false, tint = tint,
                 onAdultChange = { adult = if (adult == it) null else it }, onGraphicChange = { graphic = it }, onDismiss = { asking = null }
@@ -577,43 +663,49 @@ fun NewPostScreen(
     }
 }
 
-/** Who's posting, at the top of the page. */
+/** Beside what's written, as in the post it'll be. */
+private val WRITER_ICON = 40.dp
+/** The Textshot's caption's place among the fields. */
+private const val CAPTION = -1L
+private val POST_TEXT = TextStyle(color = Color.White, fontSize = 17.sp, lineHeight = 24.sp)
+
 @Composable
-private fun Writer(self: AuthorInfo?) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AsyncImage(
-            model = self?.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(40.dp).clip(AvatarShape).background(Color.Black)
-        )
-        NameAndHandle(Modifier.weight(1f)) {
-            androidx.compose.material3.Text(self?.displayName?.ifBlank { self.handle }.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            androidx.compose.material3.Text(self?.let { "@${it.handle}" }.orEmpty(), color = DimGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+private fun WriterIcon(self: AuthorInfo?) = AsyncImage(
+    model = self?.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
+    modifier = Modifier.size(WRITER_ICON).clip(AvatarShape).background(Color.Black)
+)
+
+@Composable
+private fun WriterName(self: AuthorInfo?) = NameAndHandle(Modifier.fillMaxWidth()) {
+    androidx.compose.material3.Text(self?.displayName?.ifBlank { self.handle }.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    androidx.compose.material3.Text(self?.let { "@${it.handle}" }.orEmpty(), color = DimGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** One post as it will look. A tap makes it the one being written. */
+/** One post, as it will look, written right there. [onRemove]: it's one of a
+ *  thread's. */
 @Composable
-private fun PostPreview(
-    part: PostPart, tint: Color, emojiStore: EmojiStore, on: Boolean, first: Boolean, alts: Map<PlatformUri, String>, editable: Boolean,
-    onSelect: () -> Unit, onChange: (PostPart) -> Unit, onAlt: (PlatformUri, Boolean) -> Unit, onThumbnail: () -> Unit
+private fun PostWriter(
+    part: PostPart, self: AuthorInfo?, tint: Color, emojiStore: EmojiStore, field: FocusRequester, on: Boolean, first: Boolean,
+    alts: Map<PlatformUri, String>, editable: Boolean,
+    onFocus: () -> Unit, onWrite: (TextFieldValue) -> Unit, onRemove: (() -> Unit)?,
+    onChange: (PostPart) -> Unit, onAlt: (PlatformUri, Boolean) -> Unit, onThumbnail: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxWidth().graphicsLayer { alpha = if (on) 1f else 0.5f }
-            .clickable(interactionSource = null, indication = null, onClick = onSelect)
-    ) {
+    val tap = rememberHapticTap()
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (on) 1f else 0.6f }) {
         // (One thread: a line between its posts, like between any two.)
         if (!first) Box(Modifier.fillMaxWidth().height(1.dp).background(v3Fill(tint)))
-        if (part.text.text.isNotEmpty() || !part.hasMedia) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-            var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-            val library = emojiStore.state
-            val drawn = remember(emojiStore, library) { emojiVisualTransformation(emojiStore) }
-            BasicTextField(
-                value = part.text.text, onValueChange = {}, enabled = false, readOnly = true,
-                textStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 17.sp, lineHeight = 24.sp)),
-                visualTransformation = drawn, onTextLayout = { layout = it }, modifier = Modifier.fillMaxWidth()
-            )
-            EmojiFieldOverlay(part.text.text, layout, emojiStore)
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = if (onRemove == null) 14.dp else 0.dp, top = 10.dp, bottom = 10.dp)) {
+            WriterIcon(self)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                if (first) { WriterName(self); Spacer(Modifier.height(4.dp)) }
+                GrowingTextField(
+                    value = part.text, onValueChange = onWrite, placeholder = if (first) "What's new?" else "Continue the thread…",
+                    onFocus = onFocus, focusRequester = field, emojiStore = emojiStore, textStyle = POST_TEXT
+                )
+            }
+            if (onRemove != null) Box(
+                Modifier.size(44.dp, 28.dp).clickable(interactionSource = null, indication = null) { tap(); onRemove() }, contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         if (part.images.isNotEmpty()) PostPictures(
             part.images, tint, alts, editable, onAlt = { onAlt(it, false) },
@@ -628,15 +720,22 @@ private fun PostPreview(
     }
 }
 
-/** A blog as it will look, its title first. A tap on a row writes in it. */
+/** A blog as it will look, written right there: its title, what it's about,
+ *  who it's by, and its rows. */
 @Composable
-private fun BlogRows(tint: Color, rows: List<BlogEditorRow>, selected: Int, onSelect: (Int) -> Unit, onRemove: (Int) -> Unit) {
+private fun BlogRows(
+    tint: Color, self: AuthorInfo?, rows: List<BlogEditorRow>, selected: Int, description: TextFieldValue, onDescription: (TextFieldValue) -> Unit,
+    fieldOf: (Long) -> FocusRequester, onSelect: (Int) -> Unit, onWrite: (Long, TextFieldValue) -> Unit, onJoin: (Long) -> Boolean, onRemove: (Int) -> Unit
+) {
     val tap = rememberHapticTap()
     rows.forEachIndexed { i, r ->
         key(r.id) {
-            val on = i == selected
+            val at by rememberUpdatedState(i)
             val align = when (r.align) { LeafletAlign.START -> TextAlign.Start; LeafletAlign.CENTER -> TextAlign.Center; LeafletAlign.END -> TextAlign.End }
-            if (r.kind == BlogRowKind.IMAGE) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(interactionSource = null, indication = null) { tap(); onSelect(i) }) {
+            if (r.kind == BlogRowKind.IMAGE) Box(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).then(if (i == selected) Modifier.border(2.dp, Color.White) else Modifier)
+                    .clickable(interactionSource = null, indication = null) { tap(); onSelect(i) }
+            ) {
                 AsyncImage(model = r.imageUri ?: r.existingUrl, contentDescription = r.alt.ifBlank { null }, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
                 RemoveCell(tint, Modifier.align(Alignment.TopEnd)) { onRemove(i) }
             } else {
@@ -647,38 +746,31 @@ private fun BlogRows(tint: Color, rows: List<BlogEditorRow>, selected: Int, onSe
                     r.kind == BlogRowKind.H3 -> 17 to FontWeight.SemiBold
                     else -> 16 to FontWeight.Normal
                 }
-                // (The row being written has a line at its start, so an empty
-                // one is there to be seen.)
-                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clickable(interactionSource = null, indication = null) { onSelect(i) }) {
-                    Box(Modifier.padding(vertical = 5.dp).width(3.dp).fillMaxHeight().background(if (on) Color.White else Color.Transparent))
-                    androidx.compose.material3.Text(
-                        r.text.text, color = Color.White, fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, textAlign = align,
-                        modifier = Modifier.weight(1f).padding(start = 11.dp, end = 14.dp, top = 5.dp, bottom = 5.dp)
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).onPreviewKeyEvent { e ->
+                        e.type == KeyEventType.KeyDown && e.key == Key.Backspace && r.text.selection.collapsed && r.text.selection.start == 0 && onJoin(r.id)
+                    }
+                ) {
+                    GrowingTextField(
+                        value = r.text, onValueChange = { onWrite(r.id, it) },
+                        placeholder = if (i == 0) "Title" else if (i == 1 && rows.size == 2 || i == selected) "Write your blog…" else "",
+                        onFocus = { onSelect(at) }, focusRequester = fieldOf(r.id),
+                        textStyle = TextStyle(color = Color.White, fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, textAlign = align)
                     )
                 }
             }
         }
-    }
-}
-
-/** The cells right above the message box. */
-@Composable
-private fun ToolBar(cells: @Composable RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().height(38.dp).background(Color.Black), content = cells)
-
-@Composable
-private fun RowScope.ToolCell(
-    tint: Color, name: String, on: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null,
-    dim: Boolean = !enabled, onClick: () -> Unit
-) {
-    val tap = rememberHapticTap()
-    Box(
-        Modifier.weight(1f).fillMaxHeight().background(if (on) v3Fill(tint) else Color.Black).border(0.5.dp, v3Fill(tint))
-            .clickable(enabled = enabled) { tap(); onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        val ink = Color.White.copy(alpha = if (dim) 0.4f else 1f)
-        if (icon != null) Icon(icon, contentDescription = name, tint = ink, modifier = Modifier.size(18.dp))
-        else Text(name, color = ink, fontSize = 13.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        if (i == 0) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                GrowingTextField(
+                    value = description, onValueChange = { if ('\n' !in it.text && it.text.length <= 3000) onDescription(it) }, placeholder = "Description",
+                    onFocus = { onSelect(0) }, textStyle = TextStyle(color = DimGray, fontSize = 15.sp, lineHeight = 21.sp)
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WriterIcon(self)
+                WriterName(self)
+            }
+        }
     }
 }

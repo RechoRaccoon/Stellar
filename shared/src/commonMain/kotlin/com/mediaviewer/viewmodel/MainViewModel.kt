@@ -1,5 +1,6 @@
 package com.mediaviewer.viewmodel
 
+import com.mediaviewer.ui.compat.coilContext
 import com.mediaviewer.platform.Log
 import com.mediaviewer.platform.ioDispatcher
 import com.mediaviewer.platform.sharedPreferences
@@ -63,6 +64,7 @@ class MainViewModel(
         ).also { it.openDms = ::openDmInbox }
     }
     private val e621Repo  = E621Repository()
+    private val appView by lazy { com.mediaviewer.network.AppView() }
     private val platform: AppPlatform = platformFactory(bskyRepo, e621Repo)
     private val prefs     = PreferencesManager(platform.context)
     private val streamplaceRepo = StreamplaceRepository()
@@ -633,6 +635,8 @@ class MainViewModel(
         // "Summary") the moment the page opens, instead of landing on the
         // Summary tab and making the person find it themselves.
         val openTitlePreselectedReview: FriendPopfeedReview? = null,
+        /** v3: everyone's reviews of it, people you follow first. */
+        val openTitleReviews: List<FriendPopfeedReview> = emptyList(),
         // Pinch navigation: tapping a post from this profile's grid doesn't
         // destroy this state (see openPostFromProfileTab) — it just flips
         // this to true, so the composable stays alive (scroll position and
@@ -2467,7 +2471,7 @@ class MainViewModel(
     // renaming the Kotlin identifiers too, to keep this diff scoped to
     // what's user-visible; .label() below is what actually says "People".
     // ALL (the default): a little of every kind at once — see runSearch.
-    enum class SearchFilter { ALL, ACCOUNTS, POSTS, LIKED_TAGS, FEEDS, STARTER_PACKS, LIVESTREAMS, E621, WEB }
+    enum class SearchFilter { ALL, ACCOUNTS, POSTS, LIKED_TAGS, TITLES, FEEDS, STARTER_PACKS, LIVESTREAMS, E621, WEB }
 
     data class SearchState(
         val query: String = "",
@@ -2485,6 +2489,8 @@ class MainViewModel(
         /** Posts tab: where the next page of results starts (null = no more). */
         val postsCursor: String? = null,
         val loadingMorePosts: Boolean = false,
+        /** Films, shows, games, music and books with reviews (v3). */
+        val titles: List<com.mediaviewer.network.AppView.Title> = emptyList(),
         /** What e621 has for it: its own tab, and a row in All. */
         val e621: List<MediaItem> = emptyList(),
         /** The next page of those (0 = no more). */
@@ -2568,7 +2574,7 @@ class MainViewModel(
         if (query.isBlank()) {
             _searchState.value = _searchState.value.copy(
                 posts = emptyList(), accounts = emptyList(), starterPacks = emptyList(), feeds = emptyList(),
-                allTag = null, allTagged = emptyList(), e621 = emptyList(), e621Page = 0, loading = false, hasSearched = false
+                allTag = null, allTagged = emptyList(), titles = emptyList(), e621 = emptyList(), e621Page = 0, loading = false, hasSearched = false
             )
             return
         }
@@ -2625,6 +2631,11 @@ class MainViewModel(
                 // Livestreams: the Hub's list of who's live, narrowed on
                 // the page itself as you type (nothing to ask the network).
                 SearchFilter.LIVESTREAMS -> { _searchState.value = _searchState.value.copy(loading = false, hasSearched = true) }
+                SearchFilter.TITLES -> {
+                    val found = runCatching { appView.titles(query).body()?.titles }.getOrNull()
+                    if (found == null) _errorMessage.value = "Couldn't search titles"
+                    _searchState.value = _searchState.value.copy(titles = found.orEmpty(), loading = false, hasSearched = true)
+                }
                 SearchFilter.ACCOUNTS -> {
                     bskyRepo.searchActors(bskyToken, query).onSuccess { (accounts, _) ->
                         _searchState.value = _searchState.value.copy(accounts = accounts, loading = false, hasSearched = true)
@@ -4390,6 +4401,7 @@ class MainViewModel(
         viewModelScope.launch { prefs.glassRimIntensity.collect { _glassRimIntensity.value = it } }
         viewModelScope.launch { prefs.glassRimVibrantSecondary.collect { _glassRimVibrantSecondary.value = it } }
         viewModelScope.launch { prefs.downloadOnLike.collect { _downloadOnLike.value = it } }
+        readTitleReviews()
         viewModelScope.launch { prefs.e621FollowedArtists.collect { _e621FollowedArtists.value = it } }
         viewModelScope.launch { prefs.hideTextOnlyPosts.collect { _hideTextOnlyPosts.value = it } }
         viewModelScope.launch { prefs.translateEnabled.collect { _translationEnabled.value = it } }
@@ -6361,6 +6373,8 @@ class MainViewModel(
             }
 
             if (preview) {
+                // (What the stack shows stays there until the new ones can.)
+                if (existing.items.isNotEmpty()) com.mediaviewer.ui.loadPictures(platform.context.coilContext, accumulated.take(com.mediaviewer.ui.STACKED))
                 // (On the main thread, as several stacks are read at once.)
                 withContext(Dispatchers.Main) {
                     val now = _profileOverlay.value?.takeIf { it.author.did == did } ?: return@withContext
@@ -6642,7 +6656,7 @@ class MainViewModel(
     /** A Hub title/blog closes straight back to where it was opened from. */
     private fun closeStandaloneDetail() {
         val cur = _profileOverlay.value ?: return
-        _profileOverlay.value = cur.copy(openBlog = null, openReview = null, openTitle = null, openTitlePreselectedReview = null, standaloneDetail = false)
+        _profileOverlay.value = cur.copy(openBlog = null, openReview = null, openTitle = null, openTitlePreselectedReview = null, openTitleReviews = emptyList(), standaloneDetail = false)
         closeProfile()
     }
 
@@ -6655,6 +6669,42 @@ class MainViewModel(
         _profileOverlay.value = cur.copy(openTitle = titleFromReview(review), openTitlePreselectedReview = FriendPopfeedReview(cur.author, review))
         fetchTitleOverviewFor(review)
     }
+    /** v3: a title found by Search opens on its own page. */
+    fun openSearchedTitle(found: com.mediaviewer.network.AppView.Title) {
+        val ids = com.mediaviewer.json.StellarJson.default.encodeToString<Map<String, String>>(found.ids)
+        val review = PopfeedReview(
+            uri = "title:${found.id}", mediaTitle = found.title, mediaCategory = found.kind, imdbId = found.ids["imdbId"],
+            releaseDate = found.year?.let { "$it-01-01T00:00:00Z" }.orEmpty(), identifiersJson = ids
+        )
+        openProfile(AuthorInfo(did = _bskyDid.value), initialTab = ProfileTab.REVIEWS, title = titleFromReview(review).copy(releaseDate = found.year?.toString().orEmpty()))
+        _profileOverlay.value = _profileOverlay.value?.copy(standaloneDetail = true)
+        fetchTitleOverviewFor(review)
+    }
+
+    /** v3: whenever a title's page opens, everyone's reviews of it follow. */
+    private fun readTitleReviews() = viewModelScope.launch(ioDispatcher) {
+        _profileOverlay.map { it?.openTitle }.distinctUntilChanged { a, b -> a?.id == b?.id && a?.title == b?.title }.collectLatest { title ->
+            // (Those of the title before this one.)
+            _profileOverlay.value?.let { if (it.openTitleReviews.isNotEmpty()) _profileOverlay.value = it.copy(openTitleReviews = emptyList()) }
+            if (title == null || !com.mediaviewer.util.UiToggles.v3Ui) return@collectLatest
+            val answer = runCatching {
+                appView.reviews(title.mediaCategory, title.identifiersJson, title.title, title.releaseDate.take(4).ifBlank { null }).body()
+            }.getOrNull() ?: return@collectLatest
+            val people = bskyRepo.getAuthorInfos(bskyToken, answer.reviews.map { it.did })
+            val reviews = answer.reviews.mapNotNull { r ->
+                // (Someone who can't be looked up is gone, or was taken down.)
+                val author = people[r.did] ?: return@mapNotNull null
+                if (com.mediaviewer.util.BlockedAccounts.isHidden(r.did)) return@mapNotNull null
+                FriendPopfeedReview(author, PopfeedReview(
+                    uri = r.uri, mediaTitle = title.title, ratingOutOf5 = (r.rating ?: 0f) / 2f, reviewText = r.text.orEmpty(),
+                    createdAt = com.mediaviewer.util.isoStringOf(r.at * 1000), mediaCategory = title.mediaCategory, identifiersJson = title.identifiersJson
+                ))
+            }.sortedWith(compareByDescending<FriendPopfeedReview> { it.author.isFollowing || it.author.did == _bskyDid.value }.thenByDescending { it.review.createdAt })
+            val now = _profileOverlay.value ?: return@collectLatest
+            if (now.openTitle?.id == title.id) _profileOverlay.value = now.copy(openTitleReviews = reviews)
+        }
+    }
+
     fun closeProfileReview() { _profileOverlay.value = _profileOverlay.value?.copy(openReview = null) }
 
     // ── Title page: Reviews tab social actions (item 12) ────────────────────
@@ -6969,6 +7019,8 @@ class MainViewModel(
                     cursor = next
                     if (next == null || posts.distinctBy { it.postUri }.size >= com.mediaviewer.ui.STACKED) break
                 }
+                // (What the stack shows stays there until the new ones can.)
+                if (!had?.posts.isNullOrEmpty()) com.mediaviewer.ui.loadPictures(platform.context.coilContext, posts.take(com.mediaviewer.ui.STACKED))
             } finally {
                 val now = com.mediaviewer.platform.currentTimeMillis()
                 // (Nothing new came: what was there stays.)
@@ -10576,7 +10628,7 @@ class MainViewModel(
         likedTagQuery = query
         _searchState.value = _searchState.value.copy(loading = true)
         // Every match in the dataset, as uris (cheap — no posts fetched).
-        val uris = if (query.isBlank()) taggingRepo.browseAllTagged(Int.MAX_VALUE) else taggingRepo.search(withAccountsResolved(query))
+        val uris = if (query.isBlank()) taggingRepo.browseAllTagged(Int.MAX_VALUE) else (taggingRepo.search(withAccountsResolved(query)) + postsTagged(query)).distinct()
         val sort = com.mediaviewer.util.UiToggles.taggedSort
         val bluesky = _appMode.value == AppMode.BLUESKY
         com.mediaviewer.util.TaggedStats.init(platform.context)
@@ -10613,6 +10665,15 @@ class MainViewModel(
         // No separate refreshing: every page loaded brings live numbers,
         // which are saved as it goes (see loadTaggedPage).
         com.mediaviewer.util.TaggedStats.save()
+    }
+
+    /** Posts whose own author put all of [query]'s tags on them (v3's Tags
+     *  page). Only for plain words: "-tag", "~tag" and accounts are the older
+     *  tagging's. */
+    private suspend fun postsTagged(query: String): List<String> {
+        val words = query.trim().lowercase().split(Regex("\\s+"))
+        if (!com.mediaviewer.util.UiToggles.v3Ui || words.size > 5 || words.any { it.isBlank() || it[0] == '-' || it[0] == '~' || it[0] == '@' || ':' in it }) return emptyList()
+        return runCatching { appView.posts(words).body()?.posts }.getOrNull().orEmpty()
     }
 
     /** "@handle" words (with any "-" or "~" before them) become the
@@ -11955,15 +12016,25 @@ class MainViewModel(
             turn?.let { awaitHubTurn(it) }
             settled = true
             result.onSuccess { (posts, next) ->
+                // (What the stack shows stays there until the new ones can.)
+                if (stack && !more && !_hubLists.value[key]?.posts.isNullOrEmpty()) com.mediaviewer.ui.loadPictures(platform.context.coilContext, posts.take(com.mediaviewer.ui.STACKED))
                 setHubList(key) { cur ->
                     // (The whole row is put in the feed's order again each time
                     // a page joins it: sorting only each page on its own left
-                    // "Most Liked" and the rest in page-sized runs.)
-                    val all = if (more) feed.sorted(cur.posts + posts) else posts
+                    // "Most Liked" and the rest in page-sized runs. But for an
+                    // open stack's: what's on screen stays where it is, and
+                    // what's new only joins it.)
+                    val open = stack && homeRowExploreKey == key
+                    val all = when {
+                        open -> (cur.posts + feed.sorted(posts)).distinctBy { it.id }
+                        more -> feed.sorted(cur.posts + posts)
+                        else -> posts
+                    }
                     cur.copy(
                         loading = false, loadingMore = false, failed = false,
                         posts = all, members = all.map { it.author }.distinctBy { it.did },
-                        postsCursor = next, membersExhausted = true,
+                        // (Read anew while it's open: it goes on from where it was.)
+                        postsCursor = if (open && !more && cur.posts.isNotEmpty()) cur.postsCursor else next, membersExhausted = true,
                         loadedAt = if (more) cur.loadedAt else com.mediaviewer.platform.currentTimeMillis()
                     )
                 }

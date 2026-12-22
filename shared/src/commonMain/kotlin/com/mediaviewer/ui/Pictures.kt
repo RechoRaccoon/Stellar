@@ -12,6 +12,9 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.mediaviewer.util.UiToggles
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What to give an AsyncImage in v3 for the picture at [url]: shown somewhere
@@ -39,6 +42,19 @@ internal fun fetchTiny(context: coil3.PlatformContext, items: List<com.mediaview
     val loader = coil3.SingletonImageLoader.get(context)
     items.flatMap { item -> item.mediaGroup.map { it.thumbUrl }.ifEmpty { listOf(item.thumbUrl) } }.mapNotNull(::tinyPicture).distinct()
         .forEach { loader.enqueue(ImageRequest.Builder(context).data(it).build()) }
+}
+
+/** Reads the first picture of each of [items], so what shows them can swap to
+ *  them at once. (Not for long: a slow one comes in where it's shown.) */
+internal suspend fun loadPictures(context: coil3.PlatformContext, items: List<com.mediaviewer.model.MediaItem>) {
+    if (!UiToggles.v3Ui) return
+    val loader = coil3.SingletonImageLoader.get(context)
+    withTimeoutOrNull(8_000) {
+        items.mapNotNull { item ->
+            val first = item.mediaGroup.firstOrNull()
+            (first?.thumbUrl?.ifBlank { first.mediaUrl } ?: item.thumbUrl.ifBlank { item.mediaUrl }).takeIf { it.isNotBlank() }
+        }.map { url -> async { loader.execute(ImageRequest.Builder(context).data(url).build()) } }.awaitAll()
+    }
 }
 
 /** The picture at [url] filling its place, with its tiny one there until it's

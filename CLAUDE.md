@@ -21,10 +21,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 
 ### v3
 
-1. **Pages are black, with stars** (`SpaceSky`): OLED black, no tint or
-   gradient. The dock is plain black over them. Only a profile's page is
-   tinted, in one dark shade of its color (`profileSpaceColor`), far from
-   the shade its buttons have.
+1. **Every page is one dark shade of its color, with stars** (`SpaceSky`,
+   `v3SpaceColor`): your color on your pages, a profile's or a post's own on
+   theirs, far from the shade buttons have. A DM fades from their color at the
+   top to yours at the bottom (`bottomColor`), the only gradient there is. What
+   lies on a page (the dock, bars, rows, cells, popups) is plain black.
 2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
    darker or see-through version of it (but for `v3Glass`, rule 4), and no
    gradient, blur or rim.
@@ -128,14 +129,20 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    and Create in the dock's place. Searching never opens another page.
    **Create** (`NewPost.kt`) starts as two stacks, Post and Blog, each with a
    drawn picture of itself. Either opens a page of what will be posted, as it
-   will look, with you at the top and the message box in the dock's place.
-   There are no modes, titles, statuses or polls: a post is whatever is put in
+   will look, written right there: every post and
+   every row of a blog is its own field on the page, with you beside it. Back
+   and Post (or Next) are at the top (`CreateHeader`), and what can be put in it
+   is one row of plain icons in the dock's place (`CreateBar`), with what's left
+   of a post's letters. A thread's posts each have an X. Textshot is one of
+   the icons. There are no modes, titles, statuses or polls: a post is whatever is put in
    it (one video or up to ten pictures), and one too long goes on in the next.
    What a thing on that page can have done to it is on it (ALT, Thumbnail, X).
    With media, Post is Next, to the **Tags** page (`TagsPage.kt`): everything
    to pick is a cell that's there to be tapped, a + at the end becomes the one
-   being typed, and Post is in the dock's place. The tags are written flat,
+   being typed, and Post is at the top there too. The tags are written flat,
    without how the page groups them (`PostTags`, LEXICON.md section 5).
+   What a stack shows stays until the new posts' pictures are ready
+   (`loadPictures`), and what an open page shows never moves for new ones.
    **Search** is Home's own bar coming apart (`OpenedSearchBar`): Back slides
    in at the left, the magnifying glass runs over to the right. Tabs and
    filters are `EdgeCells`, here and on every page: cells from edge to edge
@@ -289,6 +296,10 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
 - Shapes: use `com.mediaviewer.ui.theme.RoundedCornerShape` / `CircleShape`
   (they follow v3's one corner and Squared-Off Corners); `AvatarShape` /
   `TrueCircleShape` stay round.
+- The AppView (`appview/`, a Cloudflare Worker, `network/AppView.kt`) knows
+  every Popfeed review and every post made in Stellar with its tags: Search's
+  Titles and Tagged tabs and a title's reviews ask it (v3 only). It never
+  holds pictures or links to them. Its workflow deploys it.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or

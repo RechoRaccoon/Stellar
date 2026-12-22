@@ -2404,5 +2404,8 @@
 "Add to Thread": "Zum Thread",
 "Posted, but the tags couldn't be saved": "Gepostet, aber die Tags konnten nicht gespeichert werden",
 "This feed contains content from e621, and requires you to link an e621 account in settings.": "Dieser Feed enthält Inhalte von e621. Verknüpfe dafür in den Einstellungen ein e621-Konto.",
-"Connect e621 in Settings first": "Verbinde zuerst e621 in den Einstellungen"
+"Connect e621 in Settings first": "Verbinde zuerst e621 in den Einstellungen",
+"Titles": "Titel",
+"Couldn't search titles": "Titel konnten nicht durchsucht werden",
+"Caption": "Bildunterschrift"
 }
