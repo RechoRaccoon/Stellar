@@ -3014,15 +3014,16 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
                     val s = (0.3f + 0.7f * p) * swell
                     scaleX = s; scaleY = s
                     alpha = (p * 3f).coerceIn(0f, 1f)
-                }.size(48.dp).then(if (isHovered) Modifier.background(fill, shape) else Modifier.v3GlassOutline(tint, shape)),
+                }.size(48.dp).clip(shape).background(if (isHovered) Color.White else fill).border(1.dp, if (isHovered) fill else Color.Black, shape),
                 contentAlignment = Alignment.Center
             ) {
-                val ink = if (on && !isHovered) fill else Color.White
+                val ink = if (isHovered) fill else Color.White
                 if (action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY) Text(
                     "GIF", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                 ) else Icon(
-                    icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp)
+                    icon, contentDescription = null, tint = if (on) fill else ink,
+                    modifier = (if (on && !isHovered) Modifier.background(Color.White, shape) else Modifier).size(28.dp).padding(2.dp)
                 )
             }
         }
@@ -3674,10 +3675,9 @@ private fun FlippingButtons(front: List<TimelineButton>, back: List<BubbleAction
     val close = BubbleAction("Close", icon = Icons.Default.Close) {}
     val backs = if (back.isEmpty()) emptyList() else listOf(close) + back.asReversed()
     val up = (backs.size - front.size).coerceAtLeast(0)
-    // (Each one's outline is also the next one's.)
-    val step = TIMELINE_BAR - 1.dp
+    val step = TIMELINE_BAR + 1.dp
     // (Always as tall as the front: what's above it stays where it is.)
-    Box(Modifier.width(TIMELINE_BUTTON).height(step * front.size + 1.dp).tipAnchor("tl.actions"), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.width(TIMELINE_BUTTON).height(step * front.size - 1.dp).tipAnchor("tl.actions"), contentAlignment = Alignment.BottomCenter) {
         for (spot in 0 until maxOf(front.size + up, backs.size)) key(spot) {
             // [spot]: where it is once they're turned, from the bottom.
             val button = front.getOrNull(spot - up)
@@ -3717,18 +3717,19 @@ private fun FlippingButtons(front: List<TimelineButton>, back: List<BubbleAction
             ) {
                 if (button != null) Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
-                        .v3GlassOutline(tint, if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .v3Glass(tint, if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
                 ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses, button.open, button.openIcon) { playing = it } }
                 if (action != null) Box(
                     // (Seen from behind, so it's turned the right way round again.)
                     Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }
-                        .v3GlassOutline(tint, if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .v3Glass(tint, if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale },
                     contentAlignment = Alignment.Center
                 ) {
-                    val ink = if (action.iconTint != null) fill else Color.White
-                    val size = Modifier.size(24.dp)
+                    val lit = action.iconTint != null
+                    val ink = if (lit) fill else Color.White
+                    val size = (if (lit) Modifier.background(Color.White, RoundedCornerShape(12.dp)) else Modifier).size(28.dp).padding(if (lit) 3.dp else 2.dp)
                     if (action.iconContent != null) action.iconContent.invoke(size, ink)
                     else if (action.icon != null) Icon(action.icon, contentDescription = com.mediaviewer.i18n.tr(action.label), tint = ink, modifier = size)
                 }

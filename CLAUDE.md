@@ -31,8 +31,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    outlined in that person's color, thicker for something new
    (`v3ListRow`, `LIST_ROW_GAP`). What isn't picked or is off (a tab, a chip, a switch) is black
    with a 1dp outline in the color. An icon that's on (liked, saved) is in
-   the color, never on a white box: on something filled it gets a black cell
-   (`v3LitCell` + `v3LitIcon`). Build from
+   the color on a white cell (`v3LitCell` + `v3LitIcon`); the owner loves
+   that look, keep it. Build from
    `LiquidGlassSurface`, `glassPanel`, `popupButtonFill` or `v3Panel`, which
    already do this; code shared with v2 mixes colors only through `shade`,
    `shadeText`, `wash` and `solidOr`. Your color on your own pages; a
@@ -54,9 +54,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    buttons are a column at the bottom right (Like, Repost, Save, Share, More),
    with the text's one free corner rounded beside them. More turns them all
    around to its own actions (`FlippingButtons`), one after the other from the
-   bottom, moving up to let any extra ones in. They aren't filled:
-   black with an outline in the color (`v3GlassOutline`, as see-through as
-   `v3Glass`), their icons white, or the color once they're on.
+   bottom, moving up to let any extra ones in. They're filled
+   like the text bar, 1dp apart, their icons white, or in the color on a
+   white cell once they're on.
    **See-through is only for what lies over a picture**, like that text bar,
    and there is one amount of it: `v3Glass(tint)`, which lets a third
    of the picture through, with its words in `v3GlassText()`. Never another

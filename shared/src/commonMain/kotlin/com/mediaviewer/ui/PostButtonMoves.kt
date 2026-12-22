@@ -3,8 +3,10 @@ package com.mediaviewer.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.mediaviewer.ui.compat.HapticFeedbackConstants
 import com.mediaviewer.ui.compat.rememberPlatformView
 import com.mediaviewer.ui.theme.Motion
+import com.mediaviewer.ui.theme.RoundedCornerShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -56,7 +59,8 @@ private fun part(x: Float, from: Float, to: Float): Float = ((x - from) / (to - 
 private fun hump(x: Float): Float = sin(x * PI.toFloat())
 
 /**
- * The icon in one of those buttons: white, and [lit] once it's [on]. It plays
+ * The icon in one of those buttons: white, and [lit] on a white cell once
+ * it's [on] (the cell moves with it: it's what was pressed). It plays
  * whenever [on] changes (also from a double tap or the shortcuts wheel), or
  * when [presses] goes up, for one that has nothing to turn on. While what it
  * opened is [open] it's [openIcon] instead.
@@ -90,21 +94,23 @@ internal fun PostButtonIcon(
     val swap by animateFloatAsState(if (open) 1f else 0f, Motion.burst(), label = "buttonOpen")
 
     Box(
-        Modifier.fillMaxSize().drawBehind { val p = at(); if (p > 0f && p < 1f && !back) fireworks(move, p, lit) }
+        Modifier.fillMaxSize().drawBehind { val p = at(); if (p > 0f && p < 1f && !back) fireworks(move, p) }
             .then(if (move == ButtonMove.RISE || move == ButtonMove.DROP) Modifier.clipToBounds() else Modifier),
         contentAlignment = Alignment.Center
     ) {
         val size = Modifier.size(26.dp)
+        // (As big either way, so the cell is all that's added.)
+        fun Modifier.cell(lit: Boolean) = if (lit) this.background(Color.White, RoundedCornerShape(12.dp)).size(28.dp).padding(3.dp) else this.size(28.dp).padding(1.dp)
         fun GraphicsLayerScope.closed() { rotationZ += swap * 90f; alpha *= (1f - swap * 1.4f).coerceIn(0f, 1f) }
         // What it was…
         if (waiting || play.isRunning) Icon(
             if (on) off else onIcon, contentDescription = null, tint = if (on || move == ButtonMove.FLIP) Color.White else lit,
-            modifier = size.graphicsLayer { leave(move, at(), back); closed() }
+            modifier = Modifier.graphicsLayer { leave(move, at(), back); closed() }.cell(!on && move != ButtonMove.FLIP)
         )
         // …and what it is.
         Icon(
             if (on) onIcon else off, contentDescription = com.mediaviewer.i18n.tr(label), tint = if (on) lit else Color.White,
-            modifier = size.graphicsLayer { arrive(move, at(), back); closed() }
+            modifier = Modifier.graphicsLayer { arrive(move, at(), back); closed() }.cell(on)
         )
         if (openIcon != null) Icon(
             openIcon, contentDescription = null, tint = Color.White,
@@ -176,19 +182,20 @@ private fun GraphicsLayerScope.inPlace(move: ButtonMove, p: Float, back: Boolean
     }
 }
 
-/** What flies around the icon meanwhile. */
-private fun DrawScope.fireworks(move: ButtonMove, p: Float, lit: Color) {
+/** What flies around the icon meanwhile: white, as the button is in the color. */
+private fun DrawScope.fireworks(move: ButtonMove, p: Float) {
+    val lit = Color.White
     when (move) {
         ButtonMove.SPIN -> {
             val q = part(p, 0.12f, 0.85f)
             if (q <= 0f || q >= 1f) return
-            // Sparks, every other one white and going less far. (The ring and
+            // Sparks, every other one smaller and going less far. (The ring and
             // the big heart are the Like Animation's.)
             repeat(10) { i ->
                 val angle = (i / 10f) * 2f * PI.toFloat() + 0.5f * q
                 val far = (12f + (if (i % 2 == 0) 20f else 13f) * out(q)).dp.toPx()
                 drawCircle(
-                    if (i % 2 == 0) lit else Color.White, radius = (if (i % 2 == 0) 2.4f else 1.7f).dp.toPx() * (1f - q * q),
+                    lit, radius = (if (i % 2 == 0) 2.4f else 1.7f).dp.toPx() * (1f - q * q),
                     center = center + Offset(cos(angle), sin(angle)) * far, alpha = 1f - q * q
                 )
             }
