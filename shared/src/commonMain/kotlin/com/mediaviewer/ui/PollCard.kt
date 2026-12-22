@@ -51,7 +51,7 @@ private val pollTallyCache = HashMap<String, PollTally>()
  * Bluesky's AppView directly, never the PDS.
  */
 @Composable
-fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifier: Modifier = Modifier) {
+fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifier: Modifier = Modifier, card: Modifier = Modifier) {
     val parsed = remember(item.text) { PollFormat.parse(item.text) }
     if (parsed == null) return
     val (question, options) = parsed
@@ -163,7 +163,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
             }
         }
         if (liquidGlass) {
-            LiquidGlassSurface(Modifier.fillMaxWidth(0.94f), shape = shape, tint = postCardTint(dominantColor)) { body() }
+            LiquidGlassSurface(Modifier.fillMaxWidth(0.94f).then(card), shape = shape, tint = postCardTint(dominantColor)) { body() }
         } else {
             Box(
                 Modifier.fillMaxWidth(0.94f).clip(shape).background(Color.Black.copy(alpha = 0.55f))

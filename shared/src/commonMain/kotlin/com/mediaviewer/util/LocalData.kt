@@ -370,6 +370,7 @@ object LocalData {
     private val feedSlot = Slot("local_feeds", ListSerializer(LocalFeed.serializer()), emptyList(), accountScoped = true)
     private val feedOrderSlot = Slot("home_feed_order", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
     private val hiddenStackSlot = Slot("hidden_stacks", ListSerializer(HiddenStack.serializer()), emptyList(), accountScoped = true)
+    private val postTagSlot = Slot("post_tag_categories", ListSerializer(PostTags.Category.serializer()), emptyList(), accountScoped = true)
     private val streakSlot = Slot("dm_streaks", MapSerializer(String.serializer(), DmStreak.serializer()), emptyMap(), accountScoped = true)
     private val pinSlot = Slot("dm_pins", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
     private val effectSlot = Slot("dm_effects_played", ListSerializer(String.serializer()), emptyList())
@@ -399,7 +400,7 @@ object LocalData {
      *  are this device's alone, like the settings below.) */
     private val accountSlots: List<Slot<*>>
         get() = listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, streakSlot, pinSlot,
+            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, postTagSlot, streakSlot, pinSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         )
 
@@ -637,7 +638,7 @@ object LocalData {
         val suffix = "@" + accountDid.ifBlank { "signed_out" }
         for (slot in accountSlots) slot.suffix = suffix
         listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, streakSlot, pinSlot, effectSlot,
+            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, postTagSlot, streakSlot, pinSlot, effectSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         ).forEach { it.load(p) }
         notifyDms = p.getBoolean(KEY_NOTIFY_DMS, false)
@@ -801,6 +802,11 @@ object LocalData {
     /** Your profile's own feeds that only you see (see ProfileHome.hide). */
     val hiddenStacks: List<HiddenStack> get() = hiddenStackSlot.value
     fun saveHiddenStacks(stacks: List<HiddenStack>) { if (stacks != hiddenStackSlot.value) hiddenStackSlot.save(prefs, stacks) }
+
+    /** The tags you made to pick from for your posts, and how you've sorted
+     *  them (see PostTags). Null: none were ever saved. */
+    val postTagCategories: List<PostTags.Category>? get() = postTagSlot.value.ifEmpty { null }
+    fun savePostTagCategories(list: List<PostTags.Category>) { if (list != postTagSlot.value) postTagSlot.save(prefs, list) }
 
     // ── DMs: streaks, pins, effects ──────────────────────────────────────
 

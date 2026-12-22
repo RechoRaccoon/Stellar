@@ -91,6 +91,7 @@ import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.PermMedia
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CropLandscape
@@ -832,6 +833,8 @@ fun ProfileOverlay(
     LaunchedEffect(Dock.taps) { editingProfile = false }
     // v3's Edit Profile: the page itself (see ProfileEditMode).
     var edit by remember(author.did) { mutableStateOf<ProfileEdit?>(null) }
+    // v3: pulling the page down reads all of it again.
+    val pull = rememberPullRefresh(on = v3 && edit == null && !PostSelection.active, refreshing = state.refreshing, onRefresh = onRefresh)
     var justSaved by remember(author.did) { mutableStateOf<SavedPictures?>(null) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun leaveEdit() { focus.clearFocus(); edit = null; Dock.editing = null; com.mediaviewer.util.ProfileStyles.preview = null }
@@ -1152,7 +1155,7 @@ fun ProfileOverlay(
         // v3, on its side: who it is at the left, the stacks at the right.
         val split = sideways && stacks
         val rememberedSide = rememberSideListWidth()
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().then(if (v3) Modifier.pullRefresh(pull).pulledDown(pull) else Modifier)) {
         if (sideList) LandscapeSideList(
             tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = { if (v3) onOpenStack(null) else onClose() },
             footer = {
@@ -1293,6 +1296,7 @@ fun ProfileOverlay(
         } }
         } // Row (side list + page)
         }
+        if (v3) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
         if (!v3) Page(false)
         // (A stack's page is just there, like a playlist's.)
         else Page(stacks = !stackOpen)
@@ -1573,7 +1577,7 @@ fun ProfileOverlay(
             val held by androidx.compose.animation.core.animateFloatAsState(if (edit != null) 1f else 0f, motion(), label = "editHeld")
             val leaving = Modifier.graphicsLayer {
                 val gone = if (topState.firstVisibleItemIndex > 0) size.height * 4 else topState.firstVisibleItemScrollOffset.toFloat()
-                translationY = -gone * (1f - held)
+                translationY = -gone * (1f - held) + pull.down.value
                 alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
             }
             val sideWidth = rememberSideListWidth()
@@ -1894,9 +1898,9 @@ private fun ProfileInteractionBar(
     /** v3, your own profile: Archived is in the bar (v2 has it beside it). */
     onArchived: (() -> Unit)? = null
 ) {
-    // (v3 has no second bar above the dock: this one only comes up while
-    // posts are being picked, with what to do with them.)
-    if (com.mediaviewer.util.UiToggles.v3Ui && !PostSelection.active) return
+    // (v3 has no second bar above the dock. While posts are being picked,
+    // what to do with them is in the dock itself, see SelectionDock.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return
     // v3: the bar fills the width and stands on the dock.
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val shape = if (v3) RectangleShape else RoundedCornerShape(26.dp)
@@ -3190,6 +3194,11 @@ private val PROFILE_SORTS = listOf(
     "Oldest first" to Icons.Filled.History
 )
 
+/** What Media drops down. */
+private val MEDIA_KINDS = listOf(
+    PostKindFilter.MEDIA to Icons.Filled.PermMedia, PostKindFilter.IMAGES to Icons.Filled.Photo, PostKindFilter.VIDEOS to Icons.Filled.Videocam
+)
+
 /** The Posts / Reposts / Likes kind row: All, Media, Text Posts — and, for
  *  Media, the round pill at the right: Images / Videos. Neither picked
  *  shows both; picking one shows just that; tapping the picked one again
@@ -3251,9 +3260,19 @@ private fun PostKindRowWithFacets(
         return
     }
     if (com.mediaviewer.util.UiToggles.v3Ui && !home) {
-        // (Media's two halves are cells like the others.)
-        val cells = listOf(PostKindFilter.ALL, PostKindFilter.MEDIA, PostKindFilter.IMAGES, PostKindFilter.VIDEOS, PostKindFilter.TEXT_POSTS)
-        EdgeCells(cells.map { it.label() }, cells.indexOf(selected).let { if (it >= 0) it else cells.indexOf(parent) }, tint, fit = true, end = sort?.let { { SortCell(it, tint) } }) { if (cells[it] != selected) onSelect(cells[it]) }
+        // (Media, tapped again, drops down its two halves.)
+        val cells = PROFILE_POST_KINDS
+        val media = MEDIA_KINDS.indexOfFirst { it.first == selected }
+        EdgeCells(
+            cells.map { it.label() }, cells.indexOf(parent), tint, fit = true, end = sort?.let { { SortCell(it, tint) } },
+            drops = mapOf(cells.indexOf(PostKindFilter.MEDIA) to {
+                DropCell(
+                    (if (media >= 0) selected else PostKindFilter.MEDIA).label(),
+                    SortChoices(MEDIA_KINDS.map { (kind, icon) -> kind.label() to icon }, media) { onSelect(MEDIA_KINDS[it].first) },
+                    tint, on = parent == PostKindFilter.MEDIA, fromStart = true
+                ) { onSelect(PostKindFilter.MEDIA) }
+            })
+        ) { if (cells[it] != selected) onSelect(cells[it]) }
         return
     }
     ProfileSubFilterRow(
@@ -6951,14 +6970,14 @@ fun TitleDetailOverlay(
                         add(PageAction(
                             Icons.Filled.FavoriteBorder, "Like", on = reviewSocial[shown.review.uri]?.likedByMe == true, onIcon = Icons.Filled.Favorite, move = ButtonMove.SPIN
                         ) { onToggleReviewLike(shown.review) })
-                        add(PageAction(Icons.Filled.ChatBubble, "Comment") { commenting = shown.review.uri })
                     }
+                    add(PageAction(Icons.Filled.RateReview, "Review") { onOpenReview(title) })
+                    if (shown != null) add(PageAction(Icons.Filled.ChatBubble, "Comment") { commenting = shown.review.uri })
                     if (mine) add(PageAction(Icons.Filled.Delete, "Delete review") {
                         LocalOverlays.confirm = ConfirmRequest("Delete this review?", "", "Delete", tint) { onDeleteReview(shown!!.review) }
                     })
                     // (Your own review: you've already seen it, so no Backlog.)
                     else if (backlogLabel != null) add(PageAction(Icons.Filled.WatchLater, "Backlog", on = inBacklog, onIcon = Icons.Filled.WatchLater, move = ButtonMove.RISE) { onToggleBacklog(title) })
-                    add(PageAction(Icons.Filled.RateReview, "Review") { onOpenReview(title) })
                 }, tint, Modifier.align(Alignment.BottomEnd)
             )
         }
@@ -7675,9 +7694,9 @@ fun ResultsInteractionBar(
     /** An extra button at the right end (Search › Tagged's Sort). */
     trailing: (@Composable () -> Unit)? = null
 ) {
-    // (v3 has no second bar above the dock: this one only comes up while
-    // posts are being picked, with what to do with them.)
-    if (com.mediaviewer.util.UiToggles.v3Ui && !PostSelection.active) return
+    // (v3 has no second bar above the dock. While posts are being picked,
+    // what to do with them is in the dock itself, see SelectionDock.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return
     // v3: the bar fills the width and stands on the dock.
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val shape = if (v3) RectangleShape else RoundedCornerShape(26.dp)

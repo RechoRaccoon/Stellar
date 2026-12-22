@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,6 +42,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * v3: how a stack opens, and a post in a grid. The stack's cards, and every
@@ -117,6 +121,23 @@ object StackFlight {
     /** In the order they came: the newest page's are last. */
     internal val onPage = LinkedHashSet<End>()
     internal val onPost = LinkedHashSet<End>()
+
+    /** What lies over an open post: its bars and buttons. It flies behind them. */
+    internal class Over(val layer: GraphicsLayer) {
+        var at: LayoutCoordinates? = null
+        /** What it looked like when the post was left: it's gone by then. */
+        var picture: ImageBitmap? = null
+        var spot: Pair<Offset, Float>? = null
+        /** Where it is, and how much bigger it's drawn there. */
+        fun place(): Pair<Offset, Float>? = at?.takeIf { it.isAttached && it.size.width > 0 }?.let {
+            val corner = it.localToRoot(Offset.Zero)
+            corner to (it.localToRoot(Offset(it.size.width.toFloat(), 0f)).x - corner.x) / it.size.width
+        }
+    }
+    internal val over = LinkedHashSet<Over>()
+    /** Those a post is flying behind now. */
+    internal var above by mutableStateOf<List<Over>>(emptyList())
+    internal var leavesPost = false
 
     internal var request by mutableStateOf<Request?>(null)
     internal var before by mutableStateOf<ImageBitmap?>(null)
@@ -204,20 +225,33 @@ internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean:
     drawnUnlessAway(end)
 }
 
-/** A picture (its [number]) of the post [id], or its text, open in the
- *  Timeline. See [StackFlight.End] for the rest. */
+/** A picture (its [number]) of the post [id], or the card its text is on,
+ *  open in the Timeline: only that, never the empty space around it. See [StackFlight.End] for the rest. */
 internal fun Modifier.flightPart(
-    id: String, number: Int = 0, words: Boolean = false, still: Boolean = false, aspect: Float? = null, ready: () -> Boolean = { true }
+    id: String, number: Int = 0, words: Boolean = false, corner: Dp = 0.dp, still: Boolean = false, aspect: Float? = null, ready: () -> Boolean = { true }
 ): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val shape by rememberUpdatedState(aspect)
     val loaded by rememberUpdatedState(ready)
-    val end = remember(id, number, layer, words, still) {
-        StackFlight.End(id, layer, 0f, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() })
+    val round = with(LocalDensity.current) { corner.toPx() }
+    val end = remember(id, number, layer, words, round, still) {
+        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() })
     }
     DisposableEffect(end) { StackFlight.onPost.add(end); onDispose { StackFlight.onPost.remove(end) } }
     drawnUnlessAway(end)
+}
+
+/** On what lies over a post in the Timeline (see [StackFlight.Over]). */
+internal fun Modifier.flightOver(): Modifier = composed {
+    if (!com.mediaviewer.util.UiToggles.v3Ui) return@composed Modifier
+    val layer = rememberGraphicsLayer()
+    val over = remember(layer) { StackFlight.Over(layer) }
+    DisposableEffect(over) { StackFlight.over.add(over); onDispose { StackFlight.over.remove(over) } }
+    Modifier.onGloballyPositioned { over.at = it }.drawWithContent {
+        layer.record { this@drawWithContent.drawContent() }
+        drawLayer(layer)
+    }
 }
 
 private fun drawnUnlessAway(end: StackFlight.End): Modifier = Modifier.onGloballyPositioned { end.at = it }.drawWithContent {
@@ -262,7 +296,14 @@ fun StackFlightHost() {
                 StackFlight.Kind.CLOSE_POST -> f.parts(request.key)
             }.filter { it.place() != null }
             // Both at once: neither may keep the tap waiting.
+            val tools = if (kind != StackFlight.Kind.CLOSE_POST) emptyList() else f.over.filter { o ->
+                o.at?.takeIf { it.isAttached }?.boundsInRoot()?.overlaps(screen[0]) == true
+            }
             val (before, sources) = coroutineScope {
+                tools.forEach { o ->
+                    o.spot = o.place()
+                    launch { o.picture = runCatching { o.layer.toImageBitmap() }.getOrNull() }
+                }
                 val whole = async { runCatching { view.captureScreen() }.getOrNull() }
                 val cards = leaving.map { end ->
                     async {
@@ -347,6 +388,8 @@ fun StackFlightHost() {
                 else -> emptyList()
             }
             if (kind == StackFlight.Kind.CLOSE_STACK) f.opened.remove(request.key)
+            f.leavesPost = kind == StackFlight.Kind.CLOSE_POST
+            f.above = if (kind == StackFlight.Kind.OPEN_POST) f.over.toList() else tools
             f.flying = cards + behind
             f.flying.forEach { it.end?.away = true }
             // By hand: the page behind is still filling in, and a frame that
@@ -371,6 +414,8 @@ fun StackFlightHost() {
             if (!changed) request.change()
             f.flying.forEach { card -> card.end?.let { it.layer.alpha = 1f; it.away = false } }
             f.flying = emptyList()
+            f.above.forEach { it.picture = null }
+            f.above = emptyList()
             f.left = emptyList()
             f.before = null
             f.opening = null
@@ -406,6 +451,33 @@ fun StackFlightHost() {
             Modifier.fillMaxSize().aboveDock().clipToBounds().drawBehind {
                 val t = StackFlight.moved
                 StackFlight.flying.asReversed().forEach { fly(it, t, origin[0], v3Fill(StackFlight.tint)) }
+                // A post's bars and buttons again, but only where it covers
+                // them: beside it they're there already, fading just as much.
+                if (StackFlight.above.isEmpty() || StackFlight.flying.isEmpty()) return@drawBehind
+                val covered = Path()
+                StackFlight.flying.forEach { card ->
+                    val b = card.end?.place() ?: card.to
+                    val w = mix(card.from.size.width, b.size.width, t); val h = mix(card.from.size.height, b.size.height, t)
+                    val x = mix(card.from.center.x, b.center.x, t) - origin[0].x; val y = mix(card.from.center.y, b.center.y, t) - origin[0].y
+                    covered.addRect(Rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2))
+                }
+                val seen = (1.5f * t).coerceAtMost(1f).let { if (StackFlight.leavesPost) 1f - it else it }
+                fun DrawScope.put(at: Pair<Offset, Float>?, draw: DrawScope.() -> Unit) {
+                    if (at != null) withTransform({ translate(at.first.x - origin[0].x, at.first.y - origin[0].y); scale(at.second, at.second, Offset.Zero) }) { draw() }
+                }
+                clipPath(covered) {
+                    StackFlight.above.forEach { over ->
+                        if (StackFlight.leavesPost) {
+                            val was = over.picture ?: return@forEach
+                            put(over.spot) { drawImage(was, alpha = seen) }
+                        } else {
+                            // (Not the layer's own alpha: it's drawn where it is, too.)
+                            drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { alpha = seen })
+                            put(over.place()) { drawLayer(over.layer) }
+                            drawContext.canvas.restore()
+                        }
+                    }
+                }
             }
         )
     }
@@ -427,8 +499,8 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
     val b = card.end?.place() ?: card.to
     val size = Size(mix(a.size.width, b.size.width, t), mix(a.size.height, b.size.height, t))
     val corner = mix(a.corner, b.corner, t)
-    // (Only a stack's card has an outline.)
-    val outline = mix(if (a.corner > 0f) 1f else 0f, if (b.corner > 0f) 1f else 0f, t)
+    // (Only a stack's card has an outline. A text post draws its own.)
+    val outline = if (card.words) 0f else mix(if (a.corner > 0f) 1f else 0f, if (b.corner > 0f) 1f else 0f, t)
     placed(Offset(mix(a.center.x, b.center.x, t), mix(a.center.y, b.center.y, t)) - origin, size, mix(a.lean, b.lean, t)) {
         val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
         clipPath(shape) {

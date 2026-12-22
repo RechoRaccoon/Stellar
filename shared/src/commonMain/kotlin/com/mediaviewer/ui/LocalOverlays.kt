@@ -242,6 +242,10 @@ object LocalOverlays {
      *  post onto another's place in a folder (MainViewModel.moveSavedPost). */
     var savedSort by mutableStateOf(4)
     var setSavedSort: ((Int) -> Unit)? = null
+    /** Saved Posts and History, pulled down: read again, with what's there
+     *  staying until then (see MainViewModel.refreshShown). */
+    var refreshShown: (() -> Unit)? = null
+    var shownRefreshing by mutableStateOf(false)
     var moveSavedPost: ((MediaItem, MediaItem) -> Unit)? = null
     var onShowBookmarkFolder: ((String?) -> Unit)? = null
     /** The tagging status pill tapped: Search › Tagged, over the timeline. */

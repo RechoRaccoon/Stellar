@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -295,7 +296,7 @@ internal fun BioField(edit: ProfileEdit, style: TextStyle, modifier: Modifier) {
 
 /** A typing mark blinking slowly after the last letter: this can be typed in. */
 @Composable
-private fun Modifier.typingMark(text: TextLayoutResult?, on: Boolean): Modifier {
+internal fun Modifier.typingMark(text: TextLayoutResult?, on: Boolean): Modifier {
     val blink = rememberInfiniteTransition(label = "typingMark")
     val shown by blink.animateFloat(
         1f, 0f, infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Reverse), label = "typingMark"
@@ -312,7 +313,10 @@ private const val BIO_MAX = 256
 
 /** The name or the handle, to type in where it stands. */
 @Composable
-internal fun NameField(value: String, onValue: (String) -> Unit, style: TextStyle, enabled: Boolean, prefix: String = "") {
+internal fun NameField(
+    value: String, onValue: (String) -> Unit, style: TextStyle, enabled: Boolean, prefix: String = "",
+    modifier: Modifier = Modifier, keys: KeyboardActions = KeyboardActions.Default
+) {
     var focused by remember { mutableStateOf(false) }
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     BasicTextField(
@@ -322,8 +326,8 @@ internal fun NameField(value: String, onValue: (String) -> Unit, style: TextStyl
             capitalization = if (prefix.isEmpty()) KeyboardCapitalization.Words else KeyboardCapitalization.None,
             autoCorrectEnabled = prefix.isEmpty(), imeAction = ImeAction.Done
         ),
-        onTextLayout = { laidOut = it },
-        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        onTextLayout = { laidOut = it }, keyboardActions = keys,
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         decorationBox = { field ->
             Row { if (prefix.isNotEmpty()) androidx.compose.material3.Text(prefix, style = LocalTextStyle.current.merge(style)); Box(Modifier.typingMark(laidOut, !focused)) { field() } }
         }

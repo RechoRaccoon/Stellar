@@ -944,20 +944,49 @@ class MainViewModel(
         text = text
     )
 
+    /** v3: Saved Posts (or the folder open in it) or History, pulled down.
+     *  What it shows stays there, in its order, until it's been read. */
+    fun refreshShown() {
+        val shown = com.mediaviewer.ui.LocalOverlays
+        if (shown.shownRefreshing || activeFeedMode != ActiveFeedMode.HISTORY && activeFeedMode != ActiveFeedMode.SAVES) return
+        shown.shownRefreshing = true
+        val folder = _bookmarkFolderId.value
+        if (activeFeedMode == ActiveFeedMode.HISTORY) showHistory(quiet = true)
+        else if (folder != null) showBookmarkFolder(folder, quiet = true)
+        else showSaves(quiet = true)
+    }
+
+    /** [items], just read again, in the order that was picked. */
+    private fun putShown(items: List<MediaItem>) {
+        val sort = _savedSort.value
+        _savedSort.value = 4; savedOrder = emptyList()
+        _mediaItems.value = items
+        if (sort != 4) setSavedSort(sort)
+    }
+
+    /** One of those pages opened, not refreshed: it starts anew. */
+    private fun startShown() {
+        _savedSort.value = 4; savedOrder = emptyList()
+        com.mediaviewer.ui.LocalOverlays.shownRefreshing = false
+    }
+
     /** Opens the local History feed (Settings "History" button). */
-    fun showHistory() {
+    fun showHistory(quiet: Boolean = false) {
         clearHomeRowExplore()
         if (!_bskyLoggedIn.value) return
-        val items = filterHidden(_history.value.map { it.toMediaItem() })
-        if (items.isEmpty()) { showToast("No history yet"); return }
+        // (Refreshed: what's known about the posts on screen is kept.)
+        val known = if (quiet) _mediaItems.value.associateBy { it.postUri } else emptyMap()
+        val items = filterHidden(_history.value.map { known[it.uri] ?: it.toMediaItem() })
+        if (items.isEmpty()) { com.mediaviewer.ui.LocalOverlays.shownRefreshing = false; showToast("No history yet"); return }
         _currentIndex.value = 0
+        if (!quiet) startShown()
         enterSpecialFeed("History")
         feedLoadGeneration++
         _isLoading.value = false
         feedCursor = null
         activeFeedMode = ActiveFeedMode.HISTORY
         activeFeedActorDid = null
-        _mediaItems.value = items
+        putShown(items)
         // Opens in Explore (grid) mode, like Saved Posts.
         _screenState.value = ScreenState.GRID
         // History only stores what's needed to draw a post, not whether you
@@ -966,12 +995,13 @@ class MainViewModel(
         // order. Posts that can't be read keep their stored version.
         val generation = feedLoadGeneration
         val uris = items.map { it.postUri }.filter { it.startsWith("at://") }.distinct()
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) { com.mediaviewer.ui.LocalOverlays.shownRefreshing = false; return }
         viewModelScope.launch(ioDispatcher) {
             var result = bskyRepo.getPostsByUris(bskyToken, uris)
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
                 result = bskyRepo.getPostsByUris(bskyToken, uris)
             }
+            if (generation == feedLoadGeneration) com.mediaviewer.ui.LocalOverlays.shownRefreshing = false
             val fresh = result.getOrNull()?.groupBy { it.postUri }?.mapValues { it.value.first() } ?: return@launch
             if (generation != feedLoadGeneration || activeFeedMode != ActiveFeedMode.HISTORY) return@launch
             _mediaItems.value = filterHidden(_mediaItems.value.map { old -> fresh[old.postUri] ?: old })
@@ -996,7 +1026,7 @@ class MainViewModel(
     }
 
     // ── Saves / Bookmarks (Settings Update) ─────────────────────────────────────
-    fun showSaves() {
+    fun showSaves(quiet: Boolean = false) {
         clearHomeRowExplore()
         if (!_bskyLoggedIn.value) return
         // Like switching feeds: the grid opens straight away showing
@@ -1004,15 +1034,14 @@ class MainViewModel(
         // arrive.
         _currentIndex.value = 0
         _bookmarkFolderId.value = null
-        _savedSort.value = 4; savedOrder = emptyList()
+        if (!quiet) startShown()
         enterSpecialFeed("Saved Posts")
         feedLoadGeneration++
         val generation = feedLoadGeneration
         feedCursor = null
         activeFeedMode = ActiveFeedMode.SAVES
         activeFeedActorDid = null
-        _mediaItems.value = emptyList()
-        _isLoading.value = true
+        if (!quiet) { _mediaItems.value = emptyList(); _isLoading.value = true }
         _screenState.value = ScreenState.GRID
         viewModelScope.launch(ioDispatcher) {
             var result = bskyRepo.getBookmarkedPosts(bskyToken)
@@ -1025,11 +1054,12 @@ class MainViewModel(
                 feedCursor = cursor
                 activeFeedMode = ActiveFeedMode.SAVES
                 activeFeedActorDid = null
-                _mediaItems.value = filterHidden(items)
+                putShown(filterHidden(items))
                 // Opens in Explore (grid) mode, like From Friends.
-                _screenState.value = ScreenState.GRID
+                if (!quiet) _screenState.value = ScreenState.GRID
             }.onFailure { _errorMessage.value = it.message }
             _isLoading.value = false
+            com.mediaviewer.ui.LocalOverlays.shownRefreshing = false
         }
     }
 
@@ -5823,9 +5853,21 @@ class MainViewModel(
         // A sorted Posts tab re-reads the account's numbers too.
         if (cur.postSort.isIndexSort()) resetProfileIndex(did)
         val profileDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val v3 = com.mediaviewer.util.UiToggles.v3Ui
+        if (v3) { musicYearsCache.remove(did); musicYearNames.remove(did) }
         launchProfileLoads(cur.author, cur.selectedTab, isRefresh = true) { profileDone.complete(Unit) }
+        // (v3: every stack there is, not only the first one.)
+        if (v3) for (tab in listOf(ProfileTab.POSTS, ProfileTab.REPOSTS, ProfileTab.LIKES)) if (!cur.stackOpen || tab != cur.selectedTab) loadProfileStack(tab, again = true)
         viewModelScope.launch {
             kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                if (v3) {
+                    // Their playlists, as they are now, and what's in them.
+                    val keys = com.mediaviewer.util.ProfileHome.load(did, fresh = true).filter { it.showsPosts }.map { feed ->
+                        "home:$did:${feed.id}".also { loadFeedRow(it, feed, force = true) }
+                    }
+                    _hubLists.first { lists -> keys.none { lists[it]?.loading == true } }
+                    _profileOverlay.first { o -> o == null || o.author.did != did || o.tabStates.values.none { it.loading } }
+                }
                 profileDone.await()
                 _profileOverlay.first { o -> o == null || o.author.did != did || o.tabStates[o.selectedTab]?.loading != true }
             }
@@ -6377,7 +6419,13 @@ class MainViewModel(
      *  the posts already in [shown] stay where they are, only with their new
      *  numbers, and [read]'s others join them at the end. ([whole]: [read] is
      *  all there is, so what isn't in it is gone.) */
-    private fun joinedTo(shown: List<MediaItem>, read: List<MediaItem>, whole: Boolean): List<MediaItem> {
+    private fun joinedTo(shown: List<MediaItem>, read: List<MediaItem>, whole: Boolean, asked: Boolean = false): List<MediaItem> {
+        // (Asked to refresh: what's new is what they want to see, on top.)
+        if (asked) {
+            val seen = read.mapTo(HashSet()) { it.id }
+            val last = if (whole) shown.lastIndex else shown.indexOfLast { it.id in seen }
+            return (read + if (last < 0) emptyList() else shown.drop(last + 1)).distinctBy { it.id }
+        }
         val fresh = read.associateBy { it.id }
         val last = if (whole) shown.lastIndex else shown.indexOfLast { it.id in fresh }
         // (Older than one that was read, but not read itself: deleted.)
@@ -6492,7 +6540,7 @@ class MainViewModel(
                 val prevItems = if (reset) emptyList() else shown
                 val updated = cur2.copy(
                     tabStates = cur2.tabStates + (tab to ProfileTabState(
-                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null) else prevItems + accumulated,
+                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && cur2.refreshing) else prevItems + accumulated,
                         cursor = cursorNow, loading = false, loaded = true
                     ))
                 )
@@ -12410,20 +12458,20 @@ class MainViewModel(
         com.mediaviewer.util.LocalData.reorderBookmarkFolder(id, list.map { it.postUri }.filter { it.isNotBlank() })
     }
 
-    fun showBookmarkFolder(id: String?) {
+    fun showBookmarkFolder(id: String?) = showBookmarkFolder(id, quiet = false)
+    private fun showBookmarkFolder(id: String?, quiet: Boolean) {
         val folder = com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == id }
         if (folder == null) { showSaves(); return }
         if (!_bskyLoggedIn.value) return
-        tapHaptic()
+        if (!quiet) tapHaptic()
         _bookmarkFolderId.value = folder.id
-        _savedSort.value = 4; savedOrder = emptyList()
+        if (!quiet) startShown()
         feedLoadGeneration++
         val generation = feedLoadGeneration
         feedCursor = null
         activeFeedMode = ActiveFeedMode.SAVES
         _currentIndex.value = 0
-        _mediaItems.value = emptyList()
-        _isLoading.value = true
+        if (!quiet) { _mediaItems.value = emptyList(); _isLoading.value = true }
         viewModelScope.launch(ioDispatcher) {
             var result = bskyRepo.getPostsByUris(bskyToken, folder.posts)
             if (result.getOrNull().isNullOrEmpty() && folder.posts.isNotEmpty() && refreshBskyTokenIfPossible()) {
@@ -12431,11 +12479,13 @@ class MainViewModel(
             }
             if (generation != feedLoadGeneration || activeFeedMode != ActiveFeedMode.SAVES) return@launch
             val order = folder.posts.withIndex().associate { (i, u) -> u to i }
-            _mediaItems.value = filterHidden(result.getOrNull().orEmpty())
-                .distinctBy { it.postUri }
-                .sortedBy { order[it.postUri] ?: Int.MAX_VALUE }
-                .map { it.copy(isBookmarked = true) }
+            // (Refreshed, but it couldn't be read: what's there stays.)
+            if (!quiet || result.isSuccess) putShown(
+                filterHidden(result.getOrNull().orEmpty()).distinctBy { it.postUri }
+                    .sortedBy { order[it.postUri] ?: Int.MAX_VALUE }.map { it.copy(isBookmarked = true) }
+            )
             _isLoading.value = false
+            com.mediaviewer.ui.LocalOverlays.shownRefreshing = false
         }
     }
 

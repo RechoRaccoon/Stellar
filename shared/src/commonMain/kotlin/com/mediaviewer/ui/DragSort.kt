@@ -3,6 +3,7 @@ package com.mediaviewer.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -88,6 +89,11 @@ internal class DragSort(
     internal var loose by mutableStateOf<Loose?>(null)
     internal fun placeNow(key: Any): Rect? = placeOf(key)
 
+    /** Things of different heights, in a list: the one in hand changes places
+     *  once its edge is past the other's middle (by its own middle, a small
+     *  one over a tall one would keep trading places with it). */
+    var uneven = false
+
     internal var canMove: (Any) -> Boolean = { true }
     internal var onMove: (Any, Any) -> Unit = { _, _ -> }
     internal var onDone: () -> Unit = {}
@@ -125,8 +131,11 @@ internal class DragSort(
         val own = placeOf(key) ?: return
         // (By its middle, not by the finger: that's what the eye goes by.)
         val middle = at + Offset(own.width / 2, own.height / 2)
-        if (middle in own) return
-        val over = places().firstOrNull { (k, r) ->
+        if (!uneven && middle in own) return
+        val over = if (uneven) places().filter { (k, r) ->
+            k != key && canMove(k) && (if (r.top > own.top) at.y + own.height > r.center.y else at.y < r.center.y)
+        }.minByOrNull { (_, r) -> kotlin.math.abs(r.top - own.top) } ?: return
+        else places().firstOrNull { (k, r) ->
             // (Its middle part only, or two things of different sizes would
             // keep trading places back and forth.)
             k != key && canMove(k) && middle in Rect(r.left + r.width * 0.2f, r.top + r.height * 0.2f, r.right - r.width * 0.2f, r.bottom - r.height * 0.2f)
@@ -259,6 +268,21 @@ internal fun Modifier.dragSort(
     return this.onGloballyPositioned { sort.origin = it.positionInRoot() }.pointerInput(sort) {
         detectDragGesturesAfterLongPress(
             onDragStart = { sort.start(it) },
+            onDragEnd = { sort.drop() },
+            onDragCancel = { sort.drop() },
+            onDrag = { change, by -> if (sort.held != null) { change.consume(); sort.drag(by) } }
+        )
+    }
+}
+
+/** On a thing's own handle, on a list that has [dragSort]: it lifts at once,
+ *  without being held first. */
+@Composable
+internal fun Modifier.dragHandle(sort: DragSort): Modifier {
+    val at = remember { arrayOf(Offset.Zero) }
+    return this.onGloballyPositioned { at[0] = it.positionInRoot() }.pointerInput(sort) {
+        detectDragGestures(
+            onDragStart = { sort.start(at[0] - sort.origin + it) },
             onDragEnd = { sort.drop() },
             onDragCancel = { sort.drop() },
             onDrag = { change, by -> if (sort.held != null) { change.consume(); sort.drag(by) } }

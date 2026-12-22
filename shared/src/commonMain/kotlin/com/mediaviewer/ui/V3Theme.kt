@@ -170,6 +170,5 @@ val LIST_ROW_GAP = 1.dp
  *  cards): in v3 black, outlined in the color. */
 fun postCardTint(tint: Color): Color = if (UiToggles.v3Ui) tint.copy(alpha = 0f) else tint
 
-/** Room at the end of a page for the bar standing at its bottom. In v3 only
- *  picking posts brings one up. */
-fun barRoom(v2: Dp): Dp = if (!UiToggles.v3Ui) v2 else if (PostSelection.active) 44.dp else 0.dp
+/** Room at the end of a page for the bar standing at its bottom. v3 has none. */
+fun barRoom(v2: Dp): Dp = if (UiToggles.v3Ui) 0.dp else v2

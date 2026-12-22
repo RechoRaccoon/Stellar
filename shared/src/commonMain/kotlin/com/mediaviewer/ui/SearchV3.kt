@@ -74,18 +74,13 @@ internal fun OpenedSearchBar(
     val cell = SearchBarV3.HEIGHT
     Box(
         modifier.fillMaxWidth().background(Color.Black).padding(top = rememberTopCutoutClearance()).height(cell).drawBehind {
-            // Its bottom edge, and the lines that close the two buttons off.
+            // (Its bottom edge is its only line.)
             val line = 1.dp.toPx()
-            val at = cell.toPx() * open()
             drawRect(fill, Offset(0f, size.height - line), Size(size.width, line))
-            drawRect(fill, Offset(at - line, 0f), Size(line, size.height))
-            drawRect(fill, Offset(size.width - at, 0f), Size(line, size.height))
         }.clipToBounds()
     ) {
         Box(
-            Modifier.fillMaxSize().padding(start = cell, end = cell).graphicsLayer { translationX = 12.dp.toPx() * open() }
-                // (So what's typed ends before the line it's moved towards.)
-                .padding(end = 14.dp),
+            Modifier.fillMaxSize().padding(start = cell, end = cell),
             contentAlignment = Alignment.CenterStart
         ) { field() }
         Box(Modifier.size(cell).graphicsLayer { translationX = (open() - 1f) * size.width }.clickable { tap(); onBack() }, contentAlignment = Alignment.Center) {

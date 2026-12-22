@@ -58,6 +58,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import coil3.compose.AsyncImage
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.i18n.tr
@@ -121,7 +127,7 @@ private fun AltCell(modifier: Modifier, tint: Color, on: Boolean, onClick: () ->
 @Composable
 internal fun PostPictures(
     images: List<PlatformUri>, tint: Color, alts: Map<PlatformUri, String>, editable: Boolean,
-    onAlt: (PlatformUri) -> Unit, onRemove: (PlatformUri) -> Unit, onOrder: (List<PlatformUri>) -> Unit
+    onAlt: (PlatformUri) -> Unit, onOpen: (PlatformUri) -> Unit, onRemove: (PlatformUri) -> Unit, onOrder: (List<PlatformUri>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -163,7 +169,8 @@ internal fun PostPictures(
                             .size(with(density) { wide(i).toDp() }, with(density) { tall.toDp() }).dragSorted(sort, uri, Modifier)
                     ) {
                         AsyncImage(
-                            model = uri, contentDescription = alts[uri]?.ifBlank { null }, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                            model = uri, contentDescription = alts[uri]?.ifBlank { null }, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { onOpen(uri) },
                             onSuccess = { val d = it.result.image; if (d.width > 0 && d.height > 0 && i == 0) shape = d.width.toFloat() / d.height }
                         )
                         AltCell(Modifier.align(Alignment.TopStart), tint, on = !alts[uri].isNullOrBlank()) { onAlt(uri) }
@@ -172,6 +179,39 @@ internal fun PostPictures(
                 }
             }
         }
+    }
+}
+
+/** One of them, all of it, on black: two fingers (or the wheel) zoom into it,
+ *  and a tap closes it. */
+@Composable
+internal fun WholePicture(uri: PlatformUri, alt: String?, onClose: () -> Unit) {
+    var zoom by remember { mutableStateOf(1f) }
+    var by by remember { mutableStateOf(Offset.Zero) }
+    var page by remember { mutableStateOf(Size.Zero) }
+    fun move(factor: Float, pan: Offset) {
+        zoom = (zoom * factor).coerceIn(1f, 6f)
+        val room = Offset(page.width, page.height) * ((zoom - 1f) / 2f)
+        by = Offset((by.x + pan.x).coerceIn(-room.x, room.x), (by.y + pan.y).coerceIn(-room.y, room.y))
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).onSizeChanged { page = Size(it.width.toFloat(), it.height.toFloat()) }
+            .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
+            .pointerInput(Unit) { detectTransformGestures { _, pan, factor, _ -> move(factor, pan) } }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        val turned = if (e.type == PointerEventType.Scroll) e.changes.firstOrNull()?.scrollDelta?.y ?: 0f else 0f
+                        if (turned != 0f) { move(1f - turned * 0.12f, Offset.Zero); e.changes.forEach { it.consume() } }
+                    }
+                }
+            }
+    ) {
+        AsyncImage(
+            model = uri, contentDescription = alt?.ifBlank { null }, contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = by.x; translationY = by.y }
+        )
     }
 }
 

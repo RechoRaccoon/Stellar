@@ -256,12 +256,14 @@ fun BottomDock(
     val barRoom = if (edge == DockEdge.BOTTOM) Modifier.windowInsetsPadding(WindowInsets.platformNavBarSpace)
         else Modifier.padding(bottom = dockSideWidth() - Dock.HEIGHT)
     Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(Color.Black).then(barRoom)) {
+        // (Picking posts, it's what to do with them.)
         Crossfade(
-            Dock.editing, Modifier.fillMaxWidth().height(Dock.HEIGHT)
+            Dock.editing ?: PostSelection.takeIf { it.active }, Modifier.fillMaxWidth().height(Dock.HEIGHT)
                 .drawBehind { drawRect(accent, size = Size(size.width, 1.dp.toPx())) },
             animationSpec = motion(), label = "dockEdit"
         ) { edit ->
-        if (edit != null) ProfileEditDock(edit, accent)
+        if (edit is ProfileEdit) ProfileEditDock(edit, accent)
+        else if (edit != null) SelectionDock(accent) { upright.value }
         else Row(Modifier.fillMaxSize()) {
             DockTab.entries.forEach { tab ->
                 val interaction = remember { MutableInteractionSource() }

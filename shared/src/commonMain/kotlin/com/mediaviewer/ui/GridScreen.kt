@@ -294,6 +294,17 @@ fun GridScreen(
     val ownFolderPage = appMode == AppMode.BLUESKY && LocalOverlays.bookmarkFolderId != null &&
         authorFeedState?.author?.let { it.isProfileFeed() && it.handle.contains("stellar-folder://") } == true
     val folderTools = savedPostsPage || ownFolderPage
+    // v3: these two are pulled down to read them again, and have Sort beside
+    // their filters. (Pulled down, the others close.)
+    val historyPage = appMode == AppMode.BLUESKY && authorFeedState?.author?.let { it.isSpecialFeed() && it.displayName == "History" } == true
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val pulls = v3 && (savedPostsPage || historyPage)
+    val pull = rememberPullRefresh(on = pulls && !PostSelection.active, refreshing = LocalOverlays.shownRefreshing) { LocalOverlays.refreshShown?.invoke() }
+    val latestPulls by rememberUpdatedState(pulls)
+    val sorts = if (!v3 || !(folderTools || historyPage)) null else SortChoices(SAVED_SORTS, LocalOverlays.savedSort) { i ->
+        LocalOverlays.setSavedSort?.invoke(i)
+        gridScope.launch { gridState.scrollToItem(0) }
+    }
     // (Anyone's folder opened from their profile's Collections too.)
     val folderPage = authorFeedState?.author?.let { it.isProfileFeed() && it.handle.contains("stellar-folder://") } == true
     // Explore is the feed view with no author page (authorFeedState null);
@@ -488,7 +499,7 @@ fun GridScreen(
             // ── Content-type sub-tabs ──────────────────────────────────────
             if (items.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.kinds")) {
-                PostKindSubTabRow(items, kind, liquidGlass, tint) { newKind ->
+                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = sorts) { newKind ->
                     if (newKind != kind) {
                         pendingAnchor = middleAnchor(gridState)
                         kind = newKind
@@ -504,7 +515,8 @@ fun GridScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxSize()) {
+        if (pulls) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
+        Row(Modifier.fillMaxSize().then(if (pulls) Modifier.pullRefresh(pull).pulledDown(pull) else Modifier)) {
         if (sideways) {
             LandscapeSideList(
                 tint = tint, liquidGlass = liquidGlass, backLabel = "Back", onBack = onSwipeDown,
@@ -553,7 +565,7 @@ fun GridScreen(
                         var sideways = false
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (armed == null) armed = !gridState.canScrollBackward
+                            if (armed == null) armed = !gridState.canScrollBackward && !latestPulls
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) {
                                 // Released: a quick flick down at the top counts too.
@@ -728,14 +740,7 @@ fun GridScreen(
             val origin = savedSortRoot
             if (bounds != null && origin != null) {
                 val accent = vividAccent(tint)
-                val options = listOf(
-                    "Most liked" to Icons.Filled.Favorite,
-                    "Most reposted" to Icons.Filled.Repeat,
-                    "Most saved" to Icons.Filled.Bookmark,
-                    "Most comments" to Icons.Filled.ChatBubble,
-                    "Newest" to Icons.Filled.Schedule,
-                    "Oldest first" to Icons.Filled.History
-                )
+                val options = SAVED_SORTS
                 BubbleActionStack(
                     visible = savedSortOpen,
                     anchorOriginRoot = bounds.first,
@@ -773,6 +778,10 @@ fun GridScreen(
             else if (floatingBack && openedFeedUri != null) ProfileAddBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop) {
                 LocalOverlays.addOpenedFeed?.invoke(openedFeedUri, openedFeedName)
             }
+            // (v3: the folder that's open.)
+            else if (floatingBack && v3 && folderTools && LocalOverlays.bookmarkFolderId != null) ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit folder") {
+                LocalOverlays.editFolder = LocalOverlays.bookmarkFolderId
+            }
             // (v3: a feed you made. Holding its stack moves it instead.)
             else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->
                 ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit") { LocalOverlays.feedBuilder = made }
@@ -793,6 +802,16 @@ fun GridScreen(
         }
     }
 }
+
+/** Saved Posts › Sort, by its number (see MainViewModel.setSavedSort). */
+private val SAVED_SORTS = listOf(
+    "Most liked" to Icons.Filled.Favorite,
+    "Most reposted" to Icons.Filled.Repeat,
+    "Most saved" to Icons.Filled.Bookmark,
+    "Most comments" to Icons.Filled.ChatBubble,
+    "Newest" to Icons.Filled.Schedule,
+    "Oldest first" to Icons.Filled.History
+)
 
 /** A grey, softly pulsing stand-in tile while a feed loads. Heights vary a
  *  little in the masonry layouts so it reads like the real grid. */

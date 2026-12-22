@@ -444,14 +444,14 @@ class BlueskyRepository {
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
         val resp = api.getTimeline("Bearer $token", limit, cursor)
         val body = resp.body() ?: error("Timeline ${resp.code()}: ${resp.message()}")
-        Pair(body.feed.flatMap { parseFeedItemSafe(it) }, body.cursor)
+        Pair(body.feed.flatMap { withReposter(it, parseFeedItemSafe(it)) }, body.cursor)
     }
 
     suspend fun getFeed(token: String, feedUri: String, cursor: String? = null, limit: Int = 50)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
         val resp = api.getFeed("Bearer $token", feedUri, limit, cursor)
         val body = resp.body() ?: error("Feed ${resp.code()}: ${resp.message()}")
-        Pair(body.feed.flatMap { parseFeedItemSafe(it) }, body.cursor)
+        Pair(body.feed.flatMap { withReposter(it, parseFeedItemSafe(it)) }, body.cursor)
     }
 
     suspend fun getActorLikes(token: String, did: String, cursor: String? = null)
@@ -3969,6 +3969,14 @@ class BlueskyRepository {
         }
         .flatMap { item -> repostMarked(item, parseFeedItemSafe(item)) }
         .distinctBy { it.postUri }
+
+    /** v3: a feed's post that's there because someone reposted it says who
+     *  (at the top of the Timeline). It keeps its place: repostedAt is only
+     *  for the lists that sort by it. */
+    private fun withReposter(item: BskyFeedItem, media: List<MediaItem>): List<MediaItem> {
+        if (!com.mediaviewer.util.UiToggles.v3Ui || item.reason?.type?.contains("reasonRepost") != true) return media
+        return repostMarked(item, media).zip(media) { marked, own -> if (own.sentByAuthor != null) own else marked.copy(repostedAt = own.repostedAt) }
+    }
 
     /** [media] (parsed from the repost [item]) tagged with its reposter. */
     private fun repostMarked(item: BskyFeedItem, media: List<MediaItem>): List<MediaItem> {

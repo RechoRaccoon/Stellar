@@ -44,6 +44,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatAlignCenter
@@ -138,6 +139,8 @@ private sealed interface Asking {
     data object Drafts : Asking
     data object SaveDraft : Asking
     data object Labels : Asking
+    /** A picture tapped to see all of it. */
+    data class Whole(val picture: PlatformUri) : Asking
     /** A post with something in it, out of the thread. */
     data class Remove(val id: Long) : Asking
 }
@@ -215,6 +218,8 @@ fun NewPostScreen(
         }
     }
     var row by remember { mutableStateOf(0) }
+    /** This blog began as a post, and can be one again. */
+    var fromPost by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf((editBlog?.first?.description ?: "").let { TextFieldValue(it, TextRange(it.length)) }) }
 
     // A photo taken, or something shared in, while this page is open already.
@@ -335,6 +340,34 @@ fun NewPostScreen(
         row = at - 1
         refocus++
         return true
+    }
+
+    /** What's written becomes a blog, a row for each of its paragraphs and
+     *  pictures, with only a title left to give it; or a post again. */
+    fun flipBlog() {
+        fun line(text: String) = BlogEditorRow(nextBlogRowId(), text = TextFieldValue(text, TextRange(text.length)))
+        if (kind != CreateKind.BLOG) {
+            val written = listOf(PostPart(0L, caption)).filter { shot } + parts
+            val body = written.flatMap { p ->
+                p.text.text.split('\n').filter { it.isNotBlank() }.map { line(it.trim()) } + p.images.map { BlogEditorRow(nextBlogRowId(), kind = BlogRowKind.IMAGE, imageUri = it, alt = alts[it].orEmpty()) }
+            }
+            rows.clear()
+            rows.add(line("").copy(kind = BlogRowKind.H1))
+            rows.addAll(body)
+            row = 0
+            fromPost = true
+            kind = CreateKind.BLOG
+        } else {
+            val text = rows.filter { it.kind != BlogRowKind.IMAGE }.map { it.text.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+            val pictures = rows.mapNotNull { r -> r.imageUri?.also { uri -> if (r.alt.isNotBlank()) alts = alts + (uri to r.alt) } }.distinct().take(MAX_IMAGES)
+            parts.clear()
+            parts.add(PostPart(newId(), images = pictures))
+            shot = false; onCaption = false; caption = TextFieldValue("")
+            active = 0
+            kind = CreateKind.POST
+            write(0, TextFieldValue(text, TextRange(text.length)))
+        }
+        refocus++
     }
 
     fun insertEmoji(entry: EmojiEntry) {
@@ -529,7 +562,7 @@ fun NewPostScreen(
             }, label = "newPost"
         ) { page ->
             when (page) {
-                0 -> CreateChoices(tint) { kind = it; refocus++ }
+                0 -> CreateChoices(tint) { kind = it; if (it == CreateKind.POST) fromPost = false; refocus++ }
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },
@@ -571,6 +604,7 @@ fun NewPostScreen(
                                             onRemove = if (parts.size == 1) null else ({ if (part.isEmpty) removePart(part.id) else { focusManager.clearFocus(); closeMenus(); asking = Asking.Remove(part.id) } }),
                                             onChange = { p -> val at = parts.indexOfFirst { it.id == part.id }; if (at >= 0) parts[at] = p },
                                             onAlt = { uri, video -> focusManager.clearFocus(); closeMenus(); active = i; asking = Asking.Alt(uri, video) },
+                                            onOpen = { uri -> focusManager.clearFocus(); closeMenus(); asking = Asking.Whole(uri) },
                                             onThumbnail = {
                                                 thumbnailFor = part.id
                                                 thumbnails.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -616,6 +650,10 @@ fun NewPostScreen(
                             } else if (editPost == null) CreateKey(tint, Icons.Default.FontDownload, "Textshot", enabled = !hasMedia, on = shot) { closeMenus(); flipShot() }
                             // (With media, they're on the Tags page.)
                             if (blog || !hasMedia) CreateKey(tint, Icons.Default.Shield, "Labels", on = labels.isNotEmpty()) { focusManager.clearFocus(); closeMenus(); asking = Asking.Labels }
+                            // (A video can't be in one.)
+                            if (editPost == null && editBlog == null && (!blog || fromPost)) CreateKey(
+                                tint, Icons.Rounded.AutoStories, "Blog", enabled = blog || parts.none { it.video != null }, on = blog
+                            ) { closeMenus(); flipBlog() }
                             Spacer(Modifier.weight(1f))
                             if (!blog) {
                                 if (!shot) LettersLeft(tint, part.text.text.length, POST_CHAR_LIMIT)
@@ -670,8 +708,9 @@ fun NewPostScreen(
                 adult = adult, graphic = graphic, liquidGlass = false, tint = tint,
                 onAdultChange = { adult = if (adult == it) null else it }, onGraphicChange = { graphic = it }, onDismiss = { asking = null }
             )
-            null -> {}
+            is Asking.Whole, null -> {}
         }
+        FadingPopupHost(asking as? Asking.Whole) { WholePicture(it.picture, alts[it.picture]) { asking = null } }
     }
 }
 
@@ -700,7 +739,7 @@ private fun PostWriter(
     part: PostPart, self: AuthorInfo?, tint: Color, emojiStore: EmojiStore, field: FocusRequester, on: Boolean, first: Boolean,
     alts: Map<PlatformUri, String>, editable: Boolean,
     onFocus: () -> Unit, onWrite: (TextFieldValue) -> Unit, onRemove: (() -> Unit)?,
-    onChange: (PostPart) -> Unit, onAlt: (PlatformUri, Boolean) -> Unit, onThumbnail: () -> Unit
+    onChange: (PostPart) -> Unit, onAlt: (PlatformUri, Boolean) -> Unit, onOpen: (PlatformUri) -> Unit, onThumbnail: () -> Unit
 ) {
     val tap = rememberHapticTap()
     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (on) 1f else 0.6f }) {
@@ -720,7 +759,7 @@ private fun PostWriter(
             ) { Icon(Icons.Default.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(18.dp)) }
         }
         if (part.images.isNotEmpty()) PostPictures(
-            part.images, tint, alts, editable, onAlt = { onAlt(it, false) },
+            part.images, tint, alts, editable, onAlt = { onAlt(it, false) }, onOpen = onOpen,
             onRemove = { gone -> onChange(part.copy(images = part.images - gone)) }, onOrder = { onChange(part.copy(images = it)) }
         )
         part.video?.let { video ->

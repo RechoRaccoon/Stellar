@@ -484,10 +484,9 @@ looking, nor Bluesky's hashtags.)
 | `createdAt` | string | ISO 8601. |
 
 A tag is 1 to 64 characters: lowercase letters (of any script), digits,
-`_` and `-`, with `_` for a space and no `#`. Anyone can make one up. The
-ones Stellar offers are `furry`, `babyfur`, `fursuit`, `art` and
-`virtual_reality`. How its Tags page groups them is only how it's laid
-out, and is never written.
+`_` and `-`, with `_` for a space and no `#`. Everyone
+makes up their own: Stellar offers none. The categories someone keeps them
+in on its Tags page are only for them, and are never written.
 
 The labels on that page (Suggestive, Nudity, Adult, Graphic Media) aren't
 tags. They're Bluesky's own self-labels, in the post itself.

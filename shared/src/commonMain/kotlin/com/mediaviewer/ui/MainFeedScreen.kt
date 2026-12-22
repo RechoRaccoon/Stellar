@@ -1993,8 +1993,9 @@ private fun PostContent(
                 // middle (its author above its picture / video or words); the
                 // quoter's words are the text bubble below, and the quoter is
                 // the author up top. Tapping it opens the quoted post in front.
-                Box(Modifier.flightPart(item.id, words = true), contentAlignment = Alignment.Center) {
+                Box(contentAlignment = Alignment.Center) {
                     QuotedPostCard(
+                        card = Modifier.flightPart(item.id, words = true, corner = 12.dp),
                         quoted = item.quoted, tint = dominantColor, blurred = item.isBlocked || nsfwBlurred,
                         onOpen = { if (item.quoted.uri.isNotBlank() && menuCenter == null) LocalOverlays.openQuotedPostUri = item.quoted.uri }
                     )
@@ -2002,14 +2003,15 @@ private fun PostContent(
             } else if (item.isTextOnly) {
                 // Big Update #3: text-only posts get a liquid-glass card shaped
                 // like a piece of media, centered where an image would sit.
-                Box(Modifier.flightPart(item.id, words = true), contentAlignment = Alignment.Center) {
+                val card = Modifier.flightPart(item.id, words = true, corner = 12.dp)
+                Box(contentAlignment = Alignment.Center) {
                     if (item.isPoll && PollFormat.parse(item.text) != null) {
                         // A Stellar poll: tappable answers with live percentages.
-                        PollCard(item, dominantColor, liquidGlass)
+                        PollCard(item, dominantColor, liquidGlass, card = card)
                     } else TextOnlyPostCard(
                         item.text, dominantColor, translationState, onToggleTranslationView,
                         emojiImageUrl = item.textshotImageUrl, emojiAspectRatio = item.aspectRatio,
-                        facets = item.facets
+                        facets = item.facets, card = card
                     )
                 }
             } else if (item.isVideo && item.videoPlaylistUrl != null) {
@@ -2316,7 +2318,7 @@ private fun PostContent(
                 val sentBy = item.sentByAuthor?.takeUnless { item.sentByIsRepost && (v3 || item.quoted != null) }
                 if (v3) TimelineTopBar(
                     item, dominantColor, cutout = if (landscape) 0.dp else rememberTopCutoutClearance(),
-                    onTapAuthor = onTapAuthor, onHorizontalSwipe = handleHorizontalSwipe,
+                    onTapAuthor = onTapAuthor, onTapReposter = onTapSentByAuthor, onHorizontalSwipe = handleHorizontalSwipe,
                     onToggleFollow = if ((appMode != AppMode.BLUESKY && item.e621PostId == null) || isOwnPost || item.isBlocked) null else onToggleFollow,
                     followEnabled = !authorBlocksViewer
                 )
@@ -2544,7 +2546,7 @@ private fun PostContent(
                     }
                 }
                 }
-                if (v3) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                if (v3) Row(Modifier.fillMaxWidth().flightOver(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     val slot = if (landscape) Modifier.width(landscapeClusterWidth(appMode, liquidGlass)).visualizerFloor("feed.cluster." + item.id, "feed") else Modifier.weight(1f)
                     Column(slot.onGloballyPositioned { textBarTop = it.positionInRoot().y }) { Visualizer(); TextSlot() }
                     if (landscape) {
@@ -3228,14 +3230,16 @@ private fun TextOnlyPostCard(
     emojiImageUrl: String = "",
     emojiAspectRatio: Float? = null,
     /** The post's facets, as posted — custom emoji facets included. */
-    facets: List<kotlinx.serialization.json.JsonElement>? = null
+    facets: List<kotlinx.serialization.json.JsonElement>? = null,
+    /** On the card itself. */
+    card: Modifier = Modifier
 ) {
     // (Landscape: a card of a comfortable reading width, not the window's.)
     val sideways = rememberLandscape()
     if (emojiImageUrl.isNotBlank()) {
         LiquidGlassSurface(
             modifier = Modifier.then(if (sideways) Modifier.widthIn(max = 520.dp) else Modifier)
-                .fillMaxWidth(0.94f).aspectRatio((emojiAspectRatio ?: 1f).coerceIn(0.66f, 2f)),
+                .fillMaxWidth(0.94f).aspectRatio((emojiAspectRatio ?: 1f).coerceIn(0.66f, 2f)).then(card),
             shape = RoundedCornerShape(28.dp),
             tint = postCardTint(dominantColor)
         ) {
@@ -3308,6 +3312,7 @@ private fun TextOnlyPostCard(
                         placeable.place((constraints.maxWidth - placeable.width) / 2, top)
                     }
                 }
+                .then(card)
                 .width(cardWidth)
                 .heightIn(min = 160.dp, max = maxCardHeight)
                 .wrapContentHeight(),
@@ -3372,7 +3377,7 @@ private fun MediaItem.forTimeline(): MediaItem {
  * them like the other cards. Tapping it opens the quoted post in front.
  */
 @Composable
-private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, onOpen: () -> Unit) {
+private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, card: Modifier = Modifier, onOpen: () -> Unit) {
     val sideways = rememberLandscape()
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val topClear = if (v3) TIMELINE_BAR else 104.dp
@@ -3403,6 +3408,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, on
                         placeable.place((constraints.maxWidth - placeable.width) / 2, top)
                     }
                 }
+                .then(card)
                 .width(cardWidth)
                 .heightIn(max = maxCardHeight)
                 .wrapContentHeight()
@@ -3571,7 +3577,7 @@ private fun AuthorRow(
  */
 @Composable
 private fun TimelineTopBar(
-    item: MediaItem, tint: Color, cutout: Dp, onTapAuthor: () -> Unit, onHorizontalSwipe: (Float) -> Unit,
+    item: MediaItem, tint: Color, cutout: Dp, onTapAuthor: () -> Unit, onTapReposter: (AuthorInfo) -> Unit, onHorizontalSwipe: (Float) -> Unit,
     /** null: no Follow button (your own post). */
     onToggleFollow: (() -> Unit)?, followEnabled: Boolean
 ) {
@@ -3579,7 +3585,7 @@ private fun TimelineTopBar(
     val tap = rememberHapticTap()
     androidx.compose.material3.ProvideTextStyle(v3GlassText()) {
         Row(
-            Modifier.fillMaxWidth().horizontalSwipeWatcher(onHorizontalSwipe).v3Glass(tint).padding(top = cutout).height(TIMELINE_BAR),
+            Modifier.fillMaxWidth().flightOver().horizontalSwipeWatcher(onHorizontalSwipe).v3Glass(tint).padding(top = cutout).height(TIMELINE_BAR),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -3605,6 +3611,23 @@ private fun TimelineTopBar(
                             "@${author.handle}", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+            }
+            // Who reposted it into this feed: their picture, beside a Repost.
+            // (A quote's is whose post it is: they're at the start already.)
+            item.sentByAuthor?.takeIf { item.sentByIsRepost && !item.isBlocked && it.did != author.did }?.let { reposter ->
+                Row(
+                    Modifier.fillMaxHeight().clickable { tap(); onTapReposter(reposter) }.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Repeat, contentDescription = com.mediaviewer.i18n.tr("Reposted by") + " " + reposter.displayName.ifBlank { reposter.handle },
+                        tint = Color.White, modifier = Modifier.size(18.dp)
+                    )
+                    AsyncImage(
+                        model = reposter.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(24.dp).clip(AvatarShape).background(Color.Black)
+                    )
                 }
             }
             if (onToggleFollow != null) Box(
@@ -3692,7 +3715,7 @@ private fun TimelineCell(icon: ImageVector, label: String, tint: Color, first: B
 }
 
 /** One of them. */
-private class TimelineButton(
+internal class TimelineButton(
     val move: ButtonMove, val icon: ImageVector, val label: String, val on: Boolean = false, val onIcon: ImageVector = icon,
     val open: Boolean = false, val openIcon: ImageVector? = null,
     /** Nothing to turn on: it plays on every press. */
@@ -3710,12 +3733,18 @@ private const val FLIP_AFTER = 38L
  * there are more on the back they all move up to let the rest in from below.
  */
 @Composable
-private fun FlippingButtons(front: List<TimelineButton>, back: List<BubbleAction>, open: Boolean, onClose: () -> Unit, tint: Color, still: Boolean) {
+internal fun FlippingButtons(
+    front: List<TimelineButton>, back: List<BubbleAction>, open: Boolean, onClose: () -> Unit, tint: Color, still: Boolean,
+    /** On a page, not over a picture: there's nothing to see through them. */
+    solid: Boolean = false,
+    /** What the last one does on the back. */
+    close: BubbleAction = BubbleAction("Close", icon = Icons.Default.Close) {}
+) {
     val fill = v3Fill(tint)
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
     val scope = rememberCoroutineScope()
-    val close = BubbleAction("Close", icon = Icons.Default.Close) {}
+    fun Modifier.filled(shape: Shape) = if (solid) background(fill, shape) else v3Glass(tint, shape)
     val backs = if (back.isEmpty()) emptyList() else listOf(close) + back.asReversed()
     val up = (backs.size - front.size).coerceAtLeast(0)
     val step = TIMELINE_BAR + 1.dp
@@ -3753,20 +3782,20 @@ private fun FlippingButtons(front: List<TimelineButton>, back: List<BubbleAction
                     .clickable(interactionSource = press, indication = null, enabled = there) {
                         tap()
                         if (open) {
-                            if (action === close || action == null) onClose()
+                            if (spot == 0 || action == null) onClose()
                             else { if (!action.keepOpen) onClose(); action.onClick() }
                         } else if (button != null && button.eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else act()
                     }
             ) {
                 if (button != null) Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
-                        .v3Glass(tint, if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .filled(if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
                 ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses, button.open, button.openIcon) { playing = it } }
                 if (action != null) Box(
                     // (Seen from behind, so it's turned the right way round again.)
                     Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }
-                        .v3Glass(tint, if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .filled(if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale },
                     contentAlignment = Alignment.Center
                 ) {

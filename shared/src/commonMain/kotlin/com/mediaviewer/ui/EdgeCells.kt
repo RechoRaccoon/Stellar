@@ -87,6 +87,8 @@ internal fun EdgeCells(
     /** All of them in sight, always: it doesn't scroll, and the cells give up
      *  their own room first. */
     fit: Boolean = false,
+    /** The ones that drop down a list, drawn by themselves (see [DropCell]). */
+    drops: Map<Int, @Composable () -> Unit> = emptyMap(),
     /** One more after them, that drops down a list (see [SortCell]). */
     end: (@Composable () -> Unit)? = null,
     onSelect: (Int) -> Unit
@@ -106,6 +108,7 @@ internal fun EdgeCells(
             modifier = if (fit) Modifier else Modifier.horizontalScroll(scroll),
             content = {
                 labels.forEachIndexed { i, label ->
+                    drops[i]?.let { it(); return@forEachIndexed }
                     val on = i == selected
                     val fill by animateColorAsState(if (on) v3Fill(tint) else Color.Black, motion(), label = "edgeCell")
                     Row(
@@ -162,27 +165,36 @@ class SortChoices(val options: List<Pair<String, ImageVector>>, val selected: In
 /** The last cell of a row of filters: Sort, with its choices in a list that
  *  drops down from it. */
 @Composable
-internal fun SortCell(choices: SortChoices, tint: Color) {
+internal fun SortCell(choices: SortChoices, tint: Color) = DropCell("Sort", choices, tint)
+
+/** A cell with [choices] in a list that drops down from it. Filled while
+ *  it's [on]. Until then a tap only picks it, if there's an [onPick]. */
+@Composable
+internal fun DropCell(
+    label: String, choices: SortChoices, tint: Color, on: Boolean = false,
+    /** The list starts where the cell does, instead of ending there. */
+    fromStart: Boolean = false, onPick: (() -> Unit)? = null
+) {
     val tap = rememberHapticTap()
     var open by remember { mutableStateOf(false) }
     val showing = remember { MutableTransitionState(false) }
     showing.targetState = open
     val turn by animateFloatAsState(if (open) 180f else 0f, motion(), label = "sortArrow")
-    val fill by animateColorAsState(if (open) v3Fill(tint) else Color.Black, motion(), label = "sortCell")
-    // (Under the cell, its right end at the cell's. A tap outside closes it,
+    val fill by animateColorAsState(if (open || on) v3Fill(tint) else Color.Black, motion(), label = "sortCell")
+    // (Under the cell, one end of it at the cell's. A tap outside closes it,
     // and on the cell itself that's the only one that counts.)
-    val place = remember {
+    val place = remember(fromStart) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
-                IntOffset((anchorBounds.right - popupContentSize.width).coerceAtLeast(0), anchorBounds.bottom - 1)
+                IntOffset((if (fromStart) anchorBounds.left else anchorBounds.right - popupContentSize.width).coerceAtLeast(0), anchorBounds.bottom - 1)
         }
     }
     Box {
         Row(
-            Modifier.fillMaxSize().background(fill).border(1.dp, v3Fill(tint)).clickable { tap(); open = !open },
+            Modifier.fillMaxSize().background(fill).border(1.dp, v3Fill(tint)).clickable { tap(); if (onPick != null && !on) onPick() else open = !open },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
         ) {
-            Text("Sort", color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
         }
         if (showing.currentState || showing.targetState) Popup(place, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {

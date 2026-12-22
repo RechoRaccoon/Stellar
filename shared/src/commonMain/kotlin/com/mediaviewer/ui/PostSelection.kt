@@ -6,7 +6,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +26,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -34,7 +39,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -118,7 +125,8 @@ val LocalPostSelectable = androidx.compose.runtime.staticCompositionLocalOf { fa
 fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Modifier = composed {
     if (!LocalPostSelectable.current) return@composed this
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
-    val tint = lerp(rememberSelfTint(null, NeutralGlassTint), Color.White, 0.2f)
+    val self = rememberSelfTint(null, NeutralGlassTint)
+    val tint = if (com.mediaviewer.util.UiToggles.v3Ui) self else lerp(self, Color.White, 0.2f)
     val order = PostSelection.orderOf(item)
     val measurer = rememberTextMeasurer()
     val latest by androidx.compose.runtime.rememberUpdatedState(item)
@@ -225,15 +233,18 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
                 // Over everything the tile draws (its picture too), in its own shape.
                 val outline = shape.createOutline(size, layoutDirection, this)
                 // (v3: the outline and number alone, or the wash is a shade of its own.)
-                if (!com.mediaviewer.util.UiToggles.v3Ui) drawOutline(outline, tint.copy(alpha = 0.32f))
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
+                val ink = if (v3) v3Fill(tint) else tint
+                if (!v3) drawOutline(outline, tint.copy(alpha = 0.32f))
                 val w = 3.dp.toPx()
                 val inner = shape.createOutline(androidx.compose.ui.geometry.Size(size.width - w, size.height - w), layoutDirection, this)
-                translate(w / 2, w / 2) { drawOutline(inner, tint, style = Stroke(w)) }
+                translate(w / 2, w / 2) { drawOutline(inner, ink, style = Stroke(w)) }
                 // Its number, in a badge at the top right.
                 val r = 11.dp.toPx()
                 val c = Offset(size.width - r - 7.dp.toPx(), r + 7.dp.toPx())
-                drawCircle(tint, radius = r, center = c)
-                val label = measurer.measure(order.toString(), TextStyle(color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                if (v3) drawRoundRect(ink, Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r), androidx.compose.ui.geometry.CornerRadius(2 * r / 3))
+                else drawCircle(tint, radius = r, center = c)
+                val label = measurer.measure(order.toString(), TextStyle(color = if (v3) Color.White else Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold))
                 drawText(label, topLeft = Offset(c.x - label.size.width / 2f, c.y - label.size.height / 2f))
             }
         }
@@ -304,19 +315,62 @@ fun SelectionBarButtons(iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
     }
 }
 
+/**
+ * v3: what to do with the picked posts, in the dock's place. First what a
+ * post's own column has, in its order, then the downloads, then what can only
+ * be done to your own, Delete last of all.
+ */
+@Composable
+internal fun SelectionDock(tint: Color, turn: () -> Float) {
+    val actions = LocalOverlays.selection ?: return
+    if (PostSelection.active) com.mediaviewer.ui.compat.BackHandler(onBack = { PostSelection.clear() })
+    val tap = rememberHapticTap()
+    // (Still the last ones while it fades back into the dock.)
+    val last = remember { arrayOf<List<MediaItem>>(emptyList()) }
+    if (PostSelection.active) last[0] = PostSelection.selected.toList()
+    val picked = last[0]
+    val allMine = actions.selfDid.isNotBlank() && picked.all { it.author.did == actions.selfDid && it.postUri.isNotBlank() }
+    val keys = buildList<Triple<String, ImageVector?, () -> Unit>> {
+        add(Triple("Save", Icons.Outlined.BookmarkBorder) { actions.onSave(picked) })
+        add(Triple("Share", Icons.Default.Send) { actions.onShare(picked) })
+        add(Triple("Tag", Icons.Filled.LocalOffer) { actions.onTag(picked) })
+        add(Triple("Download", Icons.Default.Download) { actions.onDownload(picked, false); PostSelection.clear() })
+        add(Triple("GIF", null) { actions.onDownload(picked, true); PostSelection.clear() })
+        if (allMine) {
+            add(Triple("Archive", Icons.Default.Inventory2) { actions.onArchive(picked) })
+            add(Triple("Delete", Icons.Default.Delete) { actions.onDelete(picked) })
+        }
+    }
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        keys.forEach { (label, icon, act) ->
+            Box(
+                Modifier.weight(1f).fillMaxHeight().background(tint).clickable(enabled = PostSelection.active) { tap(); act() },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.graphicsLayer { rotationZ = turn() }) {
+                    if (icon != null) Icon(icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = Color.White, modifier = Modifier.size(24.dp))
+                    else com.mediaviewer.i18n.Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
 /** Selection mode's count, where the page's Follow / Edit button sits: the
  *  same pill, saying how many are picked. */
 @Composable
 fun SelectionCountBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
     val shape = RoundedCornerShape(50)
+    // (v3: as tall as the Cancel it's level with.)
+    val tall = if (com.mediaviewer.util.UiToggles.v3Ui) 38.dp else 30.dp
     val n = PostSelection.selected.size
     val content: @Composable () -> Unit = {
-        Box(Modifier.height(30.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(tall).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
             com.mediaviewer.i18n.Text("$n Selected", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
-    if (liquidGlass) LiquidGlassSurface(modifier = Modifier.height(30.dp), shape = shape, tint = tint, backdrop = backdrop) { content() }
-    else Box(Modifier.height(30.dp).clip(shape).background(Color.White.copy(0.14f))) { content() }
+    if (liquidGlass) LiquidGlassSurface(modifier = Modifier.height(tall), shape = shape, tint = tint, backdrop = backdrop) { content() }
+    else Box(Modifier.height(tall).clip(shape).background(Color.White.copy(0.14f))) { content() }
 }
 
 /** Selection mode's Cancel, where the page's Back button sits: the same

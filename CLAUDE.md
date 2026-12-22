@@ -93,7 +93,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **A post opened from a grid does the same**: its tile grows into its place
    in the Timeline, each picture of it into its own (`Modifier.flightPart` on
    whatever draws a kind of post there). Nothing else moves or slides
-   meanwhile.
+   meanwhile, and what lies over a post in the Timeline (`Modifier.flightOver`:
+   its bars and buttons) stays in front of it.
+   **Pulling down refreshes** a profile, Saved Posts and History
+   (`ui/PullRefresh.kt`), and what's new goes on top. Other feeds opened over
+   a page close that way.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the color of the page or post that's open (`DockWears` for a page
    inside another): Home, DMs, Create, Inbox,
@@ -117,8 +121,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    (`ProfileSideScale`).
    **Holding Profile** switches to your other account; with more of them they
    come up out of your icon to slide onto (`AccountFan`).
-   **No page has a second bar** on top of it; only picking posts brings one
-   up, until it's done. Don't repeat the dock's buttons on a page.
+   **No page has a second bar** on top of it. Picking posts turns the dock
+   itself into what can be done with them (`SelectionDock`), filled cells 1dp
+   apart, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home is your feeds as stacks** (`HomeFeeds.kt`), like a profile's, with
    their names underneath, and Search as a bar at the top of the page itself,
    edge to edge: black from the screen's very top edge down, behind the camera,
@@ -144,19 +149,27 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    the icons. There are no modes, titles, statuses or polls: a post is whatever is put in
    it (one video or up to ten pictures), and one too long goes on in the next.
    What a thing on that page can have done to it is on it (ALT, Thumbnail, X).
+   A post can turn into a blog there and back, and a tap on a picture shows it whole.
    With media, Post is Next, to the **Tags** page (`TagsPage.kt`): everything
-   to pick is a cell that's there to be tapped, a + at the end becomes the one
-   being typed, and Post is at the top there too. The tags are written flat,
+   to pick is a cell that's there to be tapped, and Post is at the top there
+   too. There are no tags of ours, only the user's own, in My Tags and
+   categories they make (private data, synced; only the tags themselves are
+   ever in a post's record). The + after them becomes the one being typed right
+   where it is, growing with its words; Enter or a tap elsewhere adds it, there's
+   no button for it. Edit, at the bottom right, turns them into fields the way
+   More turns a post's buttons (`FlippingButtons`). The tags are written flat,
    without how the page groups them (`PostTags`, LEXICON.md section 5).
    What a stack shows stays until the new posts' pictures are ready
    (`loadPictures`), and what an open page shows never moves for new ones.
    **Search** is Home's own bar, opened (`OpenedSearchBar`): Back slides in whole
-   from the left edge and the search button from the right one. Tabs and
+   from the left edge and the search button from the right one, with no lines between them: it's one bar. Tabs and
    filters are `EdgeCells`, here and on every page: cells from edge to edge
    sharing their lines. They're a part of the page and scroll away with it
    (`ScrolledHeader` where each tab has a list of its own); only the search
-   bar stays. The kinds of post all fit without scrolling (`fit`), ending
-   with Sort (`SortCell`), which drops down its list. Long rows (people, feeds, lists) are square, from
+   bar stays. The kinds of post all fit without scrolling (`fit`): All,
+   Media, Text and, at the far right, Sort (`SortCell`), which drops down its
+   list. Media, tapped once it's picked, drops down Images and Videos
+   (`DropCell`). Long rows (people, feeds, lists) are square, from
    edge to edge, a picture or a button at an end filling it.
    **e621** posts can be in any feed: go by the post (`item.e621PostId`), never
    by the mode the app is in. A feed whose posts need an account that isn't
