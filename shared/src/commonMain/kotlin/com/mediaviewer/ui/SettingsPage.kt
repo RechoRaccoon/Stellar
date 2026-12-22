@@ -520,7 +520,7 @@ private fun CompactSlider(value: Float, onValueChange: (Float) -> Unit, modifier
         modifier = modifier.height(20.dp),
         thumb = { Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White)) },
         track = { sliderState ->
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(onRow(0.15f))) {
                 Box(
                     Modifier.fillMaxHeight()
                         .fillMaxWidth(fraction = sliderState.value.coerceIn(0f, 1f))
@@ -531,6 +531,10 @@ private fun CompactSlider(value: Float, onValueChange: (Float) -> Unit, modifier
         }
     )
 }
+
+/** A button or box on a settings row: black in v3 (lighter, it'd be a second
+ *  shade of the row's color), [v2] of white over it otherwise. */
+private fun onRow(v2: Float): Color = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White.copy(alpha = v2)
 
 /** The small pill button used on the right of a row ("Download", "Log out",
  *  "Add", ...). */
@@ -546,7 +550,7 @@ private fun PillButton(
             .then(
                 // (Dev Tools → Gradient Buttons: filled like a popup's button.)
                 if (com.mediaviewer.util.UiToggles.devGradientButtons && enabled) Modifier.popupButtonFill(LocalSettingsAccent.current, shape)
-                else Modifier.clip(shape).background(if (enabled) Color.White.copy(0.12f) else Color.White.copy(0.05f))
+                else Modifier.clip(shape).background(if (enabled) onRow(0.12f) else onRow(0.05f))
             )
             .clickable(enabled = enabled) { tap(); onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -566,7 +570,7 @@ private fun CancelXButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tap = rememberHapticTap()
     Box(
         modifier.size(28.dp).clip(CircleShape)
-            .background(Color.White.copy(0.12f))
+            .background(onRow(0.12f))
             .clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -623,7 +627,7 @@ private fun CompactField(
         decorationBox = { inner ->
             Box(
                 Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(0.08f)).padding(horizontal = 8.dp),
+                    .background(onRow(0.08f)).padding(horizontal = 8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (value.isEmpty()) Text(placeholder, color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -656,7 +660,7 @@ private fun ExportStatusLine(working: Boolean, message: String, success: Boolean
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-                color = barColor, trackColor = Color.White.copy(alpha = 0.12f)
+                color = barColor, trackColor = onRow(0.12f)
             )
         }
     }
@@ -2225,7 +2229,7 @@ private fun ScrobbleNumberField(value: String, width: androidx.compose.ui.unit.D
         modifier = Modifier.width(width),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(0.10f)).padding(horizontal = 6.dp),
+                Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(8.dp)).background(onRow(0.10f)).padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) { inner() }
         }
@@ -2273,7 +2277,7 @@ private fun ScrobbleSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))
+                        Modifier.size(38.dp).clip(CircleShape).background(onRow(0.08f))
                             .clickable { tap(); onClose() },
                         contentAlignment = Alignment.Center
                     ) { Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(19.dp)) }
@@ -2625,7 +2629,7 @@ private fun LayoutRowBubble(item: LayoutRowItem, handle: Modifier, liquidGlass: 
             if (item.onEdit != null) {
                 // The same pen as editing your own profile, as a grey circle.
                 Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(Color.White.copy(0.12f))
+                    Modifier.size(28.dp).clip(CircleShape).background(onRow(0.12f))
                         .clickable { editTap(); item.onEdit.invoke() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2964,7 +2968,7 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
                         Step("3", "Name it \"Open in Stellar\". From then on: Share a Bluesky profile or post, and pick it.")
                         Box(
                             Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(20.dp))
-                                .background(Color.White.copy(alpha = 0.12f))
+                                .background(onRow(0.12f))
                                 .border(1.dp, headerColorFor(tint).copy(alpha = 0.5f), RoundedCornerShape(20.dp))
                                 .clickable {
                                     tap()
@@ -2981,7 +2985,7 @@ private fun OpenLinksSetupDialog(liquidGlass: Boolean, tint: Color, onDismiss: (
                         listOf("Bluesky Settings" to "xyz.blueskyweb.app", "Stellar Settings" to com.mediaviewer.ui.compat.appPackageName(context)).forEach { (label, pkg) ->
                             Box(
                                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp))
-                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .background(onRow(0.12f))
                                     .border(1.dp, headerColorFor(tint).copy(alpha = 0.5f), RoundedCornerShape(20.dp))
                                     .clickable { tap(); openAppLinkSettings(context, pkg) },
                                 contentAlignment = Alignment.Center
