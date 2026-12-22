@@ -41,14 +41,17 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 4. **Compact, edge to edge.** Bars fill the width and touch the edge or the
    bar next to them, with square corners. They don't float with a gap
    around them. Neighbouring cells are 1dp apart.
+   A post's text is a bar like that, standing on the dock; it opens with a
+   tap or by pulling it.
 5. **Posts touch** each other and the screen's edges in every feed and grid,
    and so do the images of one post: no gap, corner or outline (`postGap`).
    Text posts have a black hairline between them (`v3PostFill`).
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
-   in the profile color: Home, Explore, Create, Inbox, Profile (your own
-   icon, moving if yours does). Icons are white; the open tab's, or one
+   in the profile color: Home, Explore, Communities, Create, DMs, Inbox,
+   Profile (your own icon, moving if yours does). Icons are white; the open tab's, or one
    being pressed, is the profile color. Pages are laid out above it
-   (`aboveDock`, and `navBarSpace` is 0 there), never under it.
+   (`aboveDock`, and `navBarSpace` is 0 there), and slide behind it, never
+   over it. A page the dock opens has no Back button of its own.
    **No page has a second bar** on top of it; only picking posts brings one
    up, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home and Explore are blank for now.** Home is the homescreen, not the
@@ -57,18 +60,23 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 8. **Popups are black** with a 1dp outline in the color and solid buttons.
    The page behind is dimmed, not blurred.
 9. **Menus come in from the right** (`ProfileMenu`): as tall as the screen,
-   black, a line in the color at their edge, icon + name rows. A tap beside
-   them, a swipe to the right or Back closes them.
+   85% of its width, black, a line in the color at their edge, icon + name
+   rows. They push the page (dock and all) out of the way, not cover it.
+   They follow the finger; a tap beside them, a pull to the right or Back
+   closes them.
 10. **One way of moving** (`ui/theme/Motion.kt`): fast, and easing into
     place. Import `tween` and `spring` from `ui.theme`, never Compose's own,
     and pass `motion()` where Compose has a default (`fadeIn(motion())`).
-    - `Motion.QUICK` (110ms): something small changes where it is, like a
+    - `Motion.QUICK` (100ms): something small changes where it is, like a
       press, a fade or an icon.
-    - `Motion.STANDARD` (180ms): something moves or opens, like a popup, a
+    - `Motion.STANDARD` (160ms): something moves or opens, like a popup, a
       menu, a tab or a row.
-    - `Motion.LARGE` (240ms): something the size of the screen.
-    - One curve, `Motion.EASE`, and one spring, for what pops or follows a
-      finger. Nothing waits longer than 40ms to start.
+    - `Motion.LARGE` (220ms): something the size of the screen.
+    - One curve, `Motion.EASE`: at full speed from the first frame, then
+      easing into place. Never one that starts slowly, it feels heavy.
+      What's about to move is composed before it's asked for.
+    - One spring, for what pops or follows a finger. Nothing waits longer
+      than 40ms to start.
     - Things leave the way they came. Loops, progress and the big scenes
       (loading, shatter, message effects) keep their own time.
 

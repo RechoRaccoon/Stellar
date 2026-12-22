@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -98,6 +99,7 @@ fun InboxOverlay(
     onClose: () -> Unit
 ) {
     val tap = rememberHapticTap()
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val profileTint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     BackHandler(onBack = onClose)
 
@@ -123,18 +125,19 @@ fun InboxOverlay(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                // (v3: the dock is how you leave it.)
+                if (!v3) Box(
                     Modifier.size(32.dp)
                         .then(if (liquidGlass) Modifier.glassPanel(true, shape = CircleShape, tint = profileTint) else Modifier.clip(CircleShape).background(Color.White.copy(0.14f)))
                         .clickable { tap(); onClose() },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(17.dp)) }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min = 32.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Email, contentDescription = null, tint = shadeText(profileTint, 0.55f), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Inbox", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light)
                 }
-                Spacer(Modifier.size(32.dp))
+                if (!v3) Spacer(Modifier.size(32.dp))
             }
             HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
 

@@ -2381,6 +2381,7 @@ private fun PostContent(
                         folderPrompt = false
                     }
                 }
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
                 val bubbleText = if (folderPrompt) "Tap to Add Saved Post to Folder" else postBubbleText
                 // The row under the full text: counts (unless hidden in
                 // Settings) and the date (unless that's hidden too).
@@ -2392,8 +2393,11 @@ private fun PostContent(
                         runCatching { com.mediaviewer.util.DateText.format(com.mediaviewer.platform.parseIsoInstantMillis(iso), "MMM d, yyyy") }.getOrNull()
                     } else null,
                     showCounts = showCounts,
-                    iconTint = vividAccent(dominantColor)
+                    // (v3: the bubble is that color itself.)
+                    iconTint = if (v3) Color.White else vividAccent(dominantColor)
                 )
+                // v3: the text is a bar from edge to edge, standing on the dock.
+                val bubblePlace = if (v3) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)
                 AnimatedContent(
                     targetState = viewerShowing,
                     transitionSpec = {
@@ -2415,7 +2419,7 @@ private fun PostContent(
                             },
                             onPrevPost = { haptic(context); onSwipeRight() },
                             onNextPost = { haptic(context); onSwipeLeft() },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = if (v3) 10.dp else 2.dp),
                             blurred = nsfwBlurred
                         )
                     } else if (bubbleText.isNotBlank()) {
@@ -2431,7 +2435,7 @@ private fun PostContent(
                             liquidGlass = liquidGlass, tint = dominantColor, backdrop = glassBackdrop,
                             reducedAnimations = reducedAnimations,
                             onHorizontalSwipe = handleHorizontalSwipe,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp),
+                            modifier = bubblePlace,
                             centeredText = "Tap to Add Saved Post to Folder",
                             stats = postStats,
                             // The facets belong to the post's own text:
@@ -2448,7 +2452,7 @@ private fun PostContent(
                             stats = postStats,
                             liquidGlass = liquidGlass, tint = dominantColor, backdrop = glassBackdrop,
                             onHorizontalSwipe = handleHorizontalSwipe,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp)
+                            modifier = bubblePlace
                         )
                     } else {
                         Spacer(Modifier.fillMaxWidth().height(0.dp))
@@ -2456,8 +2460,8 @@ private fun PostContent(
                 }
                 // v3: no bar here. (The video controls still need to know where
                 // the post's own bubbles end.)
-                if (com.mediaviewer.util.UiToggles.v3Ui) Spacer(
-                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navBarSpace).height(8.dp)
+                if (v3) Spacer(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navBarSpace)
                         .onGloballyPositioned { if (bottomUiAway == 0f) interactionTopRoot = it.positionInRoot().y }
                 )
                 else ActionRow(item, appMode, {
@@ -3435,17 +3439,39 @@ private fun PostTextBubble(
      *  translation), and Body drops them for the prompt too. */
     facets: List<kotlinx.serialization.json.JsonElement>? = null
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(18.dp)
+    val density = LocalDensity.current
     val progress = remember { Animatable(if (expanded) 1f else 0f) }
-    LaunchedEffect(expanded) {
+    // v3: it can be pulled open and shut too. It follows the finger, and
+    // let go it finishes the way it was going.
+    val dragScope = rememberCoroutineScope()
+    var travel by remember { mutableIntStateOf(0) }
+    var thrown by remember { mutableFloatStateOf(0f) }
+    var letGo by remember { mutableIntStateOf(0) }
+    val pull = rememberDraggableState { dy ->
+        if (travel > 0) dragScope.launch { progress.snapTo((progress.value - dy / travel).coerceIn(0f, 1f)) }
+    }
+    LaunchedEffect(expanded, letGo) {
         val target = if (expanded) 1f else 0f
         if (reducedAnimations) progress.snapTo(target)
-        else progress.animateTo(target, spring(dampingRatio = 0.86f, stiffness = 340f))
+        else progress.animateTo(target, spring(dampingRatio = 0.86f, stiffness = 340f), initialVelocity = thrown)
+        thrown = 0f
     }
     val bubbleModifier = modifier
         .tipAnchor("tl.text")
         .clip(shape)
         .horizontalSwipeWatcher(onHorizontalSwipe)
+        .then(if (!v3) Modifier else Modifier.draggable(
+            pull, Orientation.Vertical, enabled = text != centeredText,
+            onDragStopped = { velocity ->
+                // (Up is a negative speed, and opens it.)
+                val flung = abs(velocity) > with(density) { 300.dp.toPx() }
+                val open = if (flung) velocity < 0f else progress.value > 0.5f
+                thrown = if (travel > 0) -velocity / travel else 0f
+                if (open != expanded) onToggle() else letGo++
+            }
+        ))
         .clickable(
             indication = null, interactionSource = remember { MutableInteractionSource() },
             onClick = onToggle
@@ -3485,11 +3511,12 @@ private fun PostTextBubble(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (v3) 12.dp else 14.dp, vertical = if (v3) 6.dp else 10.dp)
         ) { measurables, constraints ->
             val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
             val one = measurables[0].measure(loose)
             val full = measurables[1].measure(loose)
+            travel = full.height - one.height
             val p = progress.value.coerceIn(0f, 1.1f)
             val h = (one.height + (full.height - one.height) * p).roundToInt().coerceAtLeast(one.height)
             layout(constraints.maxWidth, h) {
@@ -3514,14 +3541,17 @@ private fun PostStatsBubble(
     stats: PostBubbleStats, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     onHorizontalSwipe: (Float) -> Unit, modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(18.dp)
     val style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
     var open by remember { mutableStateOf(false) }
     val bubbleModifier = modifier.tipAnchor("tl.text").clip(shape).horizontalSwipeWatcher(onHorizontalSwipe)
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { open = !open }
     @Composable
     fun Body() {
-        Crossfade(open, animationSpec = tween(240), label = "statsBubble") { showing ->
+        // (v3's bar is only as tall as the counts, so they're simply there.)
+        if (v3) Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { PostStatsRow(stats, style, gap = 0.dp) }
+        else Crossfade(open, animationSpec = tween(240), label = "statsBubble") { showing ->
             if (showing) {
                 // (The row's own top gap is for sitting under text; here
                 // it's the whole bubble, so it's evened out.)
@@ -3560,9 +3590,12 @@ private fun compactCount(n: Int): String = when {
 /** Likes, reposts, saves and comments on the left, the date on the right —
  *  the same size as the post's text. */
 @Composable
-private fun PostStatsRow(stats: PostBubbleStats, style: androidx.compose.ui.text.TextStyle) {
+private fun PostStatsRow(
+    stats: PostBubbleStats, style: androidx.compose.ui.text.TextStyle,
+    gap: Dp = if (com.mediaviewer.util.UiToggles.v3Ui) 4.dp else 8.dp
+) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
+        Modifier.fillMaxWidth().padding(top = gap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // The counts take what room the date leaves (the date is laid out

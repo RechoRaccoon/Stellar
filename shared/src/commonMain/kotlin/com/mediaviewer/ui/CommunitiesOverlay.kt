@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
@@ -173,7 +174,9 @@ fun CommunitiesOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ProfileBackBubble(liquidGlass, tint, backdrop) { if (channelOpen && !wide) c.closeChannel() else c.close() }
+                // (v3: the dock is how the page itself is left.)
+                val back = !com.mediaviewer.util.UiToggles.v3Ui || (channelOpen && !wide)
+                if (back) ProfileBackBubble(liquidGlass, tint, backdrop) { if (channelOpen && !wide) c.closeChannel() else c.close() }
                 val ch = c.channel
                 if (ch != null && !wide) {
                     Icon(Icons.Default.Tag, contentDescription = null, tint = DimGray, modifier = Modifier.size(18.dp))
@@ -181,8 +184,8 @@ fun CommunitiesOverlay(
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 } else {
                     Text("Communities", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light,
-                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Spacer(Modifier.size(BACK_BUBBLE_SIZE))
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f).heightIn(min = BACK_BUBBLE_SIZE).wrapContentHeight())
+                    if (back) Spacer(Modifier.size(BACK_BUBBLE_SIZE))
                 }
             }
             HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)

@@ -696,7 +696,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val appLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val appBackdrop = remember(appLayer) { GlassBackdrop(appLayer) { androidx.compose.ui.geometry.Offset.Zero } }
     com.mediaviewer.ui.NotchGeometry.backdrop = appBackdrop
-    Box(Modifier.fillMaxSize().then(
+    Box(Modifier.fillMaxSize().then(if (v3) Modifier.pushedByProfileMenu() else Modifier).then(
         if (localPopupShown) Modifier.recordBackdrop(appLayer, followsGradient = false) else Modifier
     ).then(
         if (onboardingBlurActive || onboardingShown) Modifier.graphicsLayer {
@@ -715,6 +715,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 selected = when {
                     composePostOpen -> DockTab.CREATE
                     inboxOpen -> DockTab.INBOX
+                    dmInboxOpen -> DockTab.DMS
+                    viewModel.communities.open -> DockTab.COMMUNITIES
                     // (Hidden: one of your posts, opened from it.)
                     profileOverlay?.author?.did == bskyDid -> DockTab.PROFILE
                     // (Until it has a button of its own.)
@@ -722,9 +724,12 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     com.mediaviewer.ui.Dock.explorePage -> DockTab.EXPLORE
                     else -> DockTab.HOME
                 },
-                tint = selfProfileTint, inboxUnread = inboxUnreadCount,
+                tint = selfProfileTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
-                onOpen = viewModel::openDockTab, onHold = viewModel::holdDockTab, modifier = Modifier.align(Alignment.BottomCenter)
+                onOpen = viewModel::openDockTab, onHold = viewModel::holdDockTab,
+                // (In front of the pages: a post on its way in or out slides
+                // behind it.)
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
             )
         }
         CompositionLocalProvider(LocalDockBelow provides dockShown) {
@@ -1688,7 +1693,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
 
         if (v3) ProfileMenu(
-            open = LocalOverlays.profileMenuOpen, tint = selfProfileTint,
+            open = LocalOverlays.profileMenuOpen, ready = profileOverlay?.let { !it.hidden && it.author.did == bskyDid } == true, tint = selfProfileTint,
             onClose = { LocalOverlays.profileMenuOpen = false },
             onPick = { item ->
                 if (item == ProfileMenuItem.QR) selfProfile?.let { qrTarget = it.author to it.bannerUrl }

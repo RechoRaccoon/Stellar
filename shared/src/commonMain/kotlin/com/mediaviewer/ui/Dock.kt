@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -52,8 +54,10 @@ import com.mediaviewer.ui.theme.spring
 /** The dock's buttons, left to right. */
 enum class DockTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
-    EXPLORE("Explore", Icons.Default.GridView),
+    EXPLORE("Explore", Icons.Default.Search),
+    COMMUNITIES("Communities", Icons.Default.Groups),
     CREATE("Create", Icons.Default.Add),
+    DMS("DMs", Icons.Default.Chat),
     INBOX("Inbox", Icons.Default.Email),
     PROFILE("Profile", Icons.Default.Person)
 }
@@ -101,7 +105,7 @@ fun Modifier.aboveDock(): Modifier {
 
 /**
  * v3's dock: always at the bottom, a plain black rectangle from edge to
- * edge under a line in the profile color, its five buttons evenly spaced.
+ * edge under a line in the profile color, its buttons evenly spaced.
  * Icons are white; the open tab's (and one being pressed) is the profile
  * color. Profile is your own profile icon, moving if yours does, outlined
  * in the color where the others would light up.
@@ -109,7 +113,7 @@ fun Modifier.aboveDock(): Modifier {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BottomDock(
-    selected: DockTab?, tint: Color, inboxUnread: Int, selfDid: String, selfAvatarUrl: String?,
+    selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
     onOpen: (DockTab) -> Unit, onHold: (DockTab) -> Unit, modifier: Modifier = Modifier
 ) {
     val accent = remember(tint) { v3Fill(tint) }
@@ -141,7 +145,8 @@ fun BottomDock(
                         tint = if (lit) accent else Color.White, modifier = Modifier.size(26.dp)
                     )
                     }
-                    if (tab == DockTab.INBOX) HubCountBadge(inboxUnread, tint, Modifier.offset(x = 13.dp, y = (-10).dp))
+                    val unread = when (tab) { DockTab.INBOX -> inboxUnread; DockTab.DMS -> dmUnread; else -> 0 }
+                    if (tab == DockTab.INBOX || tab == DockTab.DMS) HubCountBadge(unread, tint, Modifier.offset(x = 13.dp, y = (-10).dp))
                 }
             }
         }

@@ -209,7 +209,8 @@ fun DmInboxOverlay(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val shape = CircleShape
-                if (showBack) Box(
+                // (v3: the dock is how the list is left; Back is for a chat.)
+                if (showBack && (t != null || !com.mediaviewer.util.UiToggles.v3Ui)) Box(
                     Modifier.size(32.dp)
                         .then(if (liquidGlass) Modifier.glassPanel(true, shape = shape, tint = tint) else Modifier.clip(shape).background(Color.White.copy(0.14f)))
                         .clickable(onClick = { tap(); onBack() }),
@@ -260,10 +261,11 @@ fun DmInboxOverlay(
                     // the right — the one at the far left already closes the inbox.
                     Text(
                         "Direct Messages", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Light,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f)
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.weight(1f).heightIn(min = 32.dp).wrapContentHeight()
                     )
                     // Balances the back button so the title sits dead centre.
-                    Spacer(Modifier.size(32.dp))
+                    if (!com.mediaviewer.util.UiToggles.v3Ui) Spacer(Modifier.size(32.dp))
                 }
             }
         }

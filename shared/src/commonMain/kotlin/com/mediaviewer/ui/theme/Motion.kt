@@ -21,18 +21,20 @@ import androidx.compose.animation.core.tween as coreTween
  */
 object Motion {
     /** Something small changes where it is: a press, a fade, an icon, a tick. */
-    const val QUICK = 110
+    const val QUICK = 100
     /** Something moves or opens: a popup, a menu, a tab, a row. */
-    const val STANDARD = 180
+    const val STANDARD = 160
     /** Something the size of the screen: a page, a side menu, the comments. */
-    const val LARGE = 240
+    const val LARGE = 220
 
-    /** Off at full speed, then easing into place. */
-    val EASE: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** Off at full speed from the first frame, then easing into place: most
+     *  of the way there in the first third. (A curve that has to pick up
+     *  speed first feels heavy.) */
+    val EASE: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
     /** What pops or follows a finger: quick, going a hair past and back. */
-    const val DAMPING = 0.75f
-    const val STIFFNESS = 600f
+    const val DAMPING = 0.82f
+    const val STIFFNESS = 900f
 
     /** Longer than this isn't the UI moving but something playing (a loop, a
      *  loading shimmer): it keeps its own time. */
@@ -44,7 +46,7 @@ object Motion {
 
     internal fun <T> tweenFor(ms: Int, delay: Int, easing: Easing): TweenSpec<T> =
         if (!v3 || ms <= 0 || ms > PLAYING || easing === LinearEasing) coreTween(ms, delay, easing)
-        else coreTween(if (ms <= 150) QUICK else if (ms < LARGE) STANDARD else LARGE, delay.coerceAtMost(MAX_STAGGER), EASE)
+        else coreTween(if (ms <= 150) QUICK else if (ms <= 260 && ms != LARGE) STANDARD else LARGE, delay.coerceAtMost(MAX_STAGGER), EASE)
 
     internal fun <T> springFor(damping: Float, stiffness: Float, threshold: T?): SpringSpec<T> =
         if (v3) coreSpring(DAMPING, STIFFNESS, threshold) else coreSpring(damping, stiffness, threshold)

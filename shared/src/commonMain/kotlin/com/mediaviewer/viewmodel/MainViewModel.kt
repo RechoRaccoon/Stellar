@@ -702,11 +702,22 @@ class MainViewModel(
         override var value: ProfileOverlayState?
             get() = inner.value
             set(next) {
-                val cur = inner.value
-                inner.value = if (next != null && cur != null && next.author.did == cur.author.did &&
-                    cur.profile != null && next.profile == null
-                ) next.copy(profile = cur.profile, loadingProfile = false) else next
+                val did = next?.author?.did
+                next?.profile?.let { seen.remove(did); seen[did.orEmpty()] = it; if (seen.size > SEEN_MAX) seen.remove(seen.keys.first()) }
+                val known = if (next == null || next.profile != null) null
+                    else inner.value?.takeIf { it.author.did == did }?.profile ?: seen[did]
+                // (Its name and picture too: whatever opened it may only
+                // have had an older or shorter version of them.)
+                inner.value = if (next != null && known != null) next.copy(profile = known, author = known.author, loadingProfile = false) else next
             }
+
+        /** The profiles opened since launch: opening one again shows its bio,
+         *  handle and stats at once, while they're read again. */
+        private val seen = LinkedHashMap<String, ProfileData>()
+        private val SEEN_MAX = 40
+        fun remember(profile: ProfileData) { seen[profile.author.did] = profile }
+        /** (Whether you follow them and so on belongs to the account.) */
+        fun forget() = seen.clear()
     }
     private val _profileOverlay = ProfileOverlayFlow(MutableStateFlow(null))
 
@@ -780,7 +791,7 @@ class MainViewModel(
         }
         result.onFailure { com.mediaviewer.platform.Log.w("Stellar", "Couldn't load your profile: ${it.message}") }
         result.onSuccess {
-            _selfProfile.value = it
+            _selfProfile.value = it; _profileOverlay.remember(it)
             // Live Link widget feature: keeps a cached copy of the avatar
             // URL in prefs so the widget (a separate RemoteViews surface
             // with no ViewModel/network session of its own) can tint itself
@@ -1199,7 +1210,7 @@ class MainViewModel(
         if (foreground && wasBackground && _bskyLoggedIn.value) {
             adoptSavedSessionIfNewer()
             refreshInboxUnreadNow()
-            if (dmLiveWanted()) refreshDmConvosQuick()
+            refreshDmConvosQuick()
             // Hub list rows: reload any that went stale or came back empty
             // / failed while the app was away (each keeps its 5-minute rule).
             // (v3 has no Hub.)
@@ -1289,9 +1300,10 @@ class MainViewModel(
                     }
                     // The chat list's unread counts: right at app start, then
                     // every 2 minutes (new messages in between are counted
-                    // live by the DM poll) — so the Hub's DMs badge is right
-                    // even if the DM list is never opened. (v3 has no Hub.)
-                    if (tick % 2 == 0 && dmLiveWanted()) refreshDmConvosQuick()
+                    // live by the DM poll) — so the DMs badge is right
+                    // even if the DM list is never opened. (v3 doesn't poll
+                    // for messages just for the badge: it's every minute.)
+                    if (tick % 2 == 0 || !dmLiveWanted()) refreshDmConvosQuick()
                     tick++
                 }
                 delay(if (com.mediaviewer.util.LocalData.batterySaverActive) 240_000 else 60_000)
@@ -1737,6 +1749,8 @@ class MainViewModel(
                 com.mediaviewer.ui.LocalOverlays.closeAll()
                 if (!_inboxOpen.value) openInbox()
             }
+            com.mediaviewer.ui.DockTab.COMMUNITIES -> { dockToHub(); communities.openPage() }
+            com.mediaviewer.ui.DockTab.DMS -> { dockToHub(); openDmInbox() }
             com.mediaviewer.ui.DockTab.PROFILE -> { dockToHub(); openOwnProfile() }
         }
     }
@@ -1753,8 +1767,6 @@ class MainViewModel(
             com.mediaviewer.ui.ProfileMenuItem.HISTORY -> { dockToHub(); showHistory() }
             com.mediaviewer.ui.ProfileMenuItem.ARCHIVED ->
                 if (com.mediaviewer.util.Supporter.active) openArchive() else com.mediaviewer.util.Supporter.openPage()
-            com.mediaviewer.ui.ProfileMenuItem.MESSAGES -> openDmInbox()
-            com.mediaviewer.ui.ProfileMenuItem.COMMUNITIES -> communities.openPage()
             com.mediaviewer.ui.ProfileMenuItem.SHARE -> self?.let(::openShareProfile)
             com.mediaviewer.ui.ProfileMenuItem.QR -> Unit
         }
@@ -4397,6 +4409,7 @@ class MainViewModel(
             applyAccountSettings("")
             _bskyLoggedIn.value = false
             _selfProfile.value = null
+            _profileOverlay.forget()
             // Bug fix (this session): none of this used to be reset on
             // logout, so a subsequent login within the same app process
             // (the ViewModel instance survives logout — it's only recreated
@@ -7819,9 +7832,9 @@ class MainViewModel(
     private var dmLogCursor: String? = null
     private var dmLivePollingJob: kotlinx.coroutines.Job? = null
 
-    /** Whether new messages have anywhere to show up right now: v2's Hub
-     *  always counts them, v3 only needs them with Messages open or message
-     *  notifications on. */
+    /** Whether new messages are needed the moment they arrive: v2's Hub
+     *  counts them live, v3 only needs them with Messages open or message
+     *  notifications on (its dock's count is read once a minute). */
     private fun dmLiveWanted(): Boolean =
         !com.mediaviewer.util.UiToggles.v3Ui || _dmInboxOpen.value || _dmThread.value != null || inAppNotifications(dm = true)
 
