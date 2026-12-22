@@ -6552,7 +6552,10 @@ fun TitleDetailOverlay(
         wikiCover != null -> CoverSource.WIKIPEDIA
         else -> CoverSource.NONE
     }
-    val tint = rememberDominantColor(posterImage ?: ownBackdrop ?: wikiCover ?: "")
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val coverTint = rememberDominantColor(posterImage ?: ownBackdrop ?: wikiCover ?: "")
+    // (Without a cover it's just another page of yours.)
+    val tint = if (v3 && coverSource == CoverSource.NONE) rememberSelfTint(null, coverTint) else coverTint
     LaunchedEffect(title.id, title.title) { onCheckBacklog(title) }
     DockWears(tint)
     // First time on a title page: its walkthrough (Tips.kt).
@@ -6647,7 +6650,7 @@ fun TitleDetailOverlay(
                     AsyncImage(model = bannerImage, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
                     Box(Modifier.fillMaxSize().background(wash(tint, 0.35f)), contentAlignment = Alignment.Center) {
-                        Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        if (!v3) Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                     }
                 }
                 // Fade under the banner into the dark fill covering the
@@ -6686,7 +6689,8 @@ fun TitleDetailOverlay(
                             )
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
+                                if (v3) androidx.compose.material3.Text(title.title, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
+                                else Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -6710,8 +6714,10 @@ fun TitleDetailOverlay(
                         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             // Item 7: Popfeed's own full release date, not
                             // just the year.
-                            ProfileGlassPill(
-                                text = releaseDateLabel(title.releaseDate) ?: "Placeholder",
+                            // (v3 leaves out what isn't known.)
+                            val released = releaseDateLabel(title.releaseDate)
+                            if (released != null || !v3) ProfileGlassPill(
+                                text = released ?: "Placeholder",
                                 liquidGlass = liquidGlass, tint = tint, fontSize = 12.sp, bold = false, compact = true,
                                 backdrop = backdrop, centerContent = true, modifier = Modifier.fillMaxHeight()
                             )
@@ -6739,7 +6745,7 @@ fun TitleDetailOverlay(
                         // Item 5: defaults to "Directed by" for movie/TV
                         // when the record's own role is blank — see
                         // creatorRoleLabel's own doc comment.
-                        ProfileGlassPill(
+                        if (title.creator != null || !v3) ProfileGlassPill(
                             text = title.creator?.let { "${creatorRoleLabel(title.creatorRole, title.mediaCategory)} $it" } ?: "Placeholder",
                             liquidGlass = liquidGlass, tint = tint, fontSize = 12.sp, bold = false, compact = true,
                             backdrop = backdrop, textAlign = TextAlign.Center, centerContent = true,
@@ -6747,11 +6753,11 @@ fun TitleDetailOverlay(
                         )
                         // Item 6: each genre gets its own bubble now,
                         // instead of one bubble with a comma-joined string.
-                        Row(
+                        if (title.genres.isNotEmpty() || !v3) Row(
                             Modifier.weight(1f).fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            val genreList = title.genres.takeIf { it.isNotEmpty() } ?: listOf("Placeholder")
+                            val genreList = title.genres.takeIf { it.isNotEmpty() } ?: if (v3) emptyList() else listOf("Placeholder")
                             genreList.forEach { g ->
                                 ProfileGlassPill(
                                     text = g, liquidGlass = liquidGlass, tint = tint, fontSize = 12.sp, bold = false, compact = true,
