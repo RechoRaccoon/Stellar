@@ -7,8 +7,10 @@ import com.mediaviewer.model.E621Comment
 import com.mediaviewer.model.E621PostsResponse
 
 class E621Api(baseUrl: String = "https://e621.net/", profile: HttpProfile = HttpProfile.E621) : ApiClient(baseUrl, profile) {
+    /** (Without an account too, [auth] null: e621 only keeps a few posts for
+     *  its members.) */
     suspend fun searchPosts(
-        auth: String,
+        auth: String?,
         tags: String = "",
         page: Int = 1,
         limit: Int = 75
@@ -29,7 +31,7 @@ class E621Api(baseUrl: String = "https://e621.net/", profile: HttpProfile = Http
         query = listOf("page" to page, "limit" to limit)
     )
     suspend fun getComments(
-        auth: String,
+        auth: String?,
         groupBy: String = "comment",
         postId: Int
     ): Response<List<E621Comment>> = call(

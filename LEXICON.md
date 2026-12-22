@@ -223,6 +223,7 @@ optional display name, may be `""`):
 | `tag` | A tag name | Posts carrying that tag in the on-device/shared tag datasets |
 | `folder` | One of the **owner's own** bookmark folder ids | That folder's posts. **Owner's tab only**: dropped for anyone else viewing the profile. Use `publicFolder` for rows everyone should see. |
 | `publicFolder` | `"<owner did>/<folder id>"`: the folder owner's DID, a slash, and the folder's record key | That public folder's posts (see §3) |
+| `e621` | An e621 search (`red_panda rating:s`), or `id:<number>` for one post | What e621 finds for it. Shown without an account where e621 allows that; leave out what it doesn't. |
 
 ### Header settings record (key `settings`)
 

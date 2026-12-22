@@ -136,6 +136,11 @@ object LocalOverlays {
     /** More → Edit: the "Important" notice shown before the composer opens. */
     var editWarningOpen by mutableStateOf(false)
 
+    /** An opened feed has e621 posts, which need an account there. */
+    var e621Notice by mutableStateOf(false)
+    /** Whether a feed has any that can't be shown (MainViewModel.missesE621). */
+    var missesE621: ((com.mediaviewer.util.LocalFeed?) -> Boolean)? = null
+
     /** An "are you sure?" asked from somewhere that can't show it over the
      *  whole app itself (the emoji menu, say): shown by LocalOverlayHost,
      *  like every other popup — over the blurred app, its glass blurring
@@ -144,7 +149,7 @@ object LocalOverlays {
 
     /** One of the popups is up: the app behind it blurs. */
     val popupOpen: Boolean
-        get() = editWarningOpen || editHistoryFor != null || bookmarkFolderFor != null || bookmarkFolderForMany != null || profileNoteFor != null || editFolder != null || followList != null || feedBuilder != null || pinDmFor != null ||
+        get() = editWarningOpen || e621Notice || editHistoryFor != null || bookmarkFolderFor != null || bookmarkFolderForMany != null || profileNoteFor != null || editFolder != null || followList != null || feedBuilder != null || pinDmFor != null ||
             confirm != null || com.mediaviewer.tagging.SharedTagDataset.prompt != null || PrivateDataPopups.open
 
     /** Floating web pages, drawn over everything. */

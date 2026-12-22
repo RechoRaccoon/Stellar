@@ -2102,7 +2102,7 @@ class MainViewModel(
     /** More → Edit: opens the post on screen in the composer, filled in. */
     fun editCurrentPost() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         if (item.postUri.isBlank() || item.author.did != _bskyDid.value) return
         if (item.isPoll || item.isTextshot) { showToast("Polls and Textshots can't be edited yet"); return }
         val urls = when {
@@ -2484,7 +2484,12 @@ class MainViewModel(
         val hasSearched: Boolean = false,
         /** Posts tab: where the next page of results starts (null = no more). */
         val postsCursor: String? = null,
-        val loadingMorePosts: Boolean = false
+        val loadingMorePosts: Boolean = false,
+        /** What e621 has for it: its own tab, and a row in All. */
+        val e621: List<MediaItem> = emptyList(),
+        /** The next page of those (0 = no more). */
+        val e621Page: Int = 0,
+        val e621Loading: Boolean = false
     )
 
     private val _searchOpen = MutableStateFlow(false)
@@ -2533,6 +2538,8 @@ class MainViewModel(
     }
 
     fun setSearchFilter(filter: SearchFilter) {
+        // (e621's tab shows something without a search; the others don't.)
+        if (_searchState.value.filter == SearchFilter.E621 && _searchState.value.query.isBlank()) runSearch("")
         _searchState.value = _searchState.value.copy(filter = filter)
         if (filter == SearchFilter.LIKED_TAGS) {
             // Item 2: switching to the Liked tab always (re)loads its
@@ -2542,6 +2549,8 @@ class MainViewModel(
             // behavior the other tabs use.
             _tagSuggestions.value = emptyList()
             viewModelScope.launch(ioDispatcher) { performLikedTagSearch(_searchState.value.query) }
+        } else if (filter == SearchFilter.E621 && com.mediaviewer.util.UiToggles.v3Ui) {
+            searchE621Tab()
         } else if (filter == SearchFilter.WEB) {
             // The Web Browser tab has its own address bar text; nothing to search here.
             searchJob?.cancel()
@@ -2559,7 +2568,7 @@ class MainViewModel(
         if (query.isBlank()) {
             _searchState.value = _searchState.value.copy(
                 posts = emptyList(), accounts = emptyList(), starterPacks = emptyList(), feeds = emptyList(),
-                allTag = null, allTagged = emptyList(), loading = false, hasSearched = false
+                allTag = null, allTagged = emptyList(), e621 = emptyList(), e621Page = 0, loading = false, hasSearched = false
             )
             return
         }
@@ -2581,6 +2590,7 @@ class MainViewModel(
                     val feeds = async { bskyRepo.searchFeeds(bskyToken, query).getOrNull() }
                     val packs = async { bskyRepo.searchStarterPacks(bskyToken, query).getOrNull()?.first }
                     val tagged = async { runCatching { bestTaggedFor(query) }.getOrNull() }
+                    val art = async { if (com.mediaviewer.util.UiToggles.v3Ui && _e621LoggedIn.value && com.mediaviewer.util.FeatureFlags.E621_ENABLED) e621ForWords(query) else emptyList() }
                     val p = posts.await()
                     val t = tagged.await()
                     _searchState.value = _searchState.value.copy(
@@ -2589,6 +2599,7 @@ class MainViewModel(
                         feeds = feeds.await().orEmpty(),
                         starterPacks = packs.await().orEmpty(),
                         allTag = t?.first, allTagged = t?.second.orEmpty(),
+                        e621 = art.await(), e621Page = 0,
                         loading = false, hasSearched = true
                     )
                 }
@@ -2636,6 +2647,90 @@ class MainViewModel(
                     }.onFailure { _searchState.value = _searchState.value.copy(loading = false, hasSearched = true) }
                 }
             }
+        }
+    }
+
+    /** e621 has no follows: they're kept here, by artist. */
+    private fun withArtistFollows(posts: List<MediaItem>): List<MediaItem> = _e621FollowedArtists.value.let { followed ->
+        if (followed.isEmpty()) posts else posts.map { if (it.author.handle in followed) it.copy(author = it.author.copy(isFollowing = true)) else it }
+    }
+
+    // ── e621, on Search's own pages (v3) ────────────────────────────────
+    /** What [words] are as e621 tags, for All's row: one tag ("red panda"),
+     *  or, if there's nothing with that, one for each word. */
+    private suspend fun e621ForWords(words: String): List<MediaItem> {
+        val typed = words.trim().lowercase().removePrefix("#")
+        if (typed.isEmpty() || typed.startsWith("@")) return emptyList()
+        suspend fun ask(tags: String) = e621Repo.searchPage(e621Username, e621ApiKey, tags, 1, 20).getOrNull()?.first.orEmpty()
+        val one = ask(typed.replace(Regex("\\s+"), "_"))
+        return withArtistFollows(filterHidden(if (one.isNotEmpty() || ' ' !in typed) one else ask(typed)).filterNot { com.mediaviewer.util.AdultContentPolicy.filters(it) })
+    }
+
+    private var e621TabSearch = 0
+    private var e621TabTags = ""
+
+    /** The e621 tab, by e621's own words (tags, -tag, order:score…); what's
+     *  popular there without any. */
+    private fun searchE621Tab() {
+        searchJob?.cancel()
+        val mine = ++e621TabSearch
+        val typed = _searchState.value.query.trim()
+        _searchState.value = _searchState.value.copy(loading = true, e621 = emptyList(), e621Page = 0, e621Loading = false)
+        searchJob = viewModelScope.launch(ioDispatcher) {
+            suspend fun ask(tags: String) = e621Repo.searchPage(e621Username, e621ApiKey, tags).onFailure { if (mine == e621TabSearch) _errorMessage.value = it.message }.getOrNull()
+            // (Plain words may be one tag, as in All's row.)
+            val joined = typed.takeIf { ' ' in it && it.none { c -> c == '_' || c == ':' || c == '-' || c == '~' } }?.replace(Regex("\\s+"), "_")
+            var tags = joined ?: typed
+            var page = ask(tags)
+            if (joined != null && page?.first?.isEmpty() == true) { tags = typed; page = ask(tags) }
+            val (posts, more) = page ?: (emptyList<MediaItem>() to false)
+            if (mine != e621TabSearch) return@launch
+            e621TabTags = tags
+            _searchState.value = _searchState.value.copy(e621 = withArtistFollows(filterHidden(posts)), e621Page = if (more) 2 else 0, loading = false, hasSearched = true)
+        }
+    }
+
+    fun loadMoreE621Search() {
+        val st = _searchState.value
+        if (st.e621Page == 0 || st.e621Loading || st.loading || st.filter != SearchFilter.E621) return
+        val mine = e621TabSearch
+        _searchState.value = st.copy(e621Loading = true)
+        viewModelScope.launch(ioDispatcher) {
+            val page = e621Repo.searchPage(e621Username, e621ApiKey, e621TabTags, st.e621Page).getOrNull()
+            if (mine != e621TabSearch) return@launch
+            val now = _searchState.value
+            // (One that failed can be asked for again.)
+            _searchState.value = if (page == null) now.copy(e621Loading = false)
+                else now.copy(e621 = (now.e621 + withArtistFollows(filterHidden(page.first))).distinctBy { it.id }, e621Page = if (page.second) st.e621Page + 1 else 0, e621Loading = false)
+        }
+    }
+
+    /** Search opens on its e621 tab, on [tag] (an artist, or a post's tag). */
+    private fun searchE621For(tag: String) {
+        if (needsE621()) return
+        tapHaptic()
+        searchJob?.cancel()
+        _searchState.value = SearchState(query = tag, filter = SearchFilter.E621)
+        _searchHiddenBehindPost.value = false
+        _searchOpen.value = true
+        searchE621Tab()
+    }
+
+    fun openE621Post(item: MediaItem) = com.mediaviewer.ui.StackFlight.openPost(item.id) {
+        val results = _searchState.value.e621
+        val index = results.indexOfFirst { it.id == item.id }
+        if (index >= 0) {
+            _mediaItems.value = results
+            _currentIndex.value = index
+            _navDirection.value = 0
+            _authorFeedState.value = null
+            activeFeedMode = ActiveFeedMode.NORMAL
+            activeFeedActorDid = null
+            _selectedFeedUri.value = null
+            _searchOpen.value = false
+            _searchHiddenBehindPost.value = true
+            _screenState.value = ScreenState.FEED
+            followPagerSource(PagerSource.SEARCH_E621, _searchState.map { it.e621 }.distinctUntilChanged())
         }
     }
 
@@ -4181,9 +4276,9 @@ class MainViewModel(
     // currentItem dynamically reflects e621 follow state so the UI stays in sync
     val currentItem: StateFlow<MediaItem?> = combine(
         _mediaItems, _currentIndex, _e621FollowedArtists, _appMode
-    ) { items, idx, e621Follows, mode ->
+    ) { items, idx, e621Follows, _ ->
         val item = items.getOrNull(idx) ?: return@combine null
-        if (mode == AppMode.E621) {
+        if (isE621(item)) {
             item.copy(author = item.author.copy(isFollowing = e621Follows.contains(item.author.handle)))
         } else item
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -5090,7 +5185,7 @@ class MainViewModel(
     // loaded post: "load more" only knew about feeds. Now the pager
     // remembers where its posts came from, asks that list for its next
     // page near the end, and adds the new posts on as they arrive.
-    private enum class PagerSource { FEED, TAGGED, SEARCH_POSTS, PROFILE_TAB }
+    private enum class PagerSource { FEED, TAGGED, SEARCH_POSTS, SEARCH_E621, PROFILE_TAB }
     private var pagerSource = PagerSource.FEED
     /** The pager's first post when the source was set: a different first
      *  post means the pager has since been given something else. */
@@ -5132,6 +5227,7 @@ class MainViewModel(
         when (currentPagerSource()) {
             PagerSource.TAGGED -> { loadMoreTagged(); return }
             PagerSource.SEARCH_POSTS -> { loadMoreSearchPosts(); return }
+            PagerSource.SEARCH_E621 -> { loadMoreE621Search(); return }
             PagerSource.PROFILE_TAB -> { loadMoreProfileTab(); return }
             PagerSource.FEED -> Unit
         }
@@ -5307,7 +5403,10 @@ class MainViewModel(
 
     /** Opens an author's posts as an overlay, saving current feed state to restore later. */
     fun showAuthorFeed(item: MediaItem) {
-        if (_appMode.value == AppMode.E621) { searchSingleTag(item.author.handle); return }
+        if (isE621(item)) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) searchE621For(item.author.handle) else searchSingleTag(item.author.handle)
+            return
+        }
         if (!_bskyLoggedIn.value) return
         val did = item.author.did
         viewModelScope.launch(ioDispatcher) {
@@ -6931,9 +7030,19 @@ class MainViewModel(
         }
     }
 
+    /** [feed] has e621 posts in it that can't be shown without an account:
+     *  its stack is still there, and opening it says so. */
+    fun missesE621(feed: com.mediaviewer.util.LocalFeed?): Boolean =
+        e621Repo.guestsRefused && !_e621LoggedIn.value && feed?.sources?.any { it.kind == "e621" } == true
+
+    private fun noticeE621(feed: com.mediaviewer.util.LocalFeed?) {
+        if (missesE621(feed)) com.mediaviewer.ui.LocalOverlays.e621Notice = true
+    }
+
     /** Opens a feed from its stack: in Explore Mode, starting with the very
      *  posts the stack has, and going on from there. */
     fun openFeedStack(uri: String) {
+        noticeE621(com.mediaviewer.util.LocalData.localFeed(uri))
         val stack = _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() } ?: return
         clearHomeRowExplore()
         _authorFeedState.value = null
@@ -7027,7 +7136,7 @@ class MainViewModel(
     /** A tag tapped on a post's Tags page (Bluesky): Search opens on its
      *  Tagged tab, searching that tag, with the post closed behind it. */
     fun searchTagInTagged(tag: String) {
-        if (_appMode.value != AppMode.BLUESKY) { searchSingleTag(tag); return }
+        if (isE621(currentItem.value)) { if (com.mediaviewer.util.UiToggles.v3Ui) searchE621For(tag) else searchSingleTag(tag); return }
         tapHaptic()
         searchJob?.cancel()
         _tagSuggestions.value = emptyList()
@@ -7341,7 +7450,7 @@ class MainViewModel(
 
     fun toggleBlockCurrentAuthor() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         val targetDid = item.author.did
         if (item.isBlocked) {
             // Unblock
@@ -7510,7 +7619,7 @@ class MainViewModel(
     /** More menu → Delete, on the signed-in account's own post. */
     fun deleteCurrentPost() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         if (item.postUri.isBlank() || item.author.did != _bskyDid.value) return
         viewModelScope.launch(ioDispatcher) {
             bskyRepo.deletePost(bskyToken, _bskyDid.value, item.postUri)
@@ -7755,7 +7864,7 @@ class MainViewModel(
      *  on this device only (Launchpad → Archived). */
     fun archiveCurrentPost() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY || _archiveBusy.value) return
+        if (isE621(item) || _archiveBusy.value) return
         if (item.postUri.isBlank() || item.author.did != _bskyDid.value) return
         if (!com.mediaviewer.util.Supporter.active) { com.mediaviewer.util.Supporter.openPage(); return }
         _archiveBusy.value = true
@@ -7927,7 +8036,7 @@ class MainViewModel(
     // silent aside from the error banner; nothing needs reverting.
     fun sendShowMoreLikeThisForCurrentItem() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         val generatorDid = _selectedFeedUri.value?.let { _feedGeneratorDid.value[it] }
         viewModelScope.launch(ioDispatcher) {
             withBskySession { bskyRepo.sendFeedInteraction(it, _bskyDid.value, item.postUri, wantMore = true, feedContext = item.feedContext, generatorDid = generatorDid) }
@@ -7938,7 +8047,7 @@ class MainViewModel(
 
     fun sendShowLessLikeThisForCurrentItem() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         val generatorDid = _selectedFeedUri.value?.let { _feedGeneratorDid.value[it] }
         viewModelScope.launch(ioDispatcher) {
             withBskySession { bskyRepo.sendFeedInteraction(it, _bskyDid.value, item.postUri, wantMore = false, feedContext = item.feedContext, generatorDid = generatorDid) }
@@ -7954,7 +8063,7 @@ class MainViewModel(
     // follow.
     fun openListPickerForCurrentAuthor() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         openListPicker(item.author.did)
     }
 
@@ -7978,7 +8087,7 @@ class MainViewModel(
     /** The post on screen's More → Report. */
     fun openReportForCurrentPost() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY || item.postUri.isBlank() || item.postCid.isBlank()) return
+        if (isE621(item) || item.postUri.isBlank() || item.postCid.isBlank()) return
         _reportTarget.value = com.mediaviewer.model.ReportTarget(
             author = item.author, postUri = item.postUri, postCid = item.postCid,
             postThumbUrl = item.thumbUrl.ifBlank { item.mediaUrl.takeUnless { item.isVideo }.orEmpty() },
@@ -8025,8 +8134,8 @@ class MainViewModel(
 
     fun openQuoteRepost() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
-        if (_appMode.value == AppMode.BLUESKY && blocksViewer(item)) { showToast("This user has you blocked"); return }
+        if (isE621(item)) return
+        if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         _quoteRepostTarget.value = item
     }
 
@@ -8426,7 +8535,7 @@ class MainViewModel(
 
     fun openSendPopup() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(item)) return
         sendPopupMore = emptyList()
         _sendPopupTarget.value = item
         _sendPopupSelected.value = emptySet()
@@ -8860,20 +8969,30 @@ class MainViewModel(
 
     /** Bluesky doesn't let you like, repost, quote or follow someone who's
      *  blocked you (its own app refuses too), so those are switched off. */
+    /** From e621: by the post itself, as any feed can have some in it. */
+    private fun isE621(item: MediaItem?): Boolean = item?.e621PostId != null || _appMode.value == AppMode.E621
+
+    /** Something only an e621 account can do; says so without one. */
+    private fun needsE621(): Boolean {
+        if (_e621LoggedIn.value) return false
+        showToast("Connect e621 in Settings first")
+        return true
+    }
+
     private fun blocksViewer(item: MediaItem): Boolean =
         item.authorBlocksViewer || com.mediaviewer.util.BlockedAccounts.isBlockedBy(item.author.did)
 
     /** Double tap on a post: like it (e621: favorite it) — never unlike. */
     fun likeFromDoubleTap() {
         val item = currentItem.value ?: return
-        if (_appMode.value == AppMode.BLUESKY) { if (!item.isLiked) toggleLike() }
+        if (!isE621(item)) { if (!item.isLiked) toggleLike() }
         else if (!item.isBookmarked) toggleBookmark()
     }
 
     fun toggleLike() {
         val item = currentItem.value ?: return
-        if (_appMode.value == AppMode.BLUESKY && blocksViewer(item)) { showToast("This user has you blocked"); return }
-        if (_appMode.value == AppMode.BLUESKY) {
+        if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
+        if (!isE621(item)) {
             if (item.isLiked) {
                 // Optimistic unlike
                 updateCurrentItem { it.copy(isLiked = false, likeUri = null, likeCount = (it.likeCount - 1).coerceAtLeast(0)) }
@@ -8903,8 +9022,8 @@ class MainViewModel(
 
     fun toggleRepost() {
         val item = currentItem.value ?: return
-        if (_appMode.value != AppMode.BLUESKY) return
-        if (_appMode.value == AppMode.BLUESKY && blocksViewer(item)) { showToast("This user has you blocked"); return }
+        if (isE621(item)) return
+        if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         if (item.isReposted) {
             updateCurrentItem { it.copy(isReposted = false, repostUri = null, repostCount = (it.repostCount - 1).coerceAtLeast(0)) }
             viewModelScope.launch(ioDispatcher) {
@@ -8924,8 +9043,9 @@ class MainViewModel(
 
     fun toggleBookmark() {
         val item = currentItem.value ?: return
-        if (_appMode.value == AppMode.E621) {
+        if (isE621(item)) {
             val pid = item.e621PostId ?: return
+            if (needsE621()) return
             if (item.isBookmarked) {
                 updateCurrentItem { it.copy(isBookmarked = false) }
                 viewModelScope.launch(ioDispatcher) {
@@ -8977,6 +9097,7 @@ class MainViewModel(
     fun e621Vote(vote: Int) {
         val item = currentItem.value ?: return
         val pid  = item.e621PostId ?: return
+        if (needsE621()) return
         val newVote = if (item.e621UserVote == vote) 0 else vote
         updateCurrentItem { it.copy(e621UserVote = newVote) }
         viewModelScope.launch(ioDispatcher) {
@@ -9006,9 +9127,9 @@ class MainViewModel(
     }
 
     fun toggleFollow() {
-        if (_appMode.value == AppMode.E621) { toggleE621Follow(); return }
         val item   = currentItem.value ?: return
-        if (_appMode.value == AppMode.BLUESKY && blocksViewer(item)) { showToast("This user has you blocked"); return }
+        if (isE621(item)) { toggleE621Follow(); return }
+        if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         val author = item.author
         if (author.isFollowing) {
             updateCurrentItemAuthor { it.copy(isFollowing = false, followingUri = null) }
@@ -9406,7 +9527,7 @@ class MainViewModel(
     // Least-recently-used, at most 30 posts.
     private val commentsCache = com.mediaviewer.util.LruMap<String, CachedComments>(30)
     @kotlin.concurrent.Volatile private var commentsShownFor: String? = null
-    private fun commentKey(item: MediaItem) = "${_appMode.value}:${item.id}"
+    private fun commentKey(item: MediaItem) = "${isE621(item)}:${item.id}"
     private fun cachedComments(key: String): CachedComments? = com.mediaviewer.platform.synchronizedCompat(commentsCache) { commentsCache[key] }
     private fun putCachedComments(key: String, list: List<CommentItem>) {
         com.mediaviewer.platform.synchronizedCompat(commentsCache) {
@@ -9436,7 +9557,7 @@ class MainViewModel(
     private fun prefetchComments(item: MediaItem) {
         val key = commentKey(item)
         if (cachedComments(key) != null) return
-        if (_appMode.value == AppMode.BLUESKY && item.replyCount == 0 && item.postUri.isNotBlank()) {
+        if (!isE621(item) && item.replyCount == 0 && item.postUri.isNotBlank()) {
             putCachedComments(key, emptyList())
             if (commentsShownFor == key) { _comments.value = emptyList(); _commentsLoading.value = false }
         } else {
@@ -9467,7 +9588,7 @@ class MainViewModel(
         viewModelScope.launch(ioDispatcher) {
           try {
             if (commentsShownFor == key && _comments.value.isEmpty()) _commentsLoading.value = true
-            val result: Result<List<CommentItem>>? = if (_appMode.value == AppMode.BLUESKY) {
+            val result: Result<List<CommentItem>>? = if (!isE621(item)) {
                 if (item.postUri.isBlank()) null else bskyRepo.getPostThread(bskyToken, item.postUri)
             } else {
                 item.e621PostId?.let { pid -> e621Repo.getComments(e621Username, e621ApiKey, pid) }
@@ -9524,7 +9645,7 @@ class MainViewModel(
                 store.useAccount(_bskyDid.value)
                 store
             }.getOrNull()
-            if (_appMode.value == AppMode.BLUESKY) {
+            if (!isE621(item)) {
                 val parentUri = replyTo?.uri?.takeIf { it.isNotBlank() } ?: item.postUri
                 // Fix: the first comment of a session could silently fail —
                 // the sign-in had usually lapsed while the app sat idle (and
@@ -9564,6 +9685,7 @@ class MainViewModel(
                     }
                     .onFailure { _errorMessage.value = "Couldn't post your comment: ${it.message}" }
             } else {
+                if (needsE621()) return@launch
                 e621Repo.createComment(e621Username, e621ApiKey, item.e621PostId ?: return@launch, text)
                     .onSuccess { loadComments(force = true) }
                     .onFailure { _errorMessage.value = it.message }
@@ -9575,7 +9697,7 @@ class MainViewModel(
     }
 
     fun likeComment(comment: CommentItem) {
-        if (_appMode.value != AppMode.BLUESKY) return
+        if (isE621(currentItem.value)) return
         val newLiked = !comment.isLiked
         updateComment(comment.id) { it.copy(isLiked = newLiked, likeCount = if (newLiked) it.likeCount + 1 else (it.likeCount - 1).coerceAtLeast(0)) }
         viewModelScope.launch(ioDispatcher) {
@@ -9592,7 +9714,7 @@ class MainViewModel(
     }
 
     fun voteComment(comment: CommentItem, vote: Int) {
-        if (_appMode.value != AppMode.E621) return
+        if (!isE621(currentItem.value) || needsE621()) return
         val newVote = if (comment.e621UserVote == vote) 0 else vote
         updateComment(comment.id) { it.copy(e621UserVote = newVote) }
         viewModelScope.launch(ioDispatcher) {
@@ -10413,6 +10535,7 @@ class MainViewModel(
      *  Favorites/Following buttons use (see AtProtocolPageContent's
      *  onOpenE621* handlers). */
     fun submitE621SearchFromOverlay() {
+        if (com.mediaviewer.util.UiToggles.v3Ui) { _tagSuggestions.value = emptyList(); searchE621Tab(); return }
         _tagSuggestions.value = emptyList()
         val tags = _searchState.value.query
         closeSearch()
@@ -10645,7 +10768,7 @@ class MainViewModel(
     /** Deletes one of your own comments: gone from the list at once, then
      *  from Bluesky (put back if that fails). */
     fun deleteComment(comment: CommentItem) {
-        if (_appMode.value != AppMode.BLUESKY || comment.uri.isBlank()) return
+        if (isE621(currentItem.value) || comment.uri.isBlank()) return
         val before = _comments.value
         fun walk(list: List<CommentItem>): List<CommentItem> = list.filterNot { it.id == comment.id }
             .map { if (it.replies.isNotEmpty()) it.copy(replies = walk(it.replies)) else it }
@@ -11151,6 +11274,7 @@ class MainViewModel(
     fun openHomeRowExplore(key: String) {
         val row = _hubLists.value[key] ?: return
         val feed = feedRowSpecs[key] ?: return
+        noticeE621(feed)
         if (row.posts.isEmpty()) return
         tapHaptic()
         if (homeRowExploreReturn == null) {
@@ -11706,6 +11830,14 @@ class MainViewModel(
                             "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, if (little) 10 else 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
                                 ?.let { (posts, next) -> posts.map { it.second } to next }
                             "hashtag" -> twice { bskyRepo.searchPostsDirect(bskyToken, me, "#" + src.value.removePrefix("#"), c) }
+                            // e621's own search; the cursor is the page.
+                            "e621" -> if (!com.mediaviewer.util.FeatureFlags.E621_ENABLED) emptyList<MediaItem>() to null else {
+                                val at = c?.toIntOrNull() ?: 1
+                                // (Sorted by likes: from its best ones, not
+                                // the best of its newest.)
+                                val tags = src.value + if ("order:" in src.value || src.value.startsWith("id:")) "" else when (feed.sort) { "likes" -> " order:score"; "replies" -> " order:comment_count"; "oldest" -> " order:id"; else -> "" }
+                                twice { e621Repo.searchPage(e621Username, e621ApiKey, tags, at, 40) }?.let { (posts, more) -> withArtistFollows(posts) to (at + 1).toString().takeIf { more } }
+                            }
                             // Posts known by their links (a tag's matches, a
                             // folder's posts): read 25 at a time, in order;
                             // the cursor is how far along.
@@ -11721,7 +11853,7 @@ class MainViewModel(
                             }
                             else -> null
                         }
-                        if (page == null) Triple(emptyList<MediaItem>(), "!", src.kind in setOf("list", "account", "hashtag", "tag", "folder", "publicFolder"))
+                        if (page == null) Triple(emptyList<MediaItem>(), "!", src.kind in setOf("list", "account", "hashtag", "tag", "folder", "publicFolder", "e621"))
                         else Triple(page.first, page.second?.takeIf { it.isNotBlank() } ?: "!", false)
                     }
                 }.awaitAll()
@@ -11733,7 +11865,8 @@ class MainViewModel(
                 if (feed.keeps(item) && item.postUri.isNotBlank() && seen.add(item.postUri)) out += item
             }
         }
-        if (out.isEmpty() && anyFailed && !anySucceeded) error("Couldn't read this feed's sources")
+        // (Only e621's, for someone it doesn't show them to: that's just empty.)
+        if (out.isEmpty() && anyFailed && !anySucceeded && !missesE621(feed)) error("Couldn't read this feed's sources")
         // In the feed's own order (newest first unless it's sorted by counts).
         val sorted = feed.sorted(filterHidden(out))
         Pair(sorted, if (cursors.all { it == "!" }) null else cursors.joinToString("\u0001"))

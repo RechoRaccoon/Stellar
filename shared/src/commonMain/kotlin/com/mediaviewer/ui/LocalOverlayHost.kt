@@ -137,6 +137,7 @@ fun LocalOverlayHost(
         LocalOverlays.feedStacks = viewModel.feedStacks
         LocalOverlays.loadFeedStack = viewModel::loadFeedStack
         LocalOverlays.openFeedStack = viewModel::openFeedStack
+        LocalOverlays.missesE621 = viewModel::missesE621
         LocalOverlays.ensureFeeds = viewModel::ensureFeedsLoaded
         LocalOverlays.openProfile = { viewModel.openProfile(it) }
         LocalOverlays.backFromFeed = viewModel::backFromFeed
@@ -409,7 +410,9 @@ fun LocalOverlayHost(
                 lookups = remember {
                     FeedMakerLookups(
                         people = viewModel::peopleForBuilder, person = viewModel::personForBuilder, tags = viewModel::suggestTagsForBuilder,
-                        list = viewModel::resolveListForBuilder, preview = viewModel::previewFeed
+                        list = viewModel::resolveListForBuilder, preview = viewModel::previewFeed,
+                        e621 = { com.mediaviewer.util.FeatureFlags.E621_ENABLED && viewModel.e621LoggedIn.value },
+                        artists = { viewModel.e621FollowedArtists.value.sorted() }
                     )
                 },
                 onlyPublic = forHome, onLoadLists = viewModel::loadListsForBuilder,
@@ -461,6 +464,21 @@ fun LocalOverlayHost(
             },
             onClose = { LocalOverlays.feedBuilder = null; LocalOverlays.feedBuilderForHub = false; LocalOverlays.feedBuilderForHome = false }
         )
+    }
+
+    FadingPopupHost(if (LocalOverlays.e621Notice) true else null, Modifier.zIndex(10.6f)) { _ ->
+        LocalPopup(
+            title = "e621", liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+            onClose = { LocalOverlays.e621Notice = false }
+        ) {
+            Text(
+                "This feed contains content from e621, and requires you to link an e621 account in settings.",
+                color = Color.White, fontSize = 14.sp, lineHeight = 20.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 14.dp)
+            )
+            LocalPillButton("OK", liquidGlass, tint, { LocalOverlays.e621Notice = false }, Modifier.fillMaxWidth())
+        }
     }
 
     // More → Edit: what editing does to a post, before the composer opens.

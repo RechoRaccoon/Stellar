@@ -2402,5 +2402,7 @@
 "Write your blog\u2026": "Escreva seu blog…",
 "Couldn't add that GIF": "Não foi possível adicionar esse GIF",
 "Add to Thread": "Adicionar ao fio",
-"Posted, but the tags couldn't be saved": "Publicado, mas não foi possível salvar as tags"
+"Posted, but the tags couldn't be saved": "Publicado, mas não foi possível salvar as tags",
+"This feed contains content from e621, and requires you to link an e621 account in settings.": "Este feed contém conteúdo do e621 e requer que você vincule uma conta do e621 nas configurações.",
+"Connect e621 in Settings first": "Conecte o e621 nas configurações primeiro"
 }

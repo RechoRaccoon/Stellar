@@ -125,7 +125,7 @@ data class BookmarkFolder(
 data class LocalFeedSource(
     /** "list", "account", "hashtag", "tag" (a tag from the shared tag
      *  database), "folder" (one of your bookmark folders) or "publicFolder"
-     *  (anyone's public folder). */
+     *  (anyone's public folder) or "e621" (a search there, see LEXICON.md). */
     val kind: String = "",
     /** A list's at:// URI, an account's DID, a hashtag (no #), a tag, a
      *  folder's id, or a public folder's "did/id". */

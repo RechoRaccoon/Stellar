@@ -2,7 +2,10 @@ package com.mediaviewer.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
@@ -29,6 +32,26 @@ internal fun pictureAt(url: String?): Any? {
 private fun tinyPicture(url: String): String? =
     if ("cdn.bsky.app/img/feed_" !in url) null
     else url.replace("/img/feed_thumbnail/", "/img/avatar_thumbnail/").replace("/img/feed_fullsize/", "/img/avatar_thumbnail/")
+
+/** The tiny ones of [items], fetched before they're needed: what's scrolled or
+ *  swiped to is then never black, however fast. */
+internal fun fetchTiny(context: coil3.PlatformContext, items: List<com.mediaviewer.model.MediaItem>) {
+    val loader = coil3.SingletonImageLoader.get(context)
+    items.flatMap { item -> item.mediaGroup.map { it.thumbUrl }.ifEmpty { listOf(item.thumbUrl) } }.mapNotNull(::tinyPicture).distinct()
+        .forEach { loader.enqueue(ImageRequest.Builder(context).data(it).build()) }
+}
+
+/** The picture at [url] filling its place, with its tiny one there until it's
+ *  loaded (v3). */
+@Composable
+internal fun SoonPicture(url: String, modifier: Modifier = Modifier.fillMaxSize()) {
+    val context = LocalPlatformContext.current
+    var there by remember(url) {
+        mutableStateOf(!UiToggles.v3Ui || coil3.SingletonImageLoader.get(context).memoryCache?.get(coil3.memory.MemoryCache.Key(url)) != null)
+    }
+    if (!there) TinyPicture(url, modifier)
+    AsyncImage(model = pictureAt(url), contentDescription = null, contentScale = ContentScale.Crop, onSuccess = { there = true }, modifier = modifier)
+}
 
 /** The tiny one of [url], cut the way a stack's square card cuts it: there at
  *  once, under the real one while that's still on its way. */

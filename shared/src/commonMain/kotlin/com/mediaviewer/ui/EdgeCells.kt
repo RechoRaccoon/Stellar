@@ -1,5 +1,8 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
@@ -91,14 +94,23 @@ internal fun EdgeCells(
     val tap = rememberHapticTap()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = constraints.maxWidth
+        // The one that's picked is always in sight.
+        val scroll = rememberScrollState()
+        val pickedAt = remember { mutableStateOf<IntRange?>(null) }
+        if (!fit) LaunchedEffect(selected, pickedAt.value == null) {
+            val at = pickedAt.value ?: return@LaunchedEffect
+            if (at.first < scroll.value) scroll.animateScrollTo(at.first, motion())
+            else if (at.last > scroll.value + room) scroll.animateScrollTo(at.last - room, motion())
+        }
         Layout(
-            modifier = if (fit) Modifier else Modifier.horizontalScroll(rememberScrollState()),
+            modifier = if (fit) Modifier else Modifier.horizontalScroll(scroll),
             content = {
                 labels.forEachIndexed { i, label ->
                     val on = i == selected
                     val fill by animateColorAsState(if (on) v3Fill(tint) else Color.Black, motion(), label = "edgeCell")
                     Row(
-                        Modifier.background(fill).border(1.dp, v3Fill(tint))
+                        Modifier.then(if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); pickedAt.value = x..x + it.size.width } else Modifier)
+                            .background(fill).border(1.dp, v3Fill(tint))
                             .then(
                                 if (i == disabled) Modifier.grayedOut()
                                 else Modifier.combinedClickable(onLongClick = onHold?.let { hold -> { tap(); hold(i) } }) { tap(); onSelect(i) }

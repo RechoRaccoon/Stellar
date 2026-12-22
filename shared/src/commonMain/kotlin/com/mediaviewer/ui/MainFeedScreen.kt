@@ -933,7 +933,7 @@ fun MainFeedScreen(
                 currentItem     = currentItem,
                 comments        = comments,
                 commentsLoading = commentsLoading,
-                appMode         = appMode,
+                appMode         = if (currentItem?.e621PostId != null) AppMode.E621 else appMode,
                 liquidGlass     = liquidGlass,
                 onPostComment   = onPostComment,
                 gifs            = commentGifs,
@@ -1203,6 +1203,16 @@ private fun FeedView(
     // on screen the moment it's swiped to.
     val imageLoader = remember { coil3.SingletonImageLoader.get(context.coilContext) }
 
+    // v3: the tiny picture of every post that comes in, so none is black when
+    // it's scrolled or swiped to.
+    val tinied = remember { intArrayOf(0) }
+    LaunchedEffect(mediaItems.firstOrNull()?.id, mediaItems.size) {
+        if (!com.mediaviewer.util.UiToggles.v3Ui) return@LaunchedEffect
+        val from = tinied[0].takeIf { it < mediaItems.size } ?: 0
+        tinied[0] = mediaItems.size
+        fetchTiny(context.coilContext, mediaItems.drop(from).take(60))
+    }
+
     LaunchedEffect(currentIndex, mediaItems.size) {
         // Videos: current, next two, previous — prepared in paused players.
         val videoWindow = listOf(0, 1, 2, -1).mapNotNull { mediaItems.getOrNull(currentIndex + it) }
@@ -1289,7 +1299,8 @@ private fun FeedView(
                 PostContent(
                     item             = item,
                     isCurrent        = idx == currentIndex,
-                    appMode          = appMode,
+                    // (By the post: any feed can have some of e621's.)
+                    appMode          = if (item.e621PostId != null) AppMode.E621 else appMode,
                     liquidGlass      = liquidGlass,
                     onSwipeLeft      = onSwipeLeft,
                     onSwipeRight     = onSwipeRight,
@@ -1313,7 +1324,7 @@ private fun FeedView(
                     onShowLessLikeThis = onShowLessLikeThis,
                     onAddAccountToList = onAddAccountToList,
                     onDeletePost       = onDeletePost,
-                    isOwnPost          = appMode == AppMode.BLUESKY && selfDid.isNotBlank() && item.author.did == selfDid,
+                    isOwnPost          = appMode == AppMode.BLUESKY && item.e621PostId == null && selfDid.isNotBlank() && item.author.did == selfDid,
                     supportsFeedInteractions = supportsFeedInteractions,
                     sentByExpanded         = sentByExpanded,
                     onToggleSentByExpanded = onToggleSentByExpanded,
@@ -2116,12 +2127,19 @@ private fun PostContent(
                             if (fullLoaded) { kotlinx.coroutines.delay(450); fullShown = true }
                         }
                         if (!hasFull || !fullShown) {
-                            AsyncImage(model = displayThumb.ifBlank { displayFull }, contentDescription = null,
+                            val still = displayThumb.ifBlank { displayFull }
+                            var stillShown by remember(still) { mutableStateOf(false) }
+                            // (v3: never black. The tiny one is square, so it
+                            // fills the place the picture will have.)
+                            if (com.mediaviewer.util.UiToggles.v3Ui && !stillShown && !fullLoaded) Box(mediaModifier, contentAlignment = Alignment.Center) {
+                                TinyPicture(still, Modifier.aspectRatio((ownAspect ?: item.aspectRatio)?.takeIf { it > 0f } ?: 1f))
+                            }
+                            AsyncImage(model = pictureAt(still), contentDescription = null,
                                 contentScale = ContentScale.Fit, modifier = mediaModifier,
                                 onSuccess = { st ->
                                     val d = st.result.image
                                     if (d.width > 0 && d.height > 0) ownAspect = d.width.toFloat() / d.height
-                                    loaded = true
+                                    loaded = true; stillShown = true
                                 })
                         }
                         // A GIF (a GIF link no video service has an MP4 of)
@@ -2299,7 +2317,7 @@ private fun PostContent(
                 if (v3) TimelineTopBar(
                     item, dominantColor, cutout = if (landscape) 0.dp else rememberTopCutoutClearance(),
                     onTapAuthor = onTapAuthor, onHorizontalSwipe = handleHorizontalSwipe,
-                    onToggleFollow = if (appMode != AppMode.BLUESKY || isOwnPost || item.isBlocked) null else onToggleFollow,
+                    onToggleFollow = if ((appMode != AppMode.BLUESKY && item.e621PostId == null) || isOwnPost || item.isBlocked) null else onToggleFollow,
                     followEnabled = !authorBlocksViewer
                 )
                 sentBy?.let { sender ->
@@ -3574,13 +3592,16 @@ private fun TimelineTopBar(
                     if (author.avatarUrl != null) AsyncImage(
                         model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(28.dp).clip(AvatarShape)
-                    ) else Box(Modifier.size(28.dp).clip(AvatarShape).background(Color.Black))
+                    ) else Box(Modifier.size(28.dp).clip(AvatarShape).background(Color.Black), contentAlignment = Alignment.Center) {
+                        // (An artist on e621 has no picture.)
+                        androidx.compose.material3.Text(author.handle.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
                     NameAndHandle {
                         Text(
                             author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
-                        if (author.handle.isNotBlank()) Text(
+                        if (author.handle.isNotBlank() && item.e621PostId == null) Text(
                             "@${author.handle}", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -4313,8 +4334,9 @@ private fun MultiImageGrid(
                                 .then(if (v3) Modifier else Modifier.border(2.dp, rim, shape))
                                 .quickTap(i) { onTap(i) }
                         ) {
+                            if (v3 && !loaded) TinyPicture(img.thumbUrl.ifBlank { img.mediaUrl })
                             AsyncImage(
-                                model = ImageRequest.Builder(context.coilContext).data(img.thumbUrl.ifBlank { img.mediaUrl }).crossfade(true).build(),
+                                model = if (v3) pictureAt(img.thumbUrl.ifBlank { img.mediaUrl }) else ImageRequest.Builder(context.coilContext).data(img.thumbUrl.ifBlank { img.mediaUrl }).crossfade(true).build(),
                                 contentDescription = img.altText.ifBlank { null },
                                 contentScale = ContentScale.Crop,
                                 onSuccess = { st ->

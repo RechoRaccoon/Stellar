@@ -81,7 +81,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    its front card. Only the few posts a stack shows are loaded until it's
    opened, and those are kept for the next start (`SavedStacks`). A picture
    shown again somewhere bigger is asked for with `pictureAt(url)`, so it's
-   never blank meanwhile. **Opening one**, every post
+   never blank meanwhile; one that isn't loaded yet has its tiny one there
+   (`SoonPicture`, `TinyPicture`), never black. **Opening one**, every post
    on screen flies from the stack to its place on the page it opens while the
    rest of the screen fades, and back again on leaving it (`StackFlight`).
    So the page has to start with those very posts, and a new kind of thing in
@@ -143,6 +144,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    bar stays. The kinds of post all fit without scrolling (`fit`), ending
    with Sort (`SortCell`), which drops down its list. Long rows (people, feeds, lists) are square, from
    edge to edge, a picture or a button at an end filling it.
+   **e621** posts can be in any feed: go by the post (`item.e621PostId`), never
+   by the mode the app is in. A feed whose posts need an account that isn't
+   there keeps its stack (`e621Cards`), and says so when it's opened.
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`), in Colibri's own shape (10px corners), not v3's.
    What's picked is shown underneath: the chats, or
@@ -191,7 +195,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
     - What shoots out from under a finger (the shortcuts wheel) uses
       `Motion.burst()`, with a haptic tick on each thing the finger crosses.
     - A post's buttons each play a move of their own when pressed
-      (`PostButtonIcon`, `ButtonMove`): Like spins, Repost goes around, Save
+      (`PostButtonIcon`, `ButtonMove`): Like turns over once, Repost goes around, Save
       slides up, Share flips. A new one gets one too.
     - Nothing pretends to load: no shimmer where a stack will be, it's just
       there once it is.

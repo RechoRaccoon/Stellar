@@ -130,6 +130,8 @@ fun SearchOverlay(
     // just with its own submit action.
     e621LoggedIn: Boolean = false,
     onE621SearchSubmit: () -> Unit = {},
+    onOpenE621Post: (MediaItem) -> Unit = {},
+    onLoadMoreE621: () -> Unit = {},
     onTagSuggestionSelected: (String) -> Unit = {},
     onSelectFilter: (MainViewModel.SearchFilter) -> Unit,
     onOpenPost: (Int) -> Unit,
@@ -618,7 +620,18 @@ fun SearchOverlay(
                             }
                         }
                     }
-                    // Item 14: e621 never shows inline results here — typing
+                    isE621Filter && com.mediaviewer.util.UiToggles.v3Ui -> if (state.e621.isEmpty()) { if (state.hasSearched && !state.loading) EmptyResultsText() } else {
+                        val wideDp = rememberLandscapeWidthDp()
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = barRoom(96.dp))) {
+                            sharedPostResults(
+                                wideDp = wideDp,
+                                items = state.e621, loading = state.e621Loading, filter = PostKindFilter.ALL,
+                                gridMode = resultsGridMode("search_posts", PostKindFilter.ALL), tint = profileTint, liquidGlass = liquidGlass,
+                                onTapItem = onOpenE621Post, onLoadMore = onLoadMoreE621, exhausted = state.e621Page == 0
+                            )
+                        }
+                    }
+                    // (v2.) Item 14: e621 never shows inline results here — typing
                     // a tag and hitting the keyboard's search key jumps
                     // straight to the e621 feed (see onE621SearchSubmit).
                     isE621Filter -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -633,6 +646,7 @@ fun SearchOverlay(
                     // for and opened recently.
                     state.filter == MainViewModel.SearchFilter.ALL && state.hasSearched && state.query.isNotBlank() -> {
                         SearchAllResults(
+                            onOpenE621Post = onOpenE621Post,
                             state = state, liquidGlass = liquidGlass, tint = profileTint, backdrop = searchBackdrop,
                             savedFeedUris = savedFeedUris,
                             onOpenAccount = { author ->
@@ -1672,6 +1686,7 @@ private fun SearchAllResults(
     onOpenAccount: (AuthorInfo) -> Unit,
     onOpenPost: (MediaItem) -> Unit,
     onOpenTaggedPost: (MediaItem) -> Unit = {},
+    onOpenE621Post: (MediaItem) -> Unit = {},
     onSeeAll: (MainViewModel.SearchFilter) -> Unit,
     onOpenTag: (String) -> Unit,
     onOpenFeed: (com.mediaviewer.model.ProfileListEntry) -> Unit,
@@ -1682,7 +1697,7 @@ private fun SearchAllResults(
     // (Landscape: the whole width, like the Hub — not a narrow column.)
     val side = 0.dp
     val wide = rememberLandscapeWidthDp() > 0
-    val nothing = state.accounts.isEmpty() && state.posts.isEmpty() && state.allTagged.isEmpty() &&
+    val nothing = state.accounts.isEmpty() && state.posts.isEmpty() && state.allTagged.isEmpty() && state.e621.isEmpty() &&
         state.feeds.isEmpty() && state.starterPacks.isEmpty()
     if (nothing) { EmptyResultsText(); return }
     val accent = if (com.mediaviewer.util.UiToggles.v3Ui) tint else shade(tint, Color.White, 0.5f)
@@ -1746,6 +1761,10 @@ private fun SearchAllResults(
         if (tag != null && state.allTagged.isNotEmpty()) {
             item(key = "all_tagged_h") { Header("Tagged", sub = tag, onAll = { onOpenTag(tag) }) }
             item(key = "all_tagged") { Thumbs(state.allTagged.distinctBy { it.postUri.ifBlank { it.id } }) { onOpenTaggedPost(it) } }
+        }
+        if (state.e621.isNotEmpty()) {
+            item(key = "all_e621_h") { Header("e621", onAll = { onSeeAll(MainViewModel.SearchFilter.E621) }) }
+            item(key = "all_e621") { Thumbs(state.e621.take(20), onOpenE621Post) }
         }
         @Composable
         fun FeedsBlock() {

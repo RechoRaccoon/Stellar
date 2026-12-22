@@ -84,6 +84,8 @@ internal class ProfileStack(
     val onRetry: () -> Unit = {},
     /** One you made: what a tap does while your profile is being edited. */
     val onEdit: (() -> Unit)? = null,
+    /** Its cards aren't posts: opening it only says something. */
+    val notice: Boolean = false,
     val onOpen: () -> Unit
 )
 
@@ -133,13 +135,14 @@ internal fun playlistStacks(
     feeds: List<LocalFeed>, liquidGlass: Boolean,
     stateOf: (LocalFeed) -> MainViewModel.HubListState?,
     onLoad: (LocalFeed) -> Unit, onEdit: ((LocalFeed) -> Unit)? = null, onOpen: (LocalFeed) -> Unit
-): List<ProfileStack> = feeds.filterNot { builtFeedHidden(it, stateOf(it)) }.map { feed ->
+): List<ProfileStack> = feeds.filterNot { builtFeedHidden(it, stateOf(it)) && LocalOverlays.missesE621?.invoke(it) != true }.map { feed ->
     val state = stateOf(feed)
     val posts = state?.posts.orEmpty()
+    val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(feed) == true
     ProfileStack(
         key = feed.id, name = feed.name.ifBlank { "Feed" }, shape = StackShape.SQUARE,
-        cards = postCards(posts.sortedByDescending { (it.repostedAt ?: it.createdAt).orEmpty() }, liquidGlass),
-        loading = state == null || (state.loading && posts.isEmpty()), failed = state?.failed == true,
+        cards = if (needsE621) e621Cards() else postCards(posts.sortedByDescending { (it.repostedAt ?: it.createdAt).orEmpty() }, liquidGlass),
+        loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, notice = needsE621,
         // (One left out while it's empty is read by [HiddenPlaylists].)
         load = { if (!feed.hideWhenEmpty) BuiltFeedLoading(feed, state) { onLoad(feed) } },
         onRetry = { onLoad(feed) }, onEdit = onEdit?.let { edit -> { edit(feed) } }, onOpen = { onOpen(feed) }
@@ -150,6 +153,16 @@ internal fun playlistStacks(
 @Composable
 internal fun HiddenPlaylists(feeds: List<LocalFeed>, stateOf: (LocalFeed) -> MainViewModel.HubListState?, onLoad: (LocalFeed) -> Unit) {
     feeds.filter { it.hideWhenEmpty }.forEach { feed -> androidx.compose.runtime.key(feed.id) { BuiltFeedLoading(feed, stateOf(feed)) { onLoad(feed) } } }
+}
+
+/** A feed of only e621 posts, for someone they can't be shown to: opening it
+ *  says why (see MainViewModel.missesE621). */
+internal fun e621Cards(): List<StackCard> = List(STACKED) { i ->
+    StackCard("e621:$i") {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Text("e621", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 /** The first of [posts] as a stack's cards. */
@@ -178,7 +191,7 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
     val off = edited && edit == null
     val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named) 0f else if (off) 0.3f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
     // (Let go of after being held: that wasn't a tap.)
-    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
+    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
         modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && (edit != null || !stack.loading && (!empty || stack.failed))) { tapped() }

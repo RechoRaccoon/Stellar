@@ -965,7 +965,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // separate tab to route into by item type anymore — always open
             // straight into Posts.
             onTapAuthor               = { item ->
-                if (appMode == AppMode.BLUESKY) {
+                if (appMode == AppMode.BLUESKY && item.e621PostId == null) {
                     viewModel.openProfile(item.author, initialTab = MainViewModel.ProfileTab.POSTS)
                 } else viewModel.showAuthorFeed(item)
             },
@@ -1158,6 +1158,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onSelectFilter     = viewModel::setSearchFilter,
                 onOpenPost         = viewModel::openPostFromSearch,
                 onOpenTaggedPost   = viewModel::openAllTaggedPost,
+                onOpenE621Post     = viewModel::openE621Post,
+                onLoadMoreE621     = viewModel::loadMoreE621Search,
                 onOpenAccount      = { author -> viewModel.closeSearch(); viewModel.openProfile(author) },
                 onLoadMorePosts    = viewModel::loadMoreSearchPosts,
                 trendingTopics     = trendingTopics,

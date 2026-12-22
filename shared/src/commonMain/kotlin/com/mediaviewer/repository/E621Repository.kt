@@ -1,5 +1,7 @@
 package com.mediaviewer.repository
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.mediaviewer.model.*
 import com.mediaviewer.network.NetworkClient
 
@@ -13,10 +15,26 @@ class E621Repository {
         return "Basic " + kotlin.io.encoding.Base64.Default.encode(creds.encodeToByteArray())
     }
 
+    /** e621 didn't answer someone without an account: then posts of it only
+     *  show once one is connected (see E621Notice). */
+    var guestsRefused by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    private fun authOrNull(username: String, apiKey: String): String? = if (username.isBlank() || apiKey.isBlank()) null else basicAuth(username, apiKey)
+
     suspend fun searchPosts(username: String, apiKey: String, tags: String, page: Int = 1)
-        : Result<List<MediaItem>> = runCatching {
-        val resp = api.searchPosts(basicAuth(username, apiKey), tags.ifBlank { "order:hot" }, page)
-        resp.body()?.posts?.mapNotNull { it.toMediaItem() } ?: error("Search failed: ${resp.code()}")
+        : Result<List<MediaItem>> = searchPage(username, apiKey, tags, page).map { it.first }
+
+    /** One page of what [tags] finds, and whether there may be another (a
+     *  page can come out shorter than it was, see toMediaItem). Works
+     *  without an account. */
+    suspend fun searchPage(username: String, apiKey: String, tags: String, page: Int = 1, limit: Int = 75)
+        : Result<Pair<List<MediaItem>, Boolean>> = runCatching {
+        val auth = authOrNull(username, apiKey)
+        val resp = api.searchPosts(auth, tags.ifBlank { "order:hot" }, page, limit)
+        if (auth == null) guestsRefused = resp.code() == 401 || resp.code() == 403
+        val posts = resp.body()?.posts ?: error("e621 search failed (${resp.code()})")
+        posts.mapNotNull { it.toMediaItem() } to (posts.size >= limit)
     }
 
     suspend fun getFavorites(username: String, apiKey: String, page: Int = 1)
@@ -35,7 +53,7 @@ class E621Repository {
         if (ids.isEmpty()) return@runCatching emptyList()
         val items = mutableListOf<MediaItem>()
         ids.chunked(40).forEach { batch ->
-            val resp = api.searchPosts(basicAuth(username, apiKey), "id:${batch.joinToString(",")}", 1)
+            val resp = api.searchPosts(authOrNull(username, apiKey), "id:${batch.joinToString(",")}", 1)
             resp.body()?.posts?.mapNotNullTo(items) { it.toMediaItem() }
         }
         items
@@ -43,7 +61,7 @@ class E621Repository {
 
     suspend fun getComments(username: String, apiKey: String, postId: Int)
         : Result<List<CommentItem>> = runCatching {
-        val resp = api.getComments(basicAuth(username, apiKey), postId = postId)
+        val resp = api.getComments(authOrNull(username, apiKey), postId = postId)
         (resp.body() ?: error("Comments failed: ${resp.code()}")).map { c ->
             CommentItem(
                 id                = c.id.toString(),
@@ -84,6 +102,8 @@ class E621Repository {
     }
 
     private fun E621Post.toMediaItem(): MediaItem? {
+        // Never shown, whatever the account's own settings are.
+        if (rating != "s" && (tags.general + tags.species + tags.character + tags.meta).any { it == "young" }) return null
         val url   = file.url ?: return null
         val thumb = preview.url ?: sample?.url ?: url
         val isVid = file.ext in listOf("webm", "mp4")
@@ -115,7 +135,12 @@ class E621Repository {
             e621PostId       = id,
             e621Score        = score.total,
             tags             = (tags.general + tags.species + tags.character + tags.artist).take(20).joinToString(" "),
-            aspectRatio      = ratio
+            aspectRatio      = ratio,
+            // (As Bluesky's times are written, so the two sort together.)
+            createdAt        = runCatching { com.mediaviewer.util.isoStringOf(com.mediaviewer.platform.parseIsoOffsetDateTimeMillis(created_at)) }.getOrNull(),
+            // Its rating as Bluesky's label for the same thing, so Settings'
+            // NSFW choice goes for it too.
+            labels           = if (!com.mediaviewer.util.UiToggles.v3Ui) emptyList() else when (rating) { "e" -> listOf("porn"); "q" -> listOf("sexual"); else -> emptyList() }
         )
     }
 }

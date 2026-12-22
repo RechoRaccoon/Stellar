@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -95,7 +96,11 @@ internal class FeedMakerLookups(
     val tags: (String, (List<String>) -> Unit) -> Unit,
     val list: (String, (LocalFeedSource?, String?) -> Unit) -> Unit,
     /** The feed's first few posts, as it is right now. */
-    val preview: suspend (LocalFeed) -> List<MediaItem>
+    val preview: suspend (LocalFeed) -> List<MediaItem>,
+    /** An e621 account is connected: its tags and posts can be in a feed. */
+    val e621: () -> Boolean = { false },
+    /** The artists there you follow. */
+    val artists: () -> List<String> = { emptyList() }
 )
 
 /** Something posts can come from, to be tapped. */
@@ -148,7 +153,8 @@ internal fun FeedMaker(
                 // feed sees its posts too.)
                 val source = if (f.public && selfDid.isNotBlank()) LocalFeedSource("publicFolder", "$selfDid/${f.id}", f.name) else LocalFeedSource("folder", f.id, f.name)
                 Pick(source, f.name, "Folder", Icons.Default.Bookmark)
-            }
+            } +
+            (if (lookups.e621()) lookups.artists() else emptyList()).map(::e621Pick)
     }
     LaunchedEffect(typed, yours) {
         val q = typed.trim()
@@ -158,12 +164,19 @@ internal fun FeedMaker(
             lookups.list(q) { source, _ -> if (typed.trim() == q) found = listOfNotNull(source?.let { Pick(it, it.label, "List", Icons.AutoMirrored.Filled.List) }) }
             return@LaunchedEffect
         }
+        // A post of e621's, by its link.
+        val art = Regex("e(?:621|926)\\.net/posts/(\\d+)").find(q)?.groupValues?.get(1)
+        if (art != null) {
+            found = if (lookups.e621()) listOf(Pick(LocalFeedSource("e621", "id:$art", "#$art"), "#$art", "e621", Icons.Default.Pets)) else emptyList()
+            return@LaunchedEffect
+        }
+        val e621 = if (!lookups.e621() || q.startsWith("@") || q.startsWith("#")) null else e621Tags(q).let(::e621Pick)
         val word = q.removePrefix("#").filter { it.isLetterOrDigit() || it == '_' }
         val hashtag = if (word.isEmpty() || q.startsWith("@")) null else Pick(LocalFeedSource("hashtag", word, "#$word"), "#$word", "Hashtag", Icons.Default.Tag)
         val mine = yours.filter { it.name.contains(q, ignoreCase = true) }
         var people = emptyList<Pick>()
         var tags = emptyList<Pick>()
-        fun show() { if (typed.trim() == q) found = if (q.startsWith("#")) listOfNotNull(hashtag) + tags else mine + people.take(6) + listOfNotNull(hashtag) + tags }
+        fun show() { if (typed.trim() == q) found = if (q.startsWith("#")) listOfNotNull(hashtag) + tags else mine + people.take(2) + listOfNotNull(e621, hashtag) + people.drop(2).take(4) + tags }
         if (!q.startsWith("@")) lookups.tags(q.removePrefix("#")) { ideas ->
             tags = ideas.take(5).map { Pick(LocalFeedSource("tag", it, it.replace('_', ' ')), it.replace('_', ' '), "Tag", Icons.Default.LocalOffer) }
             show()
@@ -335,11 +348,24 @@ private fun RowScope.KindCell(name: String, icon: ImageVector, on: Boolean, tint
     }
 }
 
+/** What's typed as e621's tags: words are one tag ("red panda"), unless it's
+ *  written the way e621 does it (-tag, rating:s, two_words more). */
+private fun e621Tags(typed: String): String {
+    val words = typed.trim().lowercase().split(Regex("\\s+"))
+    return words.joinToString(if (words.any { '_' in it || ':' in it || it.startsWith("-") || it.startsWith("~") }) " " else "_")
+}
+
+private fun e621Pick(tags: String): Pick {
+    val name = tags.replace('_', ' ')
+    return Pick(LocalFeedSource("e621", tags, name), name, "e621", Icons.Default.Pets)
+}
+
 private fun iconOf(source: LocalFeedSource): ImageVector = when (source.kind) {
     "account" -> Icons.Default.Person
     "hashtag" -> Icons.Default.Tag
     "tag" -> Icons.Default.LocalOffer
     "list" -> Icons.AutoMirrored.Filled.List
+    "e621" -> Icons.Default.Pets
     else -> Icons.Default.Bookmark
 }
 
@@ -366,6 +392,9 @@ private fun SourceTile(pick: Pick, on: Boolean, tint: Color, modifier: Modifier,
 private fun SourcePicture(source: LocalFeedSource, picture: String?, icon: ImageVector, modifier: Modifier) {
     val shape = if (source.kind == "account") com.mediaviewer.ui.theme.AvatarShape else RoundedCornerShape(12.dp)
     if (!picture.isNullOrBlank()) AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
+    else if (source.kind == "e621") Box(modifier, contentAlignment = Alignment.Center) {
+        androidx.compose.material3.Text("e621", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
     else Box(modifier, contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
 }
 

@@ -105,12 +105,13 @@ internal fun HomeFeeds(
             items(order, key = ::keyOf) { uri ->
                 val state = stacks[uri]
                 val posts = state?.posts.orEmpty()
+                val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(LocalData.localFeed(uri)) == true
                 StackButton(
                     ProfileStack(
                         key = keyOf(uri), name = names[uri].orEmpty(), shape = StackShape.SQUARE,
                         // (In the feed's own order: that's what it opens to.)
-                        cards = postCards(posts, liquidGlass),
-                        loading = state == null || (state.loading && posts.isEmpty()), failed = state?.failed == true, named = true,
+                        cards = if (needsE621) e621Cards() else postCards(posts, liquidGlass),
+                        loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, named = true, notice = needsE621,
                         // (Asked again each time it comes into view; it's only
                         // read when what's there is old.)
                         load = { LaunchedEffect(uri) { LocalOverlays.loadFeedStack?.invoke(uri, false) } },

@@ -38,7 +38,7 @@ import kotlin.math.sin
 /** How a button of a post in v3's Timeline plays when it's pressed. Taking
  *  it back plays the other way around, without the fireworks. */
 internal enum class ButtonMove {
-    /** Like: spins on the spot like a coin, and bursts. */
+    /** Like: turns over once like a coin, with a few sparks. */
     SPIN,
     /** Repost: goes all the way around, its arrows leaving trails. */
     TURN,
@@ -53,6 +53,8 @@ internal enum class ButtonMove {
 /** Fast, a bit past the end, and back. */
 private fun past(x: Float, by: Float = 1.9f): Float { val t = x - 1f; return 1f + (by + 1f) * t * t * t + by * t * t }
 private fun out(x: Float): Float = 1f - (1f - x).pow(3)
+/** Slow, fast, slow. */
+private fun ease(x: Float): Float = x * x * (3f - 2f * x)
 /** Where [x] is between [from] and [to], from 0 to 1. */
 private fun part(x: Float, from: Float, to: Float): Float = ((x - from) / (to - from)).coerceIn(0f, 1f)
 /** Up to 1 and back down. */
@@ -125,6 +127,8 @@ internal const val FLIP_SEEN = 260L
 private const val LANDS = 230L
 /** When the old icon becomes the new one, for a move that does it in place. */
 private const val CHANGES = 0.14f
+/** (Like's is edge on to you just then.) */
+private fun changes(move: ButtonMove) = if (move == ButtonMove.SPIN) 0.31f else CHANGES
 
 private fun GraphicsLayerScope.leave(move: ButtonMove, p: Float, back: Boolean) {
     when (move) {
@@ -136,7 +140,7 @@ private fun GraphicsLayerScope.leave(move: ButtonMove, p: Float, back: Boolean) 
             scaleY = 1f + 0.35f * q; scaleX = 1f - 0.2f * q
             alpha = if (p >= 0.3f) 0f else 1f
         }
-        else -> { inPlace(move, p, back); alpha = if (p < CHANGES) 1f else 0f }
+        else -> { inPlace(move, p, back); alpha = if (p < changes(move)) 1f else 0f }
     }
 }
 
@@ -151,7 +155,7 @@ private fun GraphicsLayerScope.arrive(move: ButtonMove, p: Float, back: Boolean)
             scaleY = 1f - 0.2f * land; scaleX = 1f + 0.16f * land
             alpha = if (p < 0.16f) 0f else 1f
         }
-        else -> { inPlace(move, p, back); alpha = if (p < CHANGES) 0f else 1f }
+        else -> { inPlace(move, p, back); alpha = if (p < changes(move)) 0f else 1f }
     }
 }
 
@@ -161,9 +165,13 @@ private fun GraphicsLayerScope.inPlace(move: ButtonMove, p: Float, back: Boolean
     val way = if (back) -1f else 1f
     when (move) {
         ButtonMove.SPIN -> {
-            rotationY = way * (if (back) 360f else 720f) * out(p)
-            // Shrinks as it's wound up, then pops out and settles.
-            val s = if (p < CHANGES) 1f - 0.4f * (p / CHANGES) else 0.6f + 0.4f * past(part(p, CHANGES, 0.8f), if (back) 1.5f else 4.2f)
+            // Half a turn each way it goes: the heart it was turns its edge to
+            // you, and the one it is now turns on from there. (It's small:
+            // more turns than that were only a flicker.)
+            val turned = ease(part(p, 0f, 0.62f))
+            rotationY = way * 180f * if (turned < 0.5f) turned else turned - 1f
+            // A little smaller edge on, then one soft pop.
+            val s = 1f - 0.12f * hump(turned) + (if (back) 0f else 0.16f) * hump(part(p, 0.4f, 0.95f))
             scaleX = s; scaleY = s
         }
         ButtonMove.TURN -> {
@@ -187,15 +195,15 @@ private fun DrawScope.fireworks(move: ButtonMove, p: Float) {
     val lit = Color.White
     when (move) {
         ButtonMove.SPIN -> {
-            val q = part(p, 0.12f, 0.85f)
+            val q = part(p, 0.31f, 1f)
             if (q <= 0f || q >= 1f) return
-            // Sparks, every other one smaller and going less far. (The ring and
+            // Sparks, once it's turned over. (The ring and
             // the big heart are the Like Animation's.)
-            repeat(10) { i ->
-                val angle = (i / 10f) * 2f * PI.toFloat() + 0.5f * q
-                val far = (12f + (if (i % 2 == 0) 20f else 13f) * out(q)).dp.toPx()
+            repeat(6) { i ->
+                val angle = (i / 6f) * 2f * PI.toFloat() - PI.toFloat() / 2f
+                val far = (13f + 8f * out(q)).dp.toPx()
                 drawCircle(
-                    lit, radius = (if (i % 2 == 0) 2.4f else 1.7f).dp.toPx() * (1f - q * q),
+                    lit, radius = 1.6f.dp.toPx() * (1f - q * q),
                     center = center + Offset(cos(angle), sin(angle)) * far, alpha = 1f - q * q
                 )
             }

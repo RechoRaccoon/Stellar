@@ -2402,5 +2402,7 @@
 "Write your blog\u2026": "撰写你的博客…",
 "Couldn't add that GIF": "无法添加该 GIF",
 "Add to Thread": "添加到串",
-"Posted, but the tags couldn't be saved": "已发布，但标签未能保存"
+"Posted, but the tags couldn't be saved": "已发布，但标签未能保存",
+"This feed contains content from e621, and requires you to link an e621 account in settings.": "此动态包含来自 e621 的内容，需要在设置中关联 e621 账号。",
+"Connect e621 in Settings first": "请先在设置中连接 e621"
 }

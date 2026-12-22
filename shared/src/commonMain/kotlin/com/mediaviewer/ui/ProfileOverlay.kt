@@ -3916,8 +3916,7 @@ private fun ThumbBox(item: MediaItem, tint: Color, shape: RoundedCornerShape, mo
             val thumb = item.mediaGroup.firstOrNull()?.thumbUrl?.ifBlank { item.mediaGroup.firstOrNull()?.mediaUrl }
                 ?: item.thumbUrl.ifBlank { item.mediaUrl }
             if (thumb.isNotBlank()) {
-                if (!LocalFlightTiles.current) TinyPicture(thumb, contentModifier)
-                AsyncImage(model = pictureAt(thumb), contentDescription = null, contentScale = ContentScale.Crop, modifier = contentModifier)
+                SoonPicture(thumb, contentModifier)
             }
         }
         if (previewing && previewUrl != null) VideoTilePreview(previewUrl, Modifier.matchParentSize())
@@ -3989,7 +3988,7 @@ private fun SwipeableThumbBox(
             val img = item.mediaGroup.getOrNull(page)
             val thumb = img?.thumbUrl?.ifBlank { img.mediaUrl }?.takeIf { it.isNotBlank() } ?: item.thumbUrl.ifBlank { item.mediaUrl }
             if (thumb.isNotBlank()) {
-                AsyncImage(model = pictureAt(thumb), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                SoonPicture(thumb)
             }
         }
         if (!blurNsfw) {
