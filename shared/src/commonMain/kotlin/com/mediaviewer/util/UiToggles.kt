@@ -279,6 +279,9 @@ object UiToggles {
     /** How tall the keyboard was last (see KeyboardHeight), in dp. */
     fun keyboardHeight(sideways: Boolean): Int = prefs?.getInt(if (sideways) "keyboard_height_side" else "keyboard_height", 0) ?: 0
     fun saveKeyboardHeight(sideways: Boolean, dp: Int) { prefs?.edit()?.putInt(if (sideways) "keyboard_height_side" else "keyboard_height", dp)?.apply() }
+    /** Your own tags for posts (see PostTags), as JSON. */
+    fun ownPostTags(): String = prefs?.getString("own_post_tags", null) ?: "[]"
+    fun saveOwnPostTags(json: String) { prefs?.edit()?.putString("own_post_tags", json)?.apply() }
     fun statusAmount(unit: String, default: Int): Int = prefs?.getInt(KEY_STATUS_AMOUNT + unit, default) ?: default
     fun statusUnit(): String = prefs?.getString(KEY_STATUS_UNIT, null) ?: "HOURS"
     fun saveStatusDuration(unit: String, amount: Int?) {

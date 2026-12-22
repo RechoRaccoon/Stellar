@@ -166,16 +166,16 @@ import com.mediaviewer.ui.theme.VoteGreen
  *     which is what Bluesky's official labeler/moderation UI reads.
  */
 
-private const val POST_CHAR_LIMIT = 300
+internal const val POST_CHAR_LIMIT = 300
 
 /** A video post's text is "title, blank line, description": that gap is
  *  part of the post, so it counts toward the limit. */
 private const val VIDEO_TEXT_GAP = 2
 /** A video's alt text, as long as Bluesky's video embed allows. */
-private const val VIDEO_ALT_TEXT_LIMIT = 1000
+internal const val VIDEO_ALT_TEXT_LIMIT = 1000
 private fun videoPostLength(title: String, description: String): Int =
     title.length + description.length + if (description.isBlank()) 0 else VIDEO_TEXT_GAP
-private const val MAX_IMAGES = 10
+internal const val MAX_IMAGES = 10
 
 /** The three mutually-exclusive "Adult Content" self-labels from Bluesky's
  *  own content-warning menu, in Bluesky's order. [value] is the exact
@@ -209,7 +209,7 @@ private data class ThreadPostState(
 
 /** Item 12: one live row of the blog editor. [id] is stable for the row's
  *  whole life (keys its focus requester and list position). */
-private data class BlogEditorRow(
+internal data class BlogEditorRow(
     val id: Long,
     val kind: com.mediaviewer.model.BlogRowKind = com.mediaviewer.model.BlogRowKind.TEXT,
     val text: TextFieldValue = TextFieldValue(""),
@@ -223,7 +223,7 @@ private data class BlogEditorRow(
 )
 
 private var blogRowIds = 0L
-private fun nextBlogRowId() = ++blogRowIds
+internal fun nextBlogRowId() = ++blogRowIds
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -2395,7 +2395,7 @@ private val LocalBottomBarClearance = compositionLocalOf { 0.dp }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GrowingTextField(
+internal fun GrowingTextField(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     placeholder: String,
@@ -3028,7 +3028,7 @@ private fun capBudget(value: TextFieldValue, remainingBudget: Int): TextFieldVal
  *  reconstructs the original [text] — that's what lets the THREAD editor
  *  above safely rebuild one canonical full-text string by just concatenating
  *  every post's current text back together on every keystroke. */
-private fun greedyChunks(text: String, budget: Int): List<String> {
+internal fun greedyChunks(text: String, budget: Int): List<String> {
     if (budget <= 0 || text.length <= budget) return listOf(text)
     val chunks = mutableListOf<String>()
     var start = 0
@@ -3071,12 +3071,12 @@ private fun computeThreadPosts(fullText: String, minPosts: Int): List<String> {
     return chunks
 }
 
-private fun isVideoUri(context: com.mediaviewer.platform.PlatformContext, uri: Uri): Boolean {
+internal fun isVideoUri(context: com.mediaviewer.platform.PlatformContext, uri: Uri): Boolean {
     val type = com.mediaviewer.platform.MediaBridge.mimeTypeOf(context, uri) ?: return false
     return type.startsWith("video/")
 }
 
-private fun probeVideoAspect(context: com.mediaviewer.platform.PlatformContext, uri: Uri): Float {
+internal fun probeVideoAspect(context: com.mediaviewer.platform.PlatformContext, uri: Uri): Float {
     val (w, h) = try {
         com.mediaviewer.platform.MediaBridge.videoDimensions(context, uri)
     } catch (_: Exception) {
@@ -3089,7 +3089,7 @@ private fun probeVideoAspect(context: com.mediaviewer.platform.PlatformContext, 
 /** The saved drafts (New Post → Drafts): tap one to open it in the composer,
  *  or its X (twice) to delete it. Drafts live only on this device. */
 @Composable
-private fun DraftsPopup(
+internal fun DraftsPopup(
     liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     onPick: (com.mediaviewer.util.PostDraftEntry) -> Unit,
     onDismiss: () -> Unit

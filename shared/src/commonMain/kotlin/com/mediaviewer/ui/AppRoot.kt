@@ -1037,7 +1037,19 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // (Tucked away behind another dock tab it stays composed at zero
         // size, like a hidden profile, so nothing written is lost.)
         if (composerOpen) androidx.compose.runtime.key(composeSerial) { Box(if (composeTucked) Modifier.size(0.dp) else Modifier.fillMaxSize()) {
-            com.mediaviewer.ui.ComposePostScreen(
+            // (A review is written on v2's page: nothing in v3 opens one yet.)
+            if (com.mediaviewer.util.UiToggles.v3Ui && reviewComposeTarget == null) com.mediaviewer.ui.NewPostScreen(
+                showing        = !composeTucked,
+                selfProfile    = selfProfile?.author,
+                dominantColor  = currentDominantColor,
+                submitting     = composePostSubmitting,
+                initialImageUri = initialComposeImageUri,
+                initialVideoUri = initialComposeVideoUri,
+                editBlog       = blogEditDraft,
+                tagsOf         = viewModel::tagsOfPost,
+                onClose        = viewModel::closeComposePost,
+                onSubmit       = viewModel::submitComposePost
+            ) else com.mediaviewer.ui.ComposePostScreen(
                 showing        = !composeTucked,
                 selfProfile    = selfProfile?.author,
                 liquidGlass    = liquidGlass,

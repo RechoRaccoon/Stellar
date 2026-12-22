@@ -285,6 +285,18 @@ internal suspend fun gifForUpload(
     return com.mediaviewer.util.GifPick.fromBytes(context, bytes)
 }
 
+/** A picked GIF as a file of its own, for a blog: the biggest of it that a
+ *  blog's picture can be. */
+internal suspend fun gifFile(context: com.mediaviewer.platform.PlatformContext, gif: ColibriGif): com.mediaviewer.platform.PlatformUri? {
+    for (url in listOf(gif.fileLink, gif.url, gif.previewUrl).distinct()) {
+        val bytes = loadGifBytes(listOf(url)) ?: continue
+        if (pictureKind(bytes) != "gif" || bytes.size > 1_000_000) continue
+        val name = "blog-${com.mediaviewer.platform.currentTimeMillis()}.gif"
+        com.mediaviewer.platform.PrivateFiles.write(context, "blog_gifs", name, bytes)?.let { return com.mediaviewer.platform.LocalPlatform.parseUri(it) }
+    }
+    return null
+}
+
 /** "gif", "webp" or "still" (PNG/JPEG) from a file's first bytes; null
  *  for anything that isn't a picture. */
 private fun pictureKind(b: ByteArray): String? {

@@ -87,8 +87,17 @@ object VideoThumbnailStitcher {
                 val sequence = EditedMediaItemSequence.Builder(imageItem, videoItem)
                     .experimentalSetForceAudioTrack(true)
                     .build()
-                val composition = Composition.Builder(sequence).build()
-                val transformer = Transformer.Builder(context.applicationContext).build()
+                // A picture can't be joined to an HDR video (what most phones
+                // record now): the export failed and the video went up
+                // without its thumbnail. Everything is made SDR first, and
+                // H.264, which every step after this one takes.
+                val composition = Composition.Builder(sequence)
+                    .apply { if (android.os.Build.VERSION.SDK_INT >= 29) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+                    .build()
+                val transformer = Transformer.Builder(context.applicationContext)
+                    .setVideoMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
+                    .setAudioMimeType(androidx.media3.common.MimeTypes.AUDIO_AAC)
+                    .build()
                 val listener = object : Transformer.Listener {
                     override fun onCompleted(
                         composition: Composition,

@@ -3076,7 +3076,47 @@ class BlueskyRepository {
 
     /** Deletes one of the signed-in account's own posts. */
     suspend fun deletePost(token: String, did: String, postUri: String): Result<Unit> =
-        deleteRecord(token, did, "app.bsky.feed.post", postUri.rkey())
+        deleteRecord(token, did, "app.bsky.feed.post", postUri.rkey()).onSuccess { forgetPostRecords(token, did, listOf(postUri)) }
+
+    /** Marks your post as made in Stellar, with [tags] on it (see PostTags):
+     *  one record under the post's own key, replacing the one there was. */
+    suspend fun savePostRecord(token: String, did: String, postUri: String, tags: List<String>): Result<Unit> = withContext(ioDispatcher) {
+        runCatching {
+            val list = tags.map { com.mediaviewer.util.PostTags.clean(it) }.filter { it.isNotEmpty() }.distinct().take(com.mediaviewer.util.PostTags.MAX_TAGS)
+            val collection = com.mediaviewer.util.PostTags.COLLECTION
+            val record = mutableMapOf<String, Any>("\$type" to collection, "post" to postUri, "createdAt" to com.mediaviewer.platform.nowIsoString())
+            if (list.isNotEmpty()) record["tags"] = list
+            val resp = api.putRecord("Bearer $token", BskyPutRecordRequest(did, collection, postUri.rkey(), record, validate = false))
+            if (!resp.isSuccessful) error("Post record ${resp.code()}: ${errorBodyText(resp).take(120)}")
+        }
+    }
+
+    /** The tags on your post; empty when it has none, null if that couldn't
+     *  be read (then they mustn't be written over). */
+    suspend fun postTags(token: String, did: String, postUri: String): List<String>? = withContext(ioDispatcher) {
+        runCatching {
+            val resp = api.getRecord("Bearer $token", did, com.mediaviewer.util.PostTags.COLLECTION, postUri.rkey())
+            // (The PDS says 400, RecordNotFound, for one that isn't there.)
+            if (!resp.isSuccessful) return@runCatching if ("RecordNotFound" in errorBodyText(resp)) emptyList<String>() else null
+            resp.body()?.value?.asJsonObject?.getAsJsonArray("tags")?.mapNotNull { t -> t.takeIf { it.isJsonPrimitive }?.asString }.orEmpty()
+        }.getOrNull()
+    }
+
+    /** Stellar's records of posts that are gone go too. Looked up first: a
+     *  post made elsewhere has none, and a delete counts as a write even
+     *  when there's nothing. */
+    private suspend fun forgetPostRecords(token: String, did: String, postUris: List<String>) {
+        if (postUris.isEmpty()) return
+        val gone = postUris.map { it.rkey() }.toSet()
+        val collection = com.mediaviewer.util.PostTags.COLLECTION
+        val there = if (gone.size == 1) {
+            val resp = runCatching { api.getRecord("Bearer $token", did, collection, gone.first()) }.getOrNull()
+            if (resp?.isSuccessful == true) gone.toList() else emptyList()
+        } else ownRecords(did, collection, maxPages = 100).map { it.uri.rkey() }.filter { it in gone }
+        for (batch in there.chunked(50)) runCatching {
+            api.applyWrites("Bearer $token", BskyApplyWritesRequest(did, batch.map { mapOf("\$type" to "com.atproto.repo.applyWrites#delete", "collection" to collection, "rkey" to it) }))
+        }
+    }
 
     /** Deletes several of your posts with as few writes as it takes (up to
      *  50 in each); the links of the ones that went. */
@@ -3093,6 +3133,7 @@ class BlueskyRepository {
                 }
                 done += batch
             }
+            forgetPostRecords(token, did, done)
             done
         }
     }
@@ -5912,12 +5953,17 @@ class BlueskyRepository {
         // re-encoded to 1080p H.264 (see VideoCompressor) — it was the big,
         // high-quality videos that failed to upload.
         com.mediaviewer.util.VideoUpload.set(com.mediaviewer.util.VideoUpload.Stage.PREPARING)
+        com.mediaviewer.util.VideoUpload.thumbnailFailed = false
         val sizedUri = runCatching { MediaBridge.prepareVideoForUpload(context, videoUri) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .getOrDefault(videoUri)
         val stitchedUri = if (thumbnailUri != null) {
             runCatching { MediaBridge.stitchVideoThumbnail(context, sizedUri, thumbnailUri) }
-                .onFailure { com.mediaviewer.platform.Log.e("BlueskyRepository", "Custom thumbnail couldn't be added — posting without it", it) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    com.mediaviewer.platform.Log.e("BlueskyRepository", "Custom thumbnail couldn't be added — posting without it", it)
+                    com.mediaviewer.util.VideoUpload.thumbnailFailed = true
+                }
                 .getOrDefault(sizedUri)
         } else sizedUri
         // Last: personal metadata out (location, phone, dates — see
@@ -6665,7 +6711,8 @@ class BlueskyRepository {
      *  everything else goes through the normal post-image path. */
     private suspend fun uploadBlogImage(token: String, context: com.mediaviewer.platform.PlatformContext, uri: com.mediaviewer.platform.PlatformUri): Triple<BskyBlob, Int, Int> {
         val type = MediaBridge.mimeTypeOf(context, uri).orEmpty()
-        if (type == "image/png" || type == "image/webp") {
+        // (A GIF goes as it is, or it would stop moving.)
+        if (type == "image/png" || type == "image/webp" || type == "image/gif") {
             // (Its text/EXIF/XMP metadata taken out first — MetadataScrub.)
             val bytes = MediaBridge.readBytes(context, uri)?.let { com.mediaviewer.util.MetadataScrub.image(it) } ?: error("Couldn't read an image")
             if (bytes.size <= 1_000_000) {

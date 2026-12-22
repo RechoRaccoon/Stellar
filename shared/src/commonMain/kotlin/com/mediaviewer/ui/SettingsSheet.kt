@@ -3008,6 +3008,8 @@ private fun ReturnToFeedBar(
  *  skeleton primitive, reused for every section's placeholder slots. */
 @Composable
 internal fun ShimmerBox(shape: androidx.compose.ui.graphics.Shape, modifier: Modifier = Modifier) {
+    // (Nothing pretends to load in v3: its room is kept, empty.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) { Box(modifier); return }
     val transition = rememberInfiniteTransition(label = "hubShimmer")
     val alpha = transition.animateFloat(
         initialValue = 0.05f, targetValue = 0.15f,

@@ -21,6 +21,9 @@ object VideoUpload {
     var error by mutableStateOf("")
         private set
 
+    /** The picked thumbnail couldn't be made part of the video. */
+    var thumbnailFailed by mutableStateOf(false)
+
     fun set(stage: Stage, error: String = "", progress: Int = -1) {
         this.stage = stage
         this.error = error

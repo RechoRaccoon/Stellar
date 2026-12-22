@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Gif
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.util.rememberHapticTap
 
@@ -66,11 +69,13 @@ internal fun MessageInputBox(
     singleLine: Boolean = false,
     /** What Send is, where it's something else (v3's Status). */
     sendIcon: ImageVector = Icons.AutoMirrored.Filled.Send, sendLabel: String = "Send",
+    /** v3: Send is its name on a filled cell, not an icon (the posting page). */
+    sendNamed: Boolean = false,
     field: @Composable BoxScope.() -> Unit
 ) {
     val tap = rememberHapticTap()
     if (com.mediaviewer.util.UiToggles.v3Ui) {
-        DockInput(tint, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, sendIcon, sendLabel, field)
+        DockInput(tint, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, sendIcon, sendLabel, sendNamed, field)
         return
     }
 
@@ -146,7 +151,7 @@ internal fun MessageInputBox(
 private fun DockInput(
     tint: Color, canSend: Boolean, sending: Boolean, onSend: () -> Unit, modifier: Modifier,
     onMedia: (() -> Unit)?, mediaEnabled: Boolean, onEmoji: (() -> Unit)?, onGif: (() -> Unit)?, gifEnabled: Boolean,
-    singleLine: Boolean, sendIcon: ImageVector, sendLabel: String, field: @Composable BoxScope.() -> Unit
+    singleLine: Boolean, sendIcon: ImageVector, sendLabel: String, sendNamed: Boolean, field: @Composable BoxScope.() -> Unit
 ) {
     val tap = rememberHapticTap()
     val line = v3Fill(tint)
@@ -171,6 +176,15 @@ private fun DockInput(
         if (onGif != null) Key(Icons.Default.Gif, "GIF", gifEnabled, 36.dp, onGif)
         if (sending) Box(Modifier.width(46.dp).height(Dock.HEIGHT), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+        } else if (sendNamed) Box(
+            Modifier.widthIn(min = 64.dp).height(Dock.HEIGHT).background(if (canSend) line else Color.Transparent)
+                .clickable(enabled = canSend) { tap(); onSend() }.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            com.mediaviewer.i18n.Text(
+                sendLabel, color = Color.White.copy(alpha = if (canSend) 1f else 0.4f), fontSize = 15.sp, maxLines = 1,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            )
         } else Key(sendIcon, sendLabel, canSend, 22.dp, onSend)
     }
 }

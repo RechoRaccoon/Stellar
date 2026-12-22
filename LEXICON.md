@@ -1,7 +1,8 @@
 # Stellar Custom Lexicons
 
-Stellar adds four custom record collections on top of AT Protocol:
-profile style, Home tab rows, public folders, and custom emoji. This doc
+Stellar adds a few custom record collections on top of AT Protocol:
+profile style, Home tab rows, public folders, custom emoji, and the
+posts made in it. This doc
 lists them exactly: what each record holds, and how to read and write
 it through the account's PDS.
 
@@ -42,6 +43,7 @@ it through the account's PDS.
 | `blue.moji.collection.item` | Custom emoji (Bluemoji, from Stellar 2.14): alias, picture, plus Stellar's `hash`/`folder` | Emoji (key: its alias) |
 | `com.rechoraccoon.stellar.emoji` | Custom emoji from before 2.14: still read and shown, converted to Bluemoji on request | Emoji |
 | `com.rechoraccoon.stellar.emojiLayout` | Emoji library arrangement: All order, folder order, per-folder order | Account (single record, key `self`) |
+| `com.rechoraccoon.stellar.post` | Marks a post as made in Stellar, with the tags its author put on it | Post (key: the post's own record key) |
 
 ---
 
@@ -474,7 +476,65 @@ the emoji goes, plus a pointer saying which emoji it is:
 
 ---
 
-## 5. Integrating into your app
+## 5. Posts — `com.rechoraccoon.stellar.post`
+
+One for every post made in Stellar (not replies in its comments, nor posts
+made before 3.0). It says where the post was made and what it is, in its
+author's own words, for feeds and an appview to read. The tags are picked on
+the Tags page, which comes before posting anything with media. (They aren't
+Stellar's private tagging, which finds things in posts for the person
+looking, nor Bluesky's hashtags.)
+
+- **Key:** the post's own. The record for
+  `at://did:…/app.bsky.feed.post/3mabc` is
+  `at://did:…/com.rechoraccoon.stellar.post/3mabc`, so either is found
+  from the other without a search, and a post never has two.
+- **It follows the post.** Deleting the post deletes it, and editing the
+  post keeps it. If another app deleted the post, the record can be left
+  behind: ignore one whose post is gone.
+- In a thread each post has one. The tags are on those with media.
+- **Stellar's users** are the accounts with any `com.rechoraccoon.stellar.*`
+  record; there's no separate record for that.
+
+### Fields
+
+| Field | Type | Meaning |
+|---|---|---|
+| `$type` | string | Always `"com.rechoraccoon.stellar.post"`. |
+| `post` | string (at-uri) | The post. Always one by the same account; ignore a record where it isn't. |
+| `tags` | array of strings | Optional: left out when there are none. At most 32. **Every one is equal**: there are no kinds, no main one, and the order means nothing. |
+| `createdAt` | string | ISO 8601. |
+
+A tag is 1 to 64 characters: lowercase letters (of any script), digits,
+`_` and `-`, with `_` for a space and no `#`. Anyone can make one up. The
+ones Stellar offers are `furry`, `babyfur`, `fursuit`, `art` and
+`virtual_reality`. How its Tags page groups them is only how it's laid
+out, and is never written.
+
+The labels on that page (Suggestive, Nudity, Adult, Graphic Media) aren't
+tags. They're Bluesky's own self-labels, in the post itself.
+
+### Example
+
+```json
+{
+  "$type": "com.rechoraccoon.stellar.post",
+  "post": "at://did:plc:example/app.bsky.feed.post/3mabcdefghi2x",
+  "tags": ["furry", "fursuit"],
+  "createdAt": "2026-12-22T19:00:00.000Z"
+}
+```
+
+### For a feed
+
+Follow the collection on the firehose or Jetstream
+(`wantedCollections=com.rechoraccoon.stellar.post`), and keep `post` under
+each of its `tags`. A create or an update carries the whole list; a delete
+takes the post out of all of them.
+
+---
+
+## 6. Integrating into your app
 
 To render Stellar customization for an account:
 
@@ -505,7 +565,7 @@ To render Stellar customization for an account:
    layout value as default. Never fail a whole profile, row, or
    folder over one field you don't recognize.
 
-## 6. Writing these records (for agents)
+## 7. Writing these records (for agents)
 
 1. Authenticate as the account (an OAuth session with `transition:generic`, or any full session) and
    use its PDS's XRPC endpoints.

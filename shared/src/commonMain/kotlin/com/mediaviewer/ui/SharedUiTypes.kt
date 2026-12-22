@@ -69,7 +69,10 @@ data class ComposePostDraft(
      *  question is posts[0].text. Empty = not a poll. */
     val pollOptions: List<String> = emptyList(),
     /** The saved draft this was loaded from (deleted once it's posted). */
-    val fromDraftId: String? = null
+    val fromDraftId: String? = null,
+    /** The tags picked on the Tags page (see PostTags), for every post of it
+     *  that has media. Null: they weren't asked about, or couldn't be read. */
+    val tags: List<String>? = null
 )
 
 /** A post of your own opened in the composer to be edited. */

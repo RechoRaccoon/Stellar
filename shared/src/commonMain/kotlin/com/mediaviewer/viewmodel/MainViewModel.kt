@@ -2187,6 +2187,9 @@ class MainViewModel(
                 _composePostSubmitting.value = false
                 return@launch
             }
+            // Stellar's own record of it, with its tags (see PostTags). The
+            // post is up either way.
+            savePostRecords(draft, result.getOrNull())
             // Posted from a saved draft: the draft has done its job.
             draft.fromDraftId?.let { id -> withContext(Dispatchers.Main) { com.mediaviewer.util.LocalData.deleteDraft(id) } }
             // An edit: the post on screen updates in place; nothing to open.
@@ -2217,6 +2220,38 @@ class MainViewModel(
             }
         }
     }
+
+    private suspend fun savePostRecords(draft: com.mediaviewer.ui.ComposePostDraft, posted: Any?) {
+        val edited = draft.editingPost?.postUri
+        val tags = draft.tags.orEmpty()
+        if (edited != null) {
+            // (One without media, or whose tags couldn't be read, is left as
+            // it is; so is one that has none and gets none.)
+            if (draft.tags == null || (tags.isEmpty() && tagsOfPost(edited).isNullOrEmpty())) return
+        }
+        val uris = when {
+            edited != null -> listOf(edited)
+            posted is BskyRef -> listOf(posted.uri)
+            posted is List<*> -> posted.filterIsInstance<BskyRef>().map { it.uri }
+            else -> emptyList()
+        }
+        uris.forEachIndexed { i, uri ->
+            if ("/app.bsky.feed.post/" !in uri) return@forEachIndexed
+            // (In a thread, the tags are for the posts that have media.)
+            val on = if (uris.size == 1 || draft.posts.getOrNull(i)?.let { it.images.isNotEmpty() || it.video != null } == true) tags else emptyList()
+            var saved = bskyRepo.savePostRecord(bskyToken, _bskyDid.value, uri, on)
+            if (saved.isFailure) {
+                delay(1000)
+                if (isAuthError(saved.exceptionOrNull()?.message)) refreshBskyTokenIfPossible()
+                saved = bskyRepo.savePostRecord(bskyToken, _bskyDid.value, uri, on)
+            }
+            // (Without tags there's nothing anyone would miss.)
+            if (saved.isFailure && on.isNotEmpty()) { showToast("Posted, but the tags couldn't be saved"); return }
+        }
+    }
+
+    /** The tags on a post of yours that's being edited. */
+    suspend fun tagsOfPost(postUri: String): List<String>? = bskyRepo.postTags(bskyToken, _bskyDid.value, postUri)
 
     /** The signed-in account as an [AuthorInfo]. */
     private fun selfAuthorInfo(): AuthorInfo =

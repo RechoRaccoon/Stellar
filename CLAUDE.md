@@ -103,7 +103,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    uses `Dock.listState`.
    **A message box takes the dock's place** (`DockGivesWay`, `MessageInputBox`):
    the dock's own shape, with the text and plain icons in it, for a Status
-   too. Not on the posting page, or in part of a wide window. Its emoji and
+   too. Not in part of a wide window. Its emoji and
    GIF menus are exactly as tall as the keyboard (`MenuPlace`), so swapping
    between them never moves it.
    **On its side** the phone keeps the dock on the same edge of the phone
@@ -125,6 +125,16 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    page that never scrolls. A name, a search, one strip of tiles with
    what's picked or found, the stack it will be, its kinds and its order,
    and Create in the dock's place. Searching never opens another page.
+   **Create** (`NewPost.kt`) starts as two stacks, Post and Blog, each with a
+   drawn picture of itself. Either opens a page of what will be posted, as it
+   will look, with you at the top and the message box in the dock's place.
+   There are no modes, titles, statuses or polls: a post is whatever is put in
+   it (one video or up to ten pictures), and one too long goes on in the next.
+   What a thing on that page can have done to it is on it (ALT, Thumbnail, X).
+   With media, Post is Next, to the **Tags** page (`TagsPage.kt`): everything
+   to pick is a cell that's there to be tapped, a + at the end becomes the one
+   being typed, and Post is in the dock's place. The tags are written flat,
+   without how the page groups them (`PostTags`, LEXICON.md section 5).
    **Search** is Home's own bar coming apart (`OpenedSearchBar`): Back slides
    in at the left, the magnifying glass runs over to the right. Tabs and
    filters are `EdgeCells`, here and on every page: cells from edge to edge

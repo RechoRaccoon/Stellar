@@ -798,6 +798,8 @@ fun GridScreen(
  *  little in the masonry layouts so it reads like the real grid. */
 @Composable
 private fun GridPlaceholderTile(index: Int, lanes: Int, tint: Color, rounded: Boolean) {
+    // (Nothing pretends to load in v3.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) { Box(Modifier.fillMaxWidth().height(1.dp)); return }
     val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "gridPlaceholder")
     val a by pulse.animateFloat(
         initialValue = 0.05f, targetValue = 0.12f,

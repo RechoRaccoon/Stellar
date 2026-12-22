@@ -79,7 +79,11 @@ object VideoCompressor {
                     }
                     transformer.addListener(listener)
                     cont.invokeOnCancellation { transformer.removeListener(listener); transformer.cancel() }
-                    transformer.start(item, output.absolutePath)
+                    // (H.264 can't hold HDR, so a phone's HDR video is made SDR.)
+                    val composition = Composition.Builder(androidx.media3.transformer.EditedMediaItemSequence.Builder(item).build())
+                        .apply { if (android.os.Build.VERSION.SDK_INT >= 29) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) }
+                        .build()
+                    transformer.start(composition, output.absolutePath)
                 }
             }
         } catch (t: Throwable) {
