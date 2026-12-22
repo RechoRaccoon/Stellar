@@ -41,9 +41,15 @@ object Motion {
     const val DAMPING = 0.82f
     const val STIFFNESS = 900f
 
-    /** For something pulled open by hand (a post's text): one big swing past
-     *  the end and a soft landing. Any looser and it wobbles. */
-    fun <T> bounce(): SpringSpec<T> = coreSpring(dampingRatio = 0.48f, stiffness = 340f)
+    /** For something pulled open by hand (a post's text): one swing past the
+     *  end and a soft landing, as big as the pull was fast. [force] is 0 for
+     *  a tap, which hardly bounces, up to 1 for a hard flick. (Any looser
+     *  than that and it wobbles.) */
+    fun <T> bounce(force: Float = 1f): SpringSpec<T> = coreSpring(dampingRatio = DAMPING - (DAMPING - 0.46f) * force, stiffness = 520f - 180f * force)
+
+    /** For a button spinning around to its other side: a little too far, and
+     *  back. */
+    fun <T> spin(): SpringSpec<T> = coreSpring(dampingRatio = 0.58f, stiffness = 260f)
 
     /** For the shortcuts wheel, thrown open by a hold: out in a flash, a
      *  little too far, and back. */

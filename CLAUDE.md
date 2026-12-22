@@ -52,7 +52,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    screen to below the camera, and its text, standing on the dock, which opens
    with a tap or by pulling it. The post is centered between the two. Its
    buttons are a column at the bottom right (Like, Repost, Save, Share, More),
-   with the text's one free corner rounded beside them. They aren't filled:
+   with the text's one free corner rounded beside them. More turns them all
+   around to its own actions (`FlippingButtons`), one after the other from the
+   bottom, moving up to let any extra ones in. They aren't filled:
    black with an outline in the color (`v3GlassOutline`, as see-through as
    `v3Glass`), their icons white, or the color once they're on.
    **See-through is only for what lies over a picture**, like that text bar,
@@ -72,7 +74,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    square cards pile up, thin ones (posters) spread sideways, wide ones
    (vods) spread upwards (`StackShape`). The whole stack is centered, not
    its front card. Only the few posts a stack shows are loaded until it's
-   opened. **Opening one**, every post
+   opened, and those are kept for the next start (`SavedStacks`). A picture
+   shown again somewhere bigger is asked for with `pictureAt(url)`, so it's
+   never blank meanwhile. **Opening one**, every post
    on screen flies from the stack to its place on the page it opens while the
    rest of the screen fades, and back again on leaving it (`StackFlight`).
    So the page has to start with those very posts, and a new kind of thing in
@@ -106,7 +110,17 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    nothing else on it unless the owner asks.
    **Dragging works one way everywhere** (`ui/DragSort.kt`): hold until it
    lifts, the rest make room, and what can be removed is dropped on the trash
-   that comes up above the dock's Create.
+   that comes up above the dock's Create, shrinking into its icon.
+   **Making a feed**: a + as big as a stack (`AddStack`) after the last one,
+   always on Home, on your profile while it's being edited (a tap on a
+   playlist edits it then). It opens `FeedMaker`: a page, not a popup, with
+   the stack it will be in it, one search for everything posts can come from,
+   and its Create in the dock's place.
+   **Search** is Home's own bar coming apart (`OpenedSearchBar`): Back slides
+   in at the left, the magnifying glass runs over to the right. Tabs and
+   filters are `EdgeCells`, here and on every page: cells from edge to edge
+   sharing their lines. Long rows (people, feeds, lists) are square, from
+   edge to edge, a picture or a button at an end filling it.
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`), in Colibri's own shape (10px corners), not v3's.
    What's picked is shown underneath: the chats, or
@@ -156,8 +170,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
       slides up, Share flips. A new one gets one too.
     - Nothing pretends to load: no shimmer where a stack will be, it's just
       there once it is.
-    - What's pulled open by hand bounces (`Motion.bounce()`): one big swing
-      past the end, then a soft landing, never a wobble.
+    - What's pulled open by hand bounces as much as it was thrown
+      (`Motion.bounce(force)`): one swing past the end, then a soft landing,
+      never a wobble. A tap hardly bounces.
     - Things leave the way they came. Loops, progress and the big scenes
       (loading, shatter, message effects) keep their own time.
 

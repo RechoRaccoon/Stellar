@@ -2054,7 +2054,7 @@ private fun SharedFeedCard(link: SharedFeedLink, liquidGlass: Boolean, tint: Col
     // Edge to edge inside the bubble: the row's own side padding (and the
     // bubble's) is taken back, so the card spans the bubble's full width.
     Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
-        val extra = 44.dp.roundToPx()
+        val extra = (if (com.mediaviewer.util.UiToggles.v3Ui) 20.dp else 44.dp).roundToPx()
         val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth + extra))
         layout((placeable.width - extra).coerceAtLeast(0), placeable.height) { placeable.place(-extra / 2, 0) }
     }) {

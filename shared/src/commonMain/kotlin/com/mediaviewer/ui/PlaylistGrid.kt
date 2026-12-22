@@ -17,7 +17,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -32,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaviewer.i18n.Text
+import com.mediaviewer.i18n.tr
 import com.mediaviewer.model.MediaItem
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.util.LocalFeed
@@ -75,20 +81,29 @@ internal class ProfileStack(
     val named: Boolean = false,
     /** Loads what it shows, for as long as it's on the page. */
     val load: @Composable () -> Unit = {},
-    val onRetry: () -> Unit = {}, val onOpen: () -> Unit
+    val onRetry: () -> Unit = {},
+    /** One you made: what a tap does while your profile is being edited. */
+    val onEdit: (() -> Unit)? = null,
+    val onOpen: () -> Unit
 )
 
 /** v3's profile: its stacks, [columns] to a line. */
-internal fun LazyListScope.stackGrid(stacks: List<ProfileStack>, columns: Int, tint: Color) {
-    val lines = stacks.chunked(columns)
+internal fun LazyListScope.stackGrid(
+    stacks: List<ProfileStack>, columns: Int, tint: Color,
+    /** A + after the last one, which makes another. */
+    onAdd: (() -> Unit)? = null
+) {
+    val lines = (stacks + listOfNotNull(if (onAdd == null) null else ADD)).chunked(columns)
     lines.forEachIndexed { i, line ->
         item(key = "stacks:" + line.joinToString(",") { it.key }) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE).padding(top = if (i == 0) 0.dp else 14.dp),
+                Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE).padding(top = if (i == 0) 0.dp else 14.dp, bottom = if (onAdd != null && i == lines.lastIndex) 14.dp else 0.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 line.forEach { stack ->
-                    androidx.compose.runtime.key(stack.key) { StackButton(stack, tint, Modifier.weight(1f)) }
+                    androidx.compose.runtime.key(stack.key) {
+                        if (stack === ADD) AddStack(tint, Modifier.weight(1f)) { onAdd?.invoke() } else StackButton(stack, tint, Modifier.weight(1f))
+                    }
                 }
                 repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -96,11 +111,24 @@ internal fun LazyListScope.stackGrid(stacks: List<ProfileStack>, columns: Int, t
     }
 }
 
+private val ADD = ProfileStack("add", "", StackShape.SQUARE, emptyList(), loading = false, failed = false) {}
+
+/** Makes a new feed: a square as big as the stacks it comes after. */
+@Composable
+internal fun AddStack(tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier.aspectRatio(1f).clip(shape).background(Color.Black).border(1.5.dp, v3Fill(tint), shape).clickable { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(56.dp)) }
+}
+
 /** A profile's playlists as stacks of their newest posts. */
 internal fun playlistStacks(
     feeds: List<LocalFeed>, liquidGlass: Boolean,
     stateOf: (LocalFeed) -> MainViewModel.HubListState?,
-    onLoad: (LocalFeed) -> Unit, onOpen: (LocalFeed) -> Unit
+    onLoad: (LocalFeed) -> Unit, onEdit: ((LocalFeed) -> Unit)? = null, onOpen: (LocalFeed) -> Unit
 ): List<ProfileStack> = feeds.filterNot { builtFeedHidden(it, stateOf(it)) }.map { feed ->
     val state = stateOf(feed)
     val posts = state?.posts.orEmpty()
@@ -110,7 +138,7 @@ internal fun playlistStacks(
         loading = state == null || (state.loading && posts.isEmpty()), failed = state?.failed == true,
         // (One left out while it's empty is read by [HiddenPlaylists].)
         load = { if (!feed.hideWhenEmpty) BuiltFeedLoading(feed, state) { onLoad(feed) } },
-        onRetry = { onLoad(feed) }, onOpen = { onOpen(feed) }
+        onRetry = { onLoad(feed) }, onEdit = onEdit?.let { edit -> { edit(feed) } }, onOpen = { onOpen(feed) }
     )
 }
 
@@ -141,13 +169,15 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
     val tap = rememberHapticTap()
     val empty = stack.cards.isEmpty()
     // (Your profile being edited: they aren't part of that.)
-    val off = LocalPageEdited.current
+    val edited = LocalPageEdited.current
+    val edit = stack.onEdit?.takeIf { edited }
+    val off = edited && edit == null
     val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named) 0f else if (off) 0.3f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
     // (Let go of after being held: that wasn't a tap.)
-    fun tapped() { if (held()) return; tap(); if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
+    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && !stack.loading && (!empty || stack.failed)) { tapped() }
+        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && (edit != null || !stack.loading && (!empty || stack.failed))) { tapped() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
@@ -162,6 +192,11 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
                 }
                 else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack, depth, tint, front)
             }
+            if (edit != null) Box(front, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).v3Panel(tint, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Edit, contentDescription = tr("Edit"), tint = Color.White, modifier = Modifier.size(24.dp))
+                }
+            }
             // (Over the cards: a tap anywhere on them is a tap on the button.)
             Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tapped() })
         }
@@ -171,6 +206,22 @@ internal fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier, h
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)
         )
+    }
+}
+
+/** Just the cards, of posts not in any feed yet; an empty outline without. */
+@Composable
+internal fun StackPicture(cards: List<StackCard>, tint: Color, modifier: Modifier) {
+    val stack = ProfileStack("picture", "", StackShape.SQUARE, cards, loading = false, failed = false) {}
+    Box(modifier) {
+        val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
+        if (cards.isEmpty()) for (depth in STACKED - 1 downTo 0) Box(
+            front.graphicsLayer {
+                rotationZ = stack.shape.lean * depth
+                translationX = size.width * stack.shape.right * depth
+                translationY = -size.height * stack.shape.up * depth
+            }.clip(RoundedCornerShape(12.dp)).background(Color.Black).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp))
+        ) else for (depth in cards.indices.reversed()) StackedCard(stack, depth, tint, front)
     }
 }
 

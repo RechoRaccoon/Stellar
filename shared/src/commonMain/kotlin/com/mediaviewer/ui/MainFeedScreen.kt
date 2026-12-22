@@ -2549,7 +2549,12 @@ private fun PostContent(
                             if (moreMenuExpanded) { repostMenuExpanded = false; if (appMode == AppMode.BLUESKY) onPrefetchListMemberships(item.author.did) }
                         },
                         onMoreBounds = { origin, size -> moreButtonOrigin = origin; moreButtonSize = size },
-                        onVote = onE621Vote, onDownload = onDownload, onUnblock = onBlockAccount, still = reducedAnimations
+                        onVote = onE621Vote, onDownload = onDownload, onUnblock = onBlockAccount,
+                        more = moreActions(
+                            moreMenuExpanded, onShowMoreLikeThis, onShowLessLikeThis, onAddAccountToList, onBlockAccount,
+                            onReportPost, supportsFeedInteractions, isOwnPost, onDeletePost
+                        ),
+                        still = reducedAnimations
                     )
                 } else { Visualizer(); TextSlot() }
                 // (The video controls still need to know where the post's own
@@ -2665,7 +2670,8 @@ private fun PostContent(
                 gapAboveAnchor = if (beside) 0.dp else 6.dp
             )
         }
-        if (barOrigin != null && moreOrigin != null) {
+        // (v3: More is on the back of the buttons, see FlippingButtons.)
+        if (!beside && barOrigin != null && moreOrigin != null) {
             MoreBubbleMenu(
                 visible = moreMenuExpanded && !uiHidden,
                 anchorOriginRoot = moreOrigin,
@@ -3603,61 +3609,129 @@ private fun TimelineButtons(
     onRepost: () -> Unit, onRepostBounds: (Offset, IntSize) -> Unit,
     onBookmark: () -> Unit, onShare: () -> Unit, onMore: () -> Unit, onMoreBounds: (Offset, IntSize) -> Unit,
     onVote: (Int) -> Unit, onDownload: () -> Unit, onUnblock: () -> Unit,
+    /** What's on the back of the buttons, for More. */
+    more: List<BubbleAction>,
     /** Reduced Animations: they just change. */
     still: Boolean
 ) {
-    val tap = rememberHapticTap()
     val fill = v3Fill(tint)
-    @Composable
-    fun Button(
-        move: ButtonMove, icon: ImageVector, label: String, on: Boolean = false, onIcon: ImageVector = icon, open: Boolean = false, openIcon: ImageVector? = null,
-        /** Nothing to turn on: it plays on every press. */
-        eachPress: Boolean = false,
-        tip: String? = null, first: Boolean = false, enabled: Boolean = true, place: Modifier = Modifier, onClick: () -> Unit
-    ) {
-        val press = remember { MutableInteractionSource() }
-        val pressed by press.collectIsPressedAsState()
-        val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "timelineButton")
-        var presses by remember { mutableStateOf(0) }
-        val scope = rememberCoroutineScope()
-        val act by rememberUpdatedState(onClick)
-        // (What flies off it goes over the buttons around it.)
-        var playing by remember { mutableStateOf(false) }
-        Box(
-            Modifier.zIndex(if (playing) 1f else 0f).size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(tip).then(place)
-                .v3GlassOutline(tint, if (first) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
-                .clickable(interactionSource = press, indication = null) {
-                    tap()
-                    if (eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else onClick()
-                }
-                .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }
-        ) { PostButtonIcon(move, icon, on, fill, label, still, onIcon, presses, open, openIcon) { playing = it } }
-    }
-    // (Each one's outline is also the next one's.)
-    Column(Modifier.width(TIMELINE_BUTTON).tipAnchor("tl.actions"), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
-        // (Its own for every post: going to the next one isn't a press.)
-        key(item.id) {
-            if (item.isBlocked) Button(ButtonMove.FLIP, Icons.Default.Block, "Unblock", on = true, first = true, onClick = onUnblock)
-            else if (appMode != AppMode.BLUESKY) {
-                Button(ButtonMove.RISE, Icons.Default.ArrowUpward, "Upvote", on = item.e621UserVote == 1, first = true) { onVote(1) }
-                Button(ButtonMove.DROP, Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) }
-                Button(ButtonMove.SPIN, Icons.Outlined.StarBorder, "Favorite", on = item.isBookmarked, onIcon = Icons.Filled.Star, onClick = onBookmark)
-                Button(ButtonMove.DROP, Icons.Default.Download, "Download", on = item.isDownloaded, onClick = onDownload)
-            } else {
-                Button(
-                    ButtonMove.SPIN, Icons.Outlined.FavoriteBorder, "Like", on = item.isLiked, onIcon = Icons.Filled.Favorite, tip = "tl.like", first = true,
-                    enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onLikeCenter(it.boundsInRoot().center) }, onClick = onLike
-                )
-                Button(
+    // (Its own for every post: going to the next one isn't a press.)
+    key(item.id) {
+        if (item.isBlocked) FlippingButtons(listOf(TimelineButton(ButtonMove.FLIP, Icons.Default.Block, "Unblock", on = true, onClick = onUnblock)), emptyList(), false, {}, tint, still)
+        else if (appMode != AppMode.BLUESKY) FlippingButtons(
+            listOf(
+                TimelineButton(ButtonMove.DROP, Icons.Default.Download, "Download", on = item.isDownloaded, onClick = onDownload),
+                TimelineButton(ButtonMove.SPIN, Icons.Outlined.StarBorder, "Favorite", on = item.isBookmarked, onIcon = Icons.Filled.Star, onClick = onBookmark),
+                TimelineButton(ButtonMove.DROP, Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) },
+                TimelineButton(ButtonMove.RISE, Icons.Default.ArrowUpward, "Upvote", on = item.e621UserVote == 1) { onVote(1) }
+            ), emptyList(), false, {}, tint, still
+        )
+        else FlippingButtons(
+            listOf(
+                TimelineButton(
+                    ButtonMove.TURN, Icons.Default.Menu, "More", tip = "tl.more",
+                    place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
+                ),
+                TimelineButton(ButtonMove.FLIP, Icons.Default.Send, "Share", eachPress = true, tip = "tl.send", onClick = onShare),
+                TimelineButton(ButtonMove.RISE, Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, onIcon = Icons.Filled.Bookmark, tip = "tl.save", onClick = onBookmark),
+                TimelineButton(
                     ButtonMove.TURN, Icons.Default.Repeat, "Repost", on = item.isReposted || item.isQuoteReposted, open = repostOpen, openIcon = Icons.Default.Close,
                     tip = "tl.repost", enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onRepostBounds(it.positionInRoot(), it.size) }, onClick = onRepost
+                ),
+                TimelineButton(
+                    ButtonMove.SPIN, Icons.Outlined.FavoriteBorder, "Like", on = item.isLiked, onIcon = Icons.Filled.Favorite, tip = "tl.like",
+                    enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onLikeCenter(it.boundsInRoot().center) }, onClick = onLike
                 )
-                Button(ButtonMove.RISE, Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, onIcon = Icons.Filled.Bookmark, tip = "tl.save", onClick = onBookmark)
-                Button(ButtonMove.FLIP, Icons.Default.Send, "Share", eachPress = true, tip = "tl.send", onClick = onShare)
-                Button(
-                    ButtonMove.TURN, Icons.Default.Menu, "More", open = moreOpen, openIcon = Icons.Default.Close, tip = "tl.more",
-                    place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
-                )
+            ), more, moreOpen, onMore, tint, still
+        )
+    }
+}
+
+/** One of them. */
+private class TimelineButton(
+    val move: ButtonMove, val icon: ImageVector, val label: String, val on: Boolean = false, val onIcon: ImageVector = icon,
+    val open: Boolean = false, val openIcon: ImageVector? = null,
+    /** Nothing to turn on: it plays on every press. */
+    val eachPress: Boolean = false,
+    val tip: String? = null, val enabled: Boolean = true, val place: Modifier = Modifier, val onClick: () -> Unit
+)
+
+/** How long after the one under it each button turns around. */
+private const val FLIP_AFTER = 38L
+
+/**
+ * The column itself: [front], bottom one first, and on their backs what More
+ * has ([back], top one first) with a Close under it. Opened, each spins
+ * around to its other side, one after the other from the bottom, and where
+ * there are more on the back they all move up to let the rest in from below.
+ */
+@Composable
+private fun FlippingButtons(front: List<TimelineButton>, back: List<BubbleAction>, open: Boolean, onClose: () -> Unit, tint: Color, still: Boolean) {
+    val fill = v3Fill(tint)
+    val tap = rememberHapticTap()
+    val view = com.mediaviewer.ui.compat.rememberPlatformView()
+    val scope = rememberCoroutineScope()
+    val close = BubbleAction("Close", icon = Icons.Default.Close) {}
+    val backs = if (back.isEmpty()) emptyList() else listOf(close) + back.asReversed()
+    val up = (backs.size - front.size).coerceAtLeast(0)
+    // (Each one's outline is also the next one's.)
+    val step = TIMELINE_BAR - 1.dp
+    // (Always as tall as the front: what's above it stays where it is.)
+    Box(Modifier.width(TIMELINE_BUTTON).height(step * front.size + 1.dp).tipAnchor("tl.actions"), contentAlignment = Alignment.BottomCenter) {
+        for (spot in 0 until maxOf(front.size + up, backs.size)) key(spot) {
+            // [spot]: where it is once they're turned, from the bottom.
+            val button = front.getOrNull(spot - up)
+            val action = backs.getOrNull(spot)
+            val turn = remember { Animatable(if (open) 1f else 0f) }
+            LaunchedEffect(open) {
+                val to = if (open) 1f else 0f
+                if (still) { turn.snapTo(to); return@LaunchedEffect }
+                if (turn.value == to) return@LaunchedEffect
+                delay(spot * FLIP_AFTER)
+                runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) }
+                turn.animateTo(to, Motion.spin())
+            }
+            var playing by remember { mutableStateOf(false) }
+            var presses by remember { mutableStateOf(0) }
+            val press = remember { MutableInteractionSource() }
+            val pressed by press.collectIsPressedAsState()
+            val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "timelineButton")
+            val act by rememberUpdatedState(button?.onClick ?: {})
+            // (Nothing on the side that's showing: there's no button there.)
+            val there = if (open) action != null else button != null
+            Box(
+                Modifier.zIndex(if (playing) 1f else 0f).size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(button?.tip)
+                    .graphicsLayer {
+                        translationY = -(spot - up + up * turn.value) * step.toPx()
+                        rotationY = 180f * turn.value
+                        cameraDistance = 14f * density
+                    }
+                    .then(button?.place ?: Modifier)
+                    .clickable(interactionSource = press, indication = null, enabled = there) {
+                        tap()
+                        if (open) {
+                            if (action === close || action == null) onClose()
+                            else { if (!action.keepOpen) onClose(); action.onClick() }
+                        } else if (button != null && button.eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else act()
+                    }
+            ) {
+                if (button != null) Box(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
+                        .v3GlassOutline(tint, if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
+                ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses, button.open, button.openIcon) { playing = it } }
+                if (action != null) Box(
+                    // (Seen from behind, so it's turned the right way round again.)
+                    Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }
+                        .v3GlassOutline(tint, if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .graphicsLayer { scaleX = scale; scaleY = scale },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val ink = if (action.iconTint != null) fill else Color.White
+                    val size = Modifier.size(24.dp)
+                    if (action.iconContent != null) action.iconContent.invoke(size, ink)
+                    else if (action.icon != null) Icon(action.icon, contentDescription = com.mediaviewer.i18n.tr(action.label), tint = ink, modifier = size)
+                }
             }
         }
     }
@@ -3747,7 +3821,8 @@ private fun PostTextBubble(
     val dragScope = rememberCoroutineScope()
     var travel by remember { mutableIntStateOf(0) }
     var thrown by remember { mutableFloatStateOf(0f) }
-    var pulled by remember { mutableStateOf(false) }
+    // From 0 (a tap, or a pull that had stopped) to 1 (a hard flick).
+    var force by remember { mutableFloatStateOf(0f) }
     var letGo by remember { mutableIntStateOf(0) }
     // How far a full length past either end is, so that a short text swings
     // as visibly as a long one.
@@ -3763,12 +3838,11 @@ private fun PostTextBubble(
     LaunchedEffect(expanded, letGo) {
         val target = if (expanded) 1f else 0f
         if (reducedAnimations) progress.snapTo(target)
-        // (v3: opening always has some push behind it, or a slow pull let go
-        // near the top would only creep there.)
+        // (v3: how much it bounces is how fast it was thrown.)
         else progress.animateTo(
-            target, if (v3) com.mediaviewer.ui.theme.Motion.bounce() else spring(dampingRatio = 0.86f, stiffness = 340f), initialVelocity = if (v3 && expanded) maxOf(thrown, if (pulled) 7.5f else 3f) else thrown
+            target, if (v3) com.mediaviewer.ui.theme.Motion.bounce(force) else spring(dampingRatio = 0.86f, stiffness = 340f), initialVelocity = thrown
         )
-        thrown = 0f; pulled = false
+        thrown = 0f; force = 0f
     }
     val bubbleModifier = modifier
         .tipAnchor("tl.text")
@@ -3782,7 +3856,7 @@ private fun PostTextBubble(
                 val open = if (flung) velocity < 0f else progress.value > 0.5f
                 // (Capped: a hard flick swings further, but never off the screen.)
                 thrown = if (travel > 0) (-velocity / travel).coerceIn(-9f, 9f) else 0f
-                pulled = true
+                force = (abs(velocity) / with(density) { 2600.dp.toPx() }).coerceIn(0f, 1f)
                 if (open != expanded) onToggle() else letGo++
             }
         ))
@@ -4731,12 +4805,33 @@ private fun MoreBubbleMenu(
     isOwnPost: Boolean = false,
     onDelete: () -> Unit = {}
 ) {
+    val actions = moreActions(
+        visible, onShowMoreLikeThis, onShowLessLikeThis, onAddAccountToList, onBlock, onReport, supportsFeedInteractions, isOwnPost, onDelete
+    )
+    BubbleActionStack(
+        visible = visible,
+        anchorOriginRoot = Offset(anchorOriginRoot.x, barTopRoot),
+        anchorSize = anchorSize,
+        containerRootOrigin = containerRootOrigin,
+        actions = actions,
+        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
+        onDismissRequest = onDismissRequest,
+        gapAboveAnchor = 6.dp
+    )
+}
+
+/** What More has for a post, first one at the top. */
+@Composable
+private fun moreActions(
+    visible: Boolean, onShowMoreLikeThis: () -> Unit, onShowLessLikeThis: () -> Unit, onAddAccountToList: () -> Unit, onBlock: () -> Unit,
+    onReport: () -> Unit, supportsFeedInteractions: Boolean, isOwnPost: Boolean, onDelete: () -> Unit
+): List<BubbleAction> {
     // Delete is two taps: the first turns the bubble red (the menu stays
     // open), the second deletes.
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(visible) { if (!visible) confirmDelete = false }
     val supporter = com.mediaviewer.util.Supporter.active
-    val actions = buildList {
+    return buildList {
         if (isOwnPost) {
             // Archive (supporters): the post leaves your profile and is kept
             // on this device (Launchpad → Archived) until you add it back.
@@ -4773,16 +4868,6 @@ private fun MoreBubbleMenu(
             add(BubbleAction("Block", icon = Icons.Default.Block) { onBlock() })
         }
     }
-    BubbleActionStack(
-        visible = visible,
-        anchorOriginRoot = Offset(anchorOriginRoot.x, barTopRoot),
-        anchorSize = anchorSize,
-        containerRootOrigin = containerRootOrigin,
-        actions = actions,
-        liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
-        onDismissRequest = onDismissRequest,
-        gapAboveAnchor = 6.dp
-    )
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

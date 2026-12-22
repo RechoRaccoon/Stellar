@@ -6800,7 +6800,7 @@ class MainViewModel(
     fun loadFeedStack(uri: String, again: Boolean = false) {
         if (!_bskyLoggedIn.value) return
         val me = _bskyDid.value
-        if (feedStacksOf != me) { feedStacksOf = me; _feedStacks.value = emptyMap() }
+        if (feedStacksOf != me) { feedStacksOf = me; _feedStacks.value = emptyMap(); restoreStacks(me) }
         val had = _feedStacks.value[uri]
         if (had?.loading == true) return
         val keepFor = if (had?.failed == true) 10_000L else 5 * 60_000L
@@ -6836,9 +6836,61 @@ class MainViewModel(
             } finally {
                 val now = com.mediaviewer.platform.currentTimeMillis()
                 // (Nothing new came: what was there stays.)
-                if (posts.isEmpty() && failed != null || !isActive) set((had ?: FeedStack()).copy(loading = false, failed = true, loadedAt = now))
-                else { feedStackSeen[uri] = seen; set(FeedStack(posts.distinctBy { it.id }, cursor, loadedAt = now)) }
+                if (posts.isEmpty() && failed != null || !isActive) set((_feedStacks.value[uri] ?: FeedStack()).copy(loading = false, failed = true, loadedAt = now))
+                else { feedStackSeen[uri] = seen; set(FeedStack(posts.distinctBy { it.id }, cursor, loadedAt = now)); saveStacksSoon() }
             }
+        }
+    }
+
+    /** What the stacks showed last time: those are up at once the next time
+     *  the app starts, and the new ones take their place once they're read. */
+    @kotlinx.serialization.Serializable
+    private data class SavedStack(val posts: List<MediaItem> = emptyList(), val cursor: String? = null, val feed: com.mediaviewer.util.LocalFeed? = null)
+    @kotlinx.serialization.Serializable
+    private data class SavedStacks(
+        val did: String = "", val feeds: Map<String, SavedStack> = emptyMap(),
+        /** Your own profile's playlists. */
+        val playlists: Map<String, SavedStack> = emptyMap()
+    )
+    private var saveStacksJob: Job? = null
+
+    private fun restoreStacks(me: String) {
+        if (!com.mediaviewer.util.UiToggles.v3Ui) return
+        viewModelScope.launch(ioDispatcher) {
+            val saved = runCatching { com.mediaviewer.json.StellarJson.default.decodeFromString<SavedStacks>(prefs.stacksJson.first()) }.getOrNull()
+                ?.takeIf { it.did == me } ?: return@launch
+            withContext(Dispatchers.Main) {
+                if (feedStacksOf != me) return@withContext
+                _feedStacks.update { now ->
+                    now + saved.feeds.filter { (uri, was) -> was.posts.isNotEmpty() && now[uri]?.posts.isNullOrEmpty() }
+                        .mapValues { (uri, was) -> (now[uri] ?: FeedStack()).copy(posts = filterHidden(was.posts), cursor = was.cursor) }
+                }
+                com.mediaviewer.platform.synchronizedCompat(hubListLock) {
+                    saved.playlists.forEach { (key, was) ->
+                        if (was.feed == null || _hubLists.value[key] != null) return@forEach
+                        feedRowSpecs[key] = was.feed
+                        _hubLists.value = _hubLists.value + (key to HubListState(posts = filterHidden(was.posts), postsCursor = was.cursor, membersExhausted = true))
+                    }
+                }
+            }
+        }
+    }
+
+    /** (Once, a moment after the last of them came in.) */
+    private fun saveStacksSoon() {
+        if (!com.mediaviewer.util.UiToggles.v3Ui) return
+        saveStacksJob?.cancel()
+        saveStacksJob = viewModelScope.launch(ioDispatcher) {
+            delay(3_000)
+            val me = feedStacksOf.ifBlank { return@launch }
+            val saved = SavedStacks(
+                me,
+                // (With their cursor, so they're exactly the feed's first read.)
+                _feedStacks.value.filterValues { it.posts.isNotEmpty() }.mapValues { SavedStack(it.value.posts.take(40), it.value.cursor) },
+                _hubLists.value.filter { (key, row) -> key.startsWith("home:$me:") && row.posts.isNotEmpty() && row.posts.size <= 12 }
+                    .mapValues { SavedStack(it.value.posts, it.value.postsCursor, feedRowSpecs[it.key]) }
+            )
+            runCatching { prefs.setStacksJson(com.mediaviewer.json.StellarJson.default.encodeToString(saved)) }
         }
     }
 
@@ -11746,6 +11798,7 @@ class MainViewModel(
                     )
                 }
                 // (After the posts: a hashtag's accounts are whoever posted them.)
+                if (stack && !more) saveStacksSoon()
                 if (!more && !stack && (feed.blogs || feed.reviews || feed.livestreams)) loadFeedRowWritings(key, feed)
             }.onFailure {
                 setHubList(key) { it.copy(loading = false, loadingMore = false, failed = true, loadedAt = com.mediaviewer.platform.currentTimeMillis()) }
@@ -11887,6 +11940,21 @@ class MainViewModel(
             val ideas = TagSuggestionProvider.suggest(typed.lowercase().replace(' ', '_'), vocabulary)
             withContext(Dispatchers.Main) { onDone(ideas) }
         }
+    }
+
+    /** v3's feed maker: who [typed] might be. */
+    suspend fun peopleForBuilder(typed: String): List<AuthorInfo> = withContext(ioDispatcher) {
+        if (!_bskyLoggedIn.value) return@withContext emptyList()
+        bskyRepo.searchActorsTypeahead(bskyToken, _bskyDid.value, typed).getOrNull().orEmpty()
+            .map { AuthorInfo(did = it.did, handle = it.handle, displayName = it.displayName.orEmpty(), avatarUrl = it.avatar) }
+    }
+
+    suspend fun personForBuilder(did: String): AuthorInfo? = withContext(ioDispatcher) { bskyRepo.getProfileBasics(bskyToken, did).getOrNull() }
+
+    /** What a feed being made would start with. */
+    suspend fun previewFeed(feed: com.mediaviewer.util.LocalFeed): List<MediaItem> = withContext(ioDispatcher) {
+        if (!feed.showsPosts) emptyList()
+        else filterHidden(loadFeedSpecPage(feed, null, HashSet(), want = com.mediaviewer.ui.STACKED, small = true).getOrNull()?.first.orEmpty())
     }
 
     /** Your own lists, for the Feed Builder's picker. */

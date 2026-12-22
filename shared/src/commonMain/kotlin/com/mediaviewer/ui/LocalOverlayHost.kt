@@ -401,6 +401,37 @@ fun LocalOverlayHost(
         ProfileNotePopup(author, liquidGlass, tint, backdrop, onClose = { LocalOverlays.profileNoteFor = null })
     }
     FadingPopupHost(LocalOverlays.feedBuilder, Modifier.zIndex(10.6f)) { feed ->
+        if (com.mediaviewer.util.UiToggles.v3Ui) {
+            val forHome = remember { LocalOverlays.feedBuilderForHome }
+            fun close() { LocalOverlays.feedBuilder = null; LocalOverlays.feedBuilderForHub = false; LocalOverlays.feedBuilderForHome = false }
+            FeedMaker(
+                initial = feed, myLists = myLists, tint = tint, selfDid = selfDidNow,
+                lookups = remember {
+                    FeedMakerLookups(
+                        people = viewModel::peopleForBuilder, person = viewModel::personForBuilder, tags = viewModel::suggestTagsForBuilder,
+                        list = viewModel::resolveListForBuilder, preview = viewModel::previewFeed
+                    )
+                },
+                onlyPublic = forHome, onLoadLists = viewModel::loadListsForBuilder,
+                onSave = { made ->
+                    if (forHome) com.mediaviewer.util.ProfileHome.save(made) else {
+                        val saved = LocalData.saveLocalFeed(made)
+                        viewModel.loadFeedStack(saved.uri, again = true)
+                        if (selectedFeed == saved.uri) viewModel.selectFeed(saved.uri)
+                    }
+                    close()
+                },
+                onDelete = {
+                    if (forHome) com.mediaviewer.util.ProfileHome.delete(feed.id) else {
+                        LocalData.deleteLocalFeed(feed.id)
+                        if (selectedFeed == feed.uri) { LocalOverlays.backFromFeed?.invoke(); viewModel.selectFeed(null) }
+                    }
+                    close()
+                },
+                onClose = ::close
+            )
+            return@FadingPopupHost
+        }
         FeedBuilderPopup(
             initial = feed, myLists = myLists, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
             onLoadLists = viewModel::loadListsForBuilder,

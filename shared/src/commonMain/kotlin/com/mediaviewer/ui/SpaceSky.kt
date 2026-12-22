@@ -15,6 +15,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -161,19 +162,29 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
         }
     }
     val origin = remember { floatArrayOf(0f, 0f) }
+    val tallest = remember { floatArrayOf(0f, 0f) }
+    val screenHeight = com.mediaviewer.ui.compat.rememberScreenSizeDp().height
     Box(
         modifier
+            .clipToBounds()
             .onGloballyPositioned { val p = it.positionInRoot(); origin[0] = p.x; origin[1] = p.y }
             // Own layer: see the performance notes above.
             .graphicsLayer { }
             .drawWithCache {
-                val stars = StarField.build(size, density, SKY_SEED)
+                // (As tall as the screen, whatever part of it this page has: the
+                // page gets shorter as the keyboard comes up, and the stars
+                // were laid out again for every step of it, moving and
+                // squeezing together.)
+                if (tallest[0] != size.width) { tallest[0] = size.width; tallest[1] = 0f }
+                tallest[1] = maxOf(tallest[1], size.height, screenHeight * density)
+                val field = Size(size.width, tallest[1])
+                val stars = StarField.build(field, density, SKY_SEED)
                 val fill = baseBottom?.let { Brush.verticalGradient(listOf(base, it)) }
                 onDrawBehind {
                     if (fill != null) drawRect(fill) else drawRect(base)
                     // (Web: still — no drift, no twinkle. See LiteGlass.)
-                    if (LiteGlass.LIVE) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP)
-                    else drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false)
+                    if (LiteGlass.LIVE) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP, field = field)
+                    else drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false, field = field)
                     drawShootingStar(shooting, time.floatValue, Offset(origin[0], origin[1]))
                 }
             }

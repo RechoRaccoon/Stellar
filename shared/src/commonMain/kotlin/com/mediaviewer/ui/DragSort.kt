@@ -161,6 +161,13 @@ internal class DragSort(
         }
     }
 
+    /** From where the finger holds [key], [size] big, to the trash's middle. */
+    internal fun toTrash(key: Any, size: Size): Offset? {
+        val place = placeOf(key) ?: return null
+        val bin = trash ?: return null
+        return bin.center - origin - (place.topLeft + shift(key) + Offset(size.width / 2, size.height / 2))
+    }
+
     /** How far from its own place [key] is drawn. */
     internal fun shift(key: Any): Offset = when (key) {
         held -> placeOf(key)?.let { at - it.topLeft } ?: Offset.Zero
@@ -246,18 +253,20 @@ internal fun Modifier.dragSort(
 internal fun Modifier.dragSorted(sort: DragSort, key: Any, slide: Modifier): Modifier {
     val held = sort.held == key
     val loose = held || sort.landing == key
-    val lift by animateFloatAsState(
-        when { held && sort.overTrash -> 0.36f; held -> 1.08f; else -> 1f }, Motion.bounce(), label = "dragLift"
-    )
-    // (Over the trash it waits right above it, where it's still seen.)
-    val rise by animateFloatAsState(if (loose && sort.overTrash && sort.sink.value == 1f) 1f else 0f, Motion.bounce(), label = "dragRise")
+    val lift by animateFloatAsState(if (held) 1.08f else 1f, Motion.bounce(), label = "dragLift")
+    // Over the trash it's pulled into it, down to nothing in the middle of
+    // the icon, and comes back out to the finger when it's taken away again.
+    val sucked by animateFloatAsState(if (loose && sort.overTrash) 1f else 0f, Motion.bounce(0.25f), label = "dragSucked")
     return this.then(if (loose) Modifier else slide).zIndex(if (loose) 1f else 0f).graphicsLayer {
         val by = if (loose) sort.shift(key) else Offset.Zero
-        translationX = by.x
-        translationY = by.y - rise * 78.dp.toPx()
+        val into = if (loose) sort.toTrash(key, size) else null
+        val p = if (into == null) 0f else sucked.coerceIn(0f, 1f)
+        translationX = by.x + (into?.x ?: 0f) * p
+        translationY = by.y + (into?.y ?: 0f) * p
         val sink = if (loose) sort.sink.value else 1f
-        scaleX = lift * sink
-        scaleY = lift * sink
-        alpha = if (loose) sink else 1f
+        val scale = lift * (1f - 0.94f * p) * sink
+        scaleX = scale
+        scaleY = scale
+        alpha = sink
     }
 }

@@ -2,6 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -37,15 +38,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.i18n.tr
 import com.mediaviewer.model.BskyFeedInfo
+import com.mediaviewer.ui.theme.Motion
 import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.util.LocalData
 import com.mediaviewer.util.rememberHapticTap
@@ -94,7 +98,10 @@ internal fun HomeFeeds(
             contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item(key = "search", span = { GridItemSpan(maxLineSpan) }) { SearchBar(tint, Modifier.reachEdges(PROFILE_EDGE), onOpenSearch) }
+            item(key = "search", span = { GridItemSpan(maxLineSpan) }) { 
+                var top by remember { mutableStateOf<Float?>(null) }
+                SearchBar(tint, Modifier.reachEdges(PROFILE_EDGE).onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
+            }
             items(order, key = ::keyOf) { uri ->
                 val state = stacks[uri]
                 val posts = state?.posts.orEmpty()
@@ -113,6 +120,12 @@ internal fun HomeFeeds(
                     tint, Modifier.dragSorted(sort, keyOf(uri), Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
                 )
             }
+            // (Making feeds is for supporters, as it is in v2.)
+            item(key = "add") {
+                AddStack(tint, Modifier.animateItem(placementSpec = motion())) {
+                    if (com.mediaviewer.util.Supporter.active) LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed() else com.mediaviewer.util.Supporter.openPage()
+                }
+            }
         }
         // While one is held: right above the dock's Create, as wide as it.
         AnimatedVisibility(
@@ -120,12 +133,16 @@ internal fun HomeFeeds(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.2f),
             enter = slideInVertically(motion()) { it } + fadeIn(motion()), exit = slideOutVertically(motion()) { it } + fadeOut(motion())
         ) {
+            val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")
             val fill by animateColorAsState(if (sort.overTrash) v3Fill(tint) else Color.Black, motion(), label = "trash")
             Box(
                 Modifier.fillMaxWidth().height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
                     .background(fill).border(1.dp, v3Fill(tint)),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Delete, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(26.dp)) }
+            ) { Icon(Icons.Default.Delete, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(26.dp).graphicsLayer {
+                // (It swells as it swallows something.)
+                scaleX = gulp; scaleY = gulp
+            }) }
         }
     }
 }

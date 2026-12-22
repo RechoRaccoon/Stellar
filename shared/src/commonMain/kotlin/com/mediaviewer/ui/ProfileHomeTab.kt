@@ -59,7 +59,9 @@ internal fun LazyListScope.profileHomeRows(
     /** v3: how many stacks to a line. */
     columns: Int = 2,
     /** v3: the profile's own stacks (posts, likes…), before the playlists. */
-    kinds: List<ProfileStack> = emptyList()
+    kinds: List<ProfileStack> = emptyList(),
+    /** v3: your own profile is being edited. */
+    editing: Boolean = false
 ) {
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val customizing = own && ProfileHomeTab.customizing[did] == true
@@ -128,8 +130,9 @@ internal fun LazyListScope.profileHomeRows(
         val playlists = feeds.filter { it.showsPosts }
         item(key = "playlists_hidden") { HiddenPlaylists(playlists, stateOf, load) }
         stackGrid(
-            kinds + playlistStacks(playlists, liquidGlass, stateOf, load) { onSeeAll("home:$did:${it.id}") },
-            columns = columns, tint = tint
+            kinds + playlistStacks(playlists, liquidGlass, stateOf, load, onEdit = if (own) ::openHomeBuilder else null) { onSeeAll("home:$did:${it.id}") },
+            // (Your profile being edited: that's where playlists are made.)
+            columns = columns, tint = tint, onAdd = if (editing) ({ openHomeBuilder(LocalFeed()) }) else null
         )
     }
     feeds.forEachIndexed { index, feed ->

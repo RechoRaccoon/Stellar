@@ -85,7 +85,7 @@ internal fun profileKindStacks(
 /** A card that's just a picture, or [name] where there's none. */
 @Composable
 private fun PictureCard(url: String?, name: String) {
-    if (!url.isNullOrBlank()) AsyncImage(model = url, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    if (!url.isNullOrBlank()) AsyncImage(model = pictureAt(url), contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     else Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
         CardTitle(name, TextAlign.Center)
     }

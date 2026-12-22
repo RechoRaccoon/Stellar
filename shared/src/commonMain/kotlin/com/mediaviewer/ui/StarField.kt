@@ -106,9 +106,9 @@ internal val SKY_DRIFT_DP = floatArrayOf(0.35f, 0.9f, 1.8f)
  * right at its own speed (wrapping around); [twinkle] false holds every
  * star at its steady brightness.
  */
-internal fun DrawScope.drawStarField(f: StarField, t: Float, driftDp: FloatArray, twinkle: Boolean = true) {
+internal fun DrawScope.drawStarField(f: StarField, t: Float, driftDp: FloatArray, twinkle: Boolean = true, field: Size = size) {
     val sprites = StarSprites.forDensity(density)
-    val w = size.width; val h = size.height
+    val w = field.width; val h = field.height
     // A margin as wide as the biggest sprite, so a star wraps off one edge
     // before it appears at the other.
     val margin = sprites.maxHalf

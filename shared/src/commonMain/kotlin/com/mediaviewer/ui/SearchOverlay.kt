@@ -74,6 +74,7 @@ import com.mediaviewer.model.SearchStarterPackResult
 import com.mediaviewer.ui.theme.*
 import com.mediaviewer.util.rememberHapticTap
 import com.mediaviewer.viewmodel.MainViewModel
+import kotlinx.coroutines.flow.first
 
 /** Item 7: full-screen search — round search bar, Posts/Accounts/Lists/
  *  Starter Packs filter row, and grid/list results, with a top-left X
@@ -173,9 +174,15 @@ fun SearchOverlay(
     // Closing plays it backwards, so the bar is whole again as the Hub
     // reappears.
     val split = remember { androidx.compose.animation.core.Animatable(0f) }
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    // (v3: from where Home has it, to the top of this page.)
+    val barFrom = remember { SearchBarV3.from.also { SearchBarV3.from = null } }
+    var barAt by remember { mutableStateOf<Float?>(null) }
     val splitScope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        // (v3: not before the page is made, or it would jump there.)
+        if (v3) repeat(2) { androidx.compose.runtime.withFrameNanos { } }
         split.animateTo(1f, com.mediaviewer.ui.theme.spring(dampingRatio = 0.62f, stiffness = 420f))
     }
     val closeWithMerge: () -> Unit = {
@@ -190,7 +197,11 @@ fun SearchOverlay(
     com.mediaviewer.ui.compat.BackHandler(onBack = closeWithMerge)
     val focusRequester = remember { FocusRequester() }
     // (Coming back to results from a feed doesn't pop the keyboard up again.)
-    LaunchedEffect(Unit) { if (state.query.isBlank() && state.filter != MainViewModel.SearchFilter.WEB) focusRequester.requestFocus() }
+    LaunchedEffect(Unit) {
+        // (v3: the keyboard comes up once the page has.)
+        if (v3) androidx.compose.runtime.snapshotFlow { split.value }.first { it > 0.98f }
+        if (state.query.isBlank() && state.filter != MainViewModel.SearchFilter.WEB) focusRequester.requestFocus()
+    }
     // Opening Tagged, and each search made in it, checks for the shared tag
     // dataset (at most once a minute); a new one (or the first) is offered
     // in a popup over the page.
@@ -317,6 +328,8 @@ fun SearchOverlay(
         // without recording themselves into their own reflection.
         Box(
             Modifier.fillMaxSize()
+                // (v3: Home fades out under the bar.)
+                .then(if (v3) Modifier.graphicsLayer { alpha = split.value.coerceIn(0f, 1f) } else Modifier)
                 .onGloballyPositioned { backdropOrigin = it.positionInRoot() }
                 .then(
                     if (liquidGlass) Modifier.drawWithContent {
@@ -356,6 +369,27 @@ fun SearchOverlay(
             val sideways = rememberLandscape()
             @Composable
             fun SearchBarBlock(m: Modifier, showBack: Boolean = true) {
+            if (v3) {
+                val haptic = LocalHapticFeedback.current
+                OpenedSearchBar(
+                    open = { split.value }, tint = profileTint,
+                    modifier = m.tipAnchor("search.bar").onGloballyPositioned {
+                        val b = it.boundsInRoot()
+                        barBottomLeft = Offset(b.left, b.bottom)
+                        barWidthPx = b.width.toInt()
+                    },
+                    onBack = closeWithMerge, onSearch = submitSearch
+                ) {
+                    BasicTextFieldWithPlaceholder(
+                        value = if (isWeb) webQuery else state.query,
+                        onValueChange = if (isWeb) ({ webQuery = it }) else if (isTagInputFilter) onLikedQueryTextChange
+                            else if (state.filter == MainViewModel.SearchFilter.ALL) onQueryTextChange else onQueryChange,
+                        placeholder = if (isWeb) "Search the web" else "Search", focusRequester = focusRequester, size = 15f,
+                        onSearch = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); submitSearch() }
+                    )
+                }
+                return
+            }
             Box(m.height(44.dp)) {
                 val p = if (showBack) split.value else 0f
                 // Back: a round bubble the same size as the search button on
@@ -516,8 +550,8 @@ fun SearchOverlay(
                         val home = BrowserHome.state
                         Box(
                             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navBarSpace)
-                                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 64.dp)
-                                .clip(RoundedCornerShape(16.dp)).background(Color.Black)
+                                .then(if (v3) Modifier else Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 64.dp)
+                                .clip(RoundedCornerShape(16.dp))).background(Color.Black)
                         ) {
                             if (supporter) PlatformBrowserView(home, Modifier.fillMaxSize())
                         }
@@ -567,7 +601,7 @@ fun SearchOverlay(
                             // Hold-to-select, like profile pages (see LocalPostSelectable):
                             // the shared tiles already pick, they only need this on.
                             CompositionLocalProvider(LocalPostSelectable provides true) {
-                            LazyColumn(Modifier.fillMaxSize(), state = taggedList, contentPadding = PaddingValues(top = 4.dp, bottom = barRoom(96.dp))) {
+                            LazyColumn(Modifier.fillMaxSize(), state = taggedList, contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = likedTagResults, loading = taggedLoadingMore, filter = taggedKind,
@@ -631,13 +665,13 @@ fun SearchOverlay(
                         )
                     }
                     !state.hasSearched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)
+                        if (!com.mediaviewer.util.UiToggles.v3Ui) Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)
                     }
                     state.filter == MainViewModel.SearchFilter.FEEDS -> {
                         if (state.feeds.isEmpty()) EmptyResultsText() else {
                             val side = rememberLandscapeSidePadding()
                             val columns = Landscape.textCardLanes(rememberLandscapeWidthDp())
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = barRoom(96.dp))) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 landscapeGridRows(state.feeds, columns, key = { it.uri }, spacing = 0.dp) { feed, cell ->
                                     val entry = remember(feed) {
                                         com.mediaviewer.model.ProfileListEntry(
@@ -669,7 +703,7 @@ fun SearchOverlay(
                             // LocalPostSelectable): the shared tiles already
                             // pick, they only need this on.
                             CompositionLocalProvider(LocalPostSelectable provides true) {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = barRoom(96.dp))) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = state.posts, loading = state.loadingMorePosts, filter = postsKind,
@@ -691,11 +725,11 @@ fun SearchOverlay(
                             val rows = remember(state.accounts, columns) { state.accounts.chunked(columns) }
                             LazyColumn(
                                 Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = barRoom(96.dp)),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = searchGap(8.dp), bottom = barRoom(96.dp)),
+                                verticalArrangement = Arrangement.spacedBy(searchGap(6.dp))
                             ) {
                                 items(rows, key = { it.first().author.did }) { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(searchGap(8.dp))) {
                                         row.forEach { result ->
                                             Box(Modifier.weight(1f)) {
                                                 AccountResultRow(
@@ -718,7 +752,7 @@ fun SearchOverlay(
                         if (state.starterPacks.isEmpty()) EmptyResultsText() else {
                             val side = rememberLandscapeSidePadding()
                             val columns = Landscape.textCardLanes(rememberLandscapeWidthDp())
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = barRoom(96.dp))) {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 landscapeGridRows(state.starterPacks, columns, key = { it.uri }, spacing = 0.dp) { pack, cell ->
                                     val entry = remember(pack) {
                                         com.mediaviewer.model.ProfileListEntry(
@@ -757,8 +791,8 @@ fun SearchOverlay(
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     Column(Modifier.width(rememberSideListWidth()).fillMaxHeight().sideListScaled()) {
                         // (Back slides out of the bar's left end, as in portrait.)
-                        SearchBarBlock(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                        Spacer(Modifier.height(10.dp))
+                        SearchBarBlock(Modifier.fillMaxWidth().padding(horizontal = SEARCH_EDGE))
+                        Spacer(Modifier.height(if (v3) 0.dp else 10.dp))
                         Column(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -781,6 +815,21 @@ fun SearchOverlay(
                     Results(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
+                if (v3) {
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { barAt = it.positionInRoot().y }.graphicsLayer {
+                        val from = barFrom; val at = barAt
+                        translationY = if (from == null || at == null) 0f else (from - at) * (1f - split.value)
+                    }) { SearchBarBlock(Modifier) }
+                    Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }) {
+                        // (One line between the bar and the tabs.)
+                        Column(Modifier.offset(y = (-1).dp)) {
+                            TabsBlock()
+                            Box(Modifier.offset(y = (-1).dp)) { KindTabs() }
+                        }
+                        Results(Modifier.weight(1f).fillMaxWidth())
+                    }
+                    return@Column
+                }
                 SearchBarBlock(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
 
             Spacer(Modifier.height(10.dp))
@@ -898,12 +947,15 @@ fun SearchOverlay(
         Spacer(Modifier.size(0.dp).onGloballyPositioned { overlayOrigin = it.positionInRoot() })
         if (showSuggestions) {
             val density = androidx.compose.ui.platform.LocalDensity.current
-            val suggestionsShape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+            val suggestionsShape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
             Box(
                 Modifier
                     .offset { androidx.compose.ui.unit.IntOffset((barBottomLeft.x - overlayOrigin.x).toInt(), (barBottomLeft.y - overlayOrigin.y).toInt()) }
                     .width(with(density) { barWidthPx.toDp() })
-                    .opaqueMaskPanel(backdrop = searchBackdrop, tint = profileTint, shape = suggestionsShape)
+                    .then(
+                        if (v3) Modifier.offset(y = (-1).dp).background(Color.Black).border(1.dp, v3Fill(profileTint))
+                        else Modifier.opaqueMaskPanel(backdrop = searchBackdrop, tint = profileTint, shape = suggestionsShape)
+                    )
             ) {
                 Column(Modifier.fillMaxWidth()) {
                     tagSuggestions.forEachIndexed { index, suggestion ->
@@ -1067,6 +1119,7 @@ private fun TrendingSearchesList(
     @Composable
     fun TrendCard(i: Int, cell: Modifier) {
         val topic = topics[i]
+        if (com.mediaviewer.util.UiToggles.v3Ui) { SearchRowV3(topic.title, topic.detail, tint, number = "${i + 1}", modifier = cell) { onPick(topic) }; return }
         val shape = RoundedCornerShape(22.dp)
         val m = cell.clip(shape).clickable { tap(); onPick(topic) }
         val row: @Composable () -> Unit = {
@@ -1092,10 +1145,11 @@ private fun TrendingSearchesList(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = barRoom(96.dp)),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = searchGap(10.dp), bottom = barRoom(96.dp)),
+        verticalArrangement = Arrangement.spacedBy(searchGap(6.dp))
     ) {
         item(key = "trending_header") {
+            if (com.mediaviewer.util.UiToggles.v3Ui) SearchHeaderV3("Trending Searches", null, tint, null) else
             Text(
                 "Trending Searches", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 4.dp)
@@ -1149,7 +1203,7 @@ private fun LivestreamsResults(
     LaunchedEffect(nearEnd, all.size) { if (nearEnd) onLoadMore() }
     LazyColumn(
         Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = 8.dp, bottom = barRoom(96.dp)),
+        contentPadding = PaddingValues(start = SEARCH_EDGE, end = SEARCH_EDGE, top = searchGap(8.dp), bottom = barRoom(96.dp)),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (placeholders) landscapeGridRows((0 until columns * 2).toList(), columns, key = { "live_placeholder_$it" }) { _, cell ->
@@ -1217,6 +1271,7 @@ private fun AccountResultRow(
      *  of results lines up). Recent Searches has none: just name and handle. */
     bioLine: Boolean = true
 ) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) { SearchAccountV3(author, description, isFollowing, onRemove, onClick); return }
     val tap = rememberHapticTap()
     val color = rememberAuthorProfileTint(author.did, author.avatarUrl)
     val accent = vividAccent(color)
@@ -1282,12 +1337,15 @@ private fun AccountResultRow(
 private val RECENT_AVATAR_SIZE = 78.dp
 private val RECENT_SLOT_WIDTH = 92.dp
 /** Search's edge: its search bar's (everything under it starts there too). */
-private val SEARCH_EDGE = 16.dp
+private val SEARCH_EDGE: Dp get() = if (com.mediaviewer.util.UiToggles.v3Ui) 0.dp else 16.dp
+/** Between rows: v3's touch each other but for a hairline. */
+private fun searchGap(v2: Dp): Dp = if (com.mediaviewer.util.UiToggles.v3Ui) LIST_ROW_GAP else v2
 
 /** A section's title (People, Posts, Recent Searches...) with an optional
  *  "See all" — one look for the results page and the recent-searches page. */
 @Composable
 private fun SearchSectionHeader(title: String, accent: Color, tap: () -> Unit, sub: String? = null, onAll: (() -> Unit)? = null) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) { SearchHeaderV3(title, sub, accent, onAll); return }
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1324,6 +1382,7 @@ private fun SearchPeopleRow(
     onOpen: (AuthorInfo) -> Unit,
     onLongPress: ((AuthorInfo) -> Unit)? = null
 ) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) { SearchPeopleV3(people, onLongPress, onOpen); return }
     com.mediaviewer.ui.compat.LazyRow(
         // (Each picture sits centered in a slot wider than it, so the row is
         // moved left by half the difference: the first picture's edge is the
@@ -1380,7 +1439,7 @@ private fun RecentSearchesPage(
     val queries = com.mediaviewer.util.RecentAccountSearches.queries
     if (recents.isEmpty() && queries.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)
         }
         return
     }
@@ -1391,8 +1450,8 @@ private fun RecentSearchesPage(
     val wide = rememberLandscapeWidthDp() > 0
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = barRoom(96.dp)),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(start = side, end = side, top = searchGap(10.dp), bottom = barRoom(96.dp)),
+        verticalArrangement = Arrangement.spacedBy(searchGap(6.dp))
     ) {
         if (recents.isNotEmpty()) {
             item(key = "recent_people_h") { SearchSectionHeader("People", accent = tint, tap = tap) }
@@ -1415,9 +1474,13 @@ private fun RecentSearchesPage(
             items(queries.chunked(perRow), key = { "rq_" + it.first() }) { rowQueries ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = SEARCH_EDGE),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(searchGap(8.dp))
                 ) {
                     rowQueries.forEach { q ->
+                        if (com.mediaviewer.util.UiToggles.v3Ui) {
+                            SearchRowV3(q, "", tint, icon = Icons.Default.History, modifier = Modifier.weight(1f), onRemove = { com.mediaviewer.util.RecentAccountSearches.removeQuery(q) }) { onSearch(q) }
+                            return@forEach
+                        }
                         val shape = RoundedCornerShape(20.dp)
                         val m = Modifier.weight(1f).clip(shape).clickable { tap(); onSearch(q) }
                         val row: @Composable () -> Unit = {
@@ -1454,17 +1517,18 @@ private fun RecentAccountSearchesList(liquidGlass: Boolean, backdrop: GlassBackd
     val recents = com.mediaviewer.util.RecentAccountSearches.accounts
     if (recents.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) Text("Search posts, accounts, and starter packs", color = DimGray, fontSize = 13.sp)
         }
         return
     }
     val side = rememberLandscapeSidePadding()
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = 10.dp, bottom = barRoom(96.dp)),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        contentPadding = PaddingValues(start = SEARCH_EDGE + side, end = SEARCH_EDGE + side, top = searchGap(10.dp), bottom = barRoom(96.dp)),
+        verticalArrangement = Arrangement.spacedBy(searchGap(6.dp))
     ) {
         item(key = "recent_header") {
+            if (com.mediaviewer.util.UiToggles.v3Ui) SearchHeaderV3("Recent Searches", null, Color.White, null) else
             Text(
                 "Recent Searches", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 4.dp)
@@ -1546,12 +1610,14 @@ private fun BasicTextFieldWithPlaceholder(
     onValueChange: (String) -> Unit,
     placeholder: String,
     focusRequester: FocusRequester,
+    size: Float = 13f,
     onSearch: () -> Unit
 ) {
+    val typed = size
     var boxWidth by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxWidth().onSizeChanged { boxWidth = it.width }) {
         val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
+        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = typed.sp).let { if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it }
         BasicTextField(
             value = value, onValueChange = onValueChange,
             singleLine = true,
@@ -1564,7 +1630,7 @@ private fun BasicTextFieldWithPlaceholder(
         if (value.isEmpty()) {
             // One line always: when the field gets squished (the side list
             // dragged narrow), the word shrinks to fit instead of wrapping.
-            var size by remember(placeholder, boxWidth) { mutableStateOf(13f) }
+            var size by remember(placeholder, boxWidth) { mutableStateOf(typed) }
             Text(
                 placeholder, color = DimGray, fontSize = size.sp,
                 maxLines = 1, softWrap = false,
@@ -1602,7 +1668,7 @@ private fun SearchAllResults(
     val nothing = state.accounts.isEmpty() && state.posts.isEmpty() && state.allTagged.isEmpty() &&
         state.feeds.isEmpty() && state.starterPacks.isEmpty()
     if (nothing) { EmptyResultsText(); return }
-    val accent = shade(tint, Color.White, 0.5f)
+    val accent = if (com.mediaviewer.util.UiToggles.v3Ui) tint else shade(tint, Color.White, 0.5f)
 
     @Composable
     fun Header(title: String, sub: String? = null, onAll: (() -> Unit)?) = SearchSectionHeader(title, accent, tap, sub, onAll)
@@ -1716,7 +1782,7 @@ private fun SearchAllResults(
         if (wide && hasFeeds && hasPacks) {
             // Landscape: feeds and starter packs side by side.
             item(key = "all_feeds_packs") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(searchGap(8.dp))) {
                     Column(Modifier.weight(1f)) { FeedsBlock() }
                     Column(Modifier.weight(1f)) { PacksBlock() }
                 }

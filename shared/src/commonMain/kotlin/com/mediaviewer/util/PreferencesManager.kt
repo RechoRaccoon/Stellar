@@ -140,6 +140,8 @@ object PrefKeys {
     // once instead of being trusted at all. Purely a local performance
     // cache, so there's nothing to actually migrate.
     val PROFILE_TAB_CACHE_JSON = stringPreferencesKey("profile_tab_cache_json_v3")
+    /** v3: what the stacks showed last time (see MainViewModel.SavedStacks). */
+    val STACKS_JSON = stringPreferencesKey("stacks_json")
 
     // Feature request #7: experimental 3-wide variant of the Pinterest-style
     // masonry used by the Posts tab's All/Images filters (default is 2
@@ -573,6 +575,11 @@ class PreferencesManager(private val context: PlatformContext) {
     // Fix (per feedback): "Rounded grid tiles" setting.
     suspend fun setSquareGridRounded(enabled: Boolean) {
         context.appSettings.edit { prefs -> prefs[PrefKeys.SQUARE_GRID_ROUNDED] = enabled }
+    }
+
+    val stacksJson: Flow<String>                = context.appSettings.data.map { it[PrefKeys.STACKS_JSON] ?: "" }
+    suspend fun setStacksJson(json: String) {
+        context.appSettings.edit { prefs -> prefs[PrefKeys.STACKS_JSON] = json }
     }
 
     suspend fun setProfileTabCacheJson(json: String) {

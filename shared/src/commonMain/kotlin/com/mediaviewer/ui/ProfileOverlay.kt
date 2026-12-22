@@ -367,6 +367,10 @@ private fun <T> ProfileSubFilterRow(
         }
         return
     }
+    if (com.mediaviewer.util.UiToggles.v3Ui && trailing == null) {
+        EdgeCells(options.map(labelOf), options.indexOf(selected), tint) { onSelect(options[it]) }
+        return
+    }
     // Fix 9: the shared light tap, via the shared helper.
     val tap = rememberHapticTap()
     Row(
@@ -1190,7 +1194,8 @@ fun ProfileOverlay(
                     onSeeAll = { key -> LocalOverlays.openHomeRowExplore?.invoke(key) },
                     rowScaled = sideways,
                     columns = if (split) ((wideDp.dp - rememberedSide) / 150.dp).toInt().coerceIn(2, 6) else 2,
-                    kinds = profileKindStacks(state, liquidGlass, blended, { it.label() }, { onOpenStack(it) })
+                    kinds = profileKindStacks(state, liquidGlass, blended, { it.label() }, { onOpenStack(it) }),
+                    editing = isOwn && edit != null
                 )
                 return@LazyColumn
             }
@@ -3161,6 +3166,12 @@ private fun PostKindRowWithFacets(
         }
         return
     }
+    if (com.mediaviewer.util.UiToggles.v3Ui && !home) {
+        // (Media's two halves are cells like the others.)
+        val cells = listOf(PostKindFilter.ALL, PostKindFilter.MEDIA, PostKindFilter.IMAGES, PostKindFilter.VIDEOS, PostKindFilter.TEXT_POSTS)
+        EdgeCells(cells.map { it.label() }, cells.indexOf(selected).let { if (it >= 0) it else cells.indexOf(parent) }, tint) { if (cells[it] != selected) onSelect(cells[it]) }
+        return
+    }
     ProfileSubFilterRow(
         options = options, selected = if (homeOn) null else parent,
         liquidGlass = liquidGlass, tint = tint, labelOf = { it?.label() ?: "Home" },
@@ -3836,7 +3847,8 @@ private fun ThumbBox(item: MediaItem, tint: Color, shape: RoundedCornerShape, mo
             val thumb = item.mediaGroup.firstOrNull()?.thumbUrl?.ifBlank { item.mediaGroup.firstOrNull()?.mediaUrl }
                 ?: item.thumbUrl.ifBlank { item.mediaUrl }
             if (thumb.isNotBlank()) {
-                AsyncImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = contentModifier)
+                if (!LocalFlightTiles.current) TinyPicture(thumb, contentModifier)
+                AsyncImage(model = pictureAt(thumb), contentDescription = null, contentScale = ContentScale.Crop, modifier = contentModifier)
             }
         }
         if (previewing && previewUrl != null) VideoTilePreview(previewUrl, Modifier.matchParentSize())
@@ -3908,7 +3920,7 @@ private fun SwipeableThumbBox(
             val img = item.mediaGroup.getOrNull(page)
             val thumb = img?.thumbUrl?.ifBlank { img.mediaUrl }?.takeIf { it.isNotBlank() } ?: item.thumbUrl.ifBlank { item.mediaUrl }
             if (thumb.isNotBlank()) {
-                AsyncImage(model = thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = pictureAt(thumb), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
         if (!blurNsfw) {
@@ -4826,7 +4838,7 @@ private fun MusicHistoryRow(
                 )
         ) {
             if (cover != null) {
-                AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = pictureAt(cover), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
         Column(Modifier.weight(1f).align(Alignment.CenterVertically)) {
@@ -5147,7 +5159,7 @@ private fun WrappedAlbumCard(rank: Int, e: com.mediaviewer.model.RockskyWrappedE
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center) {
             if (e.imageUrl != null) {
-                AsyncImage(model = e.imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = pictureAt(e.imageUrl), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Icon(androidx.compose.material.icons.Icons.Default.Album, contentDescription = null, tint = DimGray, modifier = Modifier.size(30.dp))
             }
@@ -5248,7 +5260,7 @@ fun TitlePosterCard(title: String, imageUrl: String?, liquidGlass: Boolean, onCl
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
             if (imageUrl != null) {
-                AsyncImage(model = imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                AsyncImage(model = pictureAt(imageUrl), contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(imageShape))
             } else {
                 Box(Modifier.fillMaxSize().clip(imageShape).background(Color.White.copy(0.10f)))
@@ -5533,7 +5545,7 @@ fun BlogBubble(
                     // follows the image's own aspect ratio at that height,
                     // exactly like a plain Image constrained on one axis only.
                     SubcomposeAsyncImage(
-                        model = blog.thumbnailUrl, contentDescription = null, contentScale = ContentScale.FillHeight,
+                        model = pictureAt(blog.thumbnailUrl), contentDescription = null, contentScale = ContentScale.FillHeight,
                         modifier = Modifier.fillMaxHeight(),
                         loading = { ThumbnailPlaceholder() },
                         error = { ThumbnailPlaceholder() }
@@ -5544,7 +5556,7 @@ fun BlogBubble(
                     // and with no height constraint of its own the Box (and
                     // therefore the whole card) just wraps to whatever height
                     // that produces.
-                    AsyncImage(model = blog.thumbnailUrl, contentDescription = null, contentScale = ContentScale.FillWidth,
+                    AsyncImage(model = pictureAt(blog.thumbnailUrl), contentDescription = null, contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth())
                 }
             } else {
@@ -5692,7 +5704,7 @@ private fun VodBubble(vod: com.mediaviewer.model.StreamplaceVideoView, liquidGla
     ) {
         Box(Modifier.size(width = 96.dp, height = 60.dp).flightTile(vod.uri).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))) {
             if (vod.thumbUrl != null) {
-                AsyncImage(model = vod.thumbUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = pictureAt(vod.thumbUrl), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             val totalSeconds = vod.durationMs / 1000
             val durationText = "%d:%02d".jformat(totalSeconds / 60, totalSeconds % 60)
@@ -5861,7 +5873,7 @@ private fun BlogDetailOverlay(
                 // isn't repeated as a banner.
                 if (blog.thumbnailUrl != null && !blog.isStellar) {
                     val bannerShape = RoundedCornerShape(16.dp)
-                    AsyncImage(model = blog.thumbnailUrl, contentDescription = null, contentScale = ContentScale.FillWidth,
+                    AsyncImage(model = pictureAt(blog.thumbnailUrl), contentDescription = null, contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth().clip(bannerShape))
                     Spacer(Modifier.height(16.dp))
                 }
@@ -6160,7 +6172,7 @@ private fun ReviewRow(review: PopfeedReview, liquidGlass: Boolean, onOpenReview:
                 .then(if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = imgShape) else Modifier.clip(imgShape))
         ) {
             if (cover != null) {
-                AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop,
+                AsyncImage(model = pictureAt(cover), contentDescription = null, contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(imgShape))
             }
         }
@@ -7264,6 +7276,13 @@ fun ProfileStyleTabRow(
         }
         return
     }
+    if (com.mediaviewer.util.UiToggles.v3Ui && !shadowed) {
+        EdgeCells(
+            labels, selectedIndex, tint, height = 42.dp, icons = icons, trailing = trailingIcons, locked = lockedIndex, disabled = disabledIndex,
+            onHold = onLongPress ?: onTrailing, onSelect = onSelect
+        )
+        return
+    }
     val tap = rememberHapticTap()
     Row(
         Modifier
@@ -7589,7 +7608,9 @@ fun PostResultTile(
         PostKindFilter.ALL, PostKindFilter.IMAGES, PostKindFilter.MEDIA, PostKindFilter.VIDEOS -> if (gridMode == 2) {
             val shape = if (roundedGridTiles) RoundedCornerShape(10.dp) else RoundedCornerShape(0.dp)
             val cell = Modifier.fillMaxWidth().aspectRatio(1f)
-            if (item.mediaGroup.size > 1) {
+            // (A stack's card isn't swiped through, and shouldn't fetch every
+            // picture of the post: those were ahead of the other stacks'.)
+            if (item.mediaGroup.size > 1 && LocalFlightTiles.current) {
                 SwipeableThumbBox(item, tint, shape, cell, liquidGlass, onSeedSubImageIndex = onSeedSubImageIndex, onClick = onClick, rounded = roundedGridTiles)
             } else {
                 ThumbBox(item, tint, shape, cell, liquidGlass, playIconSize = 16.dp, rounded = roundedGridTiles, onClick = onClick)

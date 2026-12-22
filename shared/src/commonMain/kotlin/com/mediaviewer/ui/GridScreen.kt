@@ -618,7 +618,7 @@ fun GridScreen(
                     // (Room for the fixed Back button above the first row.)
                     Spacer(Modifier.height(topClearance + if (onBack != null && !titleBesideBack && wideDp <= 0) 44.dp else 0.dp))
                     if (!sideways) HeaderRows()
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(postGap(4.dp)))
                 }
             }
             if (items.isEmpty()) {
@@ -772,6 +772,10 @@ fun GridScreen(
             if (PostSelection.active) SelectionCountBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop)
             else if (floatingBack && openedFeedUri != null) ProfileAddBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop) {
                 LocalOverlays.addOpenedFeed?.invoke(openedFeedUri, openedFeedName)
+            }
+            // (v3: a feed you made. Holding its stack moves it instead.)
+            else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->
+                ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit") { LocalOverlays.feedBuilder = made }
             }
         }
         // Back-to-top arrow, same as on profiles (glass that blurs the grid).

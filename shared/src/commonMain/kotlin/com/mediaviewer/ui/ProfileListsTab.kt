@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -173,6 +174,7 @@ internal fun ProfileListRow(
     modifier: Modifier = Modifier
 ) {
     val tap = rememberHapticTap()
+    if (com.mediaviewer.util.UiToggles.v3Ui) { ListRowV3(entry, tint, label, busy, done, onOpen, onAction, modifier); return }
     val shape = RoundedCornerShape(16.dp)
     val danger = entry.kind == ProfileListKind.MOD_LIST && entry.blockUri == null
     Row(
@@ -196,13 +198,7 @@ internal fun ProfileListRow(
         }
         Column(Modifier.weight(1f)) {
             Text(entry.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val count = entry.itemCount?.let { n ->
-                when (entry.kind) {
-                    ProfileListKind.FEED -> "$n like${if (n == 1) "" else "s"}"
-                    else -> "$n account${if (n == 1) "" else "s"}"
-                }
-            }
-            val sub = listOfNotNull(count, entry.description?.replace('\n', ' ')?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · ")
+            val sub = listDetail(entry)
             if (sub.isNotEmpty()) Text(sub, color = DimGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val pill = RoundedCornerShape(14.dp)
@@ -543,5 +539,48 @@ internal fun LazyListScope.profileFolderRows(
                 Text("${folder.posts.size} post${if (folder.posts.size == 1) "" else "s"}", color = DimGray, fontSize = 11.sp)
             }
         }
+    }
+}
+
+/** How many are in a list (or like a feed), and what it says about itself. */
+private fun listDetail(entry: ProfileListEntry): String {
+    val count = entry.itemCount?.let { n ->
+        when (entry.kind) {
+            ProfileListKind.FEED -> "$n like${if (n == 1) "" else "s"}"
+            else -> "$n account${if (n == 1) "" else "s"}"
+        }
+    }
+    return listOfNotNull(count, entry.description?.replace('\n', ' ')?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · ")
+}
+
+/** v3: a list or feed as a square row from edge to edge, its picture filling
+ *  the left end and its button the right one. */
+@Composable
+private fun ListRowV3(
+    entry: ProfileListEntry, tint: Color, label: String, busy: Boolean, done: Boolean,
+    onOpen: (() -> Unit)?, onAction: () -> Unit, modifier: Modifier
+) {
+    val tap = rememberHapticTap()
+    val height = 60.dp
+    Row(
+        modifier.fillMaxWidth().padding(bottom = LIST_ROW_GAP).height(height).v3ListRow(tint)
+            .then(if (onOpen != null) Modifier.clickable { tap(); onOpen() } else Modifier),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(height).flightTile(entry.uri).background(v3Fill(tint)), contentAlignment = Alignment.Center) {
+            if (!entry.avatarUrl.isNullOrBlank()) AsyncImage(
+                model = pictureAt(entry.avatarUrl), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            ) else Text(entry.name.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(entry.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listDetail(entry)
+            if (sub.isNotEmpty()) Text(sub, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier.fillMaxHeight().widthIn(min = 76.dp).then(if (done) Modifier.border(1.dp, v3Fill(tint)) else Modifier.background(v3Fill(tint)))
+                .clickable(enabled = !busy && !done) { tap(); onAction() }.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     }
 }
