@@ -131,5 +131,5 @@ actual fun applyReducedAnimations(context: PlatformContext, reduced: Boolean) =
     com.mediaviewer.util.AppMotion.update(context, reduced)
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-actual val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
+actual val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = WindowInsets.navigationBarsIgnoringVisibility

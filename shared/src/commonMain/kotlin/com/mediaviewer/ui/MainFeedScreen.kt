@@ -3772,7 +3772,7 @@ private fun MultiImageGrid(
     val landscape = rememberLandscape()
     val shape = RoundedCornerShape(16.dp)
     val rim = remember(outline) {
-        Brush.linearGradient(listOf(lerp(outline, Color.White, 0.35f), outline, lerp(outline, Color.White, 0.2f)))
+        solidOr(outline) { Brush.linearGradient(listOf(lerp(outline, Color.White, 0.35f), outline, lerp(outline, Color.White, 0.2f))) }
     }
     // The tiles are sized to fit between the author bubble (top) and the
     // text + interaction bars (bottom), but the group itself sits centered

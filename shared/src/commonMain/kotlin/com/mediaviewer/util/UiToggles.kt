@@ -23,6 +23,7 @@ object UiToggles {
     private const val KEY_TAGGED_SORT = "tagged_sort"
     private const val KEY_SHOW_TAGGING_STATUS = "show_tagging_status"
     private const val KEY_TAG_WHEN_VIEWED = "tag_when_viewed"
+    private const val KEY_V3_UI = "v3_ui"
     private const val KEY_SQUARE_CORNERS = "square_corners"
     private const val KEY_PROFILE_LAYOUT = "profile_layout"
     private const val KEY_STATUS_POSITION = "status_position"
@@ -96,6 +97,18 @@ object UiToggles {
      *  at in Timeline mode is tagged (like Tag Media When Liked). */
     var tagWhenViewed by mutableStateOf(false)
         private set
+    /** Settings → UI Customization → v3 UI: Stellar 3's look (black pages,
+     *  solid profile-color controls, one corner everywhere, the dock at the
+     *  bottom). On by default; off is the whole v2 look, which stays in the
+     *  code untouched behind this. */
+    var v3Ui by mutableStateOf(true)
+        private set
+
+    fun updateV3Ui(on: Boolean) {
+        v3Ui = on
+        prefs?.edit()?.putBoolean(KEY_V3_UI, on)?.apply()
+    }
+
     /** Settings → UI Customization → Squared-Off Corners: every rounded
      *  corner in the app is square (see ui/theme/Shapes.kt) — profile icons
      *  and the camera notch bubble stay round. */
@@ -518,6 +531,7 @@ object UiToggles {
         taggedSort = p.getInt(KEY_TAGGED_SORT, 0).coerceIn(0, 6)
         showTaggingStatus = p.getBoolean(KEY_SHOW_TAGGING_STATUS, true)
         tagWhenViewed = p.getBoolean(KEY_TAG_WHEN_VIEWED, false)
+        v3Ui = p.getBoolean(KEY_V3_UI, true)
         squareCorners = p.getBoolean(KEY_SQUARE_CORNERS, false)
         profileLayout = p.getInt(KEY_PROFILE_LAYOUT, DEFAULT_PROFILE_LAYOUT).coerceIn(1, PROFILE_LAYOUTS)
         statusPosition = p.getInt(KEY_STATUS_POSITION, 4).coerceIn(1, STATUS_POSITIONS)

@@ -1674,7 +1674,67 @@ class MainViewModel(
     private val _reviewComposeTarget = MutableStateFlow<TitleSearchResult?>(null)
     val reviewComposeTarget: StateFlow<TitleSearchResult?> = _reviewComposeTarget
 
-    fun openComposePost() { _blogEditDraft.value = null; _composePostOpen.value = true }
+    fun openComposePost() {
+        if (_composeTucked.value) { _composeTucked.value = false; return }
+        _blogEditDraft.value = null; _composePostOpen.value = true
+    }
+
+    // ── v3's dock ───────────────────────────────────────────────────────
+    /** The composer is open behind another dock tab: Create brings the post
+     *  in progress back as it was. */
+    private val _composeTucked = MutableStateFlow(false)
+    val composeTucked: StateFlow<Boolean> = _composeTucked
+    /** Goes up when something else opens the composer (a review, a photo, an
+     *  edit) over a tucked-away post, so it starts as that, not as the post. */
+    private val _composeSerial = MutableStateFlow(0)
+    val composeSerial: StateFlow<Int> = _composeSerial
+    private fun composeAfresh() {
+        if (!_composeTucked.value) return
+        _composeTucked.value = false
+        _composeSerial.value++
+    }
+
+    /** Leaves every page and popup for the Hub's main page, keeping a post
+     *  in progress (see [composeTucked]). */
+    private fun dockToHub() {
+        if (_composePostOpen.value) _composeTucked.value = true
+        com.mediaviewer.ui.LocalOverlays.closeAll()
+        dismissSendPopup(); dismissQuoteRepost(); dismissListPicker(); dismissReport()
+        closeNewChat(); closeListMembers(); closeBlockedAccounts(); closeLivePlayer()
+        closeSearch()
+        _searchHiddenBehindFeed.value = false
+        _dmHiddenBehindFeed.value = false
+        closeDmInbox(); closeInbox(); communities.close()
+        // (Leaving a feed opened from a profile lands on that profile first,
+        // so it can take a few rounds.)
+        var guard = 0
+        do closeAllProfilesForSettings()
+        while ((_profileOverlay.value != null || _screenState.value != ScreenState.SETTINGS) && guard++ < 6)
+    }
+
+    fun openDockTab(tab: com.mediaviewer.ui.DockTab) {
+        if (!_bskyLoggedIn.value) return
+        tapHaptic()
+        when (tab) {
+            com.mediaviewer.ui.DockTab.HOME -> { dockToHub(); com.mediaviewer.ui.Dock.homeRequest++ }
+            com.mediaviewer.ui.DockTab.EXPLORE -> {
+                val fromHub = _screenState.value == ScreenState.SETTINGS
+                dockToHub()
+                val hubExplore = com.mediaviewer.ui.Dock.hubExplore
+                if (fromHub && hubExplore != null) hubExplore() else setScreen(ScreenState.GRID)
+            }
+            com.mediaviewer.ui.DockTab.CREATE -> {
+                com.mediaviewer.ui.LocalOverlays.closeAll()
+                if (!_composePostOpen.value || _composeTucked.value) openComposePost()
+            }
+            com.mediaviewer.ui.DockTab.INBOX -> {
+                if (_composePostOpen.value) _composeTucked.value = true
+                com.mediaviewer.ui.LocalOverlays.closeAll()
+                if (!_inboxOpen.value) openInbox()
+            }
+            com.mediaviewer.ui.DockTab.PROFILE -> { dockToHub(); openOwnProfile() }
+        }
+    }
 
     // ── Item 12: blog editing ───────────────────────────────────────────
     /** Non-null while the composer is editing an existing blog (opened from
@@ -1690,6 +1750,7 @@ class MainViewModel(
                 if (refreshBskyTokenIfPossible()) result = bskyRepo.loadBlogForEditing(bskyToken, _bskyDid.value, blog.uri)
             }
             result.onSuccess { draft ->
+                composeAfresh()
                 _blogEditDraft.value = draft
                 _profileOverlay.value = _profileOverlay.value?.copy(openBlog = null)
                 _composePostOpen.value = true
@@ -1719,6 +1780,7 @@ class MainViewModel(
         }
     }
     fun openReviewCompose(target: TitleSearchResult) {
+        composeAfresh()
         _reviewComposeTarget.value = target
         _composePostOpen.value = true
     }
@@ -1731,6 +1793,7 @@ class MainViewModel(
     private val _initialComposeVideoUri = MutableStateFlow<com.mediaviewer.platform.PlatformUri?>(null)
     val initialComposeVideoUri: StateFlow<com.mediaviewer.platform.PlatformUri?> = _initialComposeVideoUri
     fun openComposePostWithCapturedMedia(imageUri: com.mediaviewer.platform.PlatformUri?, videoUri: com.mediaviewer.platform.PlatformUri?) {
+        composeAfresh()
         _initialComposeImageUri.value = imageUri
         _initialComposeVideoUri.value = videoUri
         _composePostOpen.value = true
@@ -1832,6 +1895,7 @@ class MainViewModel(
 
     private fun resetComposeState() {
         _composePostOpen.value = false
+        _composeTucked.value = false
         _reviewComposeTarget.value = null
         _initialComposeImageUri.value = null
         _initialComposeVideoUri.value = null
@@ -1855,6 +1919,7 @@ class MainViewModel(
         _reviewComposeTarget.value = null
         _initialComposeImageUri.value = null
         _initialComposeVideoUri.value = null
+        composeAfresh()
         com.mediaviewer.ui.ComposerSeed.editPost = com.mediaviewer.ui.EditPostTarget(
             postUri = item.postUri, text = item.text, imageUrls = urls,
             labels = item.labels, imagesEditable = !item.isVideo

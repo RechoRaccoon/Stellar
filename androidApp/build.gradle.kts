@@ -9,6 +9,10 @@ plugins {
 val stellarVersion: String = Regex("NAME = \"([0-9.]+)\"")
     .find(rootProject.file("shared/src/commonMain/kotlin/com/mediaviewer/AppVersion.kt").readText())
     ?.groupValues?.get(1) ?: "1.0"
+// Which build of that version (every v3 release is called 3.0.0.0).
+val stellarBuild: Int = Regex("BUILD = ([0-9]+)")
+    .find(rootProject.file("shared/src/commonMain/kotlin/com/mediaviewer/AppVersion.kt").readText())
+    ?.groupValues?.get(1)?.toInt() ?: 0
 
 android {
     namespace = "rechoraccoon.stellar"
@@ -28,9 +32,10 @@ android {
         // it 2.14.0.2 (2140002) counted as older and phones that had a test
         // build refused to install it. Adding the same amount to every
         // version keeps the order between all later ones.
+        // + the build: 3.0.0.0's builds would otherwise share one number.
         versionCode = stellarVersion.split('.').map { it.toIntOrNull() ?: 0 }.let { p ->
             p.getOrElse(0) { 1 } * 1_000_000 + p.getOrElse(1) { 0 } * 10_000 + p.getOrElse(2) { 0 } * 100 + p.getOrElse(3) { 0 }
-        } + 1000
+        } + 1000 + stellarBuild
         versionName = stellarVersion
         // Size: only phone processors. The x86/x86_64 copies of every
         // native library (ONNX Runtime, MediaPipe, Filament, ML Kit …) are

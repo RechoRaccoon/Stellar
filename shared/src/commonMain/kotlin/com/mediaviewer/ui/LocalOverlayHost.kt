@@ -81,7 +81,9 @@ fun LocalOverlayHost(
     savedFeedUris: Set<String>,
     /** The app page behind the popups, recorded live: their glass blurs it. */
     backdrop: GlassBackdrop?,
-    hubShowing: Boolean
+    hubShowing: Boolean,
+    /** v3's dock is up: the Launchpad's pages end above it. */
+    dockShown: Boolean = false
 ) {
     val folderId by viewModel.bookmarkFolderId.collectAsState()
     // (Read here, in the composition: read only inside SideEffect below, a
@@ -204,7 +206,8 @@ fun LocalOverlayHost(
 
     // ── Launchpad apps (full pages over the Hub) ──
     LocalOverlays.launchApp?.let { app ->
-        Box(Modifier.fillMaxSize().zIndex(10.55f)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalDockBelow provides dockShown) {
+        Box(Modifier.fillMaxSize().zIndex(10.55f).then(if (dockShown) Modifier.aboveDock() else Modifier)) {
             val close = { LocalOverlays.launchApp = null }
             when (app) {
                 LaunchApp.CALENDAR -> CalendarPage(tint, liquidGlass, close)
@@ -212,6 +215,7 @@ fun LocalOverlayHost(
                 LaunchApp.CALCULATOR -> CalculatorPage(tint, liquidGlass, close)
                 LaunchApp.TIMER -> TimerPage(tint, liquidGlass, close)
             }
+        }
         }
     }
 

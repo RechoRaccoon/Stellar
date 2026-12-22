@@ -373,6 +373,15 @@ fun SettingsSheet(
             com.mediaviewer.util.UiToggles.supportPageRequest = 0
         }
     }
+    // The dock's Home button: the Hub's main page.
+    val homeRequest = Dock.homeRequest
+    LaunchedEffect(homeRequest) {
+        if (homeRequest > 0) {
+            HubCustomize.open = false
+            if (hubPage != HubPage.MAIN) goToHubPage(HubPage.MAIN)
+            Dock.homeRequest = 0
+        }
+    }
     // Item 14: the Hub is one page now (Settings/AT Protocol/e621 chips are
     // gone — e621's own navigation folded into this page, its login moved
     // to Settings, see AtProtocolPageContent/SettingsPageContent), so
@@ -393,6 +402,12 @@ fun SettingsSheet(
         val isNewPick = picked != null && (authorFeedState != null || picked.uri != selectedFeedUri)
         if (hubPage == HubPage.MAIN) onSwitchMode(AppMode.BLUESKY)
         if (isNewPick) onOpenFeed(picked!!.uri, explore) else onEnterFeedView(explore)
+    }
+    val latestReturn by rememberUpdatedState(::onReturnToFeed)
+    DisposableEffect(Unit) {
+        val open = { latestReturn(true) }
+        Dock.hubExplore = open
+        onDispose { if (Dock.hubExplore === open) Dock.hubExplore = null }
     }
 
     // Bug fix (item 5 — Hub upload bubbles need a genuine "cutout" look):
@@ -659,7 +674,9 @@ fun SettingsSheet(
             // topBar); on the Settings page it stays down here, its edges
             // lined up with the Settings column's.
             // (Signed out, the login page stands alone: no Settings button.)
-            if (!hubBarAtTop && (bskyLoggedIn || hubPage == HubPage.SETTINGS)) Box(
+            // (v3: edge to edge, straight on the dock.)
+            if (!hubBarAtTop && !hubLandscape && com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) hubBar(false)
+            else if (!hubBarAtTop && (bskyLoggedIn || hubPage == HubPage.SETTINGS)) Box(
                 Modifier.landscapeReadable(if (hubPage == HubPage.SETTINGS && settingsTab == SettingsTab.SETTINGS) SETTINGS_LANDSCAPE_WIDTH else Landscape.READABLE_WIDTH)
                     .padding(horizontal = if (hubLandscape && hubPage == HubPage.SETTINGS) 0.dp else if (hubLandscape) 16.dp else 14.dp).padding(top = if (hubLandscape) 2.dp else 6.dp)
                     // (Landscape Settings: no gap for the navigation bar — its
@@ -2724,7 +2741,9 @@ fun HubUploadBubble(
 @Composable
 private fun SettingsCreditsSwitch(
     selected: SettingsTab, onSelect: (SettingsTab) -> Unit,
-    liquidGlass: Boolean, tint: Color, height: Dp, modifier: Modifier = Modifier
+    liquidGlass: Boolean, tint: Color, height: Dp, modifier: Modifier = Modifier,
+    /** v3's bar: three equal square cells instead of a pill. */
+    edgeToEdge: Boolean = false
 ) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(20.dp)
@@ -2756,7 +2775,7 @@ private fun SettingsCreditsSwitch(
     }
     @Composable
     fun Segments() {
-        Row(Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(if (edgeToEdge) Modifier.fillMaxWidth() else Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(
                 SettingsTab.SETTINGS to "Settings",
                 SettingsTab.SUPPORT to "Support Recho",
@@ -2765,23 +2784,24 @@ private fun SettingsCreditsSwitch(
                 val isSelected = tab == selected
                 Box(
                     Modifier
-                        .height(height - 6.dp)
+                        .then(if (edgeToEdge) Modifier.weight(1f).height(height) else Modifier.height(height - 6.dp))
                         .then(if (tab == SettingsTab.SETTINGS) devHold else Modifier)
-                        .clip(RoundedCornerShape(17.dp))
+                        .clip(if (edgeToEdge) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(17.dp))
                         .background(if (isSelected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable { if (!isSelected) { tap(); onSelect(tab) } }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        label, color = if (isSelected) Color.White else DimGray,
+                        label, color = if (isSelected) Color.White else if (edgeToEdge) Color.White.copy(alpha = 0.7f) else DimGray,
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false
                     )
                 }
             }
         }
     }
-    if (liquidGlass) {
+    if (edgeToEdge) Box(modifier.height(height)) { Segments() }
+    else if (liquidGlass) {
         LiquidGlassSurface(modifier.height(height), shape = shape, tint = tint, backdrop = null) { Segments() }
     } else {
         Box(modifier.height(height).clip(shape).background(Color.White.copy(0.10f))) { Segments() }
@@ -2847,6 +2867,37 @@ private fun ReturnToFeedBar(
     val shape = RoundedCornerShape(20.dp)
     // Item 8: haptic tap when leaving the Hub back to the feed.
     val tap = rememberHapticTap()
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    if (v3 && !rememberLandscape() && showPillAndUpload) {
+        // v3: Explore and Post are in the dock, so what's left is Settings
+        // and Timeline: square cells across the whole width, a thin black
+        // line apart.
+        Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            Box(
+                Modifier.width(56.dp).fillMaxHeight().tipAnchor("hub.settings").background(v3Fill(tint)).clickable { tap(); onOpenSettings() },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Settings, "Settings", tint = Color.White, modifier = Modifier.size(20.dp)) }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().tipAnchor("hub.timeline").background(v3Fill(tint))
+                    .clickable { tap(); if (returnToProfile) onReturnToProfile() else onReturnToFeed(false) },
+                contentAlignment = Alignment.Center
+            ) { Text(if (returnToProfile) "Return to Profile" else "Timeline", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        }
+        return
+    }
+    if (v3 && !rememberLandscape() && settingsOpen) {
+        // Settings' own bar, the same way: back, then its three pages.
+        Row(Modifier.fillMaxWidth().height(44.dp).background(v3Fill(tint)), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(56.dp).fillMaxHeight().clickable { tap(); onOpenSettings() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            SettingsCreditsSwitch(
+                selected = settingsTab, onSelect = onSettingsTabChange, liquidGlass = liquidGlass, tint = tint,
+                height = 44.dp, modifier = Modifier.weight(1f), edgeToEdge = true
+            )
+        }
+        return
+    }
     val onTimeline = { tap(); onReturnToFeed(false) }
     val onExplore = { tap(); onReturnToFeed(true) }
     // Bug fix (per feedback): the pill used to shrink-wrap its own text
@@ -2866,7 +2917,7 @@ private fun ReturnToFeedBar(
     // button (Settings + Refresh), which always shows, not the old
     // conditionally-optional refresh bubble.
     val moreReserve = barHeight + 10.dp
-    val uploadReserve = barHeight + 10.dp
+    val uploadReserve = if (v3) 0.dp else barHeight + 10.dp
 
     // (Landscape: the window-wide visualizer steps up onto this bar.)
     val barLandscape = rememberLandscape()
@@ -2933,10 +2984,11 @@ private fun ReturnToFeedBar(
                 HalfPill("Return to Profile") { tap(); onReturnToProfile() }
             } else {
                 HalfPill("Timeline", "hub.timeline", onTimeline)
-                HalfPill("Explore", "hub.explore", onExplore)
+                // (v3: in the dock.)
+                if (!v3) HalfPill("Explore", "hub.explore", onExplore)
             }
         }
-        HubUploadBubble(
+        if (!v3) HubUploadBubble(
             liquidGlass, tint, size = barHeight, modifier = Modifier.align(Alignment.CenterEnd).tipAnchor("hub.post"),
             backdrop = backdrop, menuBackdrop = uploadBackdrop,
             onOpenComposePost = onOpenComposePost
@@ -3179,7 +3231,7 @@ internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifie
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .heightIn(min = 18.dp).widthIn(min = 18.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f), accent)))
+            .background(solidOr(accent) { Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.18f), accent)) })
             .border(1.5.dp, androidx.compose.ui.graphics.lerp(Color(0xFF0B0B10), tint, 0.25f), RoundedCornerShape(9.dp))
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center

@@ -124,7 +124,7 @@ object PopupStyle {
     var timeline by androidx.compose.runtime.mutableStateOf(false)
 
     /** Whether a popup is drawn as glass right now. */
-    fun glass(liquidGlass: Boolean): Boolean = liquidGlass && timeline
+    fun glass(liquidGlass: Boolean): Boolean = liquidGlass && timeline && !com.mediaviewer.util.UiToggles.v3Ui
 
     /** The filled panel's base color for [tint]. */
     fun panel(tint: Color): Color = lerp(Color(0xFF101014), tint, 0.16f)
@@ -132,6 +132,9 @@ object PopupStyle {
 
 /** The filled popup panel (see [PopupStyle]): "New chat"'s gradient and rim. */
 fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
+    // (v3 UI: black like the pages, outlined in the color so its edge shows
+    // over them; its buttons are the solid color.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return this.clip(shape).background(Color.Black).border(1.dp, v3Fill(tint), shape)
     val panel = PopupStyle.panel(tint)
     return this.clip(shape)
         .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))
@@ -141,6 +144,7 @@ fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
 /** A button on a filled popup: a brighter fill of the popup's color, a
  *  little lighter at the top, with a soft rim ([strong] = the main action). */
 fun Modifier.popupButtonFill(tint: Color, shape: Shape, strong: Boolean = false): Modifier {
+    if (com.mediaviewer.util.UiToggles.v3Ui) return this.v3Panel(tint, shape)
     val base = lerp(PopupStyle.panel(tint), tint, if (strong) 0.55f else 0.32f)
     return this.clip(shape)
         .background(Brush.verticalGradient(listOf(lerp(base, Color.White, 0.08f), base)))

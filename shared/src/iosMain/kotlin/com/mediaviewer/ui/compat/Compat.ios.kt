@@ -129,5 +129,5 @@ actual fun appPackageName(context: PlatformContext): String =
 
 actual fun applyReducedAnimations(context: PlatformContext, reduced: Boolean) {}
 
-actual val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
+actual val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = WindowInsets.navigationBars

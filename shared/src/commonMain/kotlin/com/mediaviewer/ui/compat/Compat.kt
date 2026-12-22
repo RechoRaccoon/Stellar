@@ -148,5 +148,10 @@ expect fun applyReducedAnimations(context: PlatformContext, reduced: Boolean)
 /** The space the phone's navigation bar takes, kept even while Stellar has
  *  it hidden (Android), so bottom bars stay exactly where they always sat.
  *  iOS: the home-indicator area. */
-expect val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
+expect val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get
+
+/** [platformNavBarSpace], or nothing above v3's dock, which already covers it. */
+val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
+    @Composable get() = if (com.mediaviewer.ui.LocalDockBelow.current) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+        else platformNavBarSpace

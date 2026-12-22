@@ -7,9 +7,22 @@ package com.mediaviewer
  * "2.8").
  *
  * Bump it BEFORE building the files for a new release, to the same number
- * as the release's tag — otherwise that build thinks it's out of date and
+ * (and [BUILD]) as the release's tag — otherwise that build thinks it's out of date and
  * keeps offering the update it already is.
  */
 object AppVersion {
-    const val NAME = "2.14.3.0"
+    const val NAME = "3.0.0.0"
+
+    /**
+     * Which build of [NAME] this is. While v3 is being finished every
+     * release is called 3.0.0.0, so this is what tells them apart: it goes
+     * up by 1 with every push to main and is never shown. The release's tag
+     * carries it after a dash (v3.0.0.0-2), and without it the update check
+     * and Android's installer would see two releases with the same number
+     * and never offer the newer one.
+     */
+    const val BUILD = 1
+
+    /** What the update check compares with a release's tag. */
+    const val FULL = "$NAME-$BUILD"
 }

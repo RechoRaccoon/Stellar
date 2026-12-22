@@ -63,6 +63,7 @@ internal val HUB_BLOG_CARD_PAGE_HEIGHT = 238.dp
  *  the top. The reader and the Hub's blog cards both use it, so a card
  *  looks like the page it opens. */
 internal fun blogPageBrush(tint: Color): Brush {
+    if (com.mediaviewer.util.UiToggles.v3Ui) return androidx.compose.ui.graphics.SolidColor(v3Fill(tint))
     val soft = lerp(Color(0xFF141418), tint, 0.30f)
     return Brush.verticalGradient(listOf(lerp(soft, Color.White, 0.05f), soft, lerp(soft, Color.Black, 0.35f)))
 }

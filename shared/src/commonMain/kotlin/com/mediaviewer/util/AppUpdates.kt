@@ -85,7 +85,7 @@ object AppUpdates {
             val result = runCatching { latest() }
             withContext(Dispatchers.Main) {
                 result.onSuccess { release ->
-                    val newer = release != null && isNewer(release.version, com.mediaviewer.AppVersion.NAME)
+                    val newer = release != null && isNewer(release.version, com.mediaviewer.AppVersion.FULL)
                     val skipped = release != null && !force && p.getString("skipped", null) == release.version
                     if (newer && !skipped) { available = release; error = null }
                     onDone(newer, null)
@@ -170,7 +170,8 @@ object AppUpdates {
         )
     }
 
-    /** "2.10" is newer than "2.9"; missing parts count as 0. */
+    /** "2.10" is newer than "2.9", and "3.0.0.0-2" than "3.0.0.0-1" (the
+     *  build, see AppVersion.BUILD); missing parts count as 0. */
     fun isNewer(candidate: String, current: String): Boolean {
         val a = candidate.split('.', '-').map { it.toIntOrNull() ?: 0 }
         val b = current.split('.', '-').map { it.toIntOrNull() ?: 0 }

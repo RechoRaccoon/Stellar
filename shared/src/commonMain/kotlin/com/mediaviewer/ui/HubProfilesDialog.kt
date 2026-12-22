@@ -99,14 +99,11 @@ fun HubProfilesDialog(
         com.mediaviewer.ui.compat.DialogBlurBehind(radius = 48, dimAmount = 0.45f)
         BoxWithConstraints(Modifier.fillMaxSize().imePadding().disarmReallyOnTapElsewhere(), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(26.dp)
-            val panel = lerp(Color(0xFF101014), tint, 0.16f)
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                     .widthIn(max = 440.dp).fillMaxWidth()
                     .heightIn(max = maxHeight * 0.86f)
-                    .clip(shape)
-                    .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))
-                    .border(1.2.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f), tint.copy(alpha = 0.6f))), shape)
+                    .popupPanel(tint, shape)
             ) {
                 // ── Header ──
                 Row(
@@ -284,7 +281,7 @@ fun HubProfilesDialog(
                     Box(
                         Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
                             .background(
-                                if (canAdd) Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.12f), tint))
+                                if (canAdd) solidOr(tint) { Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.12f), tint)) }
                                 else SolidColor(Color.White.copy(alpha = 0.08f))
                             )
                             .clickable(enabled = canAdd) { submit() },

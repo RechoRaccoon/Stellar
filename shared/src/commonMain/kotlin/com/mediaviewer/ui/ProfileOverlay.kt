@@ -3510,7 +3510,7 @@ private fun Modifier.tileRim(tint: Color, shape: RoundedCornerShape, liquidGlass
     if (!liquidGlass) return@composed this.border(1.dp, Color.White.copy(alpha = 0.35f), shape)
     val rimIntensity = LocalGlassRimIntensity.current
     // (Web: a flat rim of the same color — see LiteGlass.)
-    if (!LiteGlass.LIVE) return@composed this.border(1.dp, tint.copy(alpha = 0.8f * rimIntensity), shape)
+    if (!LiteGlass.LIVE || com.mediaviewer.util.UiToggles.v3Ui) return@composed this.border(1.dp, tint.copy(alpha = 0.8f * rimIntensity), shape)
     this.border(
         width = 1.dp,
         brush = Brush.linearGradient(listOf(tint.copy(alpha = 0.85f * rimIntensity), Color.White.copy(alpha = 0.5f * rimIntensity), tint.copy(alpha = 0.7f * rimIntensity))),

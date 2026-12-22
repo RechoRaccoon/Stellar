@@ -104,7 +104,10 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val hateFunBlurNsfw = hateFunBlurNsfwPref
     val liquidGlassPref    by viewModel.liquidGlass.collectAsState()
     // Supporter Settings → Battery Saver: flat (un-blurred) buttons everywhere.
-    val liquidGlass = liquidGlassPref && !com.mediaviewer.util.LocalData.batterySaverActive
+    // (v3's surfaces are solid, nothing to save there; they're drawn by the
+    // same code path as the glass, so it's always on.)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val liquidGlass = v3 || (liquidGlassPref && !com.mediaviewer.util.LocalData.batterySaverActive)
     val liquidGlassIntensity by viewModel.liquidGlassIntensity.collectAsState()
     val glassRimIntensity  by viewModel.glassRimIntensity.collectAsState()
     val glassRimVibrantSecondary by viewModel.glassRimVibrantSecondary.collectAsState()
@@ -155,7 +158,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val inboxUnreadCount       by viewModel.inboxUnreadCount.collectAsState()
     val inboxOpen              by viewModel.inboxOpen.collectAsState()
     val newChatState           by viewModel.newChatState.collectAsState()
-    val composePostOpen        by viewModel.composePostOpen.collectAsState()
+    val composerOpen           by viewModel.composePostOpen.collectAsState()
+    // (Open, but behind another dock tab: not what's on screen.)
+    val composeTucked          by viewModel.composeTucked.collectAsState()
+    val composeSerial          by viewModel.composeSerial.collectAsState()
+    val composePostOpen        = composerOpen && !composeTucked
     val composePostSubmitting  by viewModel.composePostSubmitting.collectAsState()
     val reviewComposeTarget    by viewModel.reviewComposeTarget.collectAsState()
     val blogEditDraft          by viewModel.blogEditDraft.collectAsState()
@@ -693,6 +700,24 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             } else null
         } else Modifier
     )) {
+        // v3's dock, and every page above it. (The loading animations are
+        // drawn over both.)
+        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null
+        if (dockShown) {
+            BottomDock(
+                selected = when {
+                    composePostOpen -> DockTab.CREATE
+                    inboxOpen -> DockTab.INBOX
+                    profileOverlay?.let { !it.hidden && it.author.did == bskyDid } == true -> DockTab.PROFILE
+                    screenState == ScreenState.GRID -> DockTab.EXPLORE
+                    else -> DockTab.HOME
+                },
+                tint = selfProfileTint, inboxUnread = inboxUnreadCount,
+                onOpen = viewModel::openDockTab, modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+        CompositionLocalProvider(LocalDockBelow provides dockShown) {
+        Box(if (dockShown) Modifier.fillMaxSize().aboveDock() else Modifier.fillMaxSize()) {
         // Feature request #8: lifted out of MainFeedScreen so a multi-image
         // grid tile in ProfileOverlay's Pinterest/All layout can seed which
         // image within a post's group the pager should open on, before
@@ -972,8 +997,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         )
         } // if (!vrmModeOpen) — see the comment above this call
 
-        if (composePostOpen) {
+        // (Tucked away behind another dock tab it stays composed at zero
+        // size, like a hidden profile, so nothing written is lost.)
+        if (composerOpen) androidx.compose.runtime.key(composeSerial) { Box(if (composeTucked) Modifier.size(0.dp) else Modifier.fillMaxSize()) {
             com.mediaviewer.ui.ComposePostScreen(
+                showing        = !composeTucked,
                 selfProfile    = selfProfile?.author,
                 liquidGlass    = liquidGlass,
                 dominantColor  = currentDominantColor,
@@ -985,7 +1013,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onClose        = viewModel::closeComposePost,
                 onSubmit       = viewModel::submitComposePost
             )
-        }
+        } }
 
         if (vrmModeOpen) {
             // VRM UI wears the user's own profile color (same rule as the
@@ -1466,6 +1494,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             }
         }
 
+        } // above the dock
+        } // LocalDockBelow
+
         // Bug fix (item 3): unconditional opaque backing for the cold-boot
         // window described above — sits above every other layer (matching
         // PixelMatrixOverlay's own z-order) so nothing real is reachable
@@ -1660,7 +1691,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             postTint = if (screenState == ScreenState.FEED) currentDominantColor else selfProfileTint,
             savedFeedUris = savedFeedUris,
             backdrop = if (liquidGlass) appBackdrop else null,
-            hubShowing = screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false
+            hubShowing = screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false,
+            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null
         )
 
         // A newer Stellar on GitHub (checked at most twice a day; Settings →

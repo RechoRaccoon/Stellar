@@ -904,6 +904,9 @@ internal fun SettingsPageContent(
         // ── UI Customization ────────────────────────────────────────────
         CollapsibleSection("UI Customization", tint) {
 
+            // Stellar 3's look, or the whole v2 look with it off.
+            val v3 = com.mediaviewer.util.UiToggles.v3Ui
+            ToggleBubble("v3 UI", v3, { com.mediaviewer.util.UiToggles.updateV3Ui(it) }, liquidGlass, tint, backdrop)
             // Override App Colors: everywhere the app would wear your profile
             // color, it wears the color picked here instead. Your own profile
             // page keeps its real colors.
@@ -1102,8 +1105,9 @@ internal fun SettingsPageContent(
                 }
             }
             // Twinkling stars + the odd shooting star behind every page (the
-            // dim profile-color background stays either way).
-            SettingsBubble(liquidGlass, tint, backdrop) {
+            // dim profile-color background stays either way). v3's pages are
+            // plain black, so there it has nothing to change.
+            if (!v3) SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
                     RowLabel("Starry Background", Modifier.weight(1f))
                     CompactSwitch(com.mediaviewer.util.UiToggles.starryBackground) { com.mediaviewer.util.UiToggles.updateStarryBackground(it) }
@@ -1165,8 +1169,8 @@ internal fun SettingsPageContent(
             // the camera notch bubble stay round).
             ToggleBubble("Squared-Off Corners", com.mediaviewer.util.UiToggles.squareCorners, { com.mediaviewer.util.UiToggles.updateSquareCorners(it) }, liquidGlass, tint, backdrop)
             // Glass buttons, tabs and bars filled with a gradient instead (the
-            // comments stay glass).
-            ToggleBubble("Gradient Buttons", com.mediaviewer.util.UiToggles.devGradientButtons, { com.mediaviewer.util.UiToggles.updateDevGradientButtons(it) }, liquidGlass, tint, backdrop)
+            // comments stay glass). v3's are always solid.
+            if (!v3) ToggleBubble("Gradient Buttons", com.mediaviewer.util.UiToggles.devGradientButtons, { com.mediaviewer.util.UiToggles.updateDevGradientButtons(it) }, liquidGlass, tint, backdrop)
             ToggleBubble("Reduced Animations", reducedAnimations, onToggleReducedAnimations, liquidGlass, tint, backdrop)
             ToggleBubble("Rounded Grid Tiles", squareGridRounded, onToggleSquareGridRounded, liquidGlass, tint, backdrop)
         }
@@ -2230,14 +2234,11 @@ private fun ScrobbleSettingsDialog(
         com.mediaviewer.ui.compat.DialogBlurBehind(radius = 48, dimAmount = 0.45f)
         BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(26.dp)
-            val panel = androidx.compose.ui.graphics.lerp(Color(0xFF101014), tint, 0.16f)
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                     .widthIn(max = 440.dp).fillMaxWidth()
                     .heightIn(max = maxHeight * 0.82f)
-                    .clip(shape)
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))
-                    .border(1.2.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f), tint.copy(alpha = 0.6f))), shape)
+                    .popupPanel(tint, shape)
             ) {
                 // ── Header ──
                 Row(

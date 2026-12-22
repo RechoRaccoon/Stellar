@@ -172,5 +172,5 @@ actual fun appPackageName(context: PlatformContext): String = "rechoraccoon.stel
 actual fun applyReducedAnimations(context: PlatformContext, reduced: Boolean) {}
 
 /** No navigation bar in a browser. */
-actual val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
+actual val androidx.compose.foundation.layout.WindowInsets.Companion.platformNavBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)

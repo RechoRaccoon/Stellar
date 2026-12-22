@@ -133,14 +133,11 @@ fun NewChatDialog(
         com.mediaviewer.ui.compat.DialogBlurBehind(radius = 48, dimAmount = 0.45f)
         BoxWithConstraints(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
             val shape = RoundedCornerShape(26.dp)
-            val panel = lerp(Color(0xFF101014), tint, 0.16f)
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                     .widthIn(max = 440.dp).fillMaxWidth()
                     .heightIn(max = maxHeight * 0.82f)
-                    .clip(shape)
-                    .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))
-                    .border(1.2.dp, Brush.linearGradient(listOf(tint.copy(alpha = 0.9f), Color.White.copy(alpha = 0.25f), tint.copy(alpha = 0.6f))), shape)
+                    .popupPanel(tint, shape)
             ) {
                 // ── Header ──
                 Row(
@@ -415,7 +412,7 @@ private fun GroupNamingStep(
         Spacer(Modifier.height(18.dp))
         Box(
             Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
-                .background(Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.12f), tint)))
+                .background(solidOr(tint) { Brush.horizontalGradient(listOf(lerp(tint, Color.White, 0.12f), tint)) })
                 .clickable(enabled = !creating, onClick = onCreate),
             contentAlignment = Alignment.Center
         ) {

@@ -54,7 +54,7 @@ fun AppUpdatePopup(tint: Color, modifier: Modifier = Modifier) {
     ) {
         Column(
             Modifier.padding(20.dp).widthIn(max = 440.dp).fillMaxWidth()
-                .clip(panel).background(lerp(Color(0xFF111114), tint, 0.22f))
+                .then(if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.popupPanel(tint, panel) else Modifier.clip(panel).background(lerp(Color(0xFF111114), tint, 0.22f)))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

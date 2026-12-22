@@ -613,14 +613,14 @@ object LiteGlass {
  * The comments keep their glass (their Tags page aside): [LocalKeepGlass].
  */
 object GradientGlass {
-    val on: Boolean get() = com.mediaviewer.util.UiToggles.devGradientButtons
+    val on: Boolean get() = com.mediaviewer.util.UiToggles.devGradientButtons && !com.mediaviewer.util.UiToggles.v3Ui
     /** The comments are open over a post (their glass blurs the post, so
      *  it keeps being recorded). */
     var commentsShowing by mutableStateOf(false)
     /** Whether a page records its backdrop for glass right now: no one sees
      *  it with Gradient Buttons on, so that work stops — unless the
      *  comments are showing. */
-    val recording: Boolean get() = LiteGlass.LIVE && (!on || commentsShowing)
+    val recording: Boolean get() = LiteGlass.LIVE && !com.mediaviewer.util.UiToggles.v3Ui && (!on || commentsShowing)
 }
 
 /** True inside the comments, which stay glass with Gradient Buttons on. */
@@ -637,7 +637,7 @@ fun gradientGlassHere(): Boolean = GradientGlass.on && !LocalKeepGlass.current
  *  ([GradientGlass.recording]); elsewhere it's drawn exactly as before,
  *  with nothing recorded. */
 fun Modifier.recordBackdrop(layer: GraphicsLayer, enabled: Boolean = true, followsGradient: Boolean = true): Modifier =
-    if (!enabled || !LiteGlass.LIVE || (followsGradient && !GradientGlass.recording)) this
+    if (!enabled || !LiteGlass.LIVE || com.mediaviewer.util.UiToggles.v3Ui || (followsGradient && !GradientGlass.recording)) this
     else this.drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawContent()
@@ -722,7 +722,7 @@ private fun vibrantRimHighlight(c: Color): Color {
  *  single flat tint (at [edgeAlpha] strength) with no gradient at all when
  *  the person's turned that off in Settings. */
 fun glassRimBrush(tint: Color, rimIntensity: Float, vibrantSecondary: Boolean, edgeAlpha: Float, midAlpha: Float): Brush =
-    if (vibrantSecondary && LiteGlass.LIVE) {
+    if (vibrantSecondary && LiteGlass.LIVE && !com.mediaviewer.util.UiToggles.v3Ui) {
         Brush.linearGradient(listOf(
             tint.copy(alpha = edgeAlpha * rimIntensity),
             vibrantRimHighlight(tint).copy(alpha = midAlpha * rimIntensity),
@@ -753,6 +753,7 @@ fun glassRimBrush(tint: Color, rimIntensity: Float, vibrantSecondary: Boolean, e
 fun Modifier.textPostFill(color: Color, shape: Shape): Modifier = composed {
     // (A very dark color is lifted first: mixed into black as it is, it was
     // black, and the post looked like it had no bubble at all.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return@composed this.v3Panel(color, shape)
     val tint = remember(color) { liftedForFill(color) }
     this.clip(shape)
         .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(com.mediaviewer.ui.theme.OledBlack, tint, 0.34f), androidx.compose.ui.graphics.lerp(com.mediaviewer.ui.theme.OledBlack, tint, 0.22f))))
@@ -775,6 +776,7 @@ fun Modifier.glassPanel(
     /** False: no rim (the caller draws its own, e.g. to match a neighbour's). */
     rim: Boolean = true
 ): Modifier = composed {
+    if (com.mediaviewer.util.UiToggles.v3Ui) return@composed this.v3Panel(tint, shape)
     // (Gradient Buttons: the filled popups' gradient, glass or not.)
     if (gradientGlassHere()) return@composed this.popupButtonFill(tint, shape)
     if (!liquidGlass) return@composed this.clip(shape).background(Color.White.copy(alpha = 0.08f))
@@ -942,6 +944,10 @@ fun LiquidGlassSurface(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        Box(modifier.v3Panel(tint, shape), contentAlignment = contentAlignment, content = content)
+        return
+    }
     // Gradient Buttons: every glass surface (buttons, tabs, bars,
     // bubbles) is filled with the filled popups' gradient instead.
     if (gradientGlassHere()) {

@@ -248,10 +248,13 @@ fun ComposePostScreen(
     // Item 12: set when editing an existing blog — opens in Blog mode,
     // filled in, with "Save" instead of "Post". Second = its labels.
     editBlog: Pair<com.mediaviewer.model.BlogDraft, List<String>>? = null,
+    /** False while another dock tab is in front: the post in progress is
+     *  kept, but Back belongs to the page showing. */
+    showing: Boolean = true,
     onClose: () -> Unit,
     onSubmit: (ComposePostDraft) -> Unit
 ) {
-    BackHandler(onBack = onClose)
+    BackHandler(enabled = showing, onBack = onClose)
     val context = LocalContext.current
 
     // Item 2 / Item 10: match the rest of the app and reflect the signed-in
@@ -444,7 +447,7 @@ fun ComposePostScreen(
         }
     }
     // Registered after the composer's own BackHandler, so Back closes the menu first.
-    BackHandler(enabled = emojiPanelOpen) { emojiPanelOpen = false; emojiTabEditing = false }
+    BackHandler(enabled = showing && emojiPanelOpen) { emojiPanelOpen = false; emojiTabEditing = false }
     // (The library follows the account: synced when the menu opens, and
     // again when it closes, for anything added or deleted in it.)
     val selfDidForEmoji = com.mediaviewer.util.Supporter.selfDid
