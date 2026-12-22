@@ -265,7 +265,9 @@ fun BrowserInteractionBar(
     onPopout: () -> Unit, modifier: Modifier = Modifier
 ) {
     val tap = rememberHapticTap()
-    val shape = RoundedCornerShape(26.dp)
+    // v3: the bar fills the width and stands on the dock.
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(26.dp)
     val pillHeight = if (liquidGlass) 44.dp else 36.dp
     @Composable
     fun Button(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
@@ -279,9 +281,9 @@ fun BrowserInteractionBar(
     @Composable
     fun BarContent() {
         Row(
-            Modifier.height(pillHeight).padding(horizontal = 10.dp),
+            Modifier.height(pillHeight).then(if (v3) Modifier.fillMaxWidth() else Modifier).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
+            horizontalArrangement = if (v3) androidx.compose.foundation.layout.Arrangement.SpaceEvenly else androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)
         ) {
             Button(Icons.AutoMirrored.Filled.ArrowBack, "Previous page", state.canGoBack) { state.back() }
             Button(Icons.AutoMirrored.Filled.ArrowForward, "Next page", state.canGoForward) { state.forward() }
@@ -291,11 +293,11 @@ fun BrowserInteractionBar(
     }
     Box(
         modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navBarSpace)
-            .height(if (liquidGlass) 60.dp else 52.dp).fillMaxWidth(),
+            .height(if (v3) pillHeight else if (liquidGlass) 60.dp else 52.dp).fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
         if (liquidGlass) {
-            LiquidGlassSurface(modifier = Modifier.height(pillHeight), shape = shape, tint = tint, backdrop = backdrop) { BarContent() }
+            LiquidGlassSurface(modifier = Modifier.height(pillHeight).then(if (v3) Modifier.fillMaxWidth() else Modifier), shape = shape, tint = tint, backdrop = backdrop) { BarContent() }
         } else {
             Box(Modifier.height(pillHeight).clip(shape).background(Color.Black.copy(alpha = 0.7f))) { BarContent() }
         }

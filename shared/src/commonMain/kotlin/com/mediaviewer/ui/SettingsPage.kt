@@ -132,6 +132,10 @@ data class SettingsExtras(
 /** The Settings page's accent (switches, sliders, picked values): your
  *  profile color — or Override App Colors' color — lifted to a readable
  *  brightness, instead of a fixed green. */
+/** What stands out in a settings row (a choice's current value, a switch
+ *  that's on): the color on v2's glass, white on v3's solid color. */
+private fun settingsAccent(tint: Color): Color =
+    if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else headerColorFor(tint)
 private val LocalSettingsAccent = androidx.compose.runtime.compositionLocalOf { VoteGreen }
 
 private val BubbleShape get() = RoundedCornerShape(14.dp)
@@ -496,7 +500,7 @@ private fun CompactSwitch(checked: Boolean, enabled: Boolean, onCheckedChange: (
             enabled = enabled,
             modifier = Modifier.scale(0.7f).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White, checkedTrackColor = LocalSettingsAccent.current,
+                checkedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White, checkedTrackColor = LocalSettingsAccent.current,
                 uncheckedThumbColor = DimGray, uncheckedTrackColor = Color.White.copy(0.1f)
             )
         )
@@ -729,7 +733,7 @@ internal fun SettingsPageContent(
     val anyLoggedIn = bskyLoggedIn || e621LoggedIn
 
     val sectionStagger = remember { SectionStagger() }
-    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides headerColorFor(tint), LocalSectionStagger provides sectionStagger) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSectionStagger provides sectionStagger) {
     SettingsColumns(
         // (Landscape: two sections side by side — see SettingsColumns.)
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
@@ -2645,7 +2649,7 @@ internal fun HeaderStyleSettings(
     liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     extra: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    CompositionLocalProvider(LocalSettingsAccent provides headerColorFor(tint)) {
+    CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint)) {
         SettingsBubble(liquidGlass, tint, backdrop) {
             BubbleRow {
                 RowLabel("Header Alignment", Modifier.weight(1f))

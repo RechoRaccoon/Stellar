@@ -9,7 +9,9 @@ import androidx.compose.ui.text.font.FontFamily
 
 val OledBlack  = Color(0xFF000000)
 val OffBlack   = Color(0xFF0A0A0A)
-val DimGray    = Color(0xFF888888)
+/** Quieter text and icons. v3's surfaces are solid colors, where a mid gray
+ *  disappears: see-through white reads on those and on black alike. */
+val DimGray: Color get() = if (com.mediaviewer.util.UiToggles.v3Ui) Color(0xB8FFFFFF) else Color(0xFF888888)
 val LightGray  = Color(0xFFCCCCCC)
 val White      = Color.White
 val LikeRed    = Color(0xFFE53935)

@@ -2895,7 +2895,7 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
                                 modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                             )
                         } else {
-                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                            Icon(icon, contentDescription = null, tint = v3LitIcon(tint), modifier = Modifier.v3LitCell(tint).size(24.dp))
                         }
                     }
                 }
@@ -2911,7 +2911,7 @@ private fun QuickActionMenu(center: Offset, hoveredAction: QuickAction?, appMode
                             modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                         )
                     } else {
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                        Icon(icon, contentDescription = null, tint = v3LitIcon(tint), modifier = Modifier.v3LitCell(tint).size(24.dp))
                     }
                 }
             }
@@ -4290,7 +4290,10 @@ private fun ActionRow(
         onVisibleBoundsChanged(coords.positionInRoot(), coords.size)
     }
 
-    if (liquidGlass) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        // Edge to edge, standing on the dock.
+        Box(modifier.padding(top = 8.dp).then(boundsModifier).tipAnchor("tl.actions").background(v3Fill(dominantColor))) { content() }
+    } else if (liquidGlass) {
         val shape = RoundedCornerShape(26.dp)
         LiquidGlassSurface(
             modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(boundsModifier).tipAnchor("tl.actions"),
@@ -4454,12 +4457,12 @@ private fun GifActionButton(onClick: () -> Unit, tint: Color = Color.White) {
         // No ripple/"square shadow" press effect on the interaction bar.
         modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { tap(); onClick() })
             .padding(horizontal = if (LocalCompactActionRow.current) ACTION_COMPACT_PAD else 8.dp, vertical = 10.dp)
-            .size(width = 30.dp, height = 26.dp),
+            .v3LitCell(tint).size(width = 30.dp, height = 26.dp),
         contentAlignment = Alignment.Center
     ) {
         // Android only: grayed out elsewhere (a tap explains why).
         val gifModifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
-        Text("GIF", color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = gifModifier)
+        Text("GIF", color = v3LitIcon(tint), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = gifModifier)
     }
 }
 
@@ -4470,7 +4473,7 @@ private fun ActionButton(icon: ImageVector, tint: Color, label: String? = null, 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { tap(); onClick() })
             .padding(horizontal = if (compact) ACTION_COMPACT_PAD else 8.dp, vertical = 10.dp)) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = v3LitIcon(tint), modifier = Modifier.v3LitCell(tint).size(26.dp).padding(if (v3LitIcon(tint) != tint) 3.dp else 0.dp))
         if (label != null) Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }

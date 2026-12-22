@@ -304,7 +304,7 @@ fun DmInboxOverlay(
                         }
                     }
                     if (liquidGlass) {
-                        LiquidGlassSurface(fabModifier, shape = fabShape, tint = androidx.compose.ui.graphics.lerp(profileTint, Color.White, 0.1f), backdrop = pickerBackdrop) { fabContent() }
+                        LiquidGlassSurface(fabModifier, shape = fabShape, tint = if (com.mediaviewer.util.UiToggles.v3Ui) profileTint else androidx.compose.ui.graphics.lerp(profileTint, Color.White, 0.1f), backdrop = pickerBackdrop) { fabContent() }
                     } else {
                         Box(fabModifier.clip(fabShape).background(androidx.compose.ui.graphics.lerp(profileTint, Color.Black, 0.3f))) { fabContent() }
                     }

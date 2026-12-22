@@ -22,9 +22,12 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    animation and a profile's QR code keep their stars.)
 2. **What sits on them is the solid profile color.** Buttons, bars, cards
    and rows use `v3Fill(tint)`: no gradient, blur, see-through tint or rim.
-   Build them from `LiquidGlassSurface`, `glassPanel`, `popupButtonFill` or
-   `v3Panel`, which already do this. Yours on your own pages; a profile's or
-   post's on theirs. Text and icons on it are white.
+   The choice that isn't picked (a tab, a filter chip) is the same color
+   darker (`v3Quiet`; a tint faded to 55% or less gives it). An icon that's
+   on (liked, saved) is in the color on a white cell (`v3LitCell` +
+   `v3LitIcon`). Build them from `LiquidGlassSurface`, `glassPanel`,
+   `popupButtonFill` or `v3Panel`, which already do this. Yours on your own
+   pages; a profile's or post's on theirs. Text and icons on it are white.
 3. **One corner.** Everything rounded has the Launchpad buttons' corner:
    12dp, a third of the height on anything smaller. `RoundedCornerShape`
    and `CircleShape` from `ui.theme` give it whatever size they're asked
@@ -33,6 +36,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 4. **Compact, edge to edge.** Bars fill the width and touch the edge or the
    bar next to them, with square corners. They don't float with a gap
    around them. Neighbouring cells are 1dp apart.
+   A page's button bar is solid, 44dp tall, right on top of the dock.
 5. **The dock** (`BottomDock`) is at the bottom of every page: Home,
    Explore, Create, Inbox, Profile. Icons are white; the open tab's, or one
    being pressed, is the profile color. Pages are laid out above it

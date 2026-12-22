@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
+import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.util.UiToggles
 import kotlin.math.pow
 
@@ -44,8 +47,28 @@ fun v3Fill(tint: Color): Color {
     return Color(ch(r), ch(g), ch(b), 1f)
 }
 
-/** The solid surface everything on a v3 page is made of. */
-fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier = this.clip(shape).background(v3Fill(tint))
+/** The same color, darker: a choice that isn't the picked one (a tab, a
+ *  filter chip), beside the picked one's full [v3Fill]. */
+fun v3Quiet(tint: Color): Color = lerp(Color.Black, v3Fill(tint), 0.42f)
+
+/** The solid surface everything on a v3 page is made of. A faint [tint] (how
+ *  v2 draws the choices that aren't picked) is the darker [v3Quiet]. */
+fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
+    this.clip(shape).background(if (tint.alpha <= 0.55f) v3Quiet(tint) else v3Fill(tint))
+
+/** One cell of joined choices (filters, a page's switcher): v2 lightens the
+ *  picked one, v3 fills it and leaves the others dark. */
+fun cellFill(on: Boolean, tint: Color, v2On: Color): Color =
+    if (UiToggles.v3Ui) (if (on) v3Fill(tint) else v3Quiet(tint)) else if (on) v2On else Color.Transparent
+
+/*
+ * Icons that light up when they're on (liked, saved, reposted…). On v3's
+ * solid bars the color itself wouldn't show, so the icon is in the color on
+ * a white cell instead. Give both the icon's own tint: white means off.
+ */
+private fun lit(tint: Color) = UiToggles.v3Ui && tint.copy(alpha = 1f) != Color.White
+fun Modifier.v3LitCell(tint: Color): Modifier = if (lit(tint)) this.background(Color.White, RoundedCornerShape(12.dp)) else this
+fun v3LitIcon(tint: Color): Color = if (lit(tint)) v3Fill(tint) else tint
 
 /** [tint]'s solid fill in v3, [v2]'s gradient otherwise: for the few places
  *  that paint a gradient of their own. */

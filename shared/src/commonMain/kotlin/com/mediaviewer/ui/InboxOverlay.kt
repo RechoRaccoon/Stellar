@@ -262,8 +262,8 @@ private fun InboxCard(
                 Box(Modifier.height(30.dp).width((30 + (shown.size - 1) * 20).dp)) {
                     shown.forEachIndexed { i, a ->
                         Box(
-                            Modifier.offset(x = (i * 20).dp).size(30.dp).clip(CircleShape)
-                                .background(Color(0xFF1C1C22)).border(1.5.dp, Color(0xFF0E0E12), CircleShape)
+                            Modifier.offset(x = (i * 20).dp).size(30.dp).clip(AvatarShape)
+                                .background(Color(0xFF1C1C22)).border(1.5.dp, Color(0xFF0E0E12), AvatarShape)
                                 .clickable { onOpenProfile(a) },
                             contentAlignment = Alignment.Center
                         ) {

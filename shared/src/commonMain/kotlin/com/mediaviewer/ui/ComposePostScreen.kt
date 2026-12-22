@@ -2030,7 +2030,7 @@ internal fun ContentLabelsPopup(
     ) {
         Column(
             Modifier.padding(horizontal = 16.dp).widthIn(max = 400.dp).fillMaxWidth()
-                .clip(shape).background(base).glassPanel(liquidGlass, tint = tint, shape = shape)
+                .then(if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.popupPanel(tint, shape) else Modifier.clip(shape).background(base).glassPanel(liquidGlass, tint = tint, shape = shape))
                 // Swallow taps on the panel itself so only the scrim dismisses.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
                 .padding(horizontal = 12.dp, vertical = 12.dp)
@@ -2258,7 +2258,10 @@ internal fun TextToggleButton(
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(14.dp)
     val clickMod = Modifier.clip(shape).clickable(enabled = enabled, onClick = { tap(); onClick() })
-    val alpha = if (locked) (if (enabled) 1f else 0.35f) else if (enabled && selected) 1f else 0.35f
+    // v3: off is the darker shade of the color; only what can't be tapped is faded.
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val alpha = if (locked) (if (enabled) 1f else 0.35f) else if (enabled && selected) 1f else if (v3 && enabled) 0.75f else 0.35f
+    val fill = if (v3 && !locked && !(enabled && selected)) tint.copy(alpha = 0.4f) else tint
 
     @Composable
     fun Content() {
@@ -2268,7 +2271,7 @@ internal fun TextToggleButton(
         )
     }
     if (liquidGlass) {
-        LiquidGlassSurface(clickMod, shape = shape, tint = tint, backdrop = backdrop) { Content() }
+        LiquidGlassSurface(clickMod, shape = shape, tint = fill, backdrop = backdrop) { Content() }
     } else {
         Box(clickMod.background(Color.White.copy(0.10f))) { Content() }
     }

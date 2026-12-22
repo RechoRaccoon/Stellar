@@ -2787,7 +2787,7 @@ private fun SettingsCreditsSwitch(
                         .then(if (edgeToEdge) Modifier.weight(1f).height(height) else Modifier.height(height - 6.dp))
                         .then(if (tab == SettingsTab.SETTINGS) devHold else Modifier)
                         .clip(if (edgeToEdge) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(17.dp))
-                        .background(if (isSelected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                        .background(if (edgeToEdge) cellFill(isSelected, tint, v2On = Color.Transparent) else if (isSelected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable { if (!isSelected) { tap(); onSelect(tab) } }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
@@ -3584,7 +3584,9 @@ internal fun ExportDatasetNameDialog(
                     }
                 }
             }
-            if (liquidGlass) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) {
+                Box(Modifier.fillMaxWidth(0.88f).popupPanel(dominantColor, shape)) { DialogContent() }
+            } else if (liquidGlass) {
                 LiquidGlassSurface(modifier = Modifier.fillMaxWidth(0.88f), shape = shape, tint = dominantColor, backdrop = backdrop) { DialogContent() }
             } else {
                 Box(Modifier.fillMaxWidth(0.88f).clip(shape).background(OffBlack)) { DialogContent() }

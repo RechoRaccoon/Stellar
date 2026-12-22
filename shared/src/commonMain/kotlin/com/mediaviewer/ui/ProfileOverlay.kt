@@ -116,6 +116,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -1232,7 +1233,11 @@ fun ProfileOverlay(
                     moreOpen = profileMoreOpen,
                     onToggleMore = { profileMoreOpen = !profileMoreOpen; profileSortOpen = false },
                     onPillBounds = { origin, size -> profilePillBounds = origin to size },
-                    onMoreBounds = { origin, size -> profileMoreBounds = origin to size }
+                    onMoreBounds = { origin, size -> profileMoreBounds = origin to size },
+                    onArchived = if (com.mediaviewer.util.UiToggles.v3Ui && selfDid.isNotBlank() && author.did == selfDid) ({
+                        if (com.mediaviewer.util.Supporter.active) LocalOverlays.openArchive?.invoke()
+                        else com.mediaviewer.util.Supporter.openPage()
+                    }) else null
                 )
                 // Own profile only: the Hub's posting plus button, far
                 // right in this same row but its own standalone bubble,
@@ -1243,7 +1248,8 @@ fun ProfileOverlay(
                 // left: the launchpad's Archived button, same bubble,
                 // same Inventory2 icon, same page, same supporter gating
                 // as the launchpad tile.
-                if (selfDid.isNotBlank() && author.did == selfDid && !PostSelection.active) {
+                // (v3: Archived is in the bar, and Create is in the dock.)
+                if (!com.mediaviewer.util.UiToggles.v3Ui && selfDid.isNotBlank() && author.did == selfDid && !PostSelection.active) {
                     Box(Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) {
                         HubUploadBubble(
                             liquidGlass = liquidGlass, tint = blended,
@@ -1674,9 +1680,13 @@ private fun ProfileInteractionBar(
     moreOpen: Boolean = false,
     onToggleMore: () -> Unit = {},
     onPillBounds: (Offset, IntSize) -> Unit = { _, _ -> },
-    onMoreBounds: (Offset, IntSize) -> Unit = { _, _ -> }
+    onMoreBounds: (Offset, IntSize) -> Unit = { _, _ -> },
+    /** v3, your own profile: Archived is in the bar (v2 has it beside it). */
+    onArchived: (() -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    // v3: the bar fills the width and stands on the dock.
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = if (v3) RectangleShape else RoundedCornerShape(26.dp)
     val iconSize = 20.dp
     // The pill's visible height — 44dp glass / 36dp flat, exactly what the
     // old full-width pill measured after its 8dp vertical padding inside
@@ -1719,12 +1729,15 @@ private fun ProfileInteractionBar(
         // across the whole bar, while keeping the same fixed visible height
         // (44dp glass / 36dp flat) it always had.
         Row(
-            Modifier.height(pillHeight).wrapContentWidth().padding(horizontal = 10.dp),
+            Modifier.height(pillHeight).then(if (v3) Modifier.fillMaxWidth() else Modifier.wrapContentWidth()).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
+            horizontalArrangement = if (v3) Arrangement.SpaceEvenly else Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
         ) {
             // Picking posts: the same bar, with selection's buttons instead.
             if (PostSelection.active) { SelectionBarButtons(iconSize); return@Row }
+            if (onArchived != null) IconButton(onClick = { tap(); onArchived() }) {
+                Icon(Icons.Default.Inventory2, contentDescription = "Archived", tint = Color.White, modifier = Modifier.size(iconSize))
+            }
             // Refresh — always the leftmost button. Spins while a reload is
             // in flight (dimmed instead when animations are reduced); taps
             // are ignored until it finishes. Haptic comes from the ViewModel.
@@ -1789,8 +1802,8 @@ private fun ProfileInteractionBar(
                     Icon(
                         if (sortOpen) Icons.Default.Close else Icons.Filled.SwapVert,
                         contentDescription = if (sortOpen) "Close" else "Sort",
-                        tint = if (sortActive && !sortOpen) vividAccent(tint) else Color.White,
-                        modifier = Modifier.size(iconSize)
+                        tint = v3LitIcon(if (sortActive && !sortOpen) vividAccent(tint) else Color.White),
+                        modifier = Modifier.v3LitCell(if (sortActive && !sortOpen) vividAccent(tint) else Color.White).size(iconSize)
                     )
                 }
             }
@@ -1803,8 +1816,8 @@ private fun ProfileInteractionBar(
                     Icon(
                         if (moreOpen) Icons.Default.Close else Icons.Default.Menu,
                         contentDescription = if (moreOpen) "Close" else "More",
-                        tint = if (isBlocking && !moreOpen) Color(0xFFFF6B6B) else Color.White,
-                        modifier = Modifier.size(iconSize)
+                        tint = v3LitIcon(if (isBlocking && !moreOpen) Color(0xFFFF6B6B) else Color.White),
+                        modifier = Modifier.v3LitCell(if (isBlocking && !moreOpen) Color(0xFFFF6B6B) else Color.White).size(iconSize)
                     )
                 }
                 }
@@ -1816,8 +1829,8 @@ private fun ProfileInteractionBar(
     // 60dp/52dp slot, but the pill inside it now hugs its own buttons and
     // sits centered horizontally instead of stretching edge to edge.
     val barModifier = Modifier.windowInsetsPadding(WindowInsets.navBarSpace)
-        .height(if (liquidGlass) 60.dp else 52.dp).fillMaxWidth()
-    val pillModifier = Modifier.height(pillHeight)
+        .height(if (v3) pillHeight else if (liquidGlass) 60.dp else 52.dp).fillMaxWidth()
+    val pillModifier = Modifier.height(pillHeight).then(if (v3) Modifier.fillMaxWidth() else Modifier)
     Box(modifier = barModifier, contentAlignment = Alignment.Center) {
         val barLandscape = rememberLandscape()
         Box(Modifier.tipAnchor("profile.bar").onGloballyPositioned { onPillBounds(it.positionInRoot(), it.size) }
@@ -2994,16 +3007,17 @@ private fun FacetPill(labels: List<String>, selected: Int, liquidGlass: Boolean,
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = shape)
                 else Modifier.clip(shape).background(Color.White.copy(0.08f))
             )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            .then(if (com.mediaviewer.util.UiToggles.v3Ui) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), shape))
             .clip(shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
         labels.forEachIndexed { i, label ->
-            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 5.dp).background(Color.White.copy(alpha = 0.25f)))
+            if (i > 0 && com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
+            else if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 5.dp).background(Color.White.copy(alpha = 0.25f)))
             val on = i == selected
             Box(
                 Modifier.then(if (side) Modifier.weight(1f) else Modifier)
-                    .background(if (on) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                    .background(cellFill(on, tint, v2On = Color.White.copy(alpha = 0.16f)))
                     .clickable { tap(); onSelect(i) }
                     .fillMaxHeight()
                     .padding(horizontal = 11.dp),
@@ -7139,7 +7153,9 @@ fun ResultsInteractionBar(
     /** An extra button at the right end (Search › Tagged's Sort). */
     trailing: (@Composable () -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    // v3: the bar fills the width and stands on the dock.
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = if (v3) RectangleShape else RoundedCornerShape(26.dp)
     val iconSize = 20.dp
     val pillHeight = if (liquidGlass) 44.dp else 36.dp
     val tap = rememberHapticTap()
@@ -7147,9 +7163,9 @@ fun ResultsInteractionBar(
     @Composable
     fun BarContent() {
         Row(
-            Modifier.height(pillHeight).wrapContentWidth().padding(horizontal = 10.dp),
+            Modifier.height(pillHeight).then(if (v3) Modifier.fillMaxWidth() else Modifier.wrapContentWidth()).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
+            horizontalArrangement = if (v3) Arrangement.SpaceEvenly else Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)
         ) {
             // Picking posts: the same bar, with selection's buttons instead.
             if (PostSelection.active) { SelectionBarButtons(iconSize); return@Row }
@@ -7191,9 +7207,9 @@ fun ResultsInteractionBar(
             trailing?.invoke()
         }
     }
-    Box(modifier.windowInsetsPadding(WindowInsets.navBarSpace).height(if (liquidGlass) 60.dp else 52.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(modifier.windowInsetsPadding(WindowInsets.navBarSpace).height(if (v3) pillHeight else if (liquidGlass) 60.dp else 52.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (liquidGlass) {
-            LiquidGlassSurface(modifier = Modifier.height(pillHeight), shape = shape, tint = tint, backdrop = backdrop) { BarContent() }
+            LiquidGlassSurface(modifier = Modifier.height(pillHeight).then(if (v3) Modifier.fillMaxWidth() else Modifier), shape = shape, tint = tint, backdrop = backdrop) { BarContent() }
         } else {
             Box(Modifier.height(pillHeight).clip(shape).background(Color.Black.copy(alpha = 0.7f))) { BarContent() }
         }

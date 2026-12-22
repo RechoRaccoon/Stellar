@@ -688,8 +688,8 @@ fun GridScreen(
                         Icon(
                             if (savedSortOpen) Icons.Default.Close else Icons.Filled.SwapVert,
                             contentDescription = if (savedSortOpen) "Close" else "Sort",
-                            tint = if (LocalOverlays.savedSort != 4 && !savedSortOpen) vividAccent(tint) else Color.White,
-                            modifier = Modifier.size(20.dp)
+                            tint = v3LitIcon(if (LocalOverlays.savedSort != 4 && !savedSortOpen) vividAccent(tint) else Color.White),
+                            modifier = Modifier.v3LitCell(if (LocalOverlays.savedSort != 4 && !savedSortOpen) vividAccent(tint) else Color.White).size(20.dp)
                         )
                     }
                     val openFolder = com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == LocalOverlays.bookmarkFolderId }
