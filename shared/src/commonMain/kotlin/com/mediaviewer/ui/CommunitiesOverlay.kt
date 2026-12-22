@@ -363,25 +363,30 @@ private fun askForInvite(c: CommunitiesController, tint: Color, link: String = "
 @Composable
 internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit) {
     val tap = rememberHapticTap()
-    val size = 60.dp
+    val size = 48.dp
+    // Colibri's own shape for a space (10px), not v3's corner: the owner's rule.
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
     val row = androidx.compose.foundation.lazy.rememberLazyListState()
     val sort = rememberDragSort(row, vertical = false)
-    // (A bar like any other: from edge to edge, its cells touching.)
+    // (The row goes from edge to edge, what's in it slides under them.)
     @Composable
     fun Cell(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, picked: Boolean, onClick: () -> Unit) {
         Box(
-            Modifier.size(size).background(if (picked) v3Fill(tint) else Color.Black).clickable { tap(); onClick() },
+            Modifier.size(size).clip(shape)
+                .then(if (picked) Modifier.background(v3Fill(tint)) else Modifier.background(Color.Black).border(1.dp, v3Fill(tint), shape))
+                .clickable { tap(); onClick() },
             contentAlignment = Alignment.Center
-        ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
     }
-    Box(Modifier.fillMaxWidth().height(size + 1.dp).background(Color.Black)) {
+    Box(Modifier.fillMaxWidth().height(size + 17.dp).background(Color.Black)) {
         androidx.compose.foundation.lazy.LazyRow(
             Modifier.fillMaxWidth().dragSort(
                 sort, canMove = { key -> c.spaces.any { it.did == key && it.isMember } },
                 onMove = { from, to -> c.moveSpace(c.spaces.indexOfFirst { it.did == from }, c.spaces.indexOfFirst { it.did == to }) },
                 onDone = { c.saveSpaceOrder() }
             ),
-            state = row, horizontalArrangement = Arrangement.spacedBy(1.dp)
+            state = row, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {
             item(key = "dms") { Cell(Icons.Default.Chat, "DMs", !c.spaceOpen) { c.showDms() } }
             if (c.needsSignIn) item(key = "signin") {
@@ -390,7 +395,7 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
                 val picked = c.spaceOpen && s.did == c.selectedSpace
                 Box(
                     Modifier.dragSorted(sort, s.did, Modifier.animateItem(placementSpec = com.mediaviewer.ui.theme.motion()))
-                        .size(size).background(v3Fill(tint))
+                        .size(size).clip(shape).background(v3Fill(tint))
                         .clickable { if (sort.held == null) { tap(); onPick(); c.pickSpace(s.did) } },
                     contentAlignment = Alignment.Center
                 ) {
@@ -399,7 +404,7 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
                         model = s.picture, contentDescription = s.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                     )
                     // (Black inside the color, so it shows on any picture.)
-                    if (picked) Box(Modifier.fillMaxSize().border(3.dp, v3Fill(tint)).padding(3.dp).border(2.dp, Color.Black))
+                    if (picked) Box(Modifier.fillMaxSize().border(4.dp, Color.Black, shape).border(2.5.dp, v3Fill(tint), shape))
                 }
             }
             if (!c.needsSignIn && c.loaded) item(key = "join") { Cell(Icons.Default.Add, "Join a space", false) { askForInvite(c, tint) } }

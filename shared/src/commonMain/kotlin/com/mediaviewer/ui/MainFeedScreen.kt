@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.lerp
@@ -2548,7 +2549,7 @@ private fun PostContent(
                             if (moreMenuExpanded) { repostMenuExpanded = false; if (appMode == AppMode.BLUESKY) onPrefetchListMemberships(item.author.did) }
                         },
                         onMoreBounds = { origin, size -> moreButtonOrigin = origin; moreButtonSize = size },
-                        onVote = onE621Vote, onDownload = onDownload, onUnblock = onBlockAccount
+                        onVote = onE621Vote, onDownload = onDownload, onUnblock = onBlockAccount, still = reducedAnimations
                     )
                 } else { Visualizer(); TextSlot() }
                 // (The video controls still need to know where the post's own
@@ -3007,16 +3008,15 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
                     val s = (0.3f + 0.7f * p) * swell
                     scaleX = s; scaleY = s
                     alpha = (p * 3f).coerceIn(0f, 1f)
-                }.size(48.dp).clip(shape).background(if (isHovered) Color.White else fill).border(1.dp, if (isHovered) fill else Color.Black, shape),
+                }.size(48.dp).then(if (isHovered) Modifier.background(fill, shape) else Modifier.v3GlassOutline(tint, shape)),
                 contentAlignment = Alignment.Center
             ) {
-                val ink = if (isHovered) fill else Color.White
+                val ink = if (on && !isHovered) fill else Color.White
                 if (action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY) Text(
                     "GIF", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
                 ) else Icon(
-                    icon, contentDescription = null, tint = if (on) fill else ink,
-                    modifier = (if (on && !isHovered) Modifier.background(Color.White, shape) else Modifier).size(28.dp).padding(2.dp)
+                    icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -3562,14 +3562,15 @@ private fun TimelineTopBar(
                         model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.size(28.dp).clip(AvatarShape)
                     ) else Box(Modifier.size(28.dp).clip(AvatarShape).background(Color.Black))
-                    Text(
-                        author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (author.handle.isNotBlank()) Text(
-                        "@${author.handle}", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
+                    NameAndHandle {
+                        Text(
+                            author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (author.handle.isNotBlank()) Text(
+                            "@${author.handle}", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             if (onToggleFollow != null) Box(
@@ -3601,51 +3602,64 @@ private fun TimelineButtons(
     onLike: () -> Unit, onLikeCenter: (Offset) -> Unit,
     onRepost: () -> Unit, onRepostBounds: (Offset, IntSize) -> Unit,
     onBookmark: () -> Unit, onShare: () -> Unit, onMore: () -> Unit, onMoreBounds: (Offset, IntSize) -> Unit,
-    onVote: (Int) -> Unit, onDownload: () -> Unit, onUnblock: () -> Unit
+    onVote: (Int) -> Unit, onDownload: () -> Unit, onUnblock: () -> Unit,
+    /** Reduced Animations: they just change. */
+    still: Boolean
 ) {
     val tap = rememberHapticTap()
     val fill = v3Fill(tint)
     @Composable
-    fun Button(icon: ImageVector, label: String, on: Boolean = false, tip: String? = null, first: Boolean = false, enabled: Boolean = true, place: Modifier = Modifier, onClick: () -> Unit) {
+    fun Button(
+        move: ButtonMove, icon: ImageVector, label: String, on: Boolean = false, onIcon: ImageVector = icon, open: Boolean = false, openIcon: ImageVector? = null,
+        /** Nothing to turn on: it plays on every press. */
+        eachPress: Boolean = false,
+        tip: String? = null, first: Boolean = false, enabled: Boolean = true, place: Modifier = Modifier, onClick: () -> Unit
+    ) {
         val press = remember { MutableInteractionSource() }
         val pressed by press.collectIsPressedAsState()
         val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "timelineButton")
+        var presses by remember { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
+        val act by rememberUpdatedState(onClick)
+        // (What flies off it goes over the buttons around it.)
+        var playing by remember { mutableStateOf(false) }
         Box(
-            Modifier.size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(tip).then(place)
-                .then(if (first) Modifier.clip(RoundedCornerShape(topStart = 12.dp)) else Modifier)
-                .v3Glass(tint).clickable(interactionSource = press, indication = null) { tap(); onClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = if (on) fill else Color.White.copy(alpha = if (enabled) 1f else 0.4f),
-                modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-                    .then(if (on) Modifier.background(Color.White, RoundedCornerShape(12.dp)) else Modifier).size(28.dp).padding(if (on) 3.dp else 1.dp)
-            )
-        }
+            Modifier.zIndex(if (playing) 1f else 0f).size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(tip).then(place)
+                .v3GlassOutline(tint, if (first) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                .clickable(interactionSource = press, indication = null) {
+                    tap()
+                    if (eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else onClick()
+                }
+                .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }
+        ) { PostButtonIcon(move, icon, on, fill, label, still, onIcon, presses, open, openIcon) { playing = it } }
     }
-    Column(Modifier.width(TIMELINE_BUTTON).tipAnchor("tl.actions"), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        if (item.isBlocked) { Button(Icons.Default.Block, "Unblock", on = true, first = true, onClick = onUnblock); return@Column }
-        if (appMode != AppMode.BLUESKY) {
-            Button(Icons.Default.ArrowUpward, "Upvote", on = item.e621UserVote == 1, first = true) { onVote(1) }
-            Button(Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) }
-            Button(if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder, "Favorite", on = item.isBookmarked, onClick = onBookmark)
-            Button(Icons.Default.Download, "Download", on = item.isDownloaded, onClick = onDownload)
-            return@Column
+    // (Each one's outline is also the next one's.)
+    Column(Modifier.width(TIMELINE_BUTTON).tipAnchor("tl.actions"), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+        // (Its own for every post: going to the next one isn't a press.)
+        key(item.id) {
+            if (item.isBlocked) Button(ButtonMove.FLIP, Icons.Default.Block, "Unblock", on = true, first = true, onClick = onUnblock)
+            else if (appMode != AppMode.BLUESKY) {
+                Button(ButtonMove.RISE, Icons.Default.ArrowUpward, "Upvote", on = item.e621UserVote == 1, first = true) { onVote(1) }
+                Button(ButtonMove.DROP, Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) }
+                Button(ButtonMove.SPIN, Icons.Outlined.StarBorder, "Favorite", on = item.isBookmarked, onIcon = Icons.Filled.Star, onClick = onBookmark)
+                Button(ButtonMove.DROP, Icons.Default.Download, "Download", on = item.isDownloaded, onClick = onDownload)
+            } else {
+                Button(
+                    ButtonMove.SPIN, Icons.Outlined.FavoriteBorder, "Like", on = item.isLiked, onIcon = Icons.Filled.Favorite, tip = "tl.like", first = true,
+                    enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onLikeCenter(it.boundsInRoot().center) }, onClick = onLike
+                )
+                Button(
+                    ButtonMove.TURN, Icons.Default.Repeat, "Repost", on = item.isReposted || item.isQuoteReposted, open = repostOpen, openIcon = Icons.Default.Close,
+                    tip = "tl.repost", enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onRepostBounds(it.positionInRoot(), it.size) }, onClick = onRepost
+                )
+                Button(ButtonMove.RISE, Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, onIcon = Icons.Filled.Bookmark, tip = "tl.save", onClick = onBookmark)
+                Button(ButtonMove.FLIP, Icons.Default.Send, "Share", eachPress = true, tip = "tl.send", onClick = onShare)
+                Button(
+                    ButtonMove.TURN, Icons.Default.Menu, "More", open = moreOpen, openIcon = Icons.Default.Close, tip = "tl.more",
+                    place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
+                )
+            }
         }
-        Button(
-            if (item.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Like", on = item.isLiked, tip = "tl.like", first = true,
-            enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onLikeCenter(it.boundsInRoot().center) }, onClick = onLike
-        )
-        Button(
-            if (repostOpen) Icons.Default.Close else Icons.Default.Repeat, "Repost", on = !repostOpen && (item.isReposted || item.isQuoteReposted), tip = "tl.repost",
-            enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onRepostBounds(it.positionInRoot(), it.size) }, onClick = onRepost
-        )
-        Button(if (item.isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, tip = "tl.save", onClick = onBookmark)
-        Button(Icons.Default.Send, "Share", tip = "tl.send", onClick = onShare)
-        Button(
-            if (moreOpen) Icons.Default.Close else Icons.Default.Menu, "More", tip = "tl.more",
-            place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
-        )
     }
 }
 

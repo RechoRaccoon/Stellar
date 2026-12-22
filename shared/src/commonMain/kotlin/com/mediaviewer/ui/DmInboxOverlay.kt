@@ -520,7 +520,14 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
         DmConvoAvatar(convo, if (v3) 36.dp else 44.dp)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                if (v3) NameAndHandle(Modifier.weight(1f), gap = 6.dp) {
+                    Text(
+                        convo.member.displayName, color = Color.White, fontSize = 14.sp,
+                        fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    if (!convo.isGroup && convo.member.handle.isNotBlank())
+                        Text("@${convo.member.handle}", color = DimGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     convo.member.displayName, color = Color.White, fontSize = 14.sp,
                     fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold,

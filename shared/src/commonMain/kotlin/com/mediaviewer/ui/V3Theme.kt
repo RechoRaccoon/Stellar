@@ -99,6 +99,11 @@ fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
 fun Modifier.v3Glass(tint: Color): Modifier =
     this.background(Color.Black.copy(alpha = 0.15f)).background(v3Fill(tint).copy(alpha = 0.6f))
 
+/** A button on its own over a picture: black, as see-through as [v3Glass],
+ *  outlined in the color, so its icon can be white, or the color once it's on. */
+fun Modifier.v3GlassOutline(tint: Color, shape: Shape): Modifier =
+    this.background(Color.Black.copy(alpha = 0.66f), shape).border(1.dp, v3Fill(tint), shape)
+
 /** The style of words on [v3Glass]. */
 @Composable
 fun v3GlassText(): TextStyle = with(LocalDensity.current) {
@@ -113,10 +118,10 @@ fun cellFill(on: Boolean, tint: Color, v2On: Color): Color =
 /*
  * Icons that light up when they're on (liked, saved, reposted…). On v3's
  * solid bars the color itself wouldn't show, so the icon is in the color on
- * a white cell instead. Give both the icon's own tint: white means off.
+ * a black cell instead. Give both the icon's own tint: white means off.
  */
 private fun lit(tint: Color) = UiToggles.v3Ui && tint.copy(alpha = 1f) != Color.White
-fun Modifier.v3LitCell(tint: Color): Modifier = if (lit(tint)) this.background(Color.White, RoundedCornerShape(12.dp)) else this
+fun Modifier.v3LitCell(tint: Color): Modifier = if (lit(tint)) this.background(Color.Black, RoundedCornerShape(12.dp)).border(1.dp, v3Fill(tint), RoundedCornerShape(12.dp)) else this
 fun v3LitIcon(tint: Color): Color = if (lit(tint)) v3Fill(tint) else tint
 
 /** [tint]'s solid fill in v3, [v2]'s gradient otherwise: for the few places

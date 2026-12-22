@@ -31,7 +31,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    outlined in that person's color, thicker for something new
    (`v3ListRow`, `LIST_ROW_GAP`). What isn't picked or is off (a tab, a chip, a switch) is black
    with a 1dp outline in the color. An icon that's on (liked, saved) is in
-   the color on a white cell (`v3LitCell` + `v3LitIcon`). Build from
+   the color, never on a white box: on something filled it gets a black cell
+   (`v3LitCell` + `v3LitIcon`). Build from
    `LiquidGlassSurface`, `glassPanel`, `popupButtonFill` or `v3Panel`, which
    already do this; code shared with v2 mixes colors only through `shade`,
    `shadeText`, `wash` and `solidOr`. Your color on your own pages; a
@@ -51,7 +52,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    screen to below the camera, and its text, standing on the dock, which opens
    with a tap or by pulling it. The post is centered between the two. Its
    buttons are a column at the bottom right (Like, Repost, Save, Share, More),
-   with the text's one free corner rounded beside them.
+   with the text's one free corner rounded beside them. They aren't filled:
+   black with an outline in the color (`v3GlassOutline`, as see-through as
+   `v3Glass`), their icons white, or the color once they're on.
    **See-through is only for what lies over a picture**, like that text bar,
    and there is one amount of it: `v3Glass(tint)`, which lets a third
    of the picture through, with its words in `v3GlassText()`. Never another
@@ -105,7 +108,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    lifts, the rest make room, and what can be removed is dropped on the trash
    that comes up above the dock's Create.
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
-   first in it (`SpaceRow`). What's picked is shown underneath: the chats, or
+   first in it (`SpaceRow`), in Colibri's own shape (10px corners), not v3's.
+   What's picked is shown underneath: the chats, or
    the space's banner (edge to edge, nothing around it) and its channels.
 8. **Popups are black** with a 1dp outline in the color and solid buttons.
    The page behind is dimmed, not blurred.
@@ -147,6 +151,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
       than 40ms to start.
     - What shoots out from under a finger (the shortcuts wheel) uses
       `Motion.burst()`, with a haptic tick on each thing the finger crosses.
+    - A post's buttons each play a move of their own when pressed
+      (`PostButtonIcon`, `ButtonMove`): Like spins, Repost goes around, Save
+      slides up, Share flips. A new one gets one too.
     - Nothing pretends to load: no shimmer where a stack will be, it's just
       there once it is.
     - What's pulled open by hand bounces (`Motion.bounce()`): one big swing
@@ -168,7 +175,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
      offset the row so the *visible* thing lines up, not its slot.
 13. **Spacing is consistent.** Gaps between stacked rows match the gaps
    already used on that page.
-14. **Reuse the app's pieces**: `ProfileBackBubble` (Back, top left, title
+14. **Reuse the app's pieces**: `NameAndHandle` (a name with its handle beside
+    it, never two weights), `ProfileBackBubble` (Back, top left, title
     level with it), `ProfileSubFilterRow`/`FacetPill` (sub-filters and
     their Customize/Done style toggles), `LayoutRowsList` (draggable lists),
     `ConnectedChoice` (joined option buttons), `LayoutSectionDivider`

@@ -1445,7 +1445,7 @@ fun BubbleActionStack(
             if (liquidGlass) {
                 // (v3: a black edge, or a bubble over the post's own text panel,
                 // the same solid color, would melt into it.)
-                val edge = if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.border(2.dp, Color.Black, shape) else Modifier
+                val edge = if (com.mediaviewer.util.UiToggles.v3Ui && action.iconTint == null) Modifier.border(2.dp, Color.Black, shape) else Modifier
                 LiquidGlassSurface(modifier = m, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) {
                     Box(Modifier.fillMaxSize().v3LitCell(action.iconTint ?: Color.White).then(edge), contentAlignment = Alignment.Center) { icon() }
                 }
