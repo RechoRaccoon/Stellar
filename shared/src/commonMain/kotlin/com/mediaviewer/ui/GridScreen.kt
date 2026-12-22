@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
  * post sat in the middle of the screen, and how far off-centre", so it lands
  * exactly back in place, whatever the layout.
  */
-private object GridScrollMemory {
+internal object GridScrollMemory {
     /** The grid's own scroll state, kept alive while the grid is closed.
      *  A staggered grid only knows which column each post sat in while
      *  its state lives; recreating it and jumping to a post re-deals the
@@ -88,6 +88,9 @@ private object GridScrollMemory {
     /** The feed post the grid was left for; if the feed has since moved to a
      *  different post, the grid centres that one instead. */
     var feedIndex: Int = -1
+
+    /** A grid opened from its stack starts at the top, wherever it was left. */
+    fun forget() { state = null; stateScope = null; scope = null; anchorId = null }
 }
 
 private const val POST_KEY_PREFIX = "p:"

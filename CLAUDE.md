@@ -64,7 +64,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    square cards pile up, thin ones (posters) spread sideways, wide ones
    (vods) spread upwards (`StackShape`). The whole stack is centered, not
    its front card. Only the few posts a stack shows are loaded until it's
-   opened, and it opens at once, with no animation.
+   opened. **Opening one**, its cards fly to their places on the page it
+   opens while the rest of the screen fades, and back again on leaving it
+   (`StackFlight`). So the page has to start with those very posts, and a
+   new kind of thing in a stack needs its `StackCard.id` on its tile
+   (`Modifier.flightTile`).
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the color of the page or post that's open (`DockWears` for a page
    inside another): Home, DMs, Create, Inbox,
@@ -76,8 +80,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    leaves of it (`behindDock`), with no name or Follow button above them.
    **No page has a second bar** on top of it; only picking posts brings one
    up, until it's done. Don't repeat the dock's buttons on a page.
-7. **Home is blank for now**, but for Search at its top right. It's the
-   homescreen, not the Hub. Put nothing else on it unless the owner asks.
+7. **Home is your feeds as stacks** (`HomeFeeds.kt`), like a profile's, with
+   their names underneath and Search at the top right. It's the homescreen,
+   not the Hub. Put nothing else on it unless the owner asks.
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`). What's picked is shown underneath: the chats, or
    the space's banner (edge to edge, nothing around it) and its channels.
@@ -98,6 +103,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
     - `Motion.STANDARD` (160ms): something moves or opens, like a popup, a
       menu, a tab or a row.
     - `Motion.LARGE` (220ms): something the size of the screen.
+    - `Motion.FLIGHT` (280ms, on `Motion.GLIDE`): only a stack's cards on
+      their way to a page, which are meant to be seen going.
     - One curve, `Motion.EASE`: at full speed from the first frame, then
       easing into place. Never one that starts slowly, it feels heavy.
       What's about to move is composed before it's asked for.

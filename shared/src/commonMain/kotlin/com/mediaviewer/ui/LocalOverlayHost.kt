@@ -134,6 +134,10 @@ fun LocalOverlayHost(
         LocalOverlays.loadFeedRow = { key, feed, more -> viewModel.loadFeedRow(key, feed, more) }
         LocalOverlays.openHomeRowExplore = { viewModel.openHomeRowExplore(it) }
         LocalOverlays.feedRows = viewModel.hubLists
+        LocalOverlays.feedStacks = viewModel.feedStacks
+        LocalOverlays.loadFeedStack = viewModel::loadFeedStack
+        LocalOverlays.openFeedStack = viewModel::openFeedStack
+        LocalOverlays.ensureFeeds = viewModel::ensureFeedsLoaded
         LocalOverlays.openProfile = { viewModel.openProfile(it) }
         LocalOverlays.backFromFeed = viewModel::backFromFeed
         LocalOverlays.addOpenedFeed = { uri, name ->

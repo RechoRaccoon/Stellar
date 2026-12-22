@@ -1738,8 +1738,10 @@ class MainViewModel(
         // (Leaving a feed opened from a profile lands on that profile first,
         // so it can take a few rounds.)
         var guard = 0
-        do closeAllProfilesForSettings()
-        while ((_profileOverlay.value != null || _screenState.value != ScreenState.SETTINGS) && guard++ < 6)
+        com.mediaviewer.ui.StackFlight.atOnce {
+            do closeAllProfilesForSettings()
+            while ((_profileOverlay.value != null || _screenState.value != ScreenState.SETTINGS) && guard++ < 6)
+        }
     }
 
     fun openDockTab(tab: com.mediaviewer.ui.DockTab) {
@@ -5100,7 +5102,7 @@ class MainViewModel(
                 // Guarded with hasAutoSelectedFeed so it can only ever fire
                 // once per process, exactly like it already only mattered
                 // once before this bug existed.
-                if (!hasAutoSelectedFeed && _selectedFeedUri.value == null && _authorFeedState.value == null && feeds.isNotEmpty()) {
+                if (!com.mediaviewer.util.UiToggles.v3Ui && !hasAutoSelectedFeed && _selectedFeedUri.value == null && _authorFeedState.value == null && feeds.isNotEmpty()) {
                     hasAutoSelectedFeed = true
                     selectFeed(feeds.first().uri)
                 }
@@ -5583,7 +5585,10 @@ class MainViewModel(
 
     /** v3: opens one of the profile's stacks, or (null) goes back to them. */
     fun openProfileStack(tab: ProfileTab?) {
-        if (tab == null) { _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = false); return }
+        if (tab == null) {
+            com.mediaviewer.ui.StackFlight.back { _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = false) }
+            return
+        }
         selectProfileTab(tab)
         _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = true, scrollIndex = 0, scrollOffset = 0)
     }
@@ -6608,6 +6613,96 @@ class MainViewModel(
             }
         }
         selectFeed(uri)
+    }
+
+    // ── v3's homescreen: your feeds as stacks ───────────────────────────
+
+    /** A feed's first posts, and where the rest of it starts. */
+    data class FeedStack(
+        val posts: List<MediaItem> = emptyList(), val cursor: String? = null,
+        val loading: Boolean = false, val failed: Boolean = false, val loadedAt: Long = 0L
+    )
+    /** Whose stacks they are: another account's are read afresh. */
+    private var feedStacksOf = ""
+    private val _feedStacks = MutableStateFlow<Map<String, FeedStack>>(emptyMap())
+    val feedStacks: StateFlow<Map<String, FeedStack>> = _feedStacks
+    /** The posts a built feed's stack has read (see loadFeedSpecPage). */
+    private val feedStackSeen = com.mediaviewer.platform.ConcurrentHashMap<String, MutableSet<String>>()
+    /** The grid is a feed opened from its stack. */
+    private var feedStackOpen = false
+
+    /** Reads the few posts [uri]'s stack shows, unless it has them already.
+     *  The rest of the feed is only read once it's opened. */
+    fun loadFeedStack(uri: String, again: Boolean = false) {
+        if (!_bskyLoggedIn.value) return
+        val me = _bskyDid.value
+        if (feedStacksOf != me) { feedStacksOf = me; _feedStacks.value = emptyMap() }
+        val had = _feedStacks.value[uri]
+        if (had?.loading == true) return
+        val keepFor = if (had?.failed == true) 10_000L else 5 * 60_000L
+        if (!again && had != null && com.mediaviewer.platform.currentTimeMillis() - had.loadedAt < keepFor) return
+        fun set(stack: FeedStack) { if (feedStacksOf == me) _feedStacks.update { it + (uri to stack) } }
+        set((had ?: FeedStack()).copy(loading = true, failed = false))
+        viewModelScope.launch(ioDispatcher) {
+            val posts = ArrayList<MediaItem>()
+            val seen = HashSet<String>()
+            var cursor: String? = null
+            var failed: Throwable? = null
+            try {
+                // (A few more pages where most posts are hidden ones.)
+                for (page in 0 until 4) {
+                    suspend fun read(): Result<Pair<List<MediaItem>, String?>> = when {
+                        uri == BlueskyRepository.FOLLOWING_FEED_URI -> bskyRepo.getTimeline(bskyToken, cursor, 10)
+                        com.mediaviewer.util.LocalData.isLocalFeedUri(uri) -> com.mediaviewer.util.LocalData.localFeed(uri)
+                            ?.let { loadFeedSpecPage(it, cursor, seen, want = com.mediaviewer.ui.STACKED, small = true) }
+                            ?: Result.failure(IllegalStateException("That feed was removed"))
+                        com.mediaviewer.util.StellarOfficial.isListUri(uri) ->
+                            bskyRepo.getListFeedOriginals(bskyToken, me, uri, cursor, limit = 20, want = com.mediaviewer.ui.STACKED)
+                        else -> bskyRepo.getFeed(bskyToken, uri, cursor, 10)
+                    }
+                    var result = read()
+                    if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) result = read()
+                    // (A feed's own server often fails the first time.)
+                    if (page == 0 && (result.isFailure || result.getOrNull()?.first?.isEmpty() == true)) { delay(2000); result = read() }
+                    val (items, next) = result.getOrElse { failed = it; null } ?: break
+                    posts += filterHidden(items)
+                    cursor = next
+                    if (next == null || posts.distinctBy { it.postUri }.size >= com.mediaviewer.ui.STACKED) break
+                }
+            } finally {
+                val now = com.mediaviewer.platform.currentTimeMillis()
+                // (Nothing new came: what was there stays.)
+                if (posts.isEmpty() && failed != null || !isActive) set((had ?: FeedStack()).copy(loading = false, failed = true, loadedAt = now))
+                else { feedStackSeen[uri] = seen; set(FeedStack(posts.distinctBy { it.id }, cursor, loadedAt = now)) }
+            }
+        }
+    }
+
+    /** Opens a feed from its stack: in Explore Mode, starting with the very
+     *  posts the stack has, and going on from there. */
+    fun openFeedStack(uri: String) {
+        val stack = _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() } ?: return
+        clearHomeRowExplore()
+        _authorFeedState.value = null
+        activeFeedMode = ActiveFeedMode.NORMAL
+        activeFeedActorDid = null
+        if (_profileOverlay.value?.hidden == true) _profileOverlay.value = null
+        // (Whatever feed was still being read isn't wanted anymore.)
+        feedLoadGeneration++
+        isLoadingMore = false
+        _isLoading.value = false
+        hasAutoSelectedFeed = true
+        _selectedFeedUri.value = uri
+        viewModelScope.launch { prefs.setLastFeedUri(uri) }
+        localFeedSeen.clear()
+        feedStackSeen[uri]?.let { localFeedSeen += it }
+        _mediaItems.value = stack.posts
+        _currentIndex.value = 0
+        feedCursor = stack.cursor
+        com.mediaviewer.ui.GridScrollMemory.forget()
+        setScreen(ScreenState.GRID)
+        feedStackOpen = true
+        if (stack.cursor != null) loadFeed(reset = false)
     }
 
     fun selectFeed(uri: String?) {
@@ -8250,7 +8345,22 @@ class MainViewModel(
     /** See openPostFromProfileTab. */
     private var screenUnderProfilePost: ScreenState? = null
 
+    /** The first post of the grid that the post on screen was opened from. */
+    private var postFromGrid: String? = null
+
     fun setScreen(screen: ScreenState) {
+        // v3: a post opened from a grid goes back to that grid, not past it.
+        // (One step at a time, as every page there does; the dock's buttons
+        // still leave it all at once.)
+        if (com.mediaviewer.util.UiToggles.v3Ui && screen == ScreenState.SETTINGS && _screenState.value == ScreenState.FEED && !com.mediaviewer.ui.StackFlight.skipped) {
+            val from = postFromGrid
+            postFromGrid = null
+            if (from != null && _mediaItems.value.firstOrNull()?.id == from) {
+                _navDirection.value = 0
+                _screenState.value = ScreenState.GRID
+                return
+            }
+        }
         if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.GRID && leaveMenuPage()) return
         // Leaving a feed that was opened from a profile's Lists/Feeds tab
         // (swipe down, Back) goes back to that profile, not the Hub.
@@ -8258,6 +8368,12 @@ class MainViewModel(
         // Leaving a Home row opened in Explore (swipe down, Back) goes
         // back to that profile, not the Hub.
         if (screen == ScreenState.SETTINGS && isHomeRowExploreActive()) { closeHomeRowExplore(); return }
+        // A feed opened from its stack on v3's homescreen: back onto it.
+        if (screen == ScreenState.SETTINGS && feedStackOpen) {
+            val showing = activeFeedMode == ActiveFeedMode.NORMAL && _screenState.value == ScreenState.GRID
+            feedStackOpen = false
+            if (showing) { com.mediaviewer.ui.StackFlight.back { setScreen(ScreenState.SETTINGS) }; return }
+        }
         // A post opened from a profile's tab (the profile waits, hidden,
         // behind it): swiping down goes back to that profile.
         if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.FEED) {
@@ -8467,6 +8583,7 @@ class MainViewModel(
 
     fun navigateTo(index: Int) {
         if (index in _mediaItems.value.indices) {
+            if (_screenState.value == ScreenState.GRID) postFromGrid = _mediaItems.value.first().id
             _navDirection.value = if (index > _currentIndex.value) 1 else -1
             _currentIndex.value = index
             _screenState.value  = ScreenState.FEED
@@ -10777,6 +10894,7 @@ class MainViewModel(
             )
         }
         homeRowExploreKey = key
+        if (isStackRow(key, feed)) com.mediaviewer.ui.GridScrollMemory.forget()
         _exploreFeedStyle.value = feed.style.takeIf { it == "tiktok" || it == "youtube" || it == "square" || it == "natural" }
         _mediaItems.value = row.posts
         _currentIndex.value = 0
@@ -10810,6 +10928,10 @@ class MainViewModel(
      *  exactly as it was and the profile is shown again (see
      *  closeProfileFeed). */
     fun closeHomeRowExplore() {
+        if (homeRowExploreReturn != null) com.mediaviewer.ui.StackFlight.back { leaveHomeRowExplore() }
+    }
+
+    private fun leaveHomeRowExplore() {
         val back = homeRowExploreReturn ?: return
         clearHomeRowExplore()
         feedLoadGeneration++

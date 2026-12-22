@@ -1711,6 +1711,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
 
         if (v3) com.mediaviewer.ui.PageSlideHost()
+        if (v3) com.mediaviewer.ui.StackFlightHost()
         if (v3) ProfileMenu(
             open = LocalOverlays.profileMenuOpen, ready = profileOverlay?.let { !it.hidden && it.author.did == bskyDid } == true, tint = selfProfileTint,
             onClose = { LocalOverlays.profileMenuOpen = false },

@@ -185,7 +185,7 @@ internal fun ProfileListRow(
     ) {
         val coverShape = RoundedCornerShape(11.dp)
         Box(
-            Modifier.size(44.dp).clip(coverShape)
+            Modifier.size(44.dp).flightTile(entry.uri).clip(coverShape)
                 .background(Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f)))),
             contentAlignment = Alignment.Center
         ) {

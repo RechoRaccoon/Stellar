@@ -3656,6 +3656,7 @@ private fun ThumbBox(item: MediaItem, tint: Color, shape: RoundedCornerShape, mo
     var previewing by remember(item.id) { mutableStateOf(false) }
     Box(
         modifier
+            .flightTile(item.id)
             .clip(shape)
             .postSelectable(item, shape)
             .then(if (previewUrl != null) Modifier.videoPreviewTrigger { previewing = it } else Modifier)
@@ -3764,6 +3765,7 @@ private fun SwipeableThumbBox(
     val tap = rememberHapticTap()
     Box(
         modifier
+            .flightTile(item.id)
             .clip(shape)
             .postSelectable(item, shape)
             .background(Color.White.copy(alpha = 0.05f))
@@ -4025,7 +4027,7 @@ private fun PinterestEntryTile(
 ) {
     if (item.isTextOnly && !item.isEmojiTextshot) {
         // Exactly the card the post is when opened, shrunk to the column.
-        TimelineShapedTextTile(item, liquidGlass, tint, onClick)
+        Box(Modifier.flightTile(item.id)) { TimelineShapedTextTile(item, liquidGlass, tint, onClick) }
     } else if (item.isTextOnly) {
         // (Shrinks with narrower columns rather than growing taller — and,
         // in landscape, the longer the post the smaller, see textLengthFactor.)
@@ -4637,7 +4639,7 @@ private fun MusicHistoryRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))
+            Modifier.size(56.dp).flightTile(track.uri).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))
                 .then(
                     // Your own history: double-tap the cover to pick a new one.
                     if (onDoubleTapCover != null) Modifier.combinedClickable(
@@ -5041,7 +5043,7 @@ private fun BacklogCard(item: PopfeedBacklogItem, liquidGlass: Boolean, onOpenTi
     )
     TitlePosterCard(
         title = item.title, imageUrl = cover, liquidGlass = liquidGlass,
-        onClick = { onOpenTitle(item) }, modifier = modifier
+        onClick = { onOpenTitle(item) }, modifier = modifier.flightTile(item.uri)
     )
 }
 
@@ -5128,6 +5130,7 @@ private fun TextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: Color, o
     Box(
         modifier
             .fillMaxWidth()
+            .flightTile(item.id)
             .postSelectable(item, shape)
             .then(
                 if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.v3PostFill(tint)
@@ -5285,6 +5288,7 @@ fun BlogBubble(
     BoxWithConstraints(
         modifier
             .then(if (fixedHeight != null) Modifier.height(fixedHeight) else Modifier)
+            .flightTile(blog.uri)
             .clip(shape)
             .then(if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = shape) else Modifier.background(Color.White.copy(0.06f)))
             .clickable { tap(); onOpenBlog(blog) }
@@ -5509,7 +5513,7 @@ private fun VodBubble(vod: com.mediaviewer.model.StreamplaceVideoView, liquidGla
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(width = 96.dp, height = 60.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))) {
+        Box(Modifier.size(width = 96.dp, height = 60.dp).flightTile(vod.uri).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))) {
             if (vod.thumbUrl != null) {
                 AsyncImage(model = vod.thumbUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
@@ -5975,7 +5979,7 @@ private fun ReviewRow(review: PopfeedReview, liquidGlass: Boolean, onOpenReview:
     ) {
         val imgShape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
         Box(
-            Modifier.fillMaxHeight().width(70.dp)
+            Modifier.fillMaxHeight().width(70.dp).flightTile(review.uri)
                 .then(if (liquidGlass) Modifier.glassPanel(true, tint = tint, shape = imgShape) else Modifier.clip(imgShape))
         ) {
             if (cover != null) {

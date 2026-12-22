@@ -571,16 +571,10 @@ fun SettingsSheet(
                                 )
                             }
                         }
-                        // v3: the homescreen, which is empty for now. None of the
-                        // Hub is composed, so none of it loads or runs. (Signed
-                        // out, this page is the login page in both looks.)
-                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) Box(Modifier.fillMaxSize()) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(end = 12.dp)
-                            ) {
-                                ProfileBackBubble(liquidGlass = true, tint = dominantColor, backdrop = null, image = Icons.Default.Search, label = "Search", onClick = onOpenSearch)
-                            }
-                        }
+                        // v3: the homescreen. None of the Hub is composed, so
+                        // none of it loads or runs. (Signed out, this page is
+                        // the login page in both looks.)
+                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) HomeFeeds(availableFeeds, liquidGlass, dominantColor, wide = hubLandscape, onOpenSearch = onOpenSearch)
                         else AtProtocolPageContent(
                             bskyLoggedIn = bskyLoggedIn, bskyHandle = bskyHandle,
                             availableFeeds = availableFeeds, selectedFeedUri = selectedFeedUri, authorFeedState = authorFeedState,

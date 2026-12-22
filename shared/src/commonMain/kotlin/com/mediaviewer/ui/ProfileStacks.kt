@@ -40,10 +40,10 @@ internal fun profileKindStacks(
     label: (ProfileTab) -> String, onOpen: (ProfileTab) -> Unit
 ): List<ProfileStack> = ProfileTab.entries.filter { it in state.availableTabs }.mapNotNull { tab ->
     val st = state.tabStates[tab]
-    val cards: List<@Composable BoxScope.() -> Unit> = when (tab) {
+    val cards: List<StackCard> = when (tab) {
         ProfileTab.POSTS, ProfileTab.REPOSTS, ProfileTab.LIKES -> postCards(st?.items.orEmpty(), liquidGlass)
         ProfileTab.REVIEWS -> st?.reviews.orEmpty().take(STACKED).map { r ->
-            {
+            StackCard(r.uri) {
                 PictureCard(
                     rememberTitleCover(r.mediaImageUrl ?: r.mediaBackdropUrl, r.mediaTitle, r.mediaCategory, r.identifiersJson, r.releaseDate, r.mainCredit, r.imdbId),
                     r.mediaTitle
@@ -52,7 +52,7 @@ internal fun profileKindStacks(
             }
         }
         ProfileTab.BACKLOG -> st?.backlog.orEmpty().take(STACKED).map { b ->
-            {
+            StackCard(b.uri) {
                 PictureCard(
                     rememberTitleCover(b.imageUrl ?: b.mediaBackdropUrl, b.title, b.mediaCategory, b.identifiersJson, b.releaseDate, b.mainCredit, b.imdbId),
                     b.title
@@ -61,11 +61,11 @@ internal fun profileKindStacks(
         }
         // (One album played through is one cover, not three of the same.)
         ProfileTab.MUSIC_HISTORY -> st?.musicHistory.orEmpty().distinctBy { it.albumArtUrl ?: it.title }.take(STACKED).map { t ->
-            { PictureCard(t.albumArtUrl, t.title) }
+            StackCard(t.uri) { PictureCard(t.albumArtUrl, t.title) }
         }
-        ProfileTab.VODS -> st?.vods.orEmpty().take(STACKED).map { v -> { PictureCard(v.thumbUrl, v.title) } }
-        ProfileTab.BLOGS -> st?.blogs.orEmpty().take(STACKED).map { b -> { BlogCard(b.thumbnailUrl, b.title) } }
-        ProfileTab.LISTS_FEEDS -> state.lists.entries.take(STACKED).map { e -> { PictureCard(e.avatarUrl, e.name) } }
+        ProfileTab.VODS -> st?.vods.orEmpty().take(STACKED).map { v -> StackCard(v.uri) { PictureCard(v.thumbUrl, v.title) } }
+        ProfileTab.BLOGS -> st?.blogs.orEmpty().take(STACKED).map { b -> StackCard(b.uri) { BlogCard(b.thumbnailUrl, b.title) } }
+        ProfileTab.LISTS_FEEDS -> state.lists.entries.take(STACKED).map { e -> StackCard(e.uri) { PictureCard(e.avatarUrl, e.name) } }
     }
     val loading = cards.isEmpty() && (if (tab == ProfileTab.LISTS_FEEDS) !state.lists.loaded else st?.loaded != true)
     if (cards.isEmpty() && !loading && tab != ProfileTab.POSTS && tab != ProfileTab.LISTS_FEEDS) null

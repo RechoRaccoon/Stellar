@@ -1,5 +1,8 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,11 +60,15 @@ internal enum class StackShape(val width: Float, val height: Float, val lean: Fl
     WIDE(0.94f, 0.527f, 3.5f, 0.0165f, 0.3235f)
 }
 
+/** One card of a stack: what [id] names on the page the stack opens is where
+ *  it goes then (see [StackFlight]). */
+internal class StackCard(val id: String, val content: @Composable BoxScope.() -> Unit)
+
 /** One stack on a profile: a playlist, or one of the profile's own kinds of
  *  things (posts, likes, reviews…). [cards] are its newest, front one first. */
 internal class ProfileStack(
     val key: String, val name: String, val shape: StackShape,
-    val cards: List<@Composable BoxScope.() -> Unit>,
+    val cards: List<StackCard>,
     val loading: Boolean, val failed: Boolean,
     /** Loads what it shows, for as long as it's on the page. */
     val load: @Composable () -> Unit = {},
@@ -111,17 +118,16 @@ internal fun HiddenPlaylists(feeds: List<LocalFeed>, stateOf: (LocalFeed) -> Mai
 }
 
 /** The first of [posts] as a stack's cards. */
-internal fun postCards(posts: List<MediaItem>, liquidGlass: Boolean): List<@Composable BoxScope.() -> Unit> =
+internal fun postCards(posts: List<MediaItem>, liquidGlass: Boolean): List<StackCard> =
     posts.asSequence().distinctBy { it.postUri.ifBlank { it.id } }.take(STACKED).map { post ->
-        val card: @Composable BoxScope.() -> Unit = {
-            CompositionLocalProvider(LocalPostSelectable provides false, LocalPostDividers provides false) {
+        StackCard(post.id) {
+            CompositionLocalProvider(LocalPostSelectable provides false, LocalPostDividers provides false, LocalFlightTiles provides false) {
                 PostResultTile(
                     item = post, filter = PostKindFilter.ALL, gridMode = 2, tint = rememberAuthorProfileTint(post.author.did, post.author.avatarUrl),
                     liquidGlass = liquidGlass, roundedGridTiles = false, onSeedSubImageIndex = { _, _ -> }, onClick = {}
                 )
             }
         }
-        card
     }.toList()
 
 /** One stack: its newest cards, those behind the front one leaning to the
@@ -131,9 +137,10 @@ private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
     stack.load()
     val tap = rememberHapticTap()
     val empty = stack.cards.isEmpty()
+    fun open() = StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen)
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.clickable(interactionSource = null, indication = null, enabled = !stack.loading && (!empty || stack.failed)) { tap(); if (empty) stack.onRetry() else stack.onOpen() }
+        modifier.clickable(interactionSource = null, indication = null, enabled = !stack.loading && (!empty || stack.failed)) { tap(); if (empty) stack.onRetry() else open() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
@@ -145,10 +152,10 @@ private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
                         color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)
                     )
                 }
-                else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack.shape, depth, tint, front, stack.cards[depth])
+                else -> for (depth in stack.cards.indices.reversed()) StackedCard(stack, depth, tint, front)
             }
             // (Over the cards: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty) { tap(); stack.onOpen() })
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, enabled = !empty) { tap(); open() })
         }
         Text(
             stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -160,8 +167,11 @@ private fun StackButton(stack: ProfileStack, tint: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun StackedCard(lie: StackShape, depth: Int, tint: Color, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier) {
+    val lie = stack.shape
+    val card = stack.cards[depth]
     val shape = RoundedCornerShape(12.dp)
+    val corner = with(LocalDensity.current) { 10.5.dp.toPx() }
     Box(
         modifier
             .graphicsLayer {
@@ -169,8 +179,11 @@ private fun StackedCard(lie: StackShape, depth: Int, tint: Color, modifier: Modi
                 translationX = size.width * lie.right * depth
                 translationY = -size.height * lie.up * depth
             }
+            // (On its way back here: not even its outline is, yet.)
+            .drawWithContent { if (StackFlight.lands(stack.key, card.id)) clipRect(0f, 0f, 0f, 0f) { this@drawWithContent.drawContent() } else drawContent() }
             .clip(shape).background(Color.Black)
-            .border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape),
-        content = content
+            .border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
+            .flightCard(stack.key, card.id, corner, lie.lean * depth),
+        content = card.content
     )
 }

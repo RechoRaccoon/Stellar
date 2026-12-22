@@ -111,6 +111,12 @@ object LocalOverlays {
     var loadFeedRow: ((String, com.mediaviewer.util.LocalFeed, Boolean) -> Unit)? = null
     /** Opens a Home tab row in Explore (see MainViewModel.openHomeRowExplore): the row's key. */
     var openHomeRowExplore: ((String) -> Unit)? = null
+    /** v3's homescreen: your feeds' first posts by feed uri, what reads
+     *  them (uri, again), what opens one, and what makes sure of the list. */
+    var feedStacks: kotlinx.coroutines.flow.StateFlow<Map<String, com.mediaviewer.viewmodel.MainViewModel.FeedStack>>? = null
+    var loadFeedStack: ((String, Boolean) -> Unit)? = null
+    var openFeedStack: ((String) -> Unit)? = null
+    var ensureFeeds: (() -> Unit)? = null
     /** v3: your own profile's menu (see ProfileMenu). */
     var profileMenuOpen by mutableStateOf(false)
     /** Launchpad page two: the open app. */

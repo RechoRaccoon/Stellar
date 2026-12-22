@@ -26,11 +26,16 @@ object Motion {
     const val STANDARD = 160
     /** Something the size of the screen: a page, a side menu, the comments. */
     const val LARGE = 220
+    /** A stack's posts on their way to their places, and back: they're
+     *  meant to be seen going, so it's a little longer… */
+    const val FLIGHT = 280
 
     /** Off at full speed from the first frame, then easing into place: most
      *  of the way there in the first third. (A curve that has to pick up
      *  speed first feels heavy.) */
     val EASE: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    /** …and at full speed from the start too, but spread over the way. */
+    val GLIDE: Easing = CubicBezierEasing(0.3f, 0.9f, 0.45f, 1f)
 
     /** What pops or follows a finger: quick, going a hair past and back. */
     const val DAMPING = 0.82f
