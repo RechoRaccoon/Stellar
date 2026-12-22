@@ -21,6 +21,8 @@ export async function saveReviews(db, rows) {
       SELECT t.id, ${f("did")}, ${f("rkey")}, ${f("rating")}, ${f("spoiler")}, ${f("text")}, ${f("at")} ${each} JOIN titles t ON t.key = ${f("key")} WHERE true
       ON CONFLICT (did, rkey) DO UPDATE SET title = excluded.title, rating = excluded.rating, spoiler = excluded.spoiler, text = excluded.text, at = excluded.at
       WHERE title IS NOT excluded.title OR rating IS NOT excluded.rating OR spoiler IS NOT excluded.spoiler OR text IS NOT excluded.text OR at IS NOT excluded.at`).bind(json),
+    db.prepare(`INSERT INTO covers (title, did, rkey, cid) SELECT t.id, ${f("did")}, ${f("rkey")}, ${f("cover")} ${each} JOIN titles t ON t.key = ${f("key")}
+      WHERE ${f("cover")} IS NOT NULL ON CONFLICT (title) DO NOTHING`).bind(json),
   ]);
 }
 
@@ -37,7 +39,7 @@ export async function savePosts(db, rows) {
 }
 
 /** [gone]: [{did, rkey}] */
-export const dropReviews = (db, gone) => (gone.length ? run(db, [db.prepare(`DELETE FROM reviews WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone))]) : 0);
+export const dropReviews = (db, gone) => (gone.length ? run(db, ["reviews", "covers"].map((t) => db.prepare(`DELETE FROM ${t} WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone)))) : 0);
 
 export const dropPosts = (db, gone) =>
   gone.length ? run(db, ["posts", "tags"].map((t) => db.prepare(`DELETE FROM ${t} WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone)))) : 0;
@@ -47,7 +49,7 @@ export const saveUsers = (db, dids, now) =>
 
 /** Accounts that were deleted: everything of theirs goes too. */
 export const dropAccounts = (db, dids) =>
-  dids.length ? run(db, ["reviews", "posts", "tags", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
+  dids.length ? run(db, ["reviews", "covers", "posts", "tags", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
 
 export async function getState(db, k) {
   return (await db.prepare("SELECT v FROM state WHERE k = ?").bind(k).first())?.v ?? null;

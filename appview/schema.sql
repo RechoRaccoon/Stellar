@@ -2,8 +2,9 @@
 -- plan, where every row and every index entry written counts (100,000 a day),
 -- so there are few indexes and nothing is kept that a record already says.
 --
--- Never kept, on purpose: pictures, or links to pictures. Popfeed reviews can
--- carry links to TMDB's, and those aren't ours to pass on.
+-- Never kept, on purpose: pictures, or links to pictures elsewhere. Popfeed
+-- reviews can carry links to TMDB's, and those aren't ours to pass on. Of a
+-- cover that a review keeps on Bluesky itself, only its id there is written.
 
 -- What people review: one row for each work, however many reviews it has.
 CREATE TABLE IF NOT EXISTS titles (
@@ -36,6 +37,9 @@ CREATE TABLE IF NOT EXISTS reviews (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS reviews_of ON reviews (title, at);
 CREATE INDEX IF NOT EXISTS reviews_new ON reviews (at);
+
+-- Which review has a title's cover (a picture in its author's own repo).
+CREATE TABLE IF NOT EXISTS covers (title INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, cid TEXT NOT NULL);
 
 -- A title's numbers follow its reviews by themselves.
 CREATE TRIGGER IF NOT EXISTS review_in AFTER INSERT ON reviews BEGIN

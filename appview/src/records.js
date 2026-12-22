@@ -28,8 +28,8 @@ export function cleanTag(tag) {
 // Which id says best what a work is. Not everyone's review has all of them.
 const BEST = ["tmdbId", "igdbId", "mbReleaseGroupId", "mbId", "isbn13", "isbn10", "imdbId"];
 
-/** A Popfeed review: the title it's about, and what it says of it. Never its
- *  pictures. null: not one we can use. */
+/** A Popfeed review: the title it's about, and what it says of it. Of its
+ *  pictures only the id of a cover kept on Bluesky, never a link. null: not one we can use. */
 export function reviewRow(did, rkey, v, now = Date.now()) {
   const text = (x, max) => (typeof x === "string" ? x.trim().slice(0, max) : "");
   const title = text(v?.title, 300);
@@ -45,10 +45,12 @@ export function reviewRow(did, rkey, v, now = Date.now()) {
   const part = (ids.seasonNumber ? `/s${ids.seasonNumber}` : "") + (ids.episodeNumber ? `/e${ids.episodeNumber}` : "");
   const key = best ? `${kind}:${best}:${ids[best]}${part}` : `${kind}:${title.toLowerCase()}:${year ?? ""}`;
   const rating = Number.isFinite(v.rating) ? Math.min(10, Math.max(0, Math.round(v.rating))) : null;
+  const cid = v.poster?.ref?.$link;
+  const cover = /^image\/(jpeg|png|webp)$/.test(v.poster?.mimeType) && /^bafkrei[a-z2-7]{52}$/.test(cid) ? cid : null;
   const made = Date.parse(v.createdAt);
   return {
     key, kind, title, year: year ? Number(year) : null, ids: JSON.stringify(ids),
-    did, rkey, rating, spoiler: v.containsSpoilers === true ? 1 : 0,
+    did, rkey, cover, rating, spoiler: v.containsSpoilers === true ? 1 : 0,
     text: text(v.text, 3000) || null,
     at: Math.floor(Math.min(Number.isFinite(made) ? made : now, now) / 1000),
   };

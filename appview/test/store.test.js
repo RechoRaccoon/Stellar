@@ -23,6 +23,15 @@ const RKEY = "3mabcdefghi2x", AT = `at://did:plc:a/app.bsky.feed.post/${RKEY}`;
 
 test("a review never keeps a picture", () => assert.ok(!/poster|image/.test(JSON.stringify(review("1", 8)))));
 
+test("a title's cover is the first one kept on Bluesky, and goes with its review", async () => {
+  const db = database(), cid = "bafkrei" + "a".repeat(52);
+  const poster = { $type: "blob", ref: { $link: cid }, mimeType: "image/jpeg", size: 1 };
+  await saveReviews(db, [review("1", 8), review("2", 8, { poster }), review("3", 8, { poster: { ...poster, mimeType: "text/html" } })]);
+  assert.deepEqual(db.all("SELECT rkey, cid FROM covers"), [{ rkey: "2", cid }]);
+  await dropReviews(db, [{ did: "did:plc:a", rkey: "2" }]);
+  assert.equal(db.all("SELECT * FROM covers").length, 0);
+});
+
 test("the same work is one title, whoever has more ids", () => {
   assert.equal(review("1", 8).key, review("2", 8, { identifiers: { tmdbId: "438631" }, title: "Dune: Part One" }).key);
   assert.notEqual(review("1", 8).key, review("1", 8, { creativeWorkType: "tv_show" }).key);

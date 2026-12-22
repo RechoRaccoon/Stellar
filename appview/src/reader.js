@@ -80,6 +80,12 @@ export class Reader extends DurableObject {
     const today = new Date().toISOString().slice(0, 10);
     const [day, n] = ((await getState(db, "writes")) ?? "").split(" ");
     if (day === today && Number(n) > WRITES_A_DAY) return { waiting: "tomorrow" };
+    // Read before covers were kept: once more. (What hasn't changed writes
+    // nothing.)
+    if (!(await getState(db, "covers"))) {
+      await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT DISTINCT did, ? FROM reviews").bind(REVIEW).run();
+      await putState(db, "covers", today);
+    }
     const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries LIMIT ?").bind(AT_ONCE).all()).results;
     if (!todo.length) return { done: true };
     const pages = await Promise.all(todo.map((t) => page(t).catch((e) => ({ t, error: String(e) }))));

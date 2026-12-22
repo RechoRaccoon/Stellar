@@ -15,7 +15,8 @@ const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Orig
 const answer = (body, seconds = 60) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": `public, max-age=${seconds}` } });
 class Bad extends Error {}
 
-const TITLE = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, CASE WHEN t.rated THEN round(1.0 * t.stars / t.rated, 1) END AS rating";
+const TITLE = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, CASE WHEN t.rated THEN round(1.0 * t.stars / t.rated, 1) END AS rating, (SELECT c.did || '/' || c.cid FROM covers c WHERE c.title = t.id) AS cover";
+const OF = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, (SELECT c.did || '/' || c.cid FROM covers c WHERE c.title = t.id) AS cover";
 const title = (r) => ({ ...r, ids: JSON.parse(r.ids) });
 const review = ({ did, rkey, ...r }) => ({ uri: `at://${did}/social.popfeed.feed.review/${rkey}`, did, ...r, spoiler: !!r.spoiler });
 const withTitle = ({ did, rkey, rating, spoiler, text, at, ...of }) => ({ ...review({ did, rkey, rating, spoiler, text, at }), title: title(of) });
@@ -73,7 +74,7 @@ const ROUTES = {
   // theirs over from elsewhere would fill it.
   "GET /reviews/new": async (q, { DB }) => {
     const { results } = await DB.prepare(
-      `SELECT r.did, r.rkey, r.rating, r.spoiler, r.text, r.at, t.id, t.kind, t.title, t.year, t.ids, t.reviews FROM reviews r
+      `SELECT r.did, r.rkey, r.rating, r.spoiler, r.text, r.at, ${OF} FROM reviews r
        JOIN titles t ON t.id = r.title WHERE r.at < ?1 ORDER BY r.at DESC LIMIT 200`,
     ).bind(Number(q.get("cursor")) || 1e12).all();
     const titles = new Set(), people = new Map();
@@ -92,7 +93,7 @@ const ROUTES = {
     if (!Array.isArray(dids) || dids.length > 5000 || !dids.every((d) => typeof d === "string")) throw new Bad("dids: up to 5000 of them");
     // (Who among them has any is few: each one's own newest, then sorted.)
     const { results } = await DB.prepare(
-      `SELECT r.did, r.rkey, r.rating, r.spoiler, r.text, r.at, t.id, t.kind, t.title, t.year, t.ids, t.reviews FROM json_each(?1) j
+      `SELECT r.did, r.rkey, r.rating, r.spoiler, r.text, r.at, ${OF} FROM json_each(?1) j
        JOIN reviews r ON r.did = j.value AND r.rkey IN (SELECT rkey FROM reviews WHERE did = j.value ORDER BY rkey DESC LIMIT 5)
        JOIN titles t ON t.id = r.title ORDER BY r.at DESC LIMIT 60`,
     ).bind(JSON.stringify(dids)).all();
