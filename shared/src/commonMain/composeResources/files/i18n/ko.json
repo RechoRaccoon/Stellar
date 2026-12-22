@@ -2378,5 +2378,12 @@
 "Categories": "카테고리",
 "Favorite": "즐겨찾기",
 "Discard changes?": "변경사항을 삭제할까요?",
-"Discard": "삭제"
+"Discard": "삭제",
+"Appearance": "모양",
+"Animations": "애니메이션",
+"General": "일반",
+"Data": "데이터",
+"Notifications": "알림",
+"2 Columns": "2열",
+"3 Columns": "3열"
 }

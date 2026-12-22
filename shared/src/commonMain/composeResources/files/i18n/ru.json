@@ -2378,5 +2378,12 @@
 "Categories": "Категории",
 "Favorite": "В избранное",
 "Discard changes?": "Отменить изменения?",
-"Discard": "Отменить изменения"
+"Discard": "Отменить изменения",
+"Appearance": "Внешний вид",
+"Animations": "Анимации",
+"General": "Общие",
+"Data": "Данные",
+"Notifications": "Уведомления",
+"2 Columns": "2 столбца",
+"3 Columns": "3 столбца"
 }

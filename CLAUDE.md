@@ -5,8 +5,8 @@ Shared UI lives in `shared/src/commonMain/kotlin/com/mediaviewer/ui/`.
 
 ## Design language (read before writing ANY new UI — the owner checks every one of these)
 
-Stellar has two looks, picked in Settings → UI Customization → **UI
-Version** (`UiToggles.v3Ui`, on by default):
+Stellar has two looks, picked in Settings → Appearance (v2: UI
+Customization) → **UI Version** (`UiToggles.v3Ui`, on by default):
 
 - **v3** is the look all new UI is designed for. The rules below are v3's.
 - **v2** is the old glass look. It must keep working exactly as it did:
@@ -69,11 +69,15 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    square cards pile up, thin ones (posters) spread sideways, wide ones
    (vods) spread upwards (`StackShape`). The whole stack is centered, not
    its front card. Only the few posts a stack shows are loaded until it's
-   opened. **Opening one**, its cards fly to their places on the page it
-   opens while the rest of the screen fades, and back again on leaving it
-   (`StackFlight`). So the page has to start with those very posts, and a
-   new kind of thing in a stack needs its `StackCard.id` on its tile
-   (`Modifier.flightTile`).
+   opened. **Opening one**, every post
+   on screen flies from the stack to its place on the page it opens while the
+   rest of the screen fades, and back again on leaving it (`StackFlight`).
+   So the page has to start with those very posts, and a new kind of thing in
+   a stack needs its `StackCard.id` on its tile (`Modifier.flightTile`).
+   **A post opened from a grid does the same**: its tile grows into its place
+   in the Timeline, each picture of it into its own (`Modifier.flightPart` on
+   whatever draws a kind of post there). Nothing else moves or slides
+   meanwhile.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the color of the page or post that's open (`DockWears` for a page
    inside another): Home, DMs, Create, Inbox,
@@ -118,6 +122,12 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    in shows a typing mark, everything else dims (`LocalPageEdited`), and the
    dock swaps to that mode's own buttons. The Edit button becomes a
    checkmark that saves; Back asks before losing changes.
+   **Settings** (`ui/SettingsHome.kt`) has no dock and no dropdown sections:
+   a page of tiles, one for each `SettingsGroup`, each opening a page of its
+   own. A new setting goes inside `On(SettingsGroup.X)`, has a picture in
+   `settingIcon`, and shows its choices as cells (`SettingChoice`), never in
+   a dropdown unless there are too many to show. How posts are laid out in
+   grids is picked there (Appearance), not on the pages.
 10. **One way of moving** (`ui/theme/Motion.kt`): fast, and easing into
     place. Import `tween` and `spring` from `ui.theme`, never Compose's own,
     and pass `motion()` where Compose has a default (`fadeIn(motion())`).
@@ -126,8 +136,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
     - `Motion.STANDARD` (160ms): something moves or opens, like a popup, a
       menu, a tab or a row.
     - `Motion.LARGE` (220ms): something the size of the screen.
-    - `Motion.FLIGHT` (280ms, on `Motion.GLIDE`): only a stack's cards on
-      their way to a page, which are meant to be seen going.
+    - `Motion.FLIGHT` (280ms, on `Motion.GLIDE`): only posts flying to
+      a page or the Timeline, which are meant to be seen going.
     - Sliding from post to post (and between a post's pictures) keeps the
       time it always had (`Motion.asGiven`), never one of the above.
     - One curve, `Motion.EASE`: at full speed from the first frame, then

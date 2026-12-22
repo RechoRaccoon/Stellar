@@ -37,6 +37,8 @@ object UiToggles {
     private const val KEY_UTILITIES = "utilities_enabled"
     private const val KEY_STAR_FRAME_RATE = "starry_background_fps"
     private const val KEY_LANDSCAPE_BAR_SCALE = "landscape_bar_scale"
+    private const val KEY_PICTURE_GRID = "picture_grid"
+    private const val KEY_TEXT_GRID = "text_grid"
     private const val KEY_LANDSCAPE_COLUMNS = "landscape_columns"
     private const val KEY_SIDE_LIST_WIDTH = "side_list_width_dp"
     private const val KEY_LANDSCAPE_LIST_COLUMNS = "landscape_list_columns"
@@ -107,6 +109,19 @@ object UiToggles {
     fun updateV3Ui(on: Boolean) {
         v3Ui = on
         prefs?.edit()?.putBoolean(KEY_V3_UI, on)?.apply()
+    }
+
+    /** How posts are laid out in every grid: pictures in 2 uneven columns, 3
+     *  of them or squares; text posts as a list or in 2 or 3 columns. */
+    var pictureGrid by mutableStateOf(0)
+        private set
+    var textGrid by mutableStateOf(0)
+        private set
+
+    fun updateGrid(text: Boolean, mode: Int) {
+        if (text) textGrid = mode else pictureGrid = mode
+        // (v2's button only ever changed it until the app is closed.)
+        if (v3Ui) prefs?.edit()?.putInt(if (text) KEY_TEXT_GRID else KEY_PICTURE_GRID, mode)?.apply()
     }
 
     /** Settings → UI Customization → Squared-Off Corners: every rounded
@@ -543,6 +558,7 @@ object UiToggles {
         // (Off by default on the web; a choice saved in Settings always wins.)
         audioVisualizer = p.getBoolean(KEY_AUDIO_VISUALIZER, com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB)
         starryBackground = p.getBoolean(KEY_STARRY_BACKGROUND, true)
+        if (p.getBoolean(KEY_V3_UI, true)) { pictureGrid = p.getInt(KEY_PICTURE_GRID, 0).coerceIn(0, 2); textGrid = p.getInt(KEY_TEXT_GRID, 0).coerceIn(0, 2) }
         utilitiesEnabled = p.getBoolean(KEY_UTILITIES, false)
         starFrameRate = p.getInt(KEY_STAR_FRAME_RATE, 30).coerceIn(15, 120)
         landscapeBarScale = p.getFloat(KEY_LANDSCAPE_BAR_SCALE, 1f).coerceIn(LANDSCAPE_BAR_MIN_SCALE, LANDSCAPE_BAR_MAX_SCALE)

@@ -645,7 +645,7 @@ fun GridScreen(
                 val item = matched[i]
                 val tile: @Composable () -> Unit = {
                     // (Only profile pages, Saved Posts, and Explore can be picked.)
-                    androidx.compose.runtime.CompositionLocalProvider(LocalPostSelectable provides selectablePage) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPostSelectable provides selectablePage, LocalFlightPage provides StackFlight.GRID) {
                     PostResultTile(
                         item = item, filter = layoutKind, gridMode = gridMode, tint = tint,
                         liquidGlass = liquidGlass, roundedGridTiles = roundedGridTiles,

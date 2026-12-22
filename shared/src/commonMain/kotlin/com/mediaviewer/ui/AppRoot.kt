@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
@@ -712,7 +713,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     )) {
         // v3's dock, and every page above it. (The loading animations are
         // drawn over both.)
-        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null
+        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null &&
+            !(com.mediaviewer.ui.SettingsPages.showing && screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false)
         val dockEdge = com.mediaviewer.ui.rememberDockEdge()
         if (dockShown) {
             // The color of the page or post that's on top. (The rest of the
@@ -1205,7 +1207,19 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // it can't be seen or hit-test any touches, so the pager
             // underneath is fully interactive again — pinching back in
             // (pinchInFromPost) just flips this back to full size.
-            Box(if (currentProfileOverlay.hidden || !profileRevealArmed) Modifier.size(0.dp) else Modifier.fillMaxSize()) {
+            // (v3: it keeps its size and just isn't put anywhere, so a post
+            // flies back to a page that's as it was: squeezed to nothing, its
+            // multi-image tiles came back on their last picture.)
+            val profileHidden = currentProfileOverlay.hidden || !profileRevealArmed
+            androidx.compose.runtime.SideEffect { com.mediaviewer.ui.StackFlight.profileHidden = profileHidden }
+            Box(
+                if (!profileHidden) Modifier.fillMaxSize()
+                else if (!com.mediaviewer.util.UiToggles.v3Ui) Modifier.size(0.dp)
+                else Modifier.layout { page, constraints ->
+                    page.measure(constraints.copy(minWidth = constraints.maxWidth, minHeight = constraints.maxHeight))
+                    layout(0, 0) {}
+                }
+            ) {
                 ProfileOverlay(
                     state             = currentProfileOverlay,
                     liquidGlass       = liquidGlass,
@@ -1748,7 +1762,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             savedFeedUris = savedFeedUris,
             backdrop = if (liquidGlass) appBackdrop else null,
             hubShowing = screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false,
-            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null
+            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null && !com.mediaviewer.ui.SettingsPages.showing
         )
 
         // A newer Stellar on GitHub (checked at most twice a day; Settings →

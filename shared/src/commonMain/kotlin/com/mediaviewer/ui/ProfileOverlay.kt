@@ -238,7 +238,23 @@ private fun PostKindFilter.label() = when (this) {
 // Now one choice for the whole app (not per tab, sub-tab or page): every
 // picture layout (Pinterest 2, Pinterest 3, square grid) shares one, every
 // text-post layout another — keyed only by which of the two it is.
-private val sharedGridModes = mutableStateMapOf<Boolean, Int>()
+// (v3 picks them in Settings, so there they're remembered: see UiToggles.)
+private object sharedGridModes {
+    operator fun get(list: Boolean): Int? = if (list) com.mediaviewer.util.UiToggles.textGrid else com.mediaviewer.util.UiToggles.pictureGrid
+    operator fun set(list: Boolean, mode: Int) = com.mediaviewer.util.UiToggles.updateGrid(list, mode)
+}
+
+/** Settings: a small drawing of one of the layouts. */
+@Composable
+internal fun GridModePicture(list: Boolean, mode: Int, ink: Color) {
+    val size = Modifier.size(38.dp)
+    when {
+        list && mode == 0 -> ListModeIcon(size, ink)
+        list -> UnevenColumnsIcon(mode + 1, size, ink)
+        mode < 2 -> UnevenColumnsIcon(mode + 2, size, ink)
+        else -> Icon(Icons.Filled.GridOn, contentDescription = null, tint = ink, modifier = size)
+    }
+}
 private fun gridModeKey(filter: PostKindFilter): Boolean = filter.isListKind()
 // Which trio applies depends on the sub-tab's own natural shape:
 //  - Image-like sub-tabs (All/Images) cycle 2-col masonry -> 3-col
@@ -834,7 +850,7 @@ fun ProfileOverlay(
     }
     val isSupporter = com.mediaviewer.util.StellarSupporters.isSupporter(author.did)
     // (A profile's posts can be picked — see PostSelection.)
-    CompositionLocalProvider(LocalHateFunBlurNsfw provides hateFunBlurNsfw, LocalPostSelectable provides true, LocalPageEdited provides (edit != null)) {
+    CompositionLocalProvider(LocalHateFunBlurNsfw provides hateFunBlurNsfw, LocalPostSelectable provides true, LocalPageEdited provides (edit != null), LocalFlightPage provides StackFlight.PROFILE) {
     Box(Modifier.fillMaxSize().onGloballyPositioned { edit?.linkDrag?.rootOrigin = it.positionInRoot() }) {
     // Item 19: the whole page blurs behind the edit popup.
     Box(Modifier.fillMaxSize().pageBlur(if (editingProfile || edit?.popupOpen == true) 18.dp else if (viewingAvatar || viewingBanner) 26.dp else 0.dp)) {
@@ -3875,7 +3891,7 @@ private fun SwipeableThumbBox(
     val tap = rememberHapticTap()
     Box(
         modifier
-            .flightTile(item.id)
+            .flightTile(item.id) { pagerState.currentPage }
             .clip(shape)
             .postSelectable(item, shape)
             .background(Color.White.copy(alpha = 0.05f))

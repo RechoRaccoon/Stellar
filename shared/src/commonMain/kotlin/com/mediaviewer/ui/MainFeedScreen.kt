@@ -631,7 +631,7 @@ fun MainFeedScreen(
             transitionSpec = {
                 // (v3 has no Hub above the feed to slide down from: a stack
                 // opens its posts at once.)
-                if (reducedAnimations || PageSlide.running || (com.mediaviewer.util.UiToggles.v3Ui &&
+                if (reducedAnimations || PageSlide.running || StackFlight.running || (com.mediaviewer.util.UiToggles.v3Ui &&
                         (initialState == ScreenState.SETTINGS || targetState == ScreenState.SETTINGS))) EnterTransition.None togetherWith ExitTransition.None
                 else when {
                     targetState == ScreenState.SETTINGS ->
@@ -1981,24 +1981,28 @@ private fun PostContent(
                 // middle (its author above its picture / video or words); the
                 // quoter's words are the text bubble below, and the quoter is
                 // the author up top. Tapping it opens the quoted post in front.
-                QuotedPostCard(
-                    quoted = item.quoted, tint = dominantColor, blurred = item.isBlocked || nsfwBlurred,
-                    onOpen = { if (item.quoted.uri.isNotBlank() && menuCenter == null) LocalOverlays.openQuotedPostUri = item.quoted.uri }
-                )
+                Box(Modifier.flightPart(item.id, words = true), contentAlignment = Alignment.Center) {
+                    QuotedPostCard(
+                        quoted = item.quoted, tint = dominantColor, blurred = item.isBlocked || nsfwBlurred,
+                        onOpen = { if (item.quoted.uri.isNotBlank() && menuCenter == null) LocalOverlays.openQuotedPostUri = item.quoted.uri }
+                    )
+                }
             } else if (item.isTextOnly) {
                 // Big Update #3: text-only posts get a liquid-glass card shaped
                 // like a piece of media, centered where an image would sit.
-                if (item.isPoll && PollFormat.parse(item.text) != null) {
-                    // A Stellar poll: tappable answers with live percentages.
-                    PollCard(item, dominantColor, liquidGlass)
-                } else TextOnlyPostCard(
-                    item.text, dominantColor, translationState, onToggleTranslationView,
-                    emojiImageUrl = item.textshotImageUrl, emojiAspectRatio = item.aspectRatio,
-                    facets = item.facets
-                )
+                Box(Modifier.flightPart(item.id, words = true), contentAlignment = Alignment.Center) {
+                    if (item.isPoll && PollFormat.parse(item.text) != null) {
+                        // A Stellar poll: tappable answers with live percentages.
+                        PollCard(item, dominantColor, liquidGlass)
+                    } else TextOnlyPostCard(
+                        item.text, dominantColor, translationState, onToggleTranslationView,
+                        emojiImageUrl = item.textshotImageUrl, emojiAspectRatio = item.aspectRatio,
+                        facets = item.facets
+                    )
+                }
             } else if (item.isVideo && item.videoPlaylistUrl != null) {
                 VideoPlayer(
-                    item.videoPlaylistUrl, mediaModifier,
+                    item.videoPlaylistUrl, Modifier.flightPart(item.id, still = true, aspect = item.aspectRatio).then(mediaModifier),
                     controlsVisible = videoControlsVisible,
                     // Item 11 follow-up: was gated at `scale > 1.05f`, which
                     // let a small window of zoom (1.0–1.05) through where the
@@ -2033,6 +2037,7 @@ private fun PostContent(
                 val flyPage = if (viewerClosing || openIdx == null) pagerState.currentPage else openIdx
                 val outline = rememberAuthorProfileTint(item.author.did, item.author.avatarUrl)
                 MultiImageGrid(
+                    postId = item.id,
                     images = item.mediaGroup,
                     outline = outline,
                     blurred = gridBlurred,
@@ -2068,7 +2073,13 @@ private fun PostContent(
             } else {
                 // Item 3: sub-image switches animate with the same slide+fade the
                 // outer post-to-post transition uses, instead of an instant cut.
+                var loaded by remember(item.id) { mutableStateOf(false) }
+                // (A picture whose shape the post doesn't say has the one it loads with.)
+                var ownAspect by remember(item.id) { mutableStateOf<Float?>(null) }
                 AnimatedContent(
+                    modifier = Modifier.flightPart(
+                        item.id, aspect = ownAspect ?: item.mediaGroup.getOrNull(subImageIndex)?.aspectRatio ?: item.aspectRatio, ready = { loaded }
+                    ),
                     targetState = subImageIndex,
                     transitionSpec = {
                         if (reducedAnimations) EnterTransition.None togetherWith ExitTransition.None
@@ -2105,7 +2116,12 @@ private fun PostContent(
                         }
                         if (!hasFull || !fullShown) {
                             AsyncImage(model = displayThumb.ifBlank { displayFull }, contentDescription = null,
-                                contentScale = ContentScale.Fit, modifier = mediaModifier)
+                                contentScale = ContentScale.Fit, modifier = mediaModifier,
+                                onSuccess = { st ->
+                                    val d = st.result.image
+                                    if (d.width > 0 && d.height > 0) ownAspect = d.width.toFloat() / d.height
+                                    loaded = true
+                                })
                         }
                         // A GIF (a GIF link no video service has an MP4 of)
                         // moves, looping, over its still.
@@ -2116,7 +2132,7 @@ private fun PostContent(
                                 model = ImageRequest.Builder(coilContext).data(displayFull).crossfade(true).build(),
                                 contentDescription = displayAlt.ifBlank { null },
                                 contentScale = ContentScale.Fit, modifier = mediaModifier,
-                                onSuccess = { fullLoaded = true }
+                                onSuccess = { fullLoaded = true; loaded = true }
                             )
                         }
                     }
@@ -4093,6 +4109,7 @@ private fun gridRowsFor(count: Int): List<Int> = when {
  *  bubbles. */
 @Composable
 private fun MultiImageGrid(
+    postId: String,
     images: List<MediaGroupItem>,
     outline: Color,
     blurred: Boolean,
@@ -4173,9 +4190,11 @@ private fun MultiImageGrid(
                     for (k in 0 until n) {
                         val i = starts[r] + k
                         val img = images.getOrNull(i) ?: continue
+                        var loaded by remember(postId, i) { mutableStateOf(false) }
                         Box(
                             Modifier
                                 .size(cellW, cell)
+                                .flightPart(postId, i, ready = { loaded })
                                 .onGloballyPositioned { onTileBounds(i, it.boundsInRoot()) }
                                 .graphicsLayer { this.alpha = if (hiddenIndex == i) 0f else 1f }
                                 .clip(shape)
@@ -4188,6 +4207,7 @@ private fun MultiImageGrid(
                                 contentDescription = img.altText.ifBlank { null },
                                 contentScale = ContentScale.Crop,
                                 onSuccess = { st ->
+                                    loaded = true
                                     val d = st.result.image
                                     if (d.width > 0 && d.height > 0) onAspect(i, d.width.toFloat() / d.height)
                                 },

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -29,14 +31,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -48,71 +53,105 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 /**
- * v3: how a stack opens. Its cards move to their places on the page it opens
- * while the rest of the screen fades from one page to the other, and move
- * back onto the stack when that page is left.
+ * v3: how a stack opens, and a post in a grid. The stack's cards, and every
+ * other post the page shows, move to their places on it while the rest of the
+ * screen fades from one page to the other, and back onto the stack when that
+ * page is left. A tapped post grows from its place in the grid into its place
+ * in the Timeline the same way, each of its pictures into its own.
  *
  * The stacks and the pages they open are all over the app, so (like
  * [PageSlide]) it's done over the whole of it: a picture of the old screen
  * fades out over the new page, and the cards fly on top. Both ends of each
- * card's way are where the real things are ([flightTile], [flightCard]),
- * which aren't drawn themselves until it lands.
+ * card's way are where the real things are ([flightTile], [flightCard],
+ * [flightPart]), which aren't drawn themselves until it lands.
  */
 object StackFlight {
-    /** One end of a card's way. */
-    internal class End(val layer: GraphicsLayer, val corner: Float, val lean: Float, val words: Boolean) {
+    /** One end of a card's way: a thing that's on the screen. */
+    internal class End(
+        val id: String, val layer: GraphicsLayer, val corner: Float, val lean: Float, val words: Boolean,
+        /** Which page it's on ([LocalFlightPage]). */
+        val page: String = "",
+        /** Which of the post's pictures it is, or is showing. */
+        val picture: () -> Int = { 0 },
+        /** The shape of what's in the middle of it, if that isn't all of it. */
+        val aspect: () -> Float? = { null },
+        /** It's a video, which can't be drawn a second time. */
+        val still: Boolean = false,
+        /** Whether there's something to see there yet. */
+        val ready: () -> Boolean = { true }
+    ) {
         var at: LayoutCoordinates? = null
-        fun place(): Place? = at?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let {
-            val size = Size(it.size.width.toFloat(), it.size.height.toFloat())
-            Place(it.localToRoot(Offset(size.width / 2, size.height / 2)), size, corner, lean)
+        /** On its way, so not drawn where it is. */
+        var away by mutableStateOf(false)
+        /** The part of it that moves, in its own coordinates. */
+        fun part(of: Size): Rect {
+            val a = aspect()?.takeIf { it.isFinite() && it > 0f } ?: return Rect(Offset.Zero, of)
+            val w = min(of.width, of.height * a)
+            val h = w / a
+            return Rect(Offset((of.width - w) / 2, (of.height - h) / 2), Size(w, h))
         }
+        fun place(): Place? = at?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let {
+            val part = part(Size(it.size.width.toFloat(), it.size.height.toFloat()))
+            Place(it.localToRoot(part.center), part.size, corner, lean)
+        }
+        /** What can be seen of it. */
+        fun seen(): Rect? = at?.takeIf { it.isAttached }?.boundsInRoot()?.takeIf { it.width > 1f && it.height > 1f }
     }
     internal class Place(val center: Offset, val size: Size, val corner: Float, val lean: Float)
-    internal class Card(val id: String, val picture: ImageBitmap, val from: Place, val to: Place, val end: End, val opens: Boolean, val words: Boolean)
-    internal class Request(val open: Boolean, val change: () -> Unit)
+    /** Something on its way. [picture]: what it was (its part [cut]), null if
+     *  it wasn't on the old page. [end]: what it becomes, null if it only goes
+     *  behind the stack. */
+    internal class Card(val picture: ImageBitmap?, val cut: Rect?, val from: Place, val to: Place, val end: End?, val opens: Boolean, val words: Boolean, val still: Boolean)
+    internal class Request(val kind: Kind, val key: String, val change: () -> Unit)
+    internal enum class Kind { OPEN_STACK, CLOSE_STACK, OPEN_POST, CLOSE_POST }
 
-    /** The stack that's open (or was last): its key, and its cards, front
-     *  one first. Only these have an end on the page it opens. */
-    private var stack: String? = null
-    internal var cards: List<String> = emptyList()
-        private set
+    /** A stack that's open: its cards, front one first. By the page it opened,
+     *  as each of the dock's tabs can have one. */
+    internal class Opened(val stack: String, val cards: List<String>, val tint: Color)
+    internal val opened = HashMap<String, Opened>()
+    internal var opening: Opened? = null
 
     internal var tint = Color.White
-        private set
 
     internal val onStack = HashMap<String, End>()
-    internal val onPage = HashMap<String, End>()
+    /** In the order they came: the newest page's are last. */
+    internal val onPage = LinkedHashSet<End>()
+    internal val onPost = LinkedHashSet<End>()
 
     internal var request by mutableStateOf<Request?>(null)
     internal var before by mutableStateOf<ImageBitmap?>(null)
     /** Where the old screen's picture shows the cards that are leaving it. */
     internal var left by mutableStateOf<List<Place>>(emptyList())
+    /** Front one first. */
     internal var flying by mutableStateOf<List<Card>>(emptyList())
-    /** The cards that are on their way, so aren't drawn where they'll be. */
-    internal var hidden by mutableStateOf<Set<String>>(emptySet())
     internal var moved by mutableFloatStateOf(1f)
     var running by mutableStateOf(false)
         internal set
 
     internal fun cardKey(stack: String, id: String) = "$stack|$id"
     /** Whether that card is on its way back onto its stack. */
-    internal fun lands(stack: String, id: String) = id in hidden && onStack[cardKey(stack, id)].let { end -> end != null && flying.any { it.end === end } }
-    internal fun stackEnd(id: String): End? = stack?.let { onStack[cardKey(it, id)] }
+    internal fun lands(stack: String, id: String) = onStack[cardKey(stack, id)]?.away == true
+    /** The profile waits, not drawn, behind a post opened from it. */
+    internal var profileHidden = false
+    private fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
+    internal fun tile(id: String): End? = onPage.lastOrNull { it.id == id && shown(it) }
+    internal fun parts(id: String): List<End> = onPost.filter { it.id == id && it.place() != null }
 
     /** [change] opens [stack], which shows [cards]. */
     internal fun open(stack: String, cards: List<String>, tint: Color, change: () -> Unit) {
         if (running || request != null) { change(); return }
-        this.stack = stack
-        this.cards = cards
-        this.tint = tint
-        go(true, change)
+        opening = Opened(stack, cards, tint)
+        go(Kind.OPEN_STACK, "", change)
     }
 
-    /** [change] goes back to where the open stack is. */
-    fun back(change: () -> Unit) {
-        if (running || request != null) { change(); return }
-        go(false, change)
-    }
+    /** [change] goes back from [page] to where its stack is. */
+    fun back(page: String, change: () -> Unit) = go(Kind.CLOSE_STACK, page, change)
+
+    /** [change] opens the post [id], tapped in a grid. */
+    fun openPost(id: String, change: () -> Unit) = go(Kind.OPEN_POST, id, change)
+
+    /** [change] goes back from the post [id] to the grid it's in. */
+    fun closePost(id: String, change: () -> Unit) = go(Kind.CLOSE_POST, id, change)
 
     /** Set while pages are being left all at once ([atOnce]). */
     internal var skipped = false
@@ -120,74 +159,133 @@ object StackFlight {
 
     /** What [leave] goes back from just goes (the dock's buttons). */
     internal fun atOnce(leave: () -> Unit) {
+        val was = skipped
         skipped = true
-        try { leave() } finally { skipped = false }
+        try { leave() } finally { skipped = was }
     }
 
-    private fun go(open: Boolean, change: () -> Unit) {
-        if (!com.mediaviewer.util.UiToggles.v3Ui || LocalOverlays.reducedAnimations || skipped || PageSlide.running) change()
-        else request = Request(open, change)
+    private fun go(kind: Kind, key: String, change: () -> Unit) {
+        if (running || request != null || !com.mediaviewer.util.UiToggles.v3Ui || LocalOverlays.reducedAnimations || skipped || PageSlide.running) change()
+        else request = Request(kind, key, change)
     }
+
+    const val GRID = "grid"
+    const val PROFILE = "profile"
 }
 
 /** False inside a stack's own cards: they're drawn with the same tiles as
  *  the page, but aren't on it. */
 internal val LocalFlightTiles = staticCompositionLocalOf { true }
 
-/** A thing on a page: where the card of the open stack with this [id] lands.
- *  [words]: it's text, which the two pages don't lay out the same way. */
-internal fun Modifier.flightTile(id: String, words: Boolean = false): Modifier = composed {
-    // (Read once: which cards those are only changes with the page.)
-    if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current || !remember(id) { id in StackFlight.cards }) return@composed Modifier
-    flightEnd(id, id, StackFlight.onPage, corner = 0f, lean = 0f, words)
+/** Which page the tiles are on. */
+internal val LocalFlightPage = staticCompositionLocalOf { "" }
+
+/** A thing on a page, known by its [id]: where a stack's card lands, or a
+ *  post leaves from. [words]: it's text, which the two don't lay out the same
+ *  way. [picture]: which of the post's pictures it's showing. */
+internal fun Modifier.flightTile(id: String, words: Boolean = false, picture: () -> Int = { 0 }): Modifier = composed {
+    if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current) return@composed Modifier
+    val layer = rememberGraphicsLayer()
+    val page = LocalFlightPage.current
+    val end = remember(id, layer, words, page) { StackFlight.End(id, layer, 0f, 0f, words, page, picture) }
+    DisposableEffect(end) { StackFlight.onPage.add(end); onDispose { StackFlight.onPage.remove(end) } }
+    drawnUnlessAway(end)
 }
 
 /** A stack's card: where it leaves from, and comes back to. */
 internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean: Float): Modifier = composed {
-    flightEnd(StackFlight.cardKey(stack, id), id, StackFlight.onStack, corner, lean)
+    val layer = rememberGraphicsLayer()
+    val key = StackFlight.cardKey(stack, id)
+    val end = remember(key, layer, corner, lean) { StackFlight.End(id, layer, corner, lean, words = false) }
+    DisposableEffect(end) {
+        StackFlight.onStack[key] = end
+        onDispose { if (StackFlight.onStack[key] === end) StackFlight.onStack.remove(key) }
+    }
+    drawnUnlessAway(end)
 }
 
-@Composable
-private fun flightEnd(key: String, id: String, ends: HashMap<String, StackFlight.End>, corner: Float, lean: Float, words: Boolean = false): Modifier {
+/** A picture (its [number]) of the post [id], or its text, open in the
+ *  Timeline. See [StackFlight.End] for the rest. */
+internal fun Modifier.flightPart(
+    id: String, number: Int = 0, words: Boolean = false, still: Boolean = false, aspect: Float? = null, ready: () -> Boolean = { true }
+): Modifier = composed {
+    if (!com.mediaviewer.util.UiToggles.v3Ui) return@composed Modifier
     val layer = rememberGraphicsLayer()
-    val end = remember(key, layer, corner, lean, words) { StackFlight.End(layer, corner, lean, words) }
-    DisposableEffect(end) {
-        ends[key] = end
-        onDispose { if (ends[key] === end) ends.remove(key) }
+    val shape by rememberUpdatedState(aspect)
+    val loaded by rememberUpdatedState(ready)
+    val end = remember(id, number, layer, words, still) {
+        StackFlight.End(id, layer, 0f, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() })
     }
-    return Modifier.onGloballyPositioned { end.at = it }.drawWithContent {
-        layer.record { this@drawWithContent.drawContent() }
-        if (id !in StackFlight.hidden || StackFlight.flying.none { it.end === end }) drawLayer(layer)
-    }
+    DisposableEffect(end) { StackFlight.onPost.add(end); onDispose { StackFlight.onPost.remove(end) } }
+    drawnUnlessAway(end)
+}
+
+private fun drawnUnlessAway(end: StackFlight.End): Modifier = Modifier.onGloballyPositioned { end.at = it }.drawWithContent {
+    if (end.still) { if (!end.away) drawContent(); return@drawWithContent }
+    end.layer.record { this@drawWithContent.drawContent() }
+    if (!end.away) drawLayer(end.layer)
 }
 
 /** As far as one frame may take the cards, however long it was. */
 private const val LONGEST_STEP = 24_000_000L
+
+/** How long a post's picture may take to load once it has landed, before the
+ *  one from the grid lets go. */
+private const val LONGEST_WAIT = 1_200_000_000L
+
+/** Something that's leaving the old page. */
+private class Leaving(val end: StackFlight.End, val place: StackFlight.Place, val picture: ImageBitmap?, val cut: Rect?)
 
 /** Goes in the same box as the app, over it. */
 @Composable
 fun StackFlightHost() {
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
     val request = StackFlight.request
+    val screen = remember { arrayOf(Rect.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { screen[0] = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) })
     LaunchedEffect(request) {
         if (request == null) return@LaunchedEffect
+        val f = StackFlight
         var changed = false
         try {
-            val f = StackFlight
-            val sources = f.cards.mapNotNull { id ->
-                val end = (if (request.open) f.stackEnd(id) else f.onPage[id]) ?: return@mapNotNull null
-                val place = end.place() ?: return@mapNotNull null
-                Triple(id, end, place)
+            val kind = request.kind
+            val stack = when (kind) {
+                StackFlight.Kind.OPEN_STACK -> f.opening
+                StackFlight.Kind.CLOSE_STACK -> f.opened[request.key]
+                else -> null
             }
+            if (stack != null) f.tint = stack.tint
+            val leaving = when (kind) {
+                StackFlight.Kind.OPEN_STACK -> stack?.cards.orEmpty().mapNotNull { f.onStack[f.cardKey(stack!!.stack, it)] }
+                StackFlight.Kind.CLOSE_STACK -> stack?.cards.orEmpty().mapNotNull { f.tile(it) }
+                StackFlight.Kind.OPEN_POST -> listOfNotNull(f.tile(request.key))
+                StackFlight.Kind.CLOSE_POST -> f.parts(request.key)
+            }.filter { it.place() != null }
             // Both at once: neither may keep the tap waiting.
-            val (before, pictures) = coroutineScope {
-                val screen = async { runCatching { view.captureScreen() }.getOrNull() }
-                val cards = sources.map { (_, end, _) -> async { runCatching { end.layer.toImageBitmap() }.getOrNull() } }
-                screen.await() to cards.map { it.await() }
+            val (before, sources) = coroutineScope {
+                val whole = async { runCatching { view.captureScreen() }.getOrNull() }
+                val cards = leaving.map { end ->
+                    async {
+                        val picture = if (end.still) null else runCatching { end.layer.toImageBitmap() }.getOrNull()
+                        end.place()?.let { place -> Leaving(end, place, picture, picture?.let { end.part(Size(it.width.toFloat(), it.height.toFloat())) }) }
+                    }
+                }
+                whole.await() to cards.mapNotNull { it.await() }
+            }
+            // Leaving a stack's page, everything else it shows goes back
+            // behind the stack too. (Out of the screen's own picture: that's
+            // one, not one for each of them.)
+            val others = if (kind != StackFlight.Kind.CLOSE_STACK || before == null || sources.isEmpty()) emptyList() else {
+                val scale = before.width / screen[0].width.coerceAtLeast(1f)
+                f.onPage.filter { it.page == request.key && it.id !in stack!!.cards }.mapNotNull { end ->
+                    val seen = end.seen()?.intersect(screen[0])?.takeIf { it.width > 1f && it.height > 1f } ?: return@mapNotNull null
+                    val cut = seen.translate(-screen[0].topLeft).let { Rect(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
+                    Leaving(end, StackFlight.Place(seen.center, seen.size, 0f, 0f), before, cut)
+                }
             }
             f.running = true
             if (before != null) {
-                f.left = sources.map { it.third }
+                f.left = (sources + others).map { it.place }
                 f.before = before
                 f.moved = 0f
             }
@@ -197,14 +295,60 @@ fun StackFlightHost() {
             // The new page is composed, laid out and drawn once, under the
             // old one's picture, before anything moves. (A page that's slow
             // to show the cards gets a moment more.)
-            fun landing(id: String) = if (request.open) f.onPage[id] else f.stackEnd(id)
-            var frames = 0
-            while (frames < 2 || (frames < 8 && sources.any { landing(it.first)?.place() == null })) { withFrameNanos { }; frames++ }
-            f.flying = sources.mapIndexedNotNull { i, (id, was, from) ->
-                val end = landing(id) ?: return@mapIndexedNotNull null
-                StackFlight.Card(id, pictures[i] ?: return@mapIndexedNotNull null, from, end.place() ?: return@mapIndexedNotNull null, end, request.open, words = end.words || was.words)
+            fun landings(): List<Pair<Leaving?, StackFlight.End>> = when (kind) {
+                StackFlight.Kind.OPEN_STACK -> sources.mapNotNull { s -> f.tile(s.end.id)?.let { s to it } }
+                StackFlight.Kind.CLOSE_STACK -> sources.mapNotNull { s -> f.onStack[f.cardKey(stack!!.stack, s.end.id)]?.takeIf { it.place() != null }?.let { s to it } }
+                // The picture the tile was showing goes to its own place, the
+                // others come out from behind it.
+                StackFlight.Kind.OPEN_POST -> f.parts(request.key).sortedBy { it.picture() }.let { parts ->
+                    val source = sources.firstOrNull() ?: return@let emptyList()
+                    val front = parts.getOrNull(source.end.picture().coerceAtMost(parts.lastIndex))
+                    (listOfNotNull(front) + parts.filter { it !== front }).map { (if (it === front) source else null) to it }
+                }
+                StackFlight.Kind.CLOSE_POST -> f.tile(request.key)?.let { tile ->
+                    val showing = tile.picture().coerceAtMost(sources.maxOfOrNull { it.end.picture() } ?: 0)
+                    sources.sortedBy { if (it.end.picture() == showing) -1 else it.end.picture() }.map { it to tile }
+                }.orEmpty()
             }
-            f.hidden = f.flying.mapTo(HashSet()) { it.id }
+            var frames = 0
+            while (frames < 2 || (frames < 8 && landings().size < sources.size)) { withFrameNanos { }; frames++ }
+            val lands = landings()
+            val opens = kind == StackFlight.Kind.OPEN_STACK || kind == StackFlight.Kind.OPEN_POST
+            val cards = lands.mapIndexedNotNull { i, (was, end) ->
+                val from = was ?: sources.first()
+                // (The post's other pictures only go behind the one its tile shows.)
+                if (i > 0 && kind == StackFlight.Kind.CLOSE_POST) return@mapIndexedNotNull StackFlight.Card(
+                    from.picture, from.cut, from.place, end.place() ?: return@mapIndexedNotNull null, null, opens = false, words = false, still = false
+                )
+                StackFlight.Card(
+                    was?.picture, was?.cut, from.place, end.place() ?: return@mapIndexedNotNull null, end, opens,
+                    words = end.words || from.end.words, still = end.still || from.end.still
+                )
+            }
+            val behind = when (kind) {
+                // Every other post the page shows comes out from behind the
+                // stack. (As it is there: its shape moves, loaded or not.)
+                StackFlight.Kind.OPEN_STACK -> {
+                    val page = lands.firstOrNull()?.second?.page.orEmpty()
+                    if (stack != null) f.opened[page] = stack
+                    val back = sources.lastOrNull()?.place
+                    if (back == null || lands.isEmpty()) emptyList() else {
+                        val landed = lands.map { it.second }
+                        f.onPage.filter { it.page == page && it !in landed && it.seen()?.overlaps(screen[0]) == true }.mapNotNull { end ->
+                            StackFlight.Card(null, null, back, end.place() ?: return@mapNotNull null, end, opens = true, words = false, still = false)
+                        }
+                    }
+                }
+                StackFlight.Kind.CLOSE_STACK -> {
+                    val back = lands.lastOrNull()?.second?.place()
+                    if (back == null) emptyList()
+                    else others.map { StackFlight.Card(it.picture, it.cut, it.place, back, null, opens = false, words = false, still = false) }
+                }
+                else -> emptyList()
+            }
+            if (kind == StackFlight.Kind.CLOSE_STACK) f.opened.remove(request.key)
+            f.flying = cards + behind
+            f.flying.forEach { it.end?.away = true }
             // By hand: the page behind is still filling in, and a frame that
             // took long would otherwise skip that much of the way.
             val whole = Motion.FLIGHT * 1_000_000L
@@ -216,33 +360,41 @@ fun StackFlightHost() {
                 last = now
                 f.moved = Motion.GLIDE.transform((played.toFloat() / whole).coerceAtMost(1f))
             }
+            // The Timeline's picture may still be loading: the grid's stays
+            // where it landed until then, so there's never a black moment.
+            f.before = null
+            f.left = emptyList()
+            val landed = cards.filter { it.opens && it.picture != null && !it.words }.mapNotNull { it.end }
+            val since = last
+            while (landed.any { !it.ready() && it.place() != null } && last - since < LONGEST_WAIT) last = withFrameNanos { it }
         } finally {
             if (!changed) request.change()
-            StackFlight.flying.forEach { it.end.layer.alpha = 1f }
-            StackFlight.hidden = emptySet()
-            StackFlight.flying = emptyList()
-            StackFlight.left = emptyList()
-            StackFlight.before = null
-            StackFlight.running = false
-            StackFlight.request = null
+            f.flying.forEach { card -> card.end?.let { it.layer.alpha = 1f; it.away = false } }
+            f.flying = emptyList()
+            f.left = emptyList()
+            f.before = null
+            f.opening = null
+            f.running = false
+            f.request = null
         }
     }
-    val picture = StackFlight.before ?: return
+    val picture = StackFlight.before
+    if (picture == null && StackFlight.flying.isEmpty()) return
     val origin = remember { arrayOf(Offset.Zero) }
     Box(
         Modifier.zIndex(12f).fillMaxSize().onGloballyPositioned { origin[0] = it.positionInRoot() }
-            .clickable(interactionSource = null, indication = null) {}
+            .then(if (picture != null) Modifier.clickable(interactionSource = null, indication = null) {} else Modifier)
     ) {
         // The old page. (Drawn as one thing, or the places its cards left
         // would show through each other as it fades.)
-        Box(
+        if (picture != null) Box(
             Modifier.fillMaxSize()
                 .graphicsLayer { alpha = (1f - 1.5f * StackFlight.moved).coerceAtLeast(0f); compositingStrategy = CompositingStrategy.Offscreen }
                 .drawBehind {
                     drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
                     // (Not before they're drawn on top of it.)
                     if (StackFlight.flying.isNotEmpty()) StackFlight.left.forEach { p ->
-                        val edge = 2.dp.toPx()
+                        val edge = if (p.corner > 0f) 2.dp.toPx() else 0f
                         placed(p.center - origin[0], p.size, p.lean) {
                             drawRoundRect(Color.Black, Offset(-edge, -edge), Size(p.size.width + 2 * edge, p.size.height + 2 * edge), CornerRadius(p.corner + edge))
                         }
@@ -272,7 +424,7 @@ private fun DrawScope.placed(center: Offset, size: Size, lean: Float, draw: Draw
 private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line: Color) {
     val a = card.from
     // (Where it is now: the page may still be filling in around it.)
-    val b = card.end.place() ?: card.to
+    val b = card.end?.place() ?: card.to
     val size = Size(mix(a.size.width, b.size.width, t), mix(a.size.height, b.size.height, t))
     val corner = mix(a.corner, b.corner, t)
     // (Only a stack's card has an outline.)
@@ -285,22 +437,38 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
             // So the page's fills the card and the stack's fits inside it:
             // that way the two lie exactly on each other, and nothing is
             // seen of one turning into the other.
-            val own = Size(card.picture.width.toFloat(), card.picture.height.toFloat())
-            val landing = card.end.layer
-            val there = Size(landing.size.width.toFloat(), landing.size.height.toFloat())
             val turned = ((t - 0.25f) / 0.5f).coerceIn(0f, 1f)
-            // (Words are laid out anew: all of them, one fading into the other.)
-            if (card.words) {
-                landing.alpha = turned
-                scaled(size, own, fill = false) { drawImage(card.picture, alpha = 1f - turned) }
-                scaled(size, there, fill = false) { drawLayer(landing) }
-            } else if (card.opens) {
-                scaled(size, there, fill = true) { drawLayer(landing) }
-                scaled(size, own, fill = false) { drawImage(card.picture, alpha = 1f - turned) }
-            } else {
-                scaled(size, own, fill = true) { drawImage(card.picture) }
-                landing.alpha = turned
-                scaled(size, there, fill = false) { drawLayer(landing) }
+            val landing = card.end?.layer
+            val whole = landing?.let { Size(it.size.width.toFloat(), it.size.height.toFloat()) } ?: Size.Zero
+            val part = card.end?.part(whole) ?: Rect.Zero
+            fun was(fill: Boolean, alpha: Float = 1f) {
+                val picture = card.picture ?: return
+                val cut = card.cut ?: return
+                scaled(size, cut.size, fill) {
+                    drawImage(
+                        picture, IntOffset(cut.left.roundToInt(), cut.top.roundToInt()), IntSize(cut.width.roundToInt(), cut.height.roundToInt()),
+                        dstSize = IntSize(cut.width.roundToInt(), cut.height.roundToInt()), alpha = alpha
+                    )
+                }
+            }
+            fun becomes(fill: Boolean, alpha: Float = 1f) {
+                if (landing == null || card.end.still) return
+                landing.alpha = alpha
+                scaled(size, part.size, fill) { translate(-part.left, -part.top) { drawLayer(landing) } }
+            }
+            when {
+                // (A video: only the grid's picture of it can be drawn.)
+                card.still -> { was(fill = true); becomes(fill = true) }
+                // (Words are laid out anew: all of them, one fading into the other.)
+                card.words -> { was(fill = false, alpha = 1f - turned); becomes(fill = false, alpha = turned) }
+                card.opens -> {
+                    // (While there's nothing there yet, what it was stays.)
+                    val there = card.end?.ready?.invoke() != false
+                    if (!there) was(fill = true)
+                    becomes(fill = true)
+                    if (there) was(fill = false, alpha = 1f - turned)
+                }
+                else -> { was(fill = true); becomes(fill = false, alpha = turned) }
             }
         }
         val width = 1.5.dp.toPx()

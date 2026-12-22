@@ -364,7 +364,13 @@ fun SettingsSheet(
         hubPage = target
     }
     // Back from the Settings page returns to the Hub.
-    com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { if (!onLeaveMenuPage()) goToHubPage(HubPage.MAIN) }
+    fun leaveSettings() { if (!onLeaveMenuPage()) goToHubPage(HubPage.MAIN) }
+    com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { leaveSettings() }
+    // (v3's Settings have no dock.)
+    androidx.compose.runtime.DisposableEffect(hubPage) {
+        SettingsPages.showing = hubPage == HubPage.SETTINGS
+        onDispose { SettingsPages.showing = false; SettingsPages.open = null }
+    }
     // A profile's "Supporter" label (and anything else that asks): jump
     // straight to Settings → Support Stellar.
     val supportPageRequest = com.mediaviewer.util.UiToggles.supportPageRequest
@@ -532,9 +538,16 @@ fun SettingsSheet(
                             label = "settingsTab"
                         ) { tab ->
                             when (tab) {
-                                SettingsTab.CREDITS -> AboutPageContent()
-                                SettingsTab.SUPPORT -> SupportPageContent(liquidGlass = liquidGlass, tint = dominantColor)
+                                SettingsTab.CREDITS -> if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxSize()) {
+                                    SettingsHeader("About", liquidGlass, dominantColor, hubBackgroundBackdrop) { leaveSettings() }
+                                    AboutPageContent()
+                                } else AboutPageContent()
+                                SettingsTab.SUPPORT -> if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxSize()) {
+                                    SettingsHeader("Support Recho", liquidGlass, dominantColor, hubBackgroundBackdrop) { leaveSettings() }
+                                    SupportPageContent(liquidGlass = liquidGlass, tint = dominantColor)
+                                } else SupportPageContent(liquidGlass = liquidGlass, tint = dominantColor)
                                 SettingsTab.SETTINGS -> SettingsPageContent(
+                                    selfAvatarUrl = selfAvatarUrl, onBack = { leaveSettings() },
                                     reducedAnimations = reducedAnimations, onToggleReducedAnimations = onToggleReducedAnimations,
                                     hateFunBlurNsfw = hateFunBlurNsfw, onToggleHateFunBlurNsfw = onToggleHateFunBlurNsfw,
                                     squareGridRounded = squareGridRounded, onToggleSquareGridRounded = onToggleSquareGridRounded,

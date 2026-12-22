@@ -173,6 +173,8 @@ private fun CollapsibleSection(
     supporter: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // (v3: the pages have a title of their own.)
+    if (com.mediaviewer.util.UiToggles.v3Ui) { Column(Modifier.fillMaxWidth(), content = content); return }
     val collapsed = title in com.mediaviewer.util.UiToggles.collapsedSettingsSections
     val tap = rememberHapticTap()
     val arrowTurn by androidx.compose.animation.core.animateFloatAsState(if (collapsed) -90f else 0f, com.mediaviewer.ui.theme.motion(androidx.compose.animation.core.Spring.StiffnessMedium), label = "settingsSectionArrow")
@@ -443,7 +445,9 @@ private fun SettingsBubble(
     liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (liquidGlass) {
+    // v3: from edge to edge, a hairline from the next.
+    if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxWidth().padding(bottom = 1.dp).background(v3Fill(tint)), content = content)
+    else if (liquidGlass) {
         LiquidGlassSurface(Modifier.fillMaxWidth(), shape = BubbleShape, tint = tint, backdrop = backdrop) {
             Column(Modifier.fillMaxWidth(), content = content)
         }
@@ -455,12 +459,15 @@ private fun SettingsBubble(
 }
 
 @Composable
-private fun BubbleDivider() = HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+private fun BubbleDivider() = HorizontalDivider(color = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White.copy(alpha = 0.1f))
 
 @Composable
 private fun BubbleRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 5.dp),
+        modifier.fillMaxWidth().then(
+            if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp)
+            else Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 5.dp)
+        ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         content = content
@@ -469,6 +476,17 @@ private fun BubbleRow(modifier: Modifier = Modifier, content: @Composable RowSco
 
 @Composable
 private fun RowLabel(text: String, modifier: Modifier = Modifier, sub: String? = null, dim: Boolean = false, singleLine: Boolean = false) {
+    val icon = if (com.mediaviewer.util.UiToggles.v3Ui) settingIcon(text) else null
+    if (icon != null) {
+        Row(modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = if (dim) DimGray else Color.White, modifier = Modifier.padding(end = 14.dp).size(22.dp))
+            Column {
+                Text(text, color = if (dim) DimGray else Color.White, fontSize = 15.sp)
+                if (sub != null) Text(sub, color = Color.White, fontSize = 11.sp, lineHeight = 13.sp)
+            }
+        }
+        return
+    }
     Column(modifier.padding(end = 12.dp)) {
         // (singleLine: the words draw in full on one line. The default
         // overflow clips a no-wrap text at its own box edge, so the last
@@ -734,16 +752,34 @@ internal fun SettingsPageContent(
     liveYoutubeUrl: String? = null,
     onSaveLiveTwitchUrl: (String) -> Unit = {},
     onSaveLiveYoutubeUrl: (String) -> Unit = {},
-    onCreateLiveLinkWidget: () -> Unit = {}
+    onCreateLiveLinkWidget: () -> Unit = {},
+    selfAvatarUrl: String? = null,
+    /** v3: leaves Settings. */
+    onBack: () -> Unit = {}
 ) {
     val tint = dominantColor
     val anyLoggedIn = bskyLoggedIn || e621LoggedIn
 
+    // v3: a page of buttons, and one page for each of them.
+    val v3Page = com.mediaviewer.util.UiToggles.v3Ui
+    val group = SettingsPages.open
+    if (v3Page && group == null) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsHeader("Settings", liquidGlass, tint, backdrop, onBack)
+            SettingsHome(extras.selfDisplayName, bskyHandle, selfAvatarUrl, tint)
+        }
+        return
+    }
+    if (v3Page) BackHandler { SettingsPages.go(null) }
+
     val sectionStagger = remember { SectionStagger() }
-    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSectionStagger provides sectionStagger) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSectionStagger provides sectionStagger, LocalSettingsGroup provides if (v3Page) group else null) {
+    Column(Modifier.fillMaxSize()) {
+    if (v3Page) SettingsHeader(group!!.title, liquidGlass, tint, backdrop) { SettingsPages.go(null) }
     SettingsColumns(
         // (Landscape: two sections side by side — see SettingsColumns.)
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
+        modifier = if (v3Page) Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()
+            else Modifier.fillMaxSize().verticalScroll(rememberScrollState()).landscapeReadable(SETTINGS_LANDSCAPE_WIDTH)
             // (Landscape: the page itself keeps it just clear of the camera.)
             .padding(horizontal = if (rememberLandscape()) 0.dp else 16.dp).padding(top = if (rememberLandscape()) 4.dp else 10.dp, bottom = 10.dp)
     ) {
@@ -752,7 +788,7 @@ internal fun SettingsPageContent(
         // (While every feature is free, its bubbles live in App
         // Functionality instead — see below.)
         val showSupporterSettings = com.mediaviewer.util.Supporter.active && !com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE
-        if (showSupporterSettings) SupporterSettingsSection(liquidGlass, tint, backdrop)
+        if (showSupporterSettings) On(SettingsGroup.GENERAL) { SupporterSettingsSection(liquidGlass, tint, backdrop) }
 
         // (Customize Hub lives in the Hub itself now: its floating button.)
 
@@ -764,6 +800,7 @@ internal fun SettingsPageContent(
             // iOS: the Bluesky account's settings, managed on Bluesky's
             // website in the phone's own browser (NSFW content is only
             // enabled outside the app).
+            On(SettingsGroup.POSTS) {
             SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
                     RowLabel("NSFW Posts", Modifier.weight(1f))
@@ -804,18 +841,28 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
 
             // Every vibration the app makes (on by default).
+            On(SettingsGroup.GENERAL) {
             ToggleBubble("Haptics", com.mediaviewer.util.UiToggles.hapticsEnabled, { com.mediaviewer.util.UiToggles.updateHapticsEnabled(it) }, liquidGlass, tint, backdrop)
+            }
             // The volume buttons work the timeline (off by default).
+            On(SettingsGroup.GENERAL) {
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.VOLUME_BUTTONS) {
                 ToggleBubble("Interact with Timeline using volume buttons", com.mediaviewer.util.UiToggles.volumeButtonsEnabled, { com.mediaviewer.util.UiToggles.updateVolumeButtonsEnabled(it) }, liquidGlass, tint, backdrop)
             }
+            }
             // Calendar, Notes, Calculator and Timer on the Launchpad (off by default).
+            if (!com.mediaviewer.util.UiToggles.v3Ui) {
             ToggleBubble("Enable Utilities", com.mediaviewer.util.UiToggles.utilitiesEnabled, { com.mediaviewer.util.UiToggles.updateUtilitiesEnabled(it) }, liquidGlass, tint, backdrop)
+            }
 
+            On(SettingsGroup.NOTIFICATIONS) {
             if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE) NotificationsBubble(liquidGlass, tint, backdrop)
+            }
             // Translate Post Text + Translate To share one bubble.
+            On(SettingsGroup.POSTS) {
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.TRANSLATION) {
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
@@ -855,9 +902,11 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
 
             // The web version's lighter drawing, on the other versions too
             // (the web always has it). Switching restarts the app.
+            On(SettingsGroup.GENERAL) {
             if (com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB) {
                 var pendingPerformanceMode by remember { mutableStateOf<Boolean?>(null) }
                 ToggleBubble("Performance Mode", com.mediaviewer.util.UiToggles.performanceMode, { pendingPerformanceMode = it }, liquidGlass, tint, backdrop)
@@ -882,20 +931,30 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
 
+            On(SettingsGroup.POSTS) {
             ToggleBubble("Hide Text Only Posts", hideTextOnlyPosts, onToggleHideTextOnlyPosts, liquidGlass, tint, backdrop)
+            }
 
+            On(SettingsGroup.POSTS) {
             if (bskyLoggedIn) {
                 ToggleBubble("Show \"Add To\" After Following", autoAddToOnFollow, onToggleAutoAddToOnFollow, liquidGlass, tint, backdrop)
             }
+            }
 
+            On(SettingsGroup.GENERAL) {
             if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE) SearchEngineBubble(liquidGlass, tint, backdrop)
+            }
+            if (!com.mediaviewer.util.UiToggles.v3Ui) {
             if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE) HolidaysBubble(liquidGlass, tint, backdrop)
+            }
             // Bluesky profile/post links (a scanned QR code, a link in the
             // browser) can open in Stellar — "Set Up" explains how, with
             // shortcuts to both apps' Android settings. (iOS: a share-sheet
             // shortcut instead; the same popup explains that one.)
             var linkSetupOpen by remember { mutableStateOf(false) }
+            On(SettingsGroup.GENERAL) {
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.OPEN_BY_DEFAULT_LINKS) {
                 ActionBubble(
                     label = "Open Bluesky Links in Stellar",
@@ -904,12 +963,15 @@ internal fun SettingsPageContent(
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop
                 )
             }
+            }
             if (linkSetupOpen) {
                 OpenLinksSetupDialog(liquidGlass = liquidGlass, tint = tint, onDismiss = { linkSetupOpen = false })
             }
 
             // The language Stellar's own words are shown in (last in the section).
+            On(SettingsGroup.GENERAL) {
             LanguageBubble(liquidGlass, tint, backdrop)
+            }
         }
 
         // ── UI Customization ────────────────────────────────────────────
@@ -917,6 +979,13 @@ internal fun SettingsPageContent(
 
             // Stellar 3's look, or the whole v2 look.
             val v3 = com.mediaviewer.util.UiToggles.v3Ui
+            On(SettingsGroup.APPEARANCE) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) {
+                SettingsBubble(liquidGlass, tint, backdrop) {
+                    BubbleRow { RowLabel("UI Version", Modifier.weight(1f)) }
+                    SettingChoice(listOf(true, false), v3, tint, onPick = { option -> com.mediaviewer.util.UiToggles.updateV3Ui(option) }, name = { option, ink -> ChoiceName(if (option) "v3" else "v2", ink) })
+                }
+            } else
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var versionMenuExpanded by remember { mutableStateOf(false) }
                 BubbleRow {
@@ -938,9 +1007,11 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
             // Override App Colors: everywhere the app would wear your profile
             // color, it wears the color picked here instead. Your own profile
             // page keeps its real colors.
+            On(SettingsGroup.APPEARANCE) {
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var showWheel by remember { mutableStateOf(false) }
                 val overrideOn = com.mediaviewer.util.UiToggles.overrideAppColors
@@ -977,7 +1048,28 @@ internal fun SettingsPageContent(
                     )
                 }
             }
+            }
+            // How posts are laid out in every grid. (v2 has a button on each.)
+            if (v3) On(SettingsGroup.APPEARANCE) {
+                listOf(false, true).forEach { text ->
+                    SettingsBubble(liquidGlass, tint, backdrop) {
+                        BubbleRow { RowLabel(if (text) "Text Posts" else "Pictures", Modifier.weight(1f)) }
+                        SettingChoice(
+                            listOf(0, 1, 2), if (text) com.mediaviewer.util.UiToggles.textGrid else com.mediaviewer.util.UiToggles.pictureGrid, tint,
+                            onPick = { com.mediaviewer.util.UiToggles.updateGrid(text, it) },
+                            name = { mode, ink -> ChoiceName(if (text) listOf("List", "2 Columns", "3 Columns")[mode] else listOf("2 Columns", "3 Columns", "Squares")[mode], ink) }
+                        ) { mode, ink -> GridModePicture(text, mode, ink) }
+                    }
+                }
+            }
             // The heart that flies up when you like a post.
+            On(SettingsGroup.ANIMATIONS) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) {
+                SettingsBubble(liquidGlass, tint, backdrop) {
+                    BubbleRow { RowLabel("Like Animation", Modifier.weight(1f)) }
+                    SettingChoice(com.mediaviewer.util.UiToggles.LikeAnimation.entries, com.mediaviewer.util.UiToggles.likeAnimation, tint, onPick = { option -> com.mediaviewer.util.UiToggles.updateLikeAnimation(option) }, name = { option, ink -> ChoiceName(option.label, ink) })
+                }
+            } else
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var likeMenuExpanded by remember { mutableStateOf(false) }
                 val likeAnim = com.mediaviewer.util.UiToggles.likeAnimation
@@ -1000,6 +1092,7 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
             // Item 8: audio visualizer above the feed's interaction bar. It needs
             // the microphone permission to read the phone's audio output
             // (nothing is recorded), so turning it on asks for that first.
@@ -1007,6 +1100,7 @@ internal fun SettingsPageContent(
             val visualizerPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 com.mediaviewer.util.UiToggles.updateAudioVisualizer(granted)
             }
+            On(SettingsGroup.MUSIC) {
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.AUDIO_VISUALIZER) {
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
@@ -1066,9 +1160,11 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
 
             // The row at the bottom of a post's text bubble: the counts and
             // the date, each hidden on its own (both = no row).
+            On(SettingsGroup.POSTS) {
             SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
                     RowLabel("Hide Post Stats", Modifier.weight(1f))
@@ -1079,6 +1175,7 @@ internal fun SettingsPageContent(
                     RowLabel("Hide Post Date", Modifier.weight(1f))
                     CompactSwitch(com.mediaviewer.util.UiToggles.hidePostDate) { com.mediaviewer.util.UiToggles.updateHidePostDate(it) }
                 }
+            }
             }
             // App Font: "Import" adds a .ttf/.otf to the list; the list (styled
             // like Loading Animation) shows the selected font — Audiowide by
@@ -1092,6 +1189,34 @@ internal fun SettingsPageContent(
                     if (error != null) com.mediaviewer.ui.compat.Toast.makeText(fontContext, error, com.mediaviewer.ui.compat.Toast.LENGTH_LONG).show()
                 }
             }
+            On(SettingsGroup.APPEARANCE) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) {
+                SettingsBubble(liquidGlass, tint, backdrop) {
+                    val fonts = com.mediaviewer.util.FontStore
+                    BubbleRow {
+                        RowLabel("App Font", Modifier.weight(1f))
+                        PlatformFeatureInline(com.mediaviewer.platform.PlatformFeature.CUSTOM_FONT) { PillButton("Import", { fontPickerLauncher.launch("*/*") }) }
+                    }
+                    // Each in its own letters.
+                    SettingChoice(
+                        fonts.entries, fonts.entries.firstOrNull { it.id == fonts.selected }, tint, onPick = { font -> font?.let { fonts.select(it.id) } }, across = 3,
+                        name = { font, ink ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f, fill = false)) { ChoiceName(font?.name.orEmpty(), ink) }
+                                if (font?.imported == true) Icon(
+                                    Icons.Default.Close, contentDescription = "Remove ${font.name}", tint = ink,
+                                    modifier = Modifier.padding(start = 4.dp).size(16.dp).clickable { fonts.remove(font.id) }
+                                )
+                            }
+                        }
+                    ) { font, ink ->
+                        androidx.compose.material3.Text(
+                            "Aa", color = ink, fontSize = 28.sp,
+                            fontFamily = font?.let { fonts.familyFor(it.id) } ?: androidx.compose.ui.text.font.FontFamily.Default
+                        )
+                    }
+                }
+            } else
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var fontMenuExpanded by remember { mutableStateOf(false) }
                 val fontStore = com.mediaviewer.util.FontStore
@@ -1135,10 +1260,11 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
             // Twinkling stars + the odd shooting star behind every page (the
-            // dim profile-color background stays either way). v3's pages are
-            // plain black, so there it has nothing to change.
-            if (!v3) SettingsBubble(liquidGlass, tint, backdrop) {
+            // background stays either way).
+            On(SettingsGroup.APPEARANCE) {
+            SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
                     RowLabel("Starry Background", Modifier.weight(1f))
                     CompactSwitch(com.mediaviewer.util.UiToggles.starryBackground) { com.mediaviewer.util.UiToggles.updateStarryBackground(it) }
@@ -1168,9 +1294,17 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
             // Which transition plays while a page loads: None (pages open
             // instantly and fill in as their data arrives), Pixels, Shatter or
             // Space (the default).
+            On(SettingsGroup.ANIMATIONS) {
+            if (com.mediaviewer.util.UiToggles.v3Ui) {
+                SettingsBubble(liquidGlass, tint, backdrop) {
+                    BubbleRow { RowLabel("Loading Animation", Modifier.weight(1f)) }
+                    SettingChoice(com.mediaviewer.util.UiToggles.LoadingAnimation.entries, com.mediaviewer.util.UiToggles.loadingAnimation, tint, onPick = { option -> if (com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB) com.mediaviewer.util.UiToggles.updateLoadingAnimation(option) }, name = { option, ink -> ChoiceName(option.label, ink) })
+                }
+            } else
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var animMenuExpanded by remember { mutableStateOf(false) }
                 val currentAnim = com.mediaviewer.util.UiToggles.loadingAnimation
@@ -1195,36 +1329,47 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
 
             // Every rounded corner in the app made square (profile icons and
             // the camera notch bubble stay round).
+            On(SettingsGroup.APPEARANCE) {
             ToggleBubble("Squared-Off Corners", com.mediaviewer.util.UiToggles.squareCorners, { com.mediaviewer.util.UiToggles.updateSquareCorners(it) }, liquidGlass, tint, backdrop)
+            }
             // Glass buttons, tabs and bars filled with a gradient instead (the
             // comments stay glass). v3's are always solid.
             if (!v3) ToggleBubble("Gradient Buttons", com.mediaviewer.util.UiToggles.devGradientButtons, { com.mediaviewer.util.UiToggles.updateDevGradientButtons(it) }, liquidGlass, tint, backdrop)
+            On(SettingsGroup.ANIMATIONS) {
             ToggleBubble("Reduced Animations", reducedAnimations, onToggleReducedAnimations, liquidGlass, tint, backdrop)
+            }
             if (!v3) ToggleBubble("Rounded Grid Tiles", squareGridRounded, onToggleSquareGridRounded, liquidGlass, tint, backdrop)
         }
 
         // ── Integrations ────────────────────────────────────────────────
         CollapsibleSection("Integrations", tint) {
 
+            On(SettingsGroup.ACCOUNTS) {
             AtProtocolAccountsBubble(
                 bskyLoggedIn = bskyLoggedIn, bskyHandle = bskyHandle, isLoading = isLoading,
                 onLoginBluesky = onLoginBluesky, onLogoutBluesky = onLogoutBluesky,
                 extras = extras, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop
             )
+            }
 
+            On(SettingsGroup.MUSIC) {
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.MUSIC_SCROBBLING) {
                 RockskyScrobbleBubble(bskyLoggedIn = bskyLoggedIn, bskyHandle = bskyHandle, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop)
             }
+            }
 
+            On(SettingsGroup.ACCOUNTS) {
             if (com.mediaviewer.util.FeatureFlags.E621_ENABLED) {
                 E621AccountBubble(
                     e621LoggedIn = e621LoggedIn, e621Username = e621Username,
                     onLoginE621 = onLoginE621, onLogoutE621 = onLogoutE621,
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop
                 )
+            }
             }
 
             // ── Live Link widget feature ────────────────────────────────────
@@ -1233,6 +1378,7 @@ internal fun SettingsPageContent(
             // resizable home-screen widget be pinned. Gated behind
             // FeatureFlags.LIVE_LINK_ENABLED: unfinished, so hidden for now, but
             // left fully in place to resume from later.
+            On(SettingsGroup.ACCOUNTS) {
             if (bskyLoggedIn && com.mediaviewer.util.FeatureFlags.LIVE_LINK_ENABLED) {
                 var twitchField by remember(liveTwitchUrl) { mutableStateOf(liveTwitchUrl.orEmpty()) }
                 var youtubeField by remember(liveYoutubeUrl) { mutableStateOf(liveYoutubeUrl.orEmpty()) }
@@ -1264,9 +1410,11 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
         }
 
         // ── Media Tagging ───────────────────────────────────────────────
+        On(SettingsGroup.TAGGING) {
         CollapsibleSection("Media Tagging", tint) {
 
             // Export (beside any dataset, yours included): named first, then
@@ -1444,15 +1592,19 @@ internal fun SettingsPageContent(
                 }
             }
         }
+        }
 
         // ── Data and Privacy ────────────────────────────────────────────
         CollapsibleSection("Data and Privacy", tint) {
             // First in the section: the update check (it used to be the last
             // bubble of App Functionality) — or, where this version doesn't
             // check for updates (the web), a bubble naming the version.
+            On(SettingsGroup.DATA) {
             if (com.mediaviewer.util.PlatformUpdater.checks) UpdatesBubble(liquidGlass, tint, backdrop)
             else VersionBubble(liquidGlass, tint, backdrop)
-            if (bskyLoggedIn) PrivateSyncBubble(liquidGlass, tint, backdrop, onSignInAgain = { onLoginBluesky(bskyHandle, "") })
+            }
+            if (bskyLoggedIn) On(SettingsGroup.DATA) { PrivateSyncBubble(liquidGlass, tint, backdrop, onSignInAgain = { onLoginBluesky(bskyHandle, "") }) }
+            On(SettingsGroup.ACCOUNTS) {
             if (bskyLoggedIn) {
                 ActionBubble(
                     label = "Blocked Accounts",
@@ -1461,7 +1613,9 @@ internal fun SettingsPageContent(
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop
                 )
             }
+            }
             if (anyLoggedIn) {
+                On(SettingsGroup.DATA) {
                 if (bskyLoggedIn) {
                     // Runs the follower scan from scratch — for picking up accounts
                     // that started posting reviews/blogs after the last scan, or
@@ -1475,10 +1629,14 @@ internal fun SettingsPageContent(
                         liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, enabled = !scanning
                     )
                 }
+                }
                 // The one auto-download switch covers both services (it's a
                 // single shared preference) — new likes/saves get downloaded as
                 // they happen, on top of the one-time buttons above.
+                On(SettingsGroup.DOWNLOADS) {
                 ToggleBubble("Auto-Download New Likes and Saves", downloadOnLike, onToggleDownloadOnLike, liquidGlass, tint, backdrop)
+                }
+                On(SettingsGroup.DOWNLOADS) {
                 if (bskyLoggedIn) {
                     val prog = downloadProgress.takeIf { !extras.downloadIsE621 }
                     val running = prog?.isRunning == true
@@ -1542,6 +1700,8 @@ internal fun SettingsPageContent(
                         enabled = converting == null
                     )
                 }
+                }
+                On(SettingsGroup.DOWNLOADS) {
                 if (e621LoggedIn) {
                     val prog = downloadProgress.takeIf { extras.downloadIsE621 }
                     val running = prog?.isRunning == true
@@ -1557,6 +1717,7 @@ internal fun SettingsPageContent(
                         liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                         enabled = running || downloadProgress?.isRunning != true
                     )
+                }
                 }
             }
 
@@ -1609,6 +1770,7 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            On(SettingsGroup.DATA) {
             SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
                     RowLabel("Export App Data", Modifier.weight(1f))
@@ -1635,10 +1797,12 @@ internal fun SettingsPageContent(
                     )
                 }
             }
+            }
         }
 
         // ── Dev Tools (hidden: hold the "Settings" tab for 10 seconds) ─
         if (com.mediaviewer.util.UiToggles.devToolsUnlocked) {
+            On(SettingsGroup.DEV) {
             CollapsibleSection("Dev Tools", tint) {
                 // The local-data ownership check's latest word (see
                 // LocalData.resolveLegacyData): what it found on this
@@ -1840,9 +2004,11 @@ internal fun SettingsPageContent(
                     }
                 }
             }
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(16.dp).then(if (v3Page) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier))
+    }
     }
     }
 }
@@ -1858,6 +2024,7 @@ val SETTINGS_LANDSCAPE_WIDTH = 1240.dp
  */
 @Composable
 private fun SettingsColumns(modifier: Modifier, content: @Composable () -> Unit) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) { Column(modifier) { content() }; return }
     if (!rememberLandscape()) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
         return
@@ -2000,7 +2167,7 @@ private fun AtProtocolAccountsBubble(
             }
         }
 
-        if (extras.otherBskyAccounts.isNotEmpty()) {
+        if (extras.otherBskyAccounts.isNotEmpty() && !com.mediaviewer.util.UiToggles.v3Ui) {
             BubbleDivider()
             BubbleRow {
                 RowLabel("Show \"Switch Accounts\" row in the Hub", Modifier.weight(1f))

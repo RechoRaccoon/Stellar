@@ -2782,6 +2782,11 @@ class MainViewModel(
      *  from the post (pinchInFromPost()) restores the exact same search
      *  screen the person left, rather than reopening search from scratch. */
     fun openPostFromSearch(index: Int) {
+        val item = _searchState.value.posts.getOrNull(index) ?: return
+        com.mediaviewer.ui.StackFlight.openPost(item.id) { showSearchPost(index) }
+    }
+
+    private fun showSearchPost(index: Int) {
         val results = _searchState.value.posts
         if (index !in results.indices) return
         _mediaItems.value = results
@@ -2805,7 +2810,9 @@ class MainViewModel(
      *  source is SEARCH_POSTS, so reaching the end may fetch one more
      *  Posts-tab page into state.posts; the pager itself follows only
      *  allTagged and simply stops.) */
-    fun openAllTaggedPost(item: MediaItem) {
+    fun openAllTaggedPost(item: MediaItem) = com.mediaviewer.ui.StackFlight.openPost(item.id) { showTaggedPost(item) }
+
+    private fun showTaggedPost(item: MediaItem) {
         val results = _searchState.value.allTagged.distinctBy { it.postUri.ifBlank { it.id } }
         val index = results.indexOfFirst { it.id == item.id || (it.postUri.isNotBlank() && it.postUri == item.postUri) }
         if (index < 0) return
@@ -5707,7 +5714,7 @@ class MainViewModel(
     /** v3: opens one of the profile's stacks, or (null) goes back to them. */
     fun openProfileStack(tab: ProfileTab?) {
         if (tab == null) {
-            com.mediaviewer.ui.StackFlight.back { _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = false) }
+            com.mediaviewer.ui.StackFlight.back(com.mediaviewer.ui.StackFlight.PROFILE) { _profileOverlay.value = _profileOverlay.value?.copy(stackOpen = false) }
             return
         }
         selectProfileTab(tab)
@@ -6287,6 +6294,11 @@ class MainViewModel(
     // the index within *that* list, so the pager can never contain more
     // than what the grid the user tapped from was actually showing.
     fun openPostFromProfileTab(items: List<MediaItem>, index: Int) {
+        val item = items.getOrNull(index) ?: return
+        com.mediaviewer.ui.StackFlight.openPost(item.id) { showProfilePost(items, index) }
+    }
+
+    private fun showProfilePost(items: List<MediaItem>, index: Int) {
         val cur = _profileOverlay.value ?: return
         if (index !in items.indices) return
         // What the profile was opened over (the Hub, say): where swiping
@@ -6360,7 +6372,16 @@ class MainViewModel(
         }
     }
 
-    fun pinchInFromPost() {
+    fun pinchInFromPost() = leavePost { backFromPost() }
+
+    /** v3: [go] leaves the post on screen for the grid it was opened from,
+     *  which it moves back into. */
+    private fun leavePost(go: () -> Unit) {
+        val id = _mediaItems.value.getOrNull(_currentIndex.value)?.id
+        if (id == null) go() else com.mediaviewer.ui.StackFlight.closePost(id, go)
+    }
+
+    private fun backFromPost() {
         // A feed opened from a profile: pinching in on a post goes to that
         // feed's Explore grid (pinching in again there returns to the profile).
         if (isProfileFeedActive()) { _screenState.value = ScreenState.GRID; return }
@@ -8492,6 +8513,14 @@ class MainViewModel(
     private var postFromGrid: String? = null
 
     fun setScreen(screen: ScreenState) {
+        // (What [showScreen] does with these: the post was opened from a grid.)
+        val overGrid = screen == ScreenState.SETTINGS && _screenState.value == ScreenState.FEED && (
+            (postFromGrid != null && _mediaItems.value.firstOrNull()?.id == postFromGrid) || _searchHiddenBehindPost.value ||
+                _profileOverlay.value.let { it != null && it.hidden && activeFeedMode == ActiveFeedMode.AUTHOR && activeFeedActorDid == it.author.did })
+        if (overGrid) leavePost { showScreen(screen) } else showScreen(screen)
+    }
+
+    private fun showScreen(screen: ScreenState) {
         // v3: a post opened from a grid goes back to that grid, not past it.
         // (One step at a time, as every page there does; the dock's buttons
         // still leave it all at once.)
@@ -8515,7 +8544,7 @@ class MainViewModel(
         if (screen == ScreenState.SETTINGS && feedStackOpen) {
             val showing = activeFeedMode == ActiveFeedMode.NORMAL && _screenState.value == ScreenState.GRID
             feedStackOpen = false
-            if (showing) { com.mediaviewer.ui.StackFlight.back { setScreen(ScreenState.SETTINGS) }; return }
+            if (showing) { com.mediaviewer.ui.StackFlight.back(com.mediaviewer.ui.StackFlight.GRID) { setScreen(ScreenState.SETTINGS) }; return }
         }
         // A post opened from a profile's tab (the profile waits, hidden,
         // behind it): swiping down goes back to that profile.
@@ -8725,6 +8754,11 @@ class MainViewModel(
     }
 
     fun navigateTo(index: Int) {
+        val item = _mediaItems.value.getOrNull(index) ?: return
+        if (_screenState.value == ScreenState.GRID) com.mediaviewer.ui.StackFlight.openPost(item.id) { showPost(index) } else showPost(index)
+    }
+
+    private fun showPost(index: Int) {
         if (index in _mediaItems.value.indices) {
             if (_screenState.value == ScreenState.GRID) postFromGrid = _mediaItems.value.first().id
             _navDirection.value = if (index > _currentIndex.value) 1 else -1
@@ -11075,7 +11109,7 @@ class MainViewModel(
      *  exactly as it was and the profile is shown again (see
      *  closeProfileFeed). */
     fun closeHomeRowExplore() {
-        if (homeRowExploreReturn != null) com.mediaviewer.ui.StackFlight.back { leaveHomeRowExplore() }
+        if (homeRowExploreReturn != null) com.mediaviewer.ui.StackFlight.back(com.mediaviewer.ui.StackFlight.GRID) { leaveHomeRowExplore() }
     }
 
     private fun leaveHomeRowExplore() {
