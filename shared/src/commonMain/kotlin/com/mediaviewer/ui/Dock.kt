@@ -6,10 +6,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -61,8 +58,6 @@ import com.mediaviewer.ui.theme.spring
 /** The dock's buttons, left to right. */
 enum class DockTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
-    EXPLORE("Explore", Icons.Default.Search),
-    COMMUNITIES("Communities", Icons.Default.Groups),
     CREATE("Create", Icons.Default.Add),
     DMS("DMs", Icons.Default.Chat),
     INBOX("Inbox", Icons.Default.Email),
@@ -92,10 +87,6 @@ object Dock {
     /** The colors of the pages open inside others (a blog, a review), the
      *  one on top last. See [DockWears]. */
     internal val pageTints = mutableStateListOf<Pair<Any, Color>>()
-
-    /** The Explore Page is showing instead of the homescreen. (It's its own
-     *  page, not Explore Mode, and black for now.) */
-    var explorePage by mutableStateOf(false)
 }
 
 /** The dock takes this page's color for as long as it's open. */
@@ -161,11 +152,10 @@ fun dockClearance(): Dp = with(LocalDensity.current) {
  * color. Profile is your own profile icon, moving if yours does, outlined
  * in the color where the others would light up.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BottomDock(
     selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
-    onOpen: (DockTab) -> Unit, onHold: (DockTab) -> Unit, modifier: Modifier = Modifier
+    onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier
 ) {
     // (Follows the page or post that's open, which may be swiped through fast.)
     val accent by animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
@@ -179,13 +169,10 @@ fun BottomDock(
                 val pressed by interaction.collectIsPressedAsState()
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
-                        // (The first-time tips point at these two on the Hub.)
-                        .tipAnchor(when (tab) { DockTab.EXPLORE -> "hub.explore"; DockTab.CREATE -> "hub.post"; else -> null })
+                        // (The first-time tips point at it on the Hub.)
+                        .tipAnchor(if (tab == DockTab.CREATE) "hub.post" else null)
                         .semantics { this.selected = tab == selected }
-                        .combinedClickable(
-                            interactionSource = interaction, indication = null, role = Role.Tab,
-                            onLongClick = { onHold(tab) }
-                        ) { onOpen(tab) },
+                        .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onOpen(tab) },
                     contentAlignment = Alignment.Center
                 ) {
                     val lit = pressed || tab == selected

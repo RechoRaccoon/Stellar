@@ -132,13 +132,33 @@ fun DmInboxOverlay(
     /** The GIF picker (Colibri's, as Communities uses); null hides GIFs. */
     gifs: com.mediaviewer.viewmodel.CommunitiesController? = MessageGifs.controller,
     /** The GIF picker's favorites need Colibri's permission: sign in again. */
-    onGifSignIn: () -> Unit = MessageGifs.signIn
+    onGifSignIn: () -> Unit = MessageGifs.signIn,
+    /** v3: your Communities spaces, in a row above the chats. */
+    spaces: com.mediaviewer.viewmodel.CommunitiesController? = null,
+    spaceActions: SpaceActions? = null
 ) {
     val profileCards = remember(resolveProfileCard, onTapAuthor) { DmProfileCards(resolveProfileCard, onTapAuthor) }
     androidx.compose.runtime.CompositionLocalProvider(LocalDmProfileCards provides profileCards) {
     val tap = rememberHapticTap()
     // Back: an open chat returns to the DM list; the list returns to the Hub.
-    com.mediaviewer.ui.compat.BackHandler { if (thread != null) onCloseThread() else onClose() }
+    // (A space's channel returns to its channels, and those to the chats.)
+    val wide = rememberLandscapeWidthDp() >= 760
+    val spaceOpen = spaces?.spaceOpen == true && thread == null
+    val channelOpen = spaceOpen && spaces?.channel != null
+    com.mediaviewer.ui.compat.BackHandler {
+        when {
+            thread != null -> onCloseThread()
+            channelOpen && !wide -> spaces?.closeChannel()
+            spaceOpen -> spaces?.showDms()
+            else -> onClose()
+        }
+    }
+    if (spaces != null) {
+        DisposableEffect(spaces) { spaces.showInDms(); onDispose { spaces.leaveDms() } }
+        // (A chat opened from anywhere is in the chats.)
+        LaunchedEffect(thread?.convo?.convoId) { if (thread != null) spaces.showDms() }
+        LaunchedEffect(wide, spaceOpen, spaces.channels, spaces.selectedSpace) { spaces.openFirstChannelIfWide() }
+    }
     // Item 8: background/chrome now reflect the logged-in user's own
     // profile color, the same pattern the Hub uses (see SettingsSheet's
     // `dominantColor` shadow) — instead of the flat NeutralGlassTint this
@@ -323,7 +343,39 @@ fun DmInboxOverlay(
                 gifs = gifs, onGifSignIn = onGifSignIn
             )
         }
-        if (!twoPane) {
+        // v3: the spaces, and under them the chats or the picked space.
+        @Composable
+        fun Lists() {
+            if (spaces == null) { PickerPane(); return }
+            SpaceRow(spaces, profileTint) { if (thread != null) onCloseThread() }
+            if (spaceOpen) SpacePage(spaces, profileTint) { spaceActions?.onSignInAgain?.invoke() } else PickerPane()
+        }
+        @Composable
+        fun Channel(showName: Boolean) {
+            ChannelPane(
+                spaces!!, liquidGlass, profileTint, dmBackdrop, selfAvatarUrl, selfDid, showName = showName,
+                onSignInAgain = { spaceActions?.onSignInAgain?.invoke() },
+                onOpenProfile = { spaceActions?.onOpenProfile?.invoke(it) }, onOpenLink = { spaceActions?.onOpenLink?.invoke(it) }
+            )
+        }
+        if (spaces != null && !twoPane && thread == null) {
+            Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
+                val ch = spaces.channel.takeIf { spaceOpen }
+                if (ch == null) Lists()
+                else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileBackBubble(liquidGlass, profileTint, dmBackdrop) { spaces.closeChannel() }
+                        Text(ch.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                    HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+                    Channel(showName = false)
+                }
+            }
+        } else if (!twoPane) {
             Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
                 Header(thread, headerTint) { if (thread != null) onCloseThread() else onClose() }
                 HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
@@ -332,9 +384,11 @@ fun DmInboxOverlay(
         } else {
             Row(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
                 Column(Modifier.width(rememberSideListWidth()).fillMaxHeight().sideListScaled()) {
-                    Header(null, profileTint) { onClose() }
-                    HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
-                    PickerPane()
+                    if (spaces == null) {
+                        Header(null, profileTint) { onClose() }
+                        HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+                    }
+                    Lists()
                 }
                 Box(Modifier.fillMaxHeight().width(0.5.dp).background(Color.White.copy(0.10f)))
                 SideListEdge(profileTint)
@@ -345,6 +399,8 @@ fun DmInboxOverlay(
                         Header(thread, theirTint, showBack = false) { onCloseThread() }
                         HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
                         ThreadPane(thread)
+                    } else if (channelOpen) {
+                        Channel(showName = true)
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -356,6 +412,10 @@ fun DmInboxOverlay(
                     }
                 }
             }
+        }
+        // A message's picture, video or GIF in a channel, full screen.
+        if (channelOpen) spaces?.viewer?.let { (list, start) ->
+            CommentMediaViewer(list, start, profileTint, liquidGlass, dmBackdrop, showDots = false) { spaces.viewer = null }
         }
     }
     }

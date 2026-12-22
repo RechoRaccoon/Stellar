@@ -60,7 +60,7 @@ class MainViewModel(
         CommunitiesController(
             com.mediaviewer.repository.ColibriRepository(bskyRepo), viewModelScope,
             token = { bskyToken }, did = { _bskyDid.value }, refresh = { refreshBskyTokenIfPossible() }
-        )
+        ).also { it.openDms = ::openDmInbox }
     }
     private val e621Repo  = E621Repository()
     private val platform: AppPlatform = platformFactory(bskyRepo, e621Repo)
@@ -1165,7 +1165,10 @@ class MainViewModel(
         refreshDmConvosQuick()
     }
 
-    fun closeDmInbox() { _dmInboxOpen.value = false; _dmThread.value = null }
+    fun closeDmInbox() {
+        _dmInboxOpen.value = false; _dmThread.value = null
+        if (com.mediaviewer.util.UiToggles.v3Ui) communities.close()
+    }
 
     private var dmQuickRefreshJob: Job? = null
     /** Re-reads just the chat list (not mutuals/blocks/etc.) and merges it in. */
@@ -1718,7 +1721,6 @@ class MainViewModel(
     private fun dockToHub() {
         if (_composePostOpen.value) _composeTucked.value = true
         com.mediaviewer.ui.LocalOverlays.closeAll()
-        com.mediaviewer.ui.Dock.explorePage = false
         com.mediaviewer.ui.Dock.menuPage = null
         dismissSendPopup(); dismissQuoteRepost(); dismissListPicker(); dismissReport()
         closeNewChat(); closeListMembers(); closeBlockedAccounts(); closeLivePlayer()
@@ -1739,15 +1741,12 @@ class MainViewModel(
         com.mediaviewer.ui.Dock.taps++
         when (tab) {
             com.mediaviewer.ui.DockTab.HOME -> { dockToHub(); com.mediaviewer.ui.Dock.homeRequest++ }
-            com.mediaviewer.ui.DockTab.EXPLORE -> { dockToHub(); com.mediaviewer.ui.Dock.homeRequest++; com.mediaviewer.ui.Dock.explorePage = true }
             com.mediaviewer.ui.DockTab.CREATE -> {
                 com.mediaviewer.ui.LocalOverlays.closeAll()
                 if (!_composePostOpen.value || _composeTucked.value) {
                     // (A profile and most other pages are drawn over the
                     // composer, so they're left first.)
-                    val explore = com.mediaviewer.ui.Dock.explorePage
                     dockToHub()
-                    com.mediaviewer.ui.Dock.explorePage = explore
                     openComposePost()
                 }
             }
@@ -1756,7 +1755,6 @@ class MainViewModel(
                 com.mediaviewer.ui.LocalOverlays.closeAll()
                 if (!_inboxOpen.value) openInbox()
             }
-            com.mediaviewer.ui.DockTab.COMMUNITIES -> { dockToHub(); communities.openPage() }
             com.mediaviewer.ui.DockTab.DMS -> { dockToHub(); openDmInbox() }
             com.mediaviewer.ui.DockTab.PROFILE -> { dockToHub(); openOwnProfile() }
         }
@@ -1799,16 +1797,6 @@ class MainViewModel(
             if (isProfileFeedActive()) closeProfileFeed() else { dockToHub(); openOwnProfile() }
         }
         return true
-    }
-
-    /** Holding a dock button. Only until v3 has a place of its own for
-     *  Search: v2 opens it from the Hub, which v3 doesn't have. */
-    fun holdDockTab(tab: com.mediaviewer.ui.DockTab) {
-        if (!_bskyLoggedIn.value) return
-        when (tab) {
-            com.mediaviewer.ui.DockTab.EXPLORE -> { dockToHub(); openSearch() }
-            else -> openDockTab(tab)
-        }
     }
 
     // ── Item 12: blog editing ───────────────────────────────────────────

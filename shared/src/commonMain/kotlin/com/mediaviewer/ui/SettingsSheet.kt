@@ -362,10 +362,8 @@ fun SettingsSheet(
     fun goToHubPage(target: HubPage, forward: Boolean = hubPages.indexOf(target) >= hubPages.indexOf(hubPage)) {
         hubPageForward = forward
         hubPage = target
-        if (target == HubPage.SETTINGS) Dock.explorePage = false
     }
     // Back from the Settings page returns to the Hub.
-    com.mediaviewer.ui.compat.BackHandler(enabled = Dock.explorePage && hubPage == HubPage.MAIN) { Dock.explorePage = false }
     com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { if (!onLeaveMenuPage()) goToHubPage(HubPage.MAIN) }
     // A profile's "Supporter" label (and anything else that asks): jump
     // straight to Settings → Support Stellar.
@@ -576,7 +574,13 @@ fun SettingsSheet(
                         // v3: the homescreen, which is empty for now. None of the
                         // Hub is composed, so none of it loads or runs. (Signed
                         // out, this page is the login page in both looks.)
-                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) Box(Modifier.fillMaxSize())
+                        HubPage.MAIN -> if (com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) Box(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(end = 12.dp)
+                            ) {
+                                ProfileBackBubble(liquidGlass = true, tint = dominantColor, backdrop = null, image = Icons.Default.Search, label = "Search", onClick = onOpenSearch)
+                            }
+                        }
                         else AtProtocolPageContent(
                             bskyLoggedIn = bskyLoggedIn, bskyHandle = bskyHandle,
                             availableFeeds = availableFeeds, selectedFeedUri = selectedFeedUri, authorFeedState = authorFeedState,

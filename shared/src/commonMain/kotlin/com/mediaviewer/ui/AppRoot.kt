@@ -720,7 +720,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             val dockTint = when {
                 (composePostOpen && !composeTucked) || inboxOpen || (dmInboxOpen && !dmBehindFeed) -> selfProfileTint
                 com.mediaviewer.ui.Dock.pageTints.isNotEmpty() -> com.mediaviewer.ui.Dock.pageTints.last().second
-                viewModel.communities.open || searchOpen -> selfProfileTint
+                searchOpen -> selfProfileTint
                 profileOverlay?.hidden == false -> profileTint
                 screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> currentDominantColor
                 else -> selfProfileTint
@@ -730,18 +730,14 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     composePostOpen && !composeTucked -> DockTab.CREATE
                     inboxOpen -> DockTab.INBOX
                     dmInboxOpen -> DockTab.DMS
-                    viewModel.communities.open -> DockTab.COMMUNITIES
                     // (Hidden: one of your posts, opened from it.)
                     com.mediaviewer.ui.Dock.menuPage != null -> DockTab.PROFILE
                     profileOverlay?.author?.did == bskyDid -> DockTab.PROFILE
-                    // (Until it has a button of its own.)
-                    searchOpen -> DockTab.EXPLORE
-                    com.mediaviewer.ui.Dock.explorePage -> DockTab.EXPLORE
                     else -> DockTab.HOME
                 },
                 tint = dockTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
-                onOpen = viewModel::openDockTab, onHold = viewModel::holdDockTab,
+                onOpen = viewModel::openDockTab,
                 // (In front of the pages: a post on its way in or out slides
                 // behind it.)
                 modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
@@ -1327,7 +1323,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onToggleReaction     = viewModel::toggleDmReaction,
                 selfDid              = bskyDid,
                 onNewChat            = { viewModel.openNewChat() },
-                onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) }
+                onNewGroupWith       = { author -> viewModel.openNewChat(group = true, preselected = listOf(author)) },
+                spaces               = if (v3) viewModel.communities else null,
+                spaceActions         = if (v3) rememberSpaceActions(viewModel, viewModel::closeDmInbox) { revealedProfileDids } else null
             )
         }
 
@@ -1348,8 +1346,10 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // spaces, channels (and, wide, the first channel's messages) are in.
         // The page itself appears once the animation covers the screen.
         var communitiesRevealed by remember { mutableStateOf(false) }
-        LaunchedEffect(communities.open) {
-            if (!communities.open) { communitiesRevealed = false; return@LaunchedEffect }
+        // (v3: they're in the DMs page, see DmInboxOverlay.)
+        val communitiesPage = communities.open && !v3
+        LaunchedEffect(communitiesPage) {
+            if (!communitiesPage) { communitiesRevealed = false; return@LaunchedEffect }
             if (!com.mediaviewer.util.UiToggles.loadingScreens) { communitiesRevealed = true; return@LaunchedEffect }
             rootScope.launch {
                 pixelController.start(selfThemeColor)
@@ -1362,7 +1362,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 if (pixelController.phase != PixelPhase.HIDDEN) pixelController.finish()
             }
         }
-        if (communities.open && communitiesRevealed) CommunitiesPage(
+        if (communitiesPage && communitiesRevealed) CommunitiesPage(
             viewModel, communities, liquidGlass, selfProfile?.author?.avatarUrl, bskyDid
         ) { revealedProfileDids }
 
@@ -1922,16 +1922,24 @@ private fun CommunitiesPage(
     selfDid: String,
     revealed: () -> Set<String>
 ) {
-    // A profile tapped (its DID), or a Bluesky link ("*": its profile isn't
-    // known until it opens, so the next one shown).
-    var opening by remember { mutableStateOf<String?>(null) }
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     com.mediaviewer.ui.CommunitiesOverlay(
         c = communities,
         liquidGlass = liquidGlass,
         selfAvatarUrl = selfAvatarUrl,
         selfDid = selfDid,
-        onSignInAgain = { communities.close(); viewModel.loginBluesky(viewModel.bskyHandle) },
+        actions = rememberSpaceActions(viewModel, communities::close, revealed)
+    )
+}
+
+/** What a channel can open. [close] leaves the page the channel is on. */
+@Composable
+private fun rememberSpaceActions(viewModel: MainViewModel, close: () -> Unit, revealed: () -> Set<String>): com.mediaviewer.ui.SpaceActions {
+    // A profile tapped (its DID), or a Bluesky link ("*": its profile isn't
+    // known until it opens, so the next one shown).
+    var opening by remember { mutableStateOf<String?>(null) }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val actions = com.mediaviewer.ui.SpaceActions(
+        onSignInAgain = { close(); viewModel.loginBluesky(viewModel.bskyHandle) },
         onOpenProfile = { did -> opening = did; viewModel.openProfileFromLink(did) },
         // A Bluesky profile or post link opens in Stellar (Communities
         // staying up until it's shown, like a tapped profile); a feed link
@@ -1942,7 +1950,7 @@ private fun CommunitiesPage(
             val kind = bsky?.groupValues?.get(2)?.lowercase().orEmpty()
             when {
                 bsky != null && kind != "feed" && viewModel.openBlueskyLink(link.substringBefore('?').substringBefore('#')) -> opening = "*"
-                bsky != null && viewModel.openBlueskyLink(link) -> communities.close()
+                bsky != null && viewModel.openBlueskyLink(link) -> close()
                 else -> runCatching { uriHandler.openUri(url) }
             }
         }
@@ -1958,9 +1966,10 @@ private fun CommunitiesPage(
                 if (did == "*") (revealed() - before).isNotEmpty() else did in revealed()
             }.first { it }
         }
-        if (shown != null) communities.close()
+        if (shown != null) close()
         opening = null
     }
+    return actions
 }
 
 private val COMMUNITIES_BSKY_LINK =

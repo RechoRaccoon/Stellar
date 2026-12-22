@@ -64,7 +64,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    opened, and it opens at once, with no animation.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the color of the page or post that's open (`DockWears` for a page
-   inside another): Home, Explore, Communities, Create, DMs, Inbox,
+   inside another): Home, Create, DMs, Inbox,
    Profile (your own icon, moving if yours does). Icons are white; the open tab's, or one
    being pressed, is the profile color. Pages are laid out above it
    (`aboveDock`, and `navBarSpace` is 0 there), and slide behind it, never
@@ -73,9 +73,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    leaves of it (`behindDock`), with no name or Follow button above them.
    **No page has a second bar** on top of it; only picking posts brings one
    up, until it's done. Don't repeat the dock's buttons on a page.
-7. **Home and Explore are blank for now.** Home is the homescreen, not the
-   Hub. Explore is the Explore Page (`Dock.explorePage`), a page of its own,
-   not Explore Mode. Put nothing on either unless the owner asks.
+7. **Home is blank for now**, but for Search at its top right. It's the
+   homescreen, not the Hub. Put nothing else on it unless the owner asks.
+   **DMs has Communities in it**: a row of your spaces at the top, your DMs
+   first in it (`SpaceRow`). What's picked is shown underneath: the chats, or
+   the space's banner (edge to edge, nothing around it) and its channels.
 8. **Popups are black** with a 1dp outline in the color and solid buttons.
    The page behind is dimmed, not blurred.
 9. **Menus come in from the right** (`ProfileMenu`): as tall as the screen,

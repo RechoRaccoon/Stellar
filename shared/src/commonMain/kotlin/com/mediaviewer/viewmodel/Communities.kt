@@ -114,7 +114,45 @@ class CommunitiesController(
     var opening by mutableStateOf(false)
         private set
 
+    // ── v3: the spaces are a row at the top of the DMs page ──
+
+    /** Part of the DMs page (v3) instead of a page of its own (v2). */
+    private var inDms = false
+    /** A space is picked in that row, and shown where the chats were. */
+    var spaceOpen by mutableStateOf(false)
+        private set
+    /** v3: opens the DMs page, for whatever used to open Communities. */
+    var openDms: (() -> Unit)? = null
+
+    /** The DMs page is up: its row needs your spaces, and nothing more of
+     *  them until one is picked. */
+    fun showInDms() {
+        if (lastDid != null && lastDid != did()) { val space = spaceOpen; reset(); spaceOpen = space }
+        lastDid = did()
+        inDms = true
+        open = true
+        reload()
+    }
+
+    /** The DMs page is gone, or hidden behind a feed opened from it. */
+    fun leaveDms() {
+        inDms = false
+        open = false
+        poll?.cancel()
+    }
+
+    /** The row's first item: your chats again. */
+    fun showDms() {
+        spaceOpen = false
+        closeChannel()
+    }
+
+    /** Before this sign-in has Colibri's permission there are no spaces to
+     *  pick, only the button that asks for it. */
+    fun showSignIn() { spaceOpen = true }
+
     fun openPage() {
+        openDms?.takeIf { com.mediaviewer.util.UiToggles.v3Ui }?.let { spaceOpen = true; it(); return }
         // (Another account since last time: nothing of the last one stays.)
         if (lastDid != null && lastDid != did()) reset()
         lastDid = did()
@@ -125,6 +163,7 @@ class CommunitiesController(
 
     fun close() {
         open = false
+        spaceOpen = false
         opening = false
         poll?.cancel()
     }
@@ -140,7 +179,7 @@ class CommunitiesController(
 
     /** Wide pages open the first channel when none is open yet. */
     fun openFirstChannelIfWide() {
-        if (!open || !wide || channel != null || joinArmyShowing) return
+        if (!open || !wide || channel != null || joinArmyShowing || (inDms && !spaceOpen)) return
         firstChannel()?.let { selectChannel(it) }
     }
 
@@ -182,7 +221,9 @@ class CommunitiesController(
         scope.launch(ioDispatcher) {
             loading = true; problem = null
             try {
-                runCatching { ensureAccount() }.onFailure { if (it is ColibriException && it.needsPermission) throw it }
+                // (Looking at your DMs makes no Colibri account: that waits
+                // until a space is picked, see selectSpace.)
+                if (!inDms || spaceOpen) runCatching { ensureAccount() }.onFailure { if (it is ColibriException && it.needsPermission) throw it }
                 // (Your Colibri settings alongside: the order you keep your spaces in.)
                 val settingsRead = async { runCatching { authed { t, d -> repo.settings(t, d) } }.getOrNull() }
                 val list = authed { t, d -> repo.listSpaces(t, d) }
@@ -220,7 +261,8 @@ class CommunitiesController(
                 val last = com.mediaviewer.util.Onboarding.lastSpace(did())?.takeIf { s -> shown.any { it.did == s } }
                 val pick = keep ?: last ?: shown.firstOrNull { it.did == army }?.did
                     ?: (shown.firstOrNull { it.isMember } ?: shown.firstOrNull())?.did
-                if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
+                if (inDms && !spaceOpen) opening = false
+                else if (pick != null && (pick != selectedSpace || channels.isEmpty())) selectSpace(pick)
                 else if (channel != null) { startPolling(); opening = false }
                 else { openFirstChannelIfWide(); if (channel == null) opening = false }
             } catch (e: Throwable) {
@@ -293,6 +335,7 @@ class CommunitiesController(
     /** A space tapped in the rail: opened, and remembered for next time. */
     fun pickSpace(space: String) {
         com.mediaviewer.util.Onboarding.setLastSpace(did(), space)
+        if (inDms) spaceOpen = true
         selectSpace(space)
     }
 
@@ -308,6 +351,7 @@ class CommunitiesController(
         scope.launch(ioDispatcher) {
             channelsLoading = true
             try {
+                if (inDms) runCatching { ensureAccount() }
                 val (cats, chans) = authed { t, d -> repo.listChannels(t, d, space) }
                 if (selectedSpace != space) return@launch
                 categories = cats; channels = chans

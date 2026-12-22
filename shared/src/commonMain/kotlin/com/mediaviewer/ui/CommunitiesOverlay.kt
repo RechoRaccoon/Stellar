@@ -56,6 +56,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Star
@@ -119,8 +120,17 @@ import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.util.rememberHapticTap
 import com.mediaviewer.viewmodel.CommunitiesController
 
+/** What the pages of a space open elsewhere. */
+class SpaceActions(
+    val onSignInAgain: () -> Unit,
+    val onOpenProfile: (String) -> Unit,
+    /** A link in a message's preview: Bluesky's open in Stellar, the rest in the browser. */
+    val onOpenLink: (String) -> Unit
+)
+
 /**
- * Communities (the Launchpad button): Colibri, inside Stellar. Laid out
+ * Communities (the Launchpad button), v2's: v3 has them in the DMs page
+ * (see [SpaceRow]). It's Colibri, inside Stellar. Laid out
  * the way Colibri is — your spaces down the left, a space's channels next
  * to them, the open channel's messages beside those — in Stellar's own
  * look: the starry sky in your color, glass, round corners.
@@ -135,11 +145,11 @@ fun CommunitiesOverlay(
     liquidGlass: Boolean,
     selfAvatarUrl: String?,
     selfDid: String,
-    onSignInAgain: () -> Unit,
-    onOpenProfile: (String) -> Unit,
-    /** A link in a message's preview: Bluesky's open in Stellar, the rest in the browser. */
-    onOpenLink: (String) -> Unit = {}
+    actions: SpaceActions
 ) {
+    val onSignInAgain = actions.onSignInAgain
+    val onOpenProfile = actions.onOpenProfile
+    val onOpenLink = actions.onOpenLink
     val tint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     val wide = rememberLandscapeWidthDp() >= 760
     val channelOpen = c.channel != null
@@ -345,6 +355,93 @@ private fun askForInvite(c: CommunitiesController, tint: Color, link: String = "
     }
 }
 
+/**
+ * v3: the row at the top of the DMs page. Your chats first, then your
+ * spaces, then + (join with an invite link). What's picked is shown under
+ * it. Spaces are held and dragged into another order, as in v2's rail.
+ */
+@Composable
+internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val view = com.mediaviewer.ui.compat.rememberPlatformView()
+    fun buzz() { runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) } }
+    val size = 48.dp
+    val gap = 8.dp
+    val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { (size + gap).toPx() }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    val shape = RoundedCornerShape(12.dp)
+    @Composable
+    fun Cell(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, picked: Boolean, onClick: () -> Unit) {
+        Box(
+            Modifier.size(size).clip(shape)
+                .then(if (picked) Modifier.background(v3Fill(tint)) else Modifier.border(1.dp, v3Fill(tint), shape))
+                .clickable { tap(); onClick() },
+            contentAlignment = Alignment.Center
+        ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
+    }
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap)
+    ) {
+        item(key = "dms") { Cell(Icons.Default.Chat, "DMs", !c.spaceOpen) { c.showDms() } }
+        if (c.needsSignIn) item(key = "signin") {
+            Cell(Icons.Default.Groups, "Communities", c.spaceOpen) { onPick(); c.showSignIn() }
+        } else items(c.spaces, key = { it.did }) { s ->
+            val picked = c.spaceOpen && s.did == c.selectedSpace
+            val lifted = dragging == s.did
+            val lift by androidx.compose.animation.core.animateFloatAsState(if (lifted) 1.08f else 1f, com.mediaviewer.ui.theme.motion(), label = "spaceLift")
+            Box(
+                Modifier.then(if (lifted) Modifier else Modifier.animateItem(placementSpec = com.mediaviewer.ui.theme.motion()))
+                    .zIndex(if (lifted) 1f else 0f)
+                    .graphicsLayer { translationX = if (lifted) dragOffset else 0f; scaleX = lift; scaleY = lift }
+                    .then(if (!s.isMember) Modifier else Modifier.pointerInput(s.did) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragging = s.did; dragOffset = 0f; buzz() },
+                            onDragEnd = { dragging = null; dragOffset = 0f; c.saveSpaceOrder() },
+                            onDragCancel = { dragging = null; dragOffset = 0f; c.saveSpaceOrder() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffset += amount.x
+                                val i = c.spaces.indexOfFirst { it.did == s.did }
+                                if (i < 0) return@detectDragGesturesAfterLongPress
+                                if (dragOffset > stepPx / 2f && i < c.spaces.lastIndex && c.spaces[i + 1].isMember) {
+                                    c.moveSpace(i, i + 1); dragOffset -= stepPx; buzz()
+                                } else if (dragOffset < -stepPx / 2f && i > 0 && c.spaces[i - 1].isMember) {
+                                    c.moveSpace(i, i - 1); dragOffset += stepPx; buzz()
+                                }
+                            }
+                        )
+                    })
+                    .size(size).clip(shape).background(v3Fill(tint))
+                    .clickable { tap(); onPick(); c.pickSpace(s.did) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(s.name.take(1).uppercase(), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                if (!s.picture.isNullOrBlank()) AsyncImage(
+                    model = s.picture, contentDescription = s.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                )
+                // (Black inside the color, so it shows on any picture.)
+                if (picked) Box(Modifier.fillMaxSize().border(3.dp, v3Fill(tint), shape).padding(3.dp).border(2.dp, Color.Black, RoundedCornerShape(9.dp)))
+            }
+        }
+        if (!c.needsSignIn && c.loaded) item(key = "join") { Cell(Icons.Default.Add, "Join a space", false) { askForInvite(c, tint) } }
+    }
+}
+
+/** v3: the space picked in the row, where the chats were: its banner and
+ *  its channels. */
+@Composable
+internal fun SpacePage(c: CommunitiesController, tint: Color, onSignInAgain: () -> Unit) {
+    when {
+        c.needsSignIn -> CenterNote(null, "Allow Communities", true, tint, onSignInAgain)
+        !c.loaded && c.problem != null -> CenterNote(c.problem!!, "Try Again", true, tint) { c.reload() }
+        c.joinArmyShowing -> JoinArmyNote(c, true, tint)
+        else -> ChannelList(c, true, tint)
+    }
+}
+
 /** Your spaces, top to bottom, then + (join with an invite link). */
 @Composable
 private fun SpaceRail(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
@@ -434,17 +531,23 @@ private fun SpaceIcon(s: ColibriSpace, size: androidx.compose.ui.unit.Dp, tint: 
 @Composable
 private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Color) {
     val tap = rememberHapticTap()
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    // (v3: only the banner reaches the screen's edges.)
+    val inset = if (v3) Modifier.padding(horizontal = 12.dp) else Modifier
     val space = c.spaces.firstOrNull { it.did == c.selectedSpace }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 24.dp)
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = if (v3) 0.dp else 10.dp, end = if (v3) 0.dp else 10.dp, top = if (v3) 0.dp else 10.dp, bottom = 24.dp)
     ) {
         // The space's banner above its name, at Colibri's 2:1, in a bubble
         // like the rest of Stellar's (the selected channel's glass), within
         // the channels' own edges.
         if (!space?.banner.isNullOrBlank()) item(key = "banner") {
             val bubble = RoundedCornerShape(18.dp)
-            Box(
+            if (v3) AsyncImage(
+                model = space!!.banner, contentDescription = space.name, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).aspectRatio(2f)
+            ) else Box(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp)
                     .glassPanel(liquidGlass, tint, bubble).clip(bubble).padding(4.dp)
             ) {
@@ -455,21 +558,22 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
                 )
             }
         }
-        if (space != null) item(key = "name") {
+        // (v3: a banner says whose it is.)
+        if (space != null && (!v3 || space.banner.isNullOrBlank())) item(key = "name") {
             Text(
                 space.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp)
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = inset.padding(start = if (v3) 0.dp else 4.dp, top = if (v3) 12.dp else 2.dp, bottom = 6.dp)
             )
         }
         // Channels without a category first, then each category's.
         val known = c.categories.map { it.rkey }.toSet()
         val loose = c.channels.filter { it.category == null || it.category !in known }
-        items(loose, key = { "ch:" + it.space }) { ch -> ChannelRow(ch, ch.space == c.channel?.space, liquidGlass, tint) { tap(); c.selectChannel(ch) } }
+        items(loose, key = { "ch:" + it.space }) { ch -> Box(inset) { ChannelRow(ch, ch.space == c.channel?.space, liquidGlass, tint) { tap(); c.selectChannel(ch) } } }
         c.categories.forEach { cat ->
             val inCat = c.channels.filter { it.category == cat.rkey }
             if (inCat.isEmpty()) return@forEach
-            item(key = "cat:" + cat.rkey) { LayoutSectionDivider(cat.name, tint) }
-            items(inCat, key = { "ch:" + it.space }) { ch -> ChannelRow(ch, ch.space == c.channel?.space, liquidGlass, tint) { tap(); c.selectChannel(ch) } }
+            item(key = "cat:" + cat.rkey) { Box(inset) { LayoutSectionDivider(cat.name, tint) } }
+            items(inCat, key = { "ch:" + it.space }) { ch -> Box(inset) { ChannelRow(ch, ch.space == c.channel?.space, liquidGlass, tint) { tap(); c.selectChannel(ch) } } }
         }
     }
 }
@@ -498,7 +602,7 @@ private fun ChannelRow(ch: ColibriChannel, selected: Boolean, liquidGlass: Boole
 /** The open channel: its messages (newest at the bottom) and the field. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChannelPane(
+internal fun ChannelPane(
     c: CommunitiesController,
     liquidGlass: Boolean,
     tint: Color,
