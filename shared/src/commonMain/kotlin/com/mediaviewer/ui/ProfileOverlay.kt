@@ -359,7 +359,7 @@ private fun <T> ProfileSubFilterRow(
 ) {
     // Landscape's side list: the filters as an even list of buttons.
     if (LocalSideList.current) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sideListGap())) {
             options.forEach { option ->
                 SideListButton(labelOf(option), option == selected, liquidGlass, tint, small = true) { onSelect(option) }
             }
@@ -3136,7 +3136,7 @@ private fun PostKindRowWithFacets(
     // Landscape's side list: Images / Videos are the Media button's own
     // right end — one button, split there.
     if (LocalSideList.current) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sideListGap())) {
             options.forEach { option ->
                 SideListButton(
                     option?.label() ?: "Home", if (option == null) homeOn else option == parent && !homeOn, liquidGlass, tint, small = true,
@@ -3263,7 +3263,7 @@ private fun ProfileTabsRow(
 ) {
     // Landscape's side list: the tabs as an even list of buttons.
     if (LocalSideList.current) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sideListGap())) {
             tabs.forEach { tab ->
                 val split = tab == MainViewModel.ProfileTab.REVIEWS && reviewsHaveBacklog
                 // Reviews with a Backlog: the button split evenly down the
@@ -7257,7 +7257,7 @@ fun ProfileStyleTabRow(
 ) {
     // Landscape's side list: an even list of buttons.
     if (LocalSideList.current) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sideListGap())) {
             labels.forEachIndexed { index, label ->
                 Box(if (index == disabledIndex) Modifier.grayedOut() else Modifier) {
                     val end = trailingIcons?.getOrNull(index)

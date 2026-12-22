@@ -794,8 +794,8 @@ fun SearchOverlay(
                         SearchBarBlock(Modifier.fillMaxWidth().padding(horizontal = SEARCH_EDGE))
                         Spacer(Modifier.height(if (v3) 0.dp else 10.dp))
                         Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = SEARCH_EDGE),
+                            verticalArrangement = Arrangement.spacedBy(sideListGap())
                         ) {
                             androidx.compose.runtime.CompositionLocalProvider(LocalSideList provides true) {
                                 TabsBlock()

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.ui.theme.DimGray
+import com.mediaviewer.util.UiToggles
 import com.mediaviewer.util.rememberHapticTap
 
 /*
@@ -141,6 +142,12 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/** Room beside a side list's buttons: v3's reach its edges. */
+private fun sideGap(v2: Dp): Dp = if (UiToggles.v3Ui) 0.dp else v2
+
+/** Between a side list's buttons. */
+internal fun sideListGap(): Dp = if (UiToggles.v3Ui) LIST_ROW_GAP else 6.dp
+
 /** One button in a side list: full width, its text at the left. */
 @Composable
 fun SideListButton(
@@ -160,7 +167,8 @@ fun SideListButton(
     val tap = rememberHapticTap()
     // The Launchpad buttons' corners and rim (see SettingsGridButtonBody and
     // LiquidGlassSurface), so the side lists look like the Hub's.
-    val shape = RoundedCornerShape(12.dp)
+    // (v3: rows from edge to edge, square.)
+    val shape = if (UiToggles.v3Ui) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(12.dp)
     val ownRim = liquidGlass && !gradientGlassHere()
     val rimIntensity = LocalGlassRimIntensity.current
     val rimVibrantSecondary = LocalGlassRimVibrantSecondary.current
@@ -228,9 +236,9 @@ fun LandscapeSideList(
         modifier.width(rememberSideListWidth()).fillMaxHeight().sideListScaled()
             // (6dp at the sides: the Hub's side list's edge, where its Launchpad
             // and feeds start, so the lists line up from page to page.)
-            .padding(start = 6.dp, end = 6.dp, top = rememberTopCutoutClearance(), bottom = 12.dp)
+            .padding(start = sideGap(6.dp), end = sideGap(6.dp), top = rememberTopCutoutClearance(), bottom = 12.dp)
     ) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(sideListGap())) {
             if (title != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, fitWidth = true, onClick = onBack)
                 Text(
