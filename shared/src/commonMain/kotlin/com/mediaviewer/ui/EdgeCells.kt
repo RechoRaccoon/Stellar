@@ -1,38 +1,71 @@
 package com.mediaviewer.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.util.rememberHapticTap
+import kotlin.math.roundToInt
 
 /**
  * v3's tabs and filters: a row of cells from one edge of the screen to the
@@ -47,13 +80,19 @@ internal fun EdgeCells(
     icons: List<String?>? = null, trailing: List<ImageVector?>? = null,
     /** Supporters only (shimmering), and not possible here (gray). */
     locked: Int = -1, disabled: Int = -1,
-    onHold: ((Int) -> Unit)? = null, onSelect: (Int) -> Unit
+    onHold: ((Int) -> Unit)? = null,
+    /** All of them in sight, always: it doesn't scroll, and the cells give up
+     *  their own room first. */
+    fit: Boolean = false,
+    /** One more after them, that drops down a list (see [SortCell]). */
+    end: (@Composable () -> Unit)? = null,
+    onSelect: (Int) -> Unit
 ) {
     val tap = rememberHapticTap()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = constraints.maxWidth
         Layout(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = if (fit) Modifier else Modifier.horizontalScroll(rememberScrollState()),
             content = {
                 labels.forEachIndexed { i, label ->
                     val on = i == selected
@@ -64,7 +103,7 @@ internal fun EdgeCells(
                                 if (i == disabled) Modifier.grayedOut()
                                 else Modifier.combinedClickable(onLongClick = onHold?.let { hold -> { tap(); hold(i) } }) { tap(); onSelect(i) }
                             )
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = if (fit) 0.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                     ) {
                         icons?.getOrNull(i)?.let {
@@ -80,12 +119,17 @@ internal fun EdgeCells(
                         trailing?.getOrNull(i)?.let { Box { Icon(it, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp)) } }
                     }
                 }
+                end?.invoke()
             }
         ) { cells, _ ->
             val tall = height.roundToPx()
             // (Two outlines next to each other are one line.)
             val line = 1.dp.roundToPx()
-            val widths = cells.map { it.maxIntrinsicWidth(tall) }
+            val widths = cells.map { it.maxIntrinsicWidth(tall) }.let { own ->
+                // (Too much even so, in a long language: each a little less.)
+                val room = room + line * (cells.size - 1)
+                if (fit && own.sum() > room) own.map { it * room / own.sum() } else own
+            }
             val left = (room - (widths.sum() - line * (cells.size - 1))).coerceAtLeast(0)
             val placed = cells.mapIndexed { i, cell ->
                 // (What doesn't divide goes to the first ones, a pixel each.)
@@ -96,6 +140,97 @@ internal fun EdgeCells(
                 var x = 0
                 placed.forEach { it.place(x, 0); x += it.width - line }
             }
+        }
+    }
+}
+
+/** What a Sort cell drops down: its choices, and which one it is now. */
+class SortChoices(val options: List<Pair<String, ImageVector>>, val selected: Int, val onPick: (Int) -> Unit)
+
+/** The last cell of a row of filters: Sort, with its choices in a list that
+ *  drops down from it. */
+@Composable
+internal fun SortCell(choices: SortChoices, tint: Color) {
+    val tap = rememberHapticTap()
+    var open by remember { mutableStateOf(false) }
+    val showing = remember { MutableTransitionState(false) }
+    showing.targetState = open
+    val turn by animateFloatAsState(if (open) 180f else 0f, motion(), label = "sortArrow")
+    val fill by animateColorAsState(if (open) v3Fill(tint) else Color.Black, motion(), label = "sortCell")
+    // (Under the cell, its right end at the cell's. A tap outside closes it,
+    // and on the cell itself that's the only one that counts.)
+    val place = remember {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+                IntOffset((anchorBounds.right - popupContentSize.width).coerceAtLeast(0), anchorBounds.bottom - 1)
+        }
+    }
+    Box {
+        Row(
+            Modifier.fillMaxSize().background(fill).border(1.dp, v3Fill(tint)).clickable { tap(); open = !open },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+        ) {
+            Text("Sort", color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
+        }
+        if (showing.currentState || showing.targetState) Popup(place, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+            AnimatedVisibility(
+                showing, enter = expandVertically(motion(), Alignment.Top) + fadeIn(motion()), exit = shrinkVertically(motion(), Alignment.Top) + fadeOut(motion())
+            ) {
+                Column(Modifier.width(IntrinsicSize.Max).background(Color.Black).border(1.dp, v3Fill(tint))) {
+                    choices.options.forEachIndexed { i, (label, icon) ->
+                        Row(
+                            Modifier.fillMaxWidth().height(44.dp).background(if (i == choices.selected) v3Fill(tint) else Color.Black)
+                                .border(0.5.dp, v3Fill(tint)).clickable { tap(); open = false; if (i != choices.selected) choices.onPick(i) }
+                                .padding(start = 14.dp, end = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Text(label, color = Color.White, fontSize = 14.sp, maxLines = 1, softWrap = false, fontWeight = if (i == choices.selected) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A page whose tabs and filters ([header]) are a part of it, though each of
+ * them shows a list of its own: scrolling the list scrolls them away first,
+ * and they're back once it's at its top again.
+ */
+@Composable
+internal fun ScrolledHeader(
+    /** Where it is, 0 or less: kept by the caller, so it can be put back. */
+    away: MutableFloatState, modifier: Modifier = Modifier, header: @Composable () -> Unit, content: @Composable () -> Unit
+) {
+    val tall = remember { intArrayOf(0) }
+    val follow = remember(away) {
+        object : NestedScrollConnection {
+            fun move(by: Float): Offset {
+                val was = away.floatValue
+                away.floatValue = (was + by).coerceIn(-tall[0].toFloat(), 0f)
+                return Offset(0f, away.floatValue - was)
+            }
+            override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0f) move(available.y) else Offset.Zero
+            // (What the list has no more use for: it's at its top.)
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0f) move(available.y) else Offset.Zero
+        }
+    }
+    Layout(
+        modifier = modifier.clipToBounds().nestedScroll(follow),
+        content = { Box { header() }; Box { content() } }
+    ) { (top, list), constraints ->
+        val head = top.measure(constraints.copy(minHeight = 0))
+        tall[0] = head.height
+        // (As tall as the page whether they're there or not, so it isn't laid
+        // out again while they leave.)
+        val body = list.measure(constraints.copy(minHeight = constraints.maxHeight))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val y = away.floatValue.coerceIn(-head.height.toFloat(), 0f).roundToInt()
+            body.place(0, head.height + y)
+            head.place(0, y)
         }
     }
 }

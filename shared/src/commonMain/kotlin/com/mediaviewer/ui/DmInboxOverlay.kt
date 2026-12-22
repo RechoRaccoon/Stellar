@@ -768,9 +768,14 @@ private fun DmThreadView(
     // the same amount, frame by frame as the keyboard animates.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val keyboardInsets = WindowInsets.ime.union(WindowInsets.navBarSpace)
-    LaunchedEffect(listState, keyboardInsets, density) {
-        var last = keyboardInsets.getBottom(density)
-        snapshotFlow { keyboardInsets.getBottom(density) }.collect { now ->
+    // (v3: the menus count as the keyboard does, they're as tall.)
+    val menusInPlace = com.mediaviewer.util.UiToggles.v3Ui && !rememberLandscape()
+    val menuPlace = rememberMenuPlace(emojiPanelOpen && menusInPlace, emojiTabEditing, gifPanelOpen && menusInPlace)
+    val menuRoomPx by androidx.compose.runtime.rememberUpdatedState(with(density) { menuPlace.room.roundToPx() })
+    LaunchedEffect(listState, keyboardInsets, density, menusInPlace) {
+        fun under() = if (menusInPlace) menuRoomPx else keyboardInsets.getBottom(density)
+        var last = under()
+        snapshotFlow { under() }.collect { now ->
             val delta = now - last
             last = now
             if (delta != 0) listState.dispatchRawDelta(delta.toFloat())
@@ -1013,7 +1018,7 @@ private fun DmThreadView(
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onSizeChanged { barHeightPx = it.height }
-                .then(if ((emojiPanelOpen || gifPanelOpen) && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
+                .then(if (menusInPlace || (emojiPanelOpen || gifPanelOpen) && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
                 .then(if (v3) Modifier.background(Color.Black) else Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
         ) {
             // "Replying to …" — slides in above the field while a reply is set.
@@ -1135,13 +1140,15 @@ private fun DmThreadView(
             )
         }
         }
+        @Composable
+        fun Menus() {
         // Portrait: the GIF picker where the keyboard was (above the
         // keyboard while its search is being typed in).
         if (gifPanelOpen && !emojiFloating && gifs != null) {
             CommunityGifPanel(
-                gifs, height = if (imeBottomPx > 0) 280.dp else 340.dp, tint = profileTint, floating = false,
+                gifs, height = if (menusInPlace) menuPlace.height else if (imeBottomPx > 0) 280.dp else 340.dp, tint = profileTint, floating = false,
                 onPick = { sendGif(it) }, onSignInAgain = onGifSignIn,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.ime),
+                modifier = if (menusInPlace) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime),
                 liquidGlass = liquidGlass
             )
         }
@@ -1150,18 +1157,20 @@ private fun DmThreadView(
         if (emojiPanelOpen && !emojiFloating) {
             EmojiPanel(
                 store = emojiStore,
-                height = emojiPanelHeight,
+                height = if (menusInPlace) menuPlace.height else emojiPanelHeight,
                 compact = emojiTabEditing,
                 liquidGlass = liquidGlass,
                 tint = profileTint,
                 onPickEmoji = { insertEmoji(it) },
                 onEditingChange = { emojiTabEditing = it },
                 modifier = Modifier.fillMaxWidth()
-                    .padding(bottom = if (emojiTabEditing) with(imeDensity) { imeBottomPx.toDp() } else 0.dp),
+                    .padding(bottom = if (emojiTabEditing && !menusInPlace) with(imeDensity) { imeBottomPx.toDp() } else 0.dp),
                 showAccounts = true, selfDid = myDid, selfAvatarUrl = selfAvatarUrl,
                 partner = if (isGroup) null else thread.convo.member
             )
         }
+        }
+        if (menusInPlace) MenuRoom(menuPlace) { Menus() } else Menus()
     }
 
     // The effect plays over the whole chat; touches pass through it.

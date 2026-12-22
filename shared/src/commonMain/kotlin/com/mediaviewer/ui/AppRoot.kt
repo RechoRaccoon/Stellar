@@ -713,8 +713,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     )) {
         // v3's dock, and every page above it. (The loading animations are
         // drawn over both.)
-        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null &&
-            !(com.mediaviewer.ui.SettingsPages.showing && screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false)
+        // (Settings has none, but only while it's what's on top: it stays open
+        // underneath whatever another dock tab brings up.)
+        val settingsOnTop = com.mediaviewer.ui.SettingsPages.showing && screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false &&
+            !inboxOpen && !dmInboxOpen && !searchOpen && !(composePostOpen && !composeTucked)
+        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null && !settingsOnTop
         val dockEdge = com.mediaviewer.ui.rememberDockEdge()
         if (dockShown) {
             // The color of the page or post that's on top. (The rest of the
@@ -1299,7 +1302,10 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     onToggleBlock = viewModel::toggleBlockProfile,
                     onReportAccount = viewModel::openReportForProfile,
                     onShareProfile = viewModel::openShareProfile,
-                    onOpenQr = { author, banner -> qrTarget = author to banner },
+                    onOpenQr = { author, banner ->
+                        if (v3) com.mediaviewer.ui.PageSlide.go(forward = true) { qrTarget = author to banner; qrFromMenu = true }
+                        else qrTarget = author to banner
+                    },
                     onSetProfileSort = viewModel::setProfileSort,
                     titleBacklog = titleBacklog,
                     onCheckTitleBacklog = viewModel::checkTitleBacklog,
@@ -1730,10 +1736,12 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         if (v3) com.mediaviewer.ui.PageSlideHost()
         if (v3) com.mediaviewer.ui.StackFlightHost()
+        val othersMenu = LocalOverlays.othersMenu.takeIf { profileOverlay?.author?.did != bskyDid }
         if (v3) ProfileMenu(
-            open = LocalOverlays.profileMenuOpen, ready = profileOverlay?.let { !it.hidden && it.author.did == bskyDid } == true, tint = selfProfileTint,
+            open = LocalOverlays.profileMenuOpen, ready = profileOverlay?.hidden == false,
+            tint = othersMenu?.first ?: selfProfileTint,
             onClose = { LocalOverlays.profileMenuOpen = false },
-            onPick = { item ->
+            rows = othersMenu?.second ?: com.mediaviewer.ui.ProfileMenuItem.entries.map { item -> com.mediaviewer.ui.ProfileMenuRow(item.label, item.icon) {
                 when (item) {
                     // (A popup, not a page.)
                     ProfileMenuItem.SHARE -> { LocalOverlays.profileMenuOpen = false; viewModel.openFromProfileMenu(item) }
@@ -1743,7 +1751,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     ProfileMenuItem.HISTORY -> if (viewModel.hasHistory()) viewModel.openFromProfileMenu(item)
                     else -> viewModel.openFromProfileMenu(item)
                 }
-            },
+            } },
             modifier = Modifier.zIndex(9f)
         )
         // Popups are glass only over the Timeline (a post on screen and
@@ -1762,7 +1770,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             savedFeedUris = savedFeedUris,
             backdrop = if (liquidGlass) appBackdrop else null,
             hubShowing = screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false,
-            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null && !com.mediaviewer.ui.SettingsPages.showing
+            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null &&
+                !(com.mediaviewer.ui.SettingsPages.showing && screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false &&
+                    !inboxOpen && !dmInboxOpen && !searchOpen && !(composePostOpen && !composeTucked))
         )
 
         // A newer Stellar on GitHub (checked at most twice a day; Settings →

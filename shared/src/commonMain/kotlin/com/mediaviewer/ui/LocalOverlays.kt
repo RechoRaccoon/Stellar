@@ -117,8 +117,10 @@ object LocalOverlays {
     var loadFeedStack: ((String, Boolean) -> Unit)? = null
     var openFeedStack: ((String) -> Unit)? = null
     var ensureFeeds: (() -> Unit)? = null
-    /** v3: your own profile's menu (see ProfileMenu). */
+    /** v3: the menu of the profile that's showing (see ProfileMenu). */
     var profileMenuOpen by mutableStateOf(false)
+    /** Someone else's: its rows, and their color. */
+    var othersMenu by mutableStateOf<Pair<androidx.compose.ui.graphics.Color, List<ProfileMenuRow>>?>(null)
     /** Launchpad page two: the open app. */
     var launchApp by mutableStateOf<LaunchApp?>(null)
     /** A note to open straight away when Notes opens (a widget tap). */

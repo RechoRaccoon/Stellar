@@ -64,11 +64,13 @@ internal fun MessageInputBox(
     gifEnabled: Boolean = true,
     /** A fixed height (one line), for a field that never grows. */
     singleLine: Boolean = false,
+    /** What Send is, where it's something else (v3's Status). */
+    sendIcon: ImageVector = Icons.AutoMirrored.Filled.Send, sendLabel: String = "Send",
     field: @Composable BoxScope.() -> Unit
 ) {
     val tap = rememberHapticTap()
     if (com.mediaviewer.util.UiToggles.v3Ui) {
-        DockInput(tint, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, field)
+        DockInput(tint, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, sendIcon, sendLabel, field)
         return
     }
 
@@ -144,7 +146,7 @@ internal fun MessageInputBox(
 private fun DockInput(
     tint: Color, canSend: Boolean, sending: Boolean, onSend: () -> Unit, modifier: Modifier,
     onMedia: (() -> Unit)?, mediaEnabled: Boolean, onEmoji: (() -> Unit)?, onGif: (() -> Unit)?, gifEnabled: Boolean,
-    singleLine: Boolean, field: @Composable BoxScope.() -> Unit
+    singleLine: Boolean, sendIcon: ImageVector, sendLabel: String, field: @Composable BoxScope.() -> Unit
 ) {
     val tap = rememberHapticTap()
     val line = v3Fill(tint)
@@ -169,7 +171,7 @@ private fun DockInput(
         if (onGif != null) Key(Icons.Default.Gif, "GIF", gifEnabled, 36.dp, onGif)
         if (sending) Box(Modifier.width(46.dp).height(Dock.HEIGHT), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
-        } else Key(Icons.AutoMirrored.Filled.Send, "Send", canSend, 22.dp, onSend)
+        } else Key(sendIcon, sendLabel, canSend, 22.dp, onSend)
     }
 }
 

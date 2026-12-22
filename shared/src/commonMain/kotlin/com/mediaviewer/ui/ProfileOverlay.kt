@@ -6,6 +6,10 @@ import com.mediaviewer.ui.compat.navBarSpace
 
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.HowToReg
+import androidx.compose.material.icons.filled.PersonAdd
 
 import androidx.compose.material.icons.filled.Flag
 
@@ -210,7 +214,7 @@ private fun MediaKindFilter.matches(item: MediaItem) = when (this) {
 private fun PostKindFilter.label() = when (this) {
     PostKindFilter.ALL               -> "All"
     PostKindFilter.IMAGES             -> "Images"
-    PostKindFilter.TEXT_POSTS         -> "Text Posts"
+    PostKindFilter.TEXT_POSTS         -> if (com.mediaviewer.util.UiToggles.v3Ui) "Text" else "Text Posts"
     PostKindFilter.HORIZONTAL_VIDEOS  -> "Horizontal Videos"
     PostKindFilter.VERTICAL_VIDEOS    -> "Vertical Videos"
     PostKindFilter.MEDIA              -> "Media"
@@ -247,12 +251,25 @@ private object sharedGridModes {
 /** Settings: a small drawing of one of the layouts. */
 @Composable
 internal fun GridModePicture(list: Boolean, mode: Int, ink: Color) {
-    val size = Modifier.size(38.dp)
-    when {
-        list && mode == 0 -> ListModeIcon(size, ink)
-        list -> UnevenColumnsIcon(mode + 1, size, ink)
-        mode < 2 -> UnevenColumnsIcon(mode + 2, size, ink)
-        else -> Icon(Icons.Filled.GridOn, contentDescription = null, tint = ink, modifier = size)
+    // The page itself, small: how tall the tiles of each column are.
+    val columns = when {
+        list && mode == 0 -> listOf(listOf(3f, 2f, 4f, 2f))
+        (if (list) mode + 1 else mode + 2) == 2 -> listOf(listOf(5f, 3f, 4f), listOf(3f, 5f, 4f))
+        list || mode < 2 -> listOf(listOf(3f, 5f, 3f), listOf(5f, 3f, 3f), listOf(2f, 4f, 5f))
+        else -> List(3) { listOf(1f, 1f, 1f) }
+    }
+    Canvas(Modifier.size(44.dp)) {
+        val gap = 2.dp.toPx()
+        val wide = (size.width - gap * (columns.size - 1)) / columns.size
+        columns.forEachIndexed { c, tiles ->
+            val room = size.height - gap * (tiles.size - 1)
+            var y = 0f
+            tiles.forEach { part ->
+                val tall = room * part / tiles.sum()
+                drawRoundRect(ink, Offset(c * (wide + gap), y), Size(wide, tall), CornerRadius(2.dp.toPx()))
+                y += tall + gap
+            }
+        }
     }
 }
 private fun gridModeKey(filter: PostKindFilter): Boolean = filter.isListKind()
@@ -912,7 +929,7 @@ fun ProfileOverlay(
         ) {
         // Dim profile color + stars, recorded with the page so the glass
         // blurs them.
-        SpaceSky(blended, Modifier.matchParentSize())
+        SpaceSky(blended, Modifier.matchParentSize(), profile = true)
         // Landscape: the grids below get more columns as the window widens,
         // and the tabs and filters are a list down the left (see SideList).
         val wideDp = rememberLandscapeWidthDp()
@@ -980,7 +997,11 @@ fun ProfileOverlay(
                             home = homeAvailable, homeOn = homeShowing,
                             onHome = { ProfileHomeTab.showing[author.did] = it },
                             customizing = if (isOwn && homeAvailable) ProfileHomeTab.customizing[author.did] == true else null,
-                            onCustomize = { ProfileHomeTab.customizing[author.did] = it }
+                            onCustomize = { ProfileHomeTab.customizing[author.did] = it },
+                            sort = if (!v3) null else SortChoices(PROFILE_SORTS, state.postSort) { i ->
+                                onSetProfileSort(i)
+                                coroutineScope.launch { listState.scrollToItem(0) }
+                            }
                         )
                     }
                     // Feature request #5: Reposts/Likes now use the
@@ -1294,6 +1315,37 @@ fun ProfileOverlay(
         var profileRootOrigin by remember { mutableStateOf<Offset?>(null) }
         var profileSortOpen by remember(author.did) { mutableStateOf(false) }
         var profileSortBounds by remember { mutableStateOf<Pair<Offset, IntSize>?>(null) }
+        val canMessage = selfDid.isNotBlank() && author.did != selfDid && profile != null && !profile.blockedEitherWay && (
+            author.did in existingDmDids || when (profile.chatAllowIncoming) {
+                "all" -> true
+                "none" -> false
+                else -> profile.followedByMe
+            }
+        )
+        // v3: what the bar and its More had is in the menu.
+        if (com.mediaviewer.util.UiToggles.v3Ui && author.did != selfDid) {
+            fun pick(then: () -> Unit): () -> Unit = { LocalOverlays.profileMenuOpen = false; then() }
+            val rows = buildList {
+                if (canMessage) {
+                    add(ProfileMenuRow("Message", Icons.Filled.Chat, onPick = pick { onOpenDm(author) }))
+                    add(ProfileMenuRow("New Group Chat", Icons.Filled.GroupAdd, onPick = pick { onNewGroupWith(author) }))
+                }
+                if (selfDid.isNotBlank()) {
+                    add(ProfileMenuRow("Add To", Icons.Filled.PlaylistAdd, onPick = pick { onOpenAddTo(author.did) }))
+                    add(ProfileMenuRow("Share profile", Icons.Filled.Send, onPick = pick { onShareProfile(author) }))
+                }
+                // (A page, so it slides in over the menu.)
+                add(ProfileMenuRow("QR Code", Icons.Filled.QrCode2) { onOpenQr(author, profile?.bannerUrl) })
+                add(ProfileMenuRow("Profile Note", Icons.Filled.StickyNote2, onPick = pick { LocalOverlays.profileNoteFor = author }))
+                add(ProfileMenuRow("View on Bluesky", mark = { m -> BlueskyLogoIcon(m, tint = Color.White) }, onPick = pick { uriHandler.openUri("https://bsky.app/profile/${author.handle}") }))
+                add(ProfileMenuRow("View on PDSls", Icons.Filled.Storage, onPick = pick { uriHandler.openUri("https://pdsls.dev/at/${author.did}") }))
+                if (selfDid.isNotBlank()) {
+                    add(ProfileMenuRow("Report", Icons.Filled.Flag, onPick = pick { onReportAccount(author) }))
+                    add(ProfileMenuRow(if (isBlocking) "Unblock" else "Block", Icons.Filled.Block, onPick = pick { onToggleBlock(author) }))
+                }
+            }
+            androidx.compose.runtime.SideEffect { if (!state.hidden) LocalOverlays.othersMenu = blended to rows }
+        }
         // (Picking posts: the same bar shows selection's buttons.)
         if ((profile != null || !state.loadingProfile) && !editingStatus) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = if (configuration.width > configuration.height) rememberSideListWidth() else 0.dp).windowInsetsPadding(WindowInsets.navBarSpace)) {
@@ -1308,13 +1360,7 @@ fun ProfileOverlay(
                     // message me" setting is "everyone", or "people I
                     // follow" and they follow you — or you already have a
                     // chat with them.
-                    showDm = selfDid.isNotBlank() && author.did != selfDid && profile != null && !profile.blockedEitherWay && (
-                        author.did in existingDmDids || when (profile.chatAllowIncoming) {
-                            "all" -> true
-                            "none" -> false
-                            else -> profile.followedByMe
-                        }
-                    ),
+                    showDm = canMessage,
                     onGrid = { onGridButtonTap() },
                     onAddTo = { onOpenAddTo(author.did) },
                     onDm = { onOpenDm(author) },
@@ -1432,14 +1478,7 @@ fun ProfileOverlay(
                 val sortAt = profileSortBounds
                 if (pill != null && sortAt != null && rootOrigin != null) {
                     val accent = vividAccent(blended)
-                    val options = listOf(
-                        "Most liked" to Icons.Filled.Favorite,
-                        "Most reposted" to Icons.Filled.Repeat,
-                        "Most saved" to Icons.Filled.Bookmark,
-                        "Most comments" to Icons.Filled.ChatBubble,
-                        "Newest" to Icons.Filled.Schedule,
-                        "Oldest first" to Icons.Filled.History
-                    )
+                    val options = PROFILE_SORTS
                     BubbleActionStack(
                         visible = profileSortOpen,
                         anchorOriginRoot = Offset(sortAt.first.x, pill.first.y),
@@ -1525,13 +1564,14 @@ fun ProfileOverlay(
             // They leave with it as it scrolls, fading, and come back with
             // it. (While it's edited they stay: Save has to be in reach.)
             val held by androidx.compose.animation.core.animateFloatAsState(if (edit != null) 1f else 0f, motion(), label = "editHeld")
+            val leaving = Modifier.graphicsLayer {
+                val gone = if (topState.firstVisibleItemIndex > 0) size.height * 4 else topState.firstVisibleItemScrollOffset.toFloat()
+                translationY = -gone * (1f - held)
+                alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
+            }
             Row(
                 Modifier.align(Alignment.TopStart).then(if (fixedSplit && !selecting) Modifier.width(rememberSideListWidth()) else Modifier.fillMaxWidth())
-                    .then(if (!ownV3 || stackOpen || selecting) Modifier else Modifier.graphicsLayer {
-                        val gone = if (topState.firstVisibleItemIndex > 0) size.height * 4 else topState.firstVisibleItemScrollOffset.toFloat()
-                        translationY = -gone * (1f - held)
-                        alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
-                    })
+                    .then(if (!ownV3 || stackOpen || selecting) Modifier else leaving)
                     .padding(top = rememberTopCutoutClearance())
                     .padding(top = profileFixedRowGap(layout), start = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1565,6 +1605,22 @@ fun ProfileOverlay(
                 else if (ownV3) androidx.compose.animation.AnimatedVisibility(
                     edit == null, enter = androidx.compose.animation.fadeIn(motion()), exit = androidx.compose.animation.fadeOut(motion())
                 ) {
+                    ProfileBackBubble(
+                        liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
+                    ) { LocalOverlays.profileMenuOpen = true }
+                }
+                // (Someone else's: Follow, and a menu too. Only Back stays put.)
+                else if (v3) Row(leaving, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (selfDid.isNotBlank()) {
+                        val canFollow = profile?.blocksYou != true
+                        Box(Modifier.tipAnchor("profile.follow").graphicsLayer { alpha = if (canFollow) 1f else 0.4f }) {
+                            ProfileBackBubble(
+                                liquidGlass = liquidGlass, tint = blended, backdrop = backdrop,
+                                image = if (author.isFollowing) Icons.Default.HowToReg else Icons.Default.PersonAdd,
+                                label = if (author.isFollowing) "Unfollow" else "Follow"
+                            ) { if (canFollow) onToggleFollow() }
+                        }
+                    }
                     ProfileBackBubble(
                         liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
                     ) { LocalOverlays.profileMenuOpen = true }
@@ -2596,8 +2652,8 @@ private fun ProfileBannerOverlayLayout(
 
         val followPlaceable = subcompose("follow") {
             // (Picking posts: the count is at the top of the page instead.)
-            // (v3: your own page's Edit is up in the corner, for every layout.)
-            if (!showFollow || PostSelection.active || (isOwnProfile && com.mediaviewer.util.UiToggles.v3Ui)) Box(Modifier) else if (isOwnProfile) {
+            // (v3: it's up in the corner, for every layout.)
+            if (!showFollow || PostSelection.active || com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier) else if (isOwnProfile) {
                 // Item 19: the same pencil the blog editor uses, as a round
                 // bubble the size of the X on the left (and level with it).
                 EditGlassBubble(liquidGlass = liquidGlass, tint = bannerColor, onClick = onEditProfile, backdrop = backdrop)
@@ -2792,12 +2848,12 @@ private fun ProfileCompactIdentity(
                     NameField(
                         edit.name, { edit.name = it.take(64) },
                         androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
-                        avatarColor, enabled = !edit.saving
+                        enabled = !edit.saving
                     )
                     NameField(
                         edit.handle, { v -> edit.handle = v.filterNot { it.isWhitespace() }.removePrefix("@") },
                         androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
-                        avatarColor, enabled = !edit.saving, prefix = "@"
+                        enabled = !edit.saving, prefix = "@"
                     )
                 } else {
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
@@ -3109,6 +3165,16 @@ private fun ProfileGlassPill(
     }
 }
 
+/** The orders a profile's posts can be in, by their number (ProfileOverlayState.postSort). */
+private val PROFILE_SORTS = listOf(
+    "Most liked" to Icons.Filled.Favorite,
+    "Most reposted" to Icons.Filled.Repeat,
+    "Most saved" to Icons.Filled.Bookmark,
+    "Most comments" to Icons.Filled.ChatBubble,
+    "Newest" to Icons.Filled.Schedule,
+    "Oldest first" to Icons.Filled.History
+)
+
 /** The Posts / Reposts / Likes kind row: All, Media, Text Posts — and, for
  *  Media, the round pill at the right: Images / Videos. Neither picked
  *  shows both; picking one shows just that; tapping the picked one again
@@ -3121,7 +3187,9 @@ private fun PostKindRowWithFacets(
     home: Boolean = false, homeOn: Boolean = false, onHome: (Boolean) -> Unit = {},
     /** Your own Home tab showing: Customize (or Done, while customizing)
      *  beside it, where Media's Images / Videos go. null = not offered. */
-    customizing: Boolean? = null, onCustomize: (Boolean) -> Unit = {}
+    customizing: Boolean? = null, onCustomize: (Boolean) -> Unit = {},
+    /** v3: what their Sort offers, where they can be sorted. */
+    sort: SortChoices? = null
 ) {
     val parent = selected.profileParent()
     val facets = if (parent == PostKindFilter.MEDIA && !homeOn) listOf(PostKindFilter.IMAGES, PostKindFilter.VIDEOS) else emptyList()
@@ -3163,13 +3231,14 @@ private fun PostKindRowWithFacets(
                     }
                 ) { pick(option) }
             }
+            if (sort != null) Box(Modifier.fillMaxWidth().height(38.dp)) { SortCell(sort, tint) }
         }
         return
     }
     if (com.mediaviewer.util.UiToggles.v3Ui && !home) {
         // (Media's two halves are cells like the others.)
         val cells = listOf(PostKindFilter.ALL, PostKindFilter.MEDIA, PostKindFilter.IMAGES, PostKindFilter.VIDEOS, PostKindFilter.TEXT_POSTS)
-        EdgeCells(cells.map { it.label() }, cells.indexOf(selected).let { if (it >= 0) it else cells.indexOf(parent) }, tint) { if (cells[it] != selected) onSelect(cells[it]) }
+        EdgeCells(cells.map { it.label() }, cells.indexOf(selected).let { if (it >= 0) it else cells.indexOf(parent) }, tint, fit = true, end = sort?.let { { SortCell(it, tint) } }) { if (cells[it] != selected) onSelect(cells[it]) }
         return
     }
     ProfileSubFilterRow(
@@ -7344,6 +7413,7 @@ fun PostKindSubTabRow(
     /** Offer every post type even when none are loaded yet (like a
      *  profile): an empty one keeps loading further results to fill it. */
     showAll: Boolean = false,
+    sort: SortChoices? = null,
     onSelect: (PostKindFilter) -> Unit
 ) {
     // The same row profiles have: All, Media, Text Posts, with the round
@@ -7353,7 +7423,7 @@ fun PostKindSubTabRow(
         PostKindFilter.HORIZONTAL_VIDEOS, PostKindFilter.VERTICAL_VIDEOS -> PostKindFilter.VIDEOS
         else -> selected
     }
-    PostKindRowWithFacets(shown, liquidGlass, tint, onSelect)
+    PostKindRowWithFacets(shown, liquidGlass, tint, onSelect, sort = sort)
 }
 
 /** One of your past statuses (the status box's history): its words and

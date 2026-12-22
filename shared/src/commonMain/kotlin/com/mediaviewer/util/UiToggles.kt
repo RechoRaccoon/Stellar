@@ -276,6 +276,9 @@ object UiToggles {
     /** The status popup's "Clear After": the number last typed for each
      *  unit (Minutes 30, Hours 24, Days 7 until changed) and the unit last
      *  picked ("NEVER" = it never clears). Kept in the backup with the rest. */
+    /** How tall the keyboard was last (see KeyboardHeight), in dp. */
+    fun keyboardHeight(sideways: Boolean): Int = prefs?.getInt(if (sideways) "keyboard_height_side" else "keyboard_height", 0) ?: 0
+    fun saveKeyboardHeight(sideways: Boolean, dp: Int) { prefs?.edit()?.putInt(if (sideways) "keyboard_height_side" else "keyboard_height", dp)?.apply() }
     fun statusAmount(unit: String, default: Int): Int = prefs?.getInt(KEY_STATUS_AMOUNT + unit, default) ?: default
     fun statusUnit(): String = prefs?.getString(KEY_STATUS_UNIT, null) ?: "HOURS"
     fun saveStatusDuration(unit: String, amount: Int?) {
@@ -522,7 +525,7 @@ object UiToggles {
     }
 
     /** Whether any loading transition/screen plays at all. */
-    val loadingScreens: Boolean get() = loadingAnimation != LoadingAnimation.NONE
+    val loadingScreens: Boolean get() = !v3Ui && loadingAnimation != LoadingAnimation.NONE
 
     /** Reads everything again from storage. For the one time the saved
      *  file changes underneath the app while it's running: a backup being

@@ -3,6 +3,7 @@ package com.mediaviewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -270,8 +271,8 @@ private fun FittedStatusText(
     }
 }
 
-private enum class StatusUnit(val minutes: Long, val short: String, val label: String, val default: Int) {
-    MINUTES(1, "m", "Minutes", 30), HOURS(60, "h", "Hours", 24), DAYS(60 * 24, "d", "Days", 7),
+private enum class StatusUnit(val minutes: Long, val short: String, val label: String, val default: Int, val brief: String = label) {
+    MINUTES(1, "m", "Minutes", 30, "min"), HOURS(60, "h", "Hours", 24), DAYS(60 * 24, "d", "Days", 7),
     /** Never clears by itself. */
     NEVER(0, "", "Never", 0)
 }
@@ -331,6 +332,107 @@ fun ProfileStatusEditor(
     val minutes = amountValue * unit.minutes
     val accent = shade(tint, Color.White, 0.35f)
     com.mediaviewer.ui.compat.BackHandler(onBack = onDismiss)
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        val isCurrent = current != null && current.isActive() && currentEditable != null && text.trim() == currentEditable.trim()
+        val post = { val t = text.trim(); if (isCurrent) onClear() else if (t.isNotEmpty()) onPost(t, minutes) }
+        val place = rememberMenuPlace(emojiOpen, typing = false, above = 0.dp)
+        com.mediaviewer.ui.compat.BackHandler(enabled = emojiOpen || historyOpen) { emojiOpen = false; historyOpen = false }
+        LaunchedEffect(Unit) { runCatching { statusFieldFocus.requestFocus() } }
+        DockGivesWay(true) { reach ->
+            Column(
+                reach.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(interactionSource = null, indication = null, onClick = onDismiss)
+                    .padding(top = rememberTopCutoutClearance()),
+                verticalArrangement = Arrangement.Bottom
+            ) {
+                // Everything you've had, over the page; tap one to use it again.
+                if (historyOpen) Box(
+                    Modifier.fillMaxWidth().weight(1f, fill = false).background(Color.Black)
+                        .clickable(interactionSource = null, indication = null) {}
+                ) {
+                    val history = com.mediaviewer.util.StatusHistory.entries
+                    if (history.isEmpty()) Text(
+                        "No statuses yet", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.Center).padding(vertical = 24.dp)
+                    ) else androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth()) {
+                        items(count = history.size, key = { i -> "status_" + history[i].createdAt + "_" + i }) { i ->
+                            val entry = history[i]
+                            StatusHistoryRow(
+                                entry, tint,
+                                onClick = { touched = true; setText(editable(entry.text, entry.emoji).take(STATUS_MAX_LENGTH)); historyOpen = false },
+                                onLongPress = { pendingDelete = entry }
+                            )
+                        }
+                    }
+                }
+                StatusDurationBar(
+                    tint, unit, amount, ::savedAmount, historyOpen,
+                    onHistory = { historyOpen = !historyOpen },
+                    onUnit = { u -> unit = u; amount = savedAmount(u); com.mediaviewer.util.UiToggles.saveStatusDuration(u.name, null) },
+                    onAmount = { v -> amount = v; com.mediaviewer.util.UiToggles.saveStatusDuration(unit.name, v.toIntOrNull() ?: 0) }
+                )
+                Box(Modifier.clickable(interactionSource = null, indication = null) {}) {
+                    MessageInputBox(
+                        liquidGlass = liquidGlass, tint = tint, backdrop = null,
+                        canSend = isCurrent || text.isNotBlank(), sending = false, onSend = { post() },
+                        // (The status that's up now is in the box: Send takes it down.)
+                        sendIcon = if (isCurrent) Icons.Default.Close else Icons.AutoMirrored.Filled.Send,
+                        sendLabel = if (isCurrent) "Clear status" else "Post status",
+                        onEmoji = {
+                            emojiOpen = !emojiOpen; historyOpen = false
+                            if (emojiOpen) { statusFocusManager.clearFocus(); keyboard?.hide() }
+                            else { runCatching { statusFieldFocus.requestFocus() }; keyboard?.show() }
+                        }
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 14.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                            val emojiState = emojiStore.state
+                            val transformation = remember(emojiStore, emojiState) { emojiVisualTransformation(emojiStore) }
+                            BasicTextField(
+                                value = field,
+                                onValueChange = { v -> touched = true; field = v.copy(text = v.text.replace('\n', ' ').take(STATUS_MAX_LENGTH)) },
+                                textStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)),
+                                cursorBrush = SolidColor(Color.White),
+                                visualTransformation = transformation, onTextLayout = { layout = it },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { post() }),
+                                modifier = Modifier.fillMaxWidth().focusRequester(statusFieldFocus)
+                            )
+                            EmojiFieldOverlay(text, layout, emojiStore)
+                            if (text.isEmpty()) Text("What's on your mind?", color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp)
+                        }
+                    }
+                }
+                MenuRoom(place, Modifier.background(Color.Black)) {
+                    if (emojiOpen) EmojiPanel(
+                        store = emojiStore, height = place.height, compact = false, liquidGlass = liquidGlass, tint = tint,
+                        onPickEmoji = { entry ->
+                            touched = true
+                            val t = field
+                            val a = t.selection.min.coerceIn(0, t.text.length)
+                            val b = t.selection.max.coerceIn(a, t.text.length)
+                            val token = emojiStore.charFor(entry).toString()
+                            val next = t.text.substring(0, a) + token + t.text.substring(b)
+                            if (next.length <= STATUS_MAX_LENGTH) field = androidx.compose.ui.text.input.TextFieldValue(next, androidx.compose.ui.text.TextRange(a + token.length))
+                        },
+                        onEditingChange = {}, modifier = Modifier.fillMaxWidth(),
+                        showAccounts = true, selfDid = did, selfAvatarUrl = selfAvatarUrl
+                    )
+                }
+            }
+        }
+        pendingDelete?.let { entry ->
+            ConfirmPopup(
+                title = "Delete this status?", message = "", confirmLabel = "Delete",
+                liquidGlass = liquidGlass, tint = tint, backdrop = null,
+                onConfirm = { pendingDelete = null; com.mediaviewer.util.StatusHistory.delete(did, entry) },
+                onDismiss = { pendingDelete = null }
+            )
+        }
+        return
+    }
     Box(
         Modifier.fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() }
@@ -534,6 +636,55 @@ fun ProfileStatusEditor(
                 onConfirm = { pendingDelete = null; com.mediaviewer.util.StatusHistory.delete(did, entry) },
                 onDismiss = { pendingDelete = null }
             )
+        }
+    }
+}
+
+/** v3: one of your past statuses, a black row from edge to edge. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun StatusHistoryRow(entry: com.mediaviewer.util.StatusHistory.Entry, tint: Color, onClick: () -> Unit, onLongPress: () -> Unit) {
+    val tap = rememberHapticTap()
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = LIST_ROW_GAP).v3ListRow(tint)
+            .combinedClickable(onLongClick = { tap(); onLongPress() }) { tap(); onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) { StatusRichText(entry.text, entry.emoji, Color.White, 14.sp, 19.sp) }
+}
+
+/** v3: on top of the box, how long the status lasts, each kind with its own
+ *  number (the picked one's can be typed over), and your past ones. */
+@Composable
+private fun StatusDurationBar(
+    tint: Color, unit: StatusUnit, amount: String, saved: (StatusUnit) -> String, historyOpen: Boolean,
+    onHistory: () -> Unit, onUnit: (StatusUnit) -> Unit, onAmount: (String) -> Unit
+) {
+    val tap = rememberHapticTap()
+    val fill = v3Fill(tint)
+    @Composable
+    fun Cell(on: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) = Row(
+        modifier.fillMaxHeight().background(if (on) fill else Color.Black).border(1.dp, fill).clickable { tap(); onClick() },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+    ) { content() }
+    val style = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+    Row(Modifier.fillMaxWidth().height(TIMELINE_BAR).background(Color.Black)) {
+        Cell(historyOpen, Modifier.width(46.dp), onHistory) {
+            Icon(Icons.Default.History, contentDescription = "Status history", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+        StatusUnit.entries.forEach { u ->
+            val on = u == unit
+            val number = remember { androidx.compose.ui.focus.FocusRequester() }
+            Cell(on, Modifier.weight(1f), onClick = { if (on) runCatching { number.requestFocus() } else onUnit(u) }) {
+                if (u == StatusUnit.NEVER) Text(u.label, color = Color.White, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                else {
+                    if (on) BasicTextField(
+                        value = amount, onValueChange = { v -> onAmount(v.filter { it.isDigit() }.take(4)) }, singleLine = true, textStyle = style,
+                        cursorBrush = SolidColor(Color.White), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).focusRequester(number)
+                    ) else androidx.compose.material3.Text(saved(u), style = style.copy(fontWeight = FontWeight.Normal), maxLines = 1)
+                    Text(u.brief, color = Color.White, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                }
+            }
         }
     }
 }

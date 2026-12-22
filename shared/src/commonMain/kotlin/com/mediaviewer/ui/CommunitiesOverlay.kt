@@ -81,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -386,7 +387,7 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
                 onDone = { c.saveSpaceOrder() }
             ),
             state = row, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp)
         ) {
             item(key = "dms") { Cell(Icons.Default.Chat, "DMs", !c.spaceOpen) { c.showDms() } }
             if (c.needsSignIn) item(key = "signin") {
@@ -1464,13 +1465,15 @@ private fun Composer(
     // larger of the keyboard and the nav bar, as the DMs do. (With the
     // emoji menu open below the field, the menu sits in the keyboard's
     // place instead.)
+    val menusInPlace = com.mediaviewer.util.UiToggles.v3Ui && !emojiFloating
+    val menuPlace = rememberMenuPlace(emojiOpen && menusInPlace, emojiEditing, gifOpen && menusInPlace)
     Column(
         Modifier.fillMaxWidth()
             .onSizeChanged { state.heightPx = it.height }
             .windowInsetsPadding(
                 // (The emoji menu keeps itself clear of the nav bar, inside
                 // its own height, so it isn't counted twice.)
-                if (emojiOpen && !emojiFloating) WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
+                if (menusInPlace || emojiOpen && !emojiFloating) WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
                 else if (gifOpen && !emojiFloating) WindowInsets.navBarSpace
                 else WindowInsets.ime.union(WindowInsets.navBarSpace)
             )
@@ -1567,6 +1570,7 @@ private fun Composer(
                         keyboardOptions = KeyboardOptions(imeAction = if (enterSends) ImeAction.Send else ImeAction.Default),
                         keyboardActions = KeyboardActions(onSend = { send() }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                            .onFocusChanged { if (it.isFocused && menusInPlace) gifOpen = false }
                             .onPreviewKeyEvent { e ->
                                 if (enterSends && e.type == KeyEventType.KeyDown &&
                                     (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed
@@ -1579,14 +1583,16 @@ private fun Composer(
                     overflow = TextOverflow.Ellipsis)
             }
         }
+        @Composable
+        fun Menus() {
         // Portrait: the GIF picker where the keyboard was (above the
         // keyboard while its search is being typed in).
         if (gifOpen && !emojiFloating) {
-            val height = with(density) { if (imePx > 0) 280.dp else 340.dp }
+            val height = if (menusInPlace) menuPlace.height else if (imePx > 0) 280.dp else 340.dp
             CommunityGifPanel(
                 c, height = height, tint = tint, floating = false,
                 onPick = { gifOpen = false; c.sendGif(it) }, onSignInAgain = onSignInAgain,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navBarSpace)),
+                modifier = if (menusInPlace) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navBarSpace)),
                 liquidGlass = liquidGlass
             )
         }
@@ -1595,16 +1601,18 @@ private fun Composer(
         if (emojiOpen && !emojiFloating) {
             // Where the keyboard was, at its height (the DM menu's), riding
             // on the keyboard while a tab is being renamed.
-            val height = if (wide) 340.dp else with(density) { if (keyboardPx > 0) keyboardPx.toDp() else 300.dp }.coerceIn(240.dp, 480.dp)
+            val height = if (menusInPlace) menuPlace.height else if (wide) 340.dp else with(density) { if (keyboardPx > 0) keyboardPx.toDp() else 300.dp }.coerceIn(240.dp, 480.dp)
             EmojiPanel(
                 store = emojiStore, height = height, compact = emojiEditing,
                 liquidGlass = liquidGlass, tint = tint,
                 onPickEmoji = { state.insertEmoji(it) }, onEditingChange = { emojiEditing = it },
                 modifier = Modifier.fillMaxWidth()
-                    .padding(bottom = if (emojiEditing) with(density) { imePx.toDp() } else 0.dp),
+                    .padding(bottom = if (emojiEditing && !menusInPlace) with(density) { imePx.toDp() } else 0.dp),
                 showAccounts = true, selfDid = selfDid, selfAvatarUrl = selfAvatarUrl
             )
         }
+        }
+        if (menusInPlace) MenuRoom(menuPlace) { Menus() } else Menus()
     }
     if (emojiOpen) PublicDataNotice(PublicDataKind.EMOJI, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop)
 }

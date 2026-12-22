@@ -32,7 +32,13 @@ import androidx.compose.foundation.lazy.items
 import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.HowToReg
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,6 +54,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -513,6 +520,10 @@ internal fun LazyListScope.profileFolderRows(
         }
     }
     landscapeGridRows(folders, Landscape.textCardLanes(wideDp), key = { "folder_${it.did}_${it.rkey}" }, spacing = 0.dp) { folder, cell ->
+        if (com.mediaviewer.util.UiToggles.v3Ui) {
+            CollectionRow(folder.cover, folder.name, "${folder.posts.size} post${if (folder.posts.size == 1) "" else "s"}", tint, { LocalOverlays.openPublicFolder?.invoke(folder) }, cell)
+            return@landscapeGridRows
+        }
         val tap = rememberHapticTap()
         val shape = RoundedCornerShape(16.dp)
         Row(
@@ -553,34 +564,67 @@ private fun listDetail(entry: ProfileListEntry): String {
     return listOfNotNull(count, entry.description?.replace('\n', ' ')?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · ")
 }
 
-/** v3: a list or feed as a square row from edge to edge, its picture filling
- *  the left end and its button the right one. */
+/** v3: a list, a feed or a folder: a black row from edge to edge, its picture
+ *  filling the left end, a line in the color between it and the next. A row
+ *  without a picture has just its letter there. */
+@Composable
+private fun CollectionRow(
+    picture: String?, name: String, detail: String, tint: Color, onOpen: (() -> Unit)?,
+    modifier: Modifier, flight: Any? = null, end: @Composable () -> Unit = {}
+) {
+    val tap = rememberHapticTap()
+    val line = v3Fill(tint)
+    Row(
+        modifier.fillMaxWidth().height(COLLECTION_ROW + 1.dp).background(Color.Black)
+            .drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+            .then(if (onOpen != null) Modifier.clickable { tap(); onOpen() } else Modifier)
+            .padding(bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(COLLECTION_ROW).then(if (flight != null) Modifier.flightTile(flight.toString()) else Modifier), contentAlignment = Alignment.Center) {
+            if (!picture.isNullOrBlank()) AsyncImage(
+                model = pictureAt(picture), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            ) else Text(name.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        end()
+    }
+}
+
+private val COLLECTION_ROW = 60.dp
+
+/** Its button is an icon, the same width on every row, so the names all have
+ *  the same room: lit once it's on. */
 @Composable
 private fun ListRowV3(
     entry: ProfileListEntry, tint: Color, label: String, busy: Boolean, done: Boolean,
     onOpen: (() -> Unit)?, onAction: () -> Unit, modifier: Modifier
 ) {
     val tap = rememberHapticTap()
-    val height = 60.dp
-    Row(
-        modifier.fillMaxWidth().padding(bottom = LIST_ROW_GAP).height(height).v3ListRow(tint)
-            .then(if (onOpen != null) Modifier.clickable { tap(); onOpen() } else Modifier),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(height).flightTile(entry.uri).background(v3Fill(tint)), contentAlignment = Alignment.Center) {
-            if (!entry.avatarUrl.isNullOrBlank()) AsyncImage(
-                model = pictureAt(entry.avatarUrl), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-            ) else Text(entry.name.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(entry.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listDetail(entry)
-            if (sub.isNotEmpty()) Text(sub, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    CollectionRow(entry.avatarUrl, entry.name, listDetail(entry), tint, onOpen, modifier, flight = entry.uri) {
+        val blocked = entry.kind == ProfileListKind.MOD_LIST && entry.blockUri != null
+        val lit = done || blocked
         Box(
-            Modifier.fillMaxHeight().widthIn(min = 76.dp).then(if (done) Modifier.border(1.dp, v3Fill(tint)) else Modifier.background(v3Fill(tint)))
-                .clickable(enabled = !busy && !done) { tap(); onAction() }.padding(horizontal = 12.dp),
+            Modifier.size(COLLECTION_ROW).clickable(enabled = !busy && !done, onClickLabel = com.mediaviewer.i18n.tr(label)) { tap(); onAction() },
             contentAlignment = Alignment.Center
-        ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        ) {
+            // (Following or blocking everyone counts up while it runs.)
+            if (busy && label.contains('/')) Text(label.filter { it.isDigit() || it == '/' }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            else if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 1.5.dp)
+            else Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (lit) Color.White else v3Fill(tint)), contentAlignment = Alignment.Center) {
+                Icon(
+                    when (entry.kind) {
+                        ProfileListKind.FEED -> if (done) Icons.Default.Check else Icons.Default.Add
+                        ProfileListKind.LIST -> Icons.Default.PushPin
+                        ProfileListKind.STARTER_PACK -> if (done) Icons.Default.HowToReg else Icons.Default.GroupAdd
+                        ProfileListKind.MOD_LIST -> Icons.Default.Block
+                    },
+                    contentDescription = com.mediaviewer.i18n.tr(label), tint = if (lit) v3Fill(tint) else Color.White, modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }

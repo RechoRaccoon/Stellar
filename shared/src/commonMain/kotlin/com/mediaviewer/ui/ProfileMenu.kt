@@ -73,6 +73,14 @@ enum class ProfileMenuItem(val label: String, val icon: ImageVector) {
     ABOUT("About", Icons.Default.Info)
 }
 
+/** A row of the menu. */
+class ProfileMenuRow(
+    val label: String, val icon: ImageVector? = null,
+    /** Drawn in the icon's place, for the ones that have none. */
+    val mark: (@Composable (Modifier) -> Unit)? = null,
+    val onPick: () -> Unit
+)
+
 /** How far the menu is in: 0 is away, 1 is all the way. The app beside it is
  *  pushed by as much (see [pushedByProfileMenu]). */
 private val slide = Animatable(0f)
@@ -89,16 +97,17 @@ internal suspend fun closeProfileMenuAtOnce() {
 fun Modifier.pushedByProfileMenu(): Modifier = graphicsLayer { translationX = -slide.value * menuWidth }
 
 /**
- * v3: your own profile's menu, a black panel as tall as the screen that
+ * v3: a profile's menu (your pages on your own, what can be done with the
+ * account on someone else's), a black panel as tall as the screen that
  * comes in from the right and pushes the app out of its way. It leaves with
  * a tap beside it, a pull to the right (it follows the finger), or Back.
  *
- * [ready]: your profile is showing. The menu is composed then, not when it's
+ * [ready]: a profile is showing. The menu is composed then, not when it's
  * asked for, so its first frame is already moving.
  */
 @Composable
 fun ProfileMenu(
-    open: Boolean, ready: Boolean, tint: Color, onClose: () -> Unit, onPick: (ProfileMenuItem) -> Unit, modifier: Modifier = Modifier
+    open: Boolean, ready: Boolean, tint: Color, rows: List<ProfileMenuRow>, onClose: () -> Unit, modifier: Modifier = Modifier
 ) {
     var letGo by remember { mutableIntStateOf(0) }
     LaunchedEffect(open, letGo) { slide.animateTo(if (open) 1f else 0f, tween(Motion.LARGE)) }
@@ -138,12 +147,13 @@ fun ProfileMenu(
                 .windowInsetsPadding(WindowInsets.platformNavBarSpace)
                 .padding(top = rememberTopCutoutClearance() + 8.dp, bottom = 8.dp)
         ) {
-            ProfileMenuItem.entries.forEach { item ->
+            rows.forEach { item ->
                 Row(
-                    Modifier.fillMaxWidth().height(52.dp).clickable { tap(); onPick(item) }.padding(horizontal = 20.dp),
+                    Modifier.fillMaxWidth().height(52.dp).clickable { tap(); item.onPick() }.padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(item.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    if (item.icon != null) Icon(item.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    else item.mark?.invoke(Modifier.size(22.dp))
                     Spacer(Modifier.width(16.dp))
                     Text(item.label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }

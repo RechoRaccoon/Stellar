@@ -2529,7 +2529,11 @@ private fun PostContent(
                 if (v3) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     val slot = if (landscape) Modifier.width(landscapeClusterWidth(appMode, liquidGlass)).visualizerFloor("feed.cluster." + item.id, "feed") else Modifier.weight(1f)
                     Column(slot.onGloballyPositioned { textBarTop = it.positionInRoot().y }) { Visualizer(); TextSlot() }
-                    if (landscape) Spacer(Modifier.weight(1f))
+                    if (landscape) {
+                        Spacer(Modifier.weight(1f))
+                        TimelineCell(Icons.Default.GridView, "Explore", dominantColor, first = true) { moreMenuExpanded = false; onPinchToGrid() }
+                        TimelineCell(Icons.Default.VisibilityOff, "Hide UI", dominantColor) { moreMenuExpanded = false; onLandscapeFullscreen() }
+                    }
                     TimelineButtons(
                         item, appMode, dominantColor, interactionsBlocked = authorBlocksViewer,
                         moreOpen = moreMenuExpanded, repostOpen = repostMenuExpanded,
@@ -2560,7 +2564,9 @@ private fun PostContent(
                 // (The video controls still need to know where the post's own
                 // bubbles end.)
                 if (v3) Spacer(
-                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navBarSpace)
+                    Modifier.fillMaxWidth()
+                        // (On its side the dock isn't below, and neither is anything else.)
+                        .then(if (landscape) Modifier else Modifier.windowInsetsPadding(WindowInsets.navBarSpace))
                         .onGloballyPositioned { if (bottomUiAway == 0f) interactionTopRoot = it.positionInRoot().y }
                 )
                 else ActionRow(item, appMode, {
@@ -2596,15 +2602,15 @@ private fun PostContent(
             }
             }
             }
-            if (landscape) {
+            // (v3 has it beside the post's buttons.)
+            if (landscape && !com.mediaviewer.util.UiToggles.v3Ui) {
                 // Round hide-UI button, bottom right: hides the UI
                 // (landscape only); a tap anywhere brings it back.
                 Box(
                     Modifier.align(Alignment.BottomEnd)
                         .windowInsetsPadding(WindowInsets.navBarSpace)
                         .landscapeSideSafe()
-                        // (v3: beside the post's own buttons.)
-                        .padding(end = if (com.mediaviewer.util.UiToggles.v3Ui) TIMELINE_BUTTON + 12.dp else 12.dp, bottom = if (liquidGlass) 8.dp else 4.dp)
+                        .padding(end = 12.dp, bottom = if (liquidGlass) 8.dp else 4.dp)
                 ) {
                     LandscapeBarScale(landscape) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3646,6 +3652,22 @@ private fun TimelineButtons(
             ), more, moreOpen, onMore, tint, still
         )
     }
+}
+
+/** One more button, at the bottom left of theirs. [first]: the one with
+ *  nothing beside it. */
+@Composable
+private fun TimelineCell(icon: ImageVector, label: String, tint: Color, first: Boolean = false, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "timelineCell")
+    Box(
+        Modifier.size(TIMELINE_BUTTON, TIMELINE_BAR)
+            .v3Glass(tint, if (first) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+            .clickable(interactionSource = press, indication = null) { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = Color.White, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale }) }
 }
 
 /** One of them. */

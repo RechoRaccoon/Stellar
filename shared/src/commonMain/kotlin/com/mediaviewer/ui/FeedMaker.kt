@@ -8,13 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,20 +21,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -45,7 +38,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -63,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -108,12 +102,12 @@ internal class FeedMakerLookups(
 private class Pick(val source: LocalFeedSource, val name: String, val detail: String, val icon: ImageVector, val picture: String? = null)
 
 /**
- * v3's Feed Builder, a page of its own: the feed as the stack it will be,
- * its order beside it, what it's made of under that, then what it shows.
- * Where posts come from is one search for everything (people, hashtags, tags,
- * lists), with your own lists and folders there before anything's typed.
+ * v3's Feed Builder, a page of its own that never scrolls. From the top: its
+ * name, one search for everything posts can come from (people, hashtags,
+ * tags, lists) with a line of tiles under it, the feed as the stack it will
+ * be, then what it shows and in what order.
  *
- * What only v2 has (how a row looks, blogs, reviews, livestreams) isn't here,
+ * What only v2 has (how a row looks, polls, blogs, reviews, livestreams) isn't here,
  * and stays as it was in a feed made there.
  */
 @Composable
@@ -220,77 +214,90 @@ internal fun FeedMaker(
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            // ── The feed itself, and its order ──
-            if (typed.isBlank()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).offset(y = (-1).dp), verticalAlignment = Alignment.CenterVertically) {
-                val shown by animateFloatAsState(if (reading) 0.45f else 1f, motion(), label = "makerPreview")
-                Box(Modifier.weight(1f).padding(start = PROFILE_EDGE, end = 18.dp, top = 16.dp, bottom = 12.dp).graphicsLayer { alpha = shown }) {
-                    StackPicture(postCards(posts, true), tint, Modifier.fillMaxWidth().aspectRatio(1f))
-                }
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
-                    ORDERS.forEach { (id, label, icon) ->
-                        val on = feed.sort == id
-                        Row(
-                            Modifier.fillMaxWidth().weight(1f).height(40.dp).cell(on, tint).clickable { tap(); feed = feed.copy(sort = id) }.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                        }
-                    }
-                }
-            }
-            // ── Where its posts come from ──
-            Row(
-                Modifier.fillMaxWidth().offset(y = (-1).dp).height(48.dp).background(Color.Black).border(1.dp, fill)
-                    .clickable(interactionSource = null, indication = null) { search.requestFocus() }.padding(start = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Field(typed, { typed = it }, "People, hashtags, lists", Modifier.weight(1f).padding(start = 10.dp), focus = search) { found.firstOrNull()?.let(::toggle) }
-                if (typed.isNotEmpty()) BarButton(Icons.Default.Close, "Clear") { typed = "" }
-            }
-            if (typed.isNotBlank()) {
-                found.distinctBy { it.source.kind + it.source.value }.forEach { pick -> androidx.compose.runtime.key(pick.source.kind + pick.source.value) { PickLine(pick, has(pick.source), tint) { toggle(pick) } } }
-                return@Column
-            }
-            if (feed.sources.isNotEmpty()) com.mediaviewer.ui.compat.LazyRow(
+        // ── What it's made of: one line of tiles, a tap puts one in or takes
+        // it out. Typing swaps them for what's found, right there. ──
+        @Composable
+        fun Search() = Row(
+            Modifier.fillMaxWidth().offset(y = (-1).dp).height(44.dp).background(Color.Black).border(1.dp, fill)
+                .clickable(interactionSource = null, indication = null) { search.requestFocus() }.padding(start = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Field(typed, { typed = it }, "People, hashtags, lists", Modifier.weight(1f).padding(start = 10.dp), focus = search) { found.firstOrNull()?.let(::toggle) }
+            if (typed.isNotEmpty()) BarButton(Icons.Default.Close, "Clear") { typed = "" }
+        }
+        val chosen = feed.sources.map { source ->
+            Pick(
+                source, names[source.value] ?: source.label.ifBlank { source.value }, "", iconOf(source),
+                faces[source.value] ?: yours.firstOrNull { same(it.source, source) }?.picture
+            )
+        }
+        val tiles = (if (typed.isNotBlank()) found else chosen + yours.filterNot { has(it.source) }).distinctBy { it.source.kind + it.source.value }
+        @Composable
+        fun Tiles() {
+            val row = androidx.compose.foundation.lazy.rememberLazyListState()
+            LaunchedEffect(typed, found) { if (typed.isNotBlank()) row.scrollToItem(0) }
+            com.mediaviewer.ui.compat.LazyRow(
+                Modifier.fillMaxWidth().height(TILE).offset(y = (-1).dp), state = row,
                 contentPadding = PaddingValues(0.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                items(feed.sources, key = { it.kind + it.value }) { source ->
-                    Chosen(source, names[source.value] ?: source.label.ifBlank { source.value }, faces[source.value] ?: yours.firstOrNull { same(it.source, source) }?.picture, tint) { feed = feed.copy(sources = feed.sources - source) }
+                items(tiles, key = { it.source.kind + it.source.value }) { pick ->
+                    SourceTile(pick, has(pick.source), tint, Modifier.animateItem(placementSpec = motion())) { toggle(pick) }
                 }
             }
-            yours.filterNot { has(it.source) }.forEach { pick -> androidx.compose.runtime.key(pick.source.value) { PickLine(pick, false, tint) { toggle(pick) } } }
-
-            // ── What it shows ──
-            Spacer(Modifier.height(14.dp))
+        }
+        // ── The feed itself, as the stack it'll be ──
+        @Composable
+        fun Preview(modifier: Modifier) = androidx.compose.foundation.layout.BoxWithConstraints(modifier.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+            val shown by animateFloatAsState(if (reading) 0.45f else 1f, motion(), label = "makerPreview")
+            StackPicture(postCards(posts, true), tint, Modifier.graphicsLayer { alpha = shown }.size(minOf(maxHeight, maxWidth * 0.62f)))
+        }
+        @Composable
+        fun Kinds() {
             val kinds = listOf(
-                Kind("Text Posts", Icons.AutoMirrored.Filled.Notes, feed.textPosts) { copy(textPosts = !textPosts) },
+                Kind("Text", Icons.AutoMirrored.Filled.Notes, feed.textPosts) { copy(textPosts = !textPosts) },
                 Kind("Images", Icons.Default.Image, feed.images) { copy(images = !images) },
+                Kind("Quotes", Icons.Default.FormatQuote, feed.quotes) { copy(quotes = !quotes) },
                 Kind("Tall Videos", Icons.Default.Smartphone, feed.verticalVideos) { copy(verticalVideos = !verticalVideos) },
                 Kind("Wide Videos", Icons.Default.Tv, feed.horizontalVideos) { copy(horizontalVideos = !horizontalVideos) },
-                Kind("Polls", Icons.Default.Poll, feed.polls) { copy(polls = !polls) },
-                Kind("Reposts", Icons.Default.Repeat, feed.reposts) { copy(reposts = !reposts) },
-                Kind("Quotes", Icons.Default.FormatQuote, feed.quotes) { copy(quotes = !quotes) }
+                Kind("Reposts", Icons.Default.Repeat, feed.reposts) { copy(reposts = !reposts) }
             )
-            listOf(kinds.take(4), kinds.drop(4)).forEach { line ->
+            kinds.chunked(3).forEach { line ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 1.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    line.forEach { kind -> KindCell(kind, tint) { feed = kind.flip(feed) } }
+                    line.forEach { kind -> KindCell(kind.name, kind.icon, kind.on, tint) { feed = kind.flip(feed) } }
                 }
             }
-            Spacer(Modifier.height(14.dp))
         }
-        // ── In the dock's place ──
-        val ready = feed.sources.isNotEmpty() && (feed.showsPosts || feed.blogs || feed.reviews || feed.livestreams)
+        @Composable
+        fun Order() = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            ORDERS.forEach { (id, label, icon) -> KindCell(label, icon, feed.sort == id, tint) { feed = feed.copy(sort = id) } }
+        }
+        // (Everything fits: the page itself never scrolls. The stack gives way.)
+        if (rememberLandscape()) Row(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(1f).fillMaxHeight()) { Search(); Tiles(); Spacer(Modifier.weight(1f)); Kinds() }
+            Column(Modifier.weight(1f).fillMaxHeight()) { Preview(Modifier.weight(1f).fillMaxWidth()); Order(); Spacer(Modifier.height(1.dp)) }
+        } else {
+            Search()
+            Tiles()
+            Preview(Modifier.weight(1f).fillMaxWidth())
+            Kinds()
+            Spacer(Modifier.height(10.dp))
+            Order()
+            Spacer(Modifier.height(10.dp))
+        }
+        // ── In the dock's place, and as tall as it is, the phone's own bar
+        // included. (Only a line at its top: the screen's own round corners
+        // would cut an outline.) ──
+        val ready = feed.sources.isNotEmpty() && (feed.textPosts || feed.images || feed.verticalVideos || feed.horizontalVideos || feed.reposts || feed.quotes || feed.blogs || feed.reviews || feed.livestreams)
         val bar by animateColorAsState(if (ready) fill else Color.Black, motion(), label = "makerSave")
+        val phoneBar = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.platformNavBarSpace.getBottom(this).toDp() }
         Box(
-            Modifier.fillMaxWidth().background(bar).border(1.dp, fill)
+            Modifier.fillMaxWidth().height(Dock.HEIGHT + phoneBar).background(bar)
+                .drawBehind { drawRect(fill, size = Size(size.width, 1.dp.toPx())) }
                 .clickable(enabled = ready) {
                     tap()
                     onSave(feed.copy(name = feed.name.trim().ifBlank { feed.sources.first().label.ifBlank { "My Feed" } }.take(40)))
-                }
-                .windowInsetsPadding(WindowInsets.platformNavBarSpace).height(Dock.HEIGHT),
+                },
             contentAlignment = Alignment.Center
         ) {
             Text(if (initial.id.isBlank()) "Create" else "Save", color = Color.White.copy(alpha = if (ready) 1f else 0.4f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -298,10 +305,13 @@ internal fun FeedMaker(
     }
 }
 
+/** A source's tile, as wide as it's tall. */
+private val TILE = 84.dp
+
 private val ORDERS = listOf(
-    Triple("recent", "Most Recent", Icons.Default.Schedule), Triple("oldest", "Oldest First", Icons.Default.History),
-    Triple("likes", "Most Liked", Icons.Default.Favorite), Triple("reposts", "Most Reposted", Icons.Default.Repeat),
-    Triple("replies", "Most Replies", Icons.Default.ChatBubble)
+    Triple("recent", "Newest", Icons.Default.Schedule), Triple("oldest", "Oldest", Icons.Default.History),
+    Triple("likes", "Likes", Icons.Default.Favorite), Triple("reposts", "Reposts", Icons.Default.Repeat),
+    Triple("replies", "Replies", Icons.Default.ChatBubble)
 )
 
 private class Kind(val name: String, val icon: ImageVector, val on: Boolean, val flip: LocalFeed.() -> LocalFeed)
@@ -314,55 +324,41 @@ private fun Modifier.cell(on: Boolean, tint: Color): Modifier {
 }
 
 @Composable
-private fun RowScope.KindCell(kind: Kind, tint: Color, onClick: () -> Unit) {
+private fun RowScope.KindCell(name: String, icon: ImageVector, on: Boolean, tint: Color, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Column(
-        Modifier.weight(1f).height(72.dp).cell(kind.on, tint).clickable { tap(); onClick() },
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.weight(1f).height(54.dp).cell(on, tint).clickable { tap(); onClick() },
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(kind.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-        Text(kind.name, color = Color.White, fontSize = 12.sp, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Text(name, color = Color.White, fontSize = 11.sp, maxLines = 1)
     }
 }
 
-/** A line to tap: a person, a list, a tag… */
-@Composable
-private fun PickLine(pick: Pick, on: Boolean, tint: Color, onClick: () -> Unit) {
-    val tap = rememberHapticTap()
-    Row(
-        Modifier.fillMaxWidth().height(52.dp).cell(on, tint).clickable { tap(); onClick() }.padding(start = 10.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        SourcePicture(pick.source, pick.picture, pick.icon, Modifier.size(34.dp))
-        androidx.compose.material3.Text(pick.name, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(pick.detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Icon(if (on) Icons.Default.Check else Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-    }
+private fun iconOf(source: LocalFeedSource): ImageVector = when (source.kind) {
+    "account" -> Icons.Default.Person
+    "hashtag" -> Icons.Default.Tag
+    "tag" -> Icons.Default.LocalOffer
+    "list" -> Icons.AutoMirrored.Filled.List
+    else -> Icons.Default.Bookmark
 }
 
-/** One that's in the feed: tapped, it's out again. */
+/** Something posts can come from: filled once it's in the feed. */
 @Composable
-private fun Chosen(source: LocalFeedSource, name: String, picture: String?, tint: Color, onRemove: () -> Unit) {
+private fun SourceTile(pick: Pick, on: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
-    val icon = when (source.kind) {
-        "account" -> Icons.Default.Person
-        "hashtag" -> Icons.Default.Tag
-        "tag" -> Icons.Default.LocalOffer
-        "list" -> Icons.AutoMirrored.Filled.List
-        else -> Icons.Default.Bookmark
-    }
-    Box(Modifier.width(92.dp).height(92.dp).cell(true, tint).clickable { tap(); onRemove() }) {
+    Box(modifier.size(TILE).cell(on, tint).clickable { tap(); onClick() }) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
         ) {
-            SourcePicture(source, picture, icon, Modifier.size(44.dp))
+            SourcePicture(pick.source, pick.picture, pick.icon, Modifier.size(40.dp))
             androidx.compose.material3.Text(
-                name, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center,
+                pick.name, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(14.dp))
+        if (on) Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(13.dp))
     }
 }
 

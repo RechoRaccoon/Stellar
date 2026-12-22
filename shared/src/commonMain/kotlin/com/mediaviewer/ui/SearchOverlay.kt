@@ -275,7 +275,7 @@ fun SearchOverlay(
     var taggedKind by remember { mutableStateOf(TaggedSearchPlace.kind) }
     val isPosts = state.filter == MainViewModel.SearchFilter.POSTS
     // ── Web Browser tab (supporters) ──
-    val isWeb = state.filter == MainViewModel.SearchFilter.WEB
+    val isWeb = state.filter == MainViewModel.SearchFilter.WEB && !com.mediaviewer.util.UiToggles.v3Ui
     val webPlatform = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB
     val supporter = com.mediaviewer.util.Supporter.active
     var webQuery by remember { mutableStateOf("") }
@@ -361,7 +361,9 @@ fun SearchOverlay(
             val tabs = MainViewModel.SearchFilter.entries.filter { filter ->
                 // Item 14: e621 filter only shows once logged into e621.
                 // (Tagged is always there: opening it offers the shared tags.)
-                !(filter == MainViewModel.SearchFilter.E621 && !e621LoggedIn)
+                !(filter == MainViewModel.SearchFilter.E621 && !e621LoggedIn) &&
+                    // (v3 has no browser of its own.)
+                    !(filter == MainViewModel.SearchFilter.WEB && com.mediaviewer.util.UiToggles.v3Ui)
             }
             // Landscape: the tab buttons on the left half and the search bar
             // on the right — the same row, and the same halves, as the
@@ -525,7 +527,10 @@ fun SearchOverlay(
             if (isPosts && state.posts.isNotEmpty()) {
                 PostKindSubTabRow(state.posts, postsKind, liquidGlass, profileTint, showAll = true) { postsKind = it }
             } else if (isLiked && hasTaggedDataset && likedTagResults.isNotEmpty()) {
-                PostKindSubTabRow(likedTagResults, taggedKind, liquidGlass, profileTint) {
+                PostKindSubTabRow(
+                    likedTagResults, taggedKind, liquidGlass, profileTint,
+                    sort = if (!v3) null else SortChoices(TAGGED_SORTS, com.mediaviewer.util.UiToggles.taggedSort) { onSetTaggedSort(it); TaggedSearchPlace.top() }
+                ) {
                     if (it != taggedKind) TaggedSearchPlace.top()
                     taggedKind = it; TaggedSearchPlace.kind = it
                 }
@@ -821,12 +826,19 @@ fun SearchOverlay(
                         translationY = if (from == null || at == null) 0f else (from - at) * (1f - split.value)
                     }) { SearchBarBlock(Modifier) }
                     Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }) {
-                        // (One line between the bar and the tabs.)
-                        Column(Modifier.offset(y = (-1).dp)) {
-                            TabsBlock()
-                            Box(Modifier.offset(y = (-1).dp)) { KindTabs() }
-                        }
-                        Results(Modifier.weight(1f).fillMaxWidth())
+                        // The tabs and filters are a part of the page: they
+                        // scroll away with what's under them.
+                        val away = remember(state.filter, kindForTab) { androidx.compose.runtime.mutableFloatStateOf(if (isLiked) TaggedSearchPlace.away else 0f) }
+                        val asked = remember(away) { state.query }
+                        LaunchedEffect(away, state.query) { if (state.query != asked) away.floatValue = 0f }
+                        if (isLiked) LaunchedEffect(away) { androidx.compose.runtime.snapshotFlow { away.floatValue }.collect { TaggedSearchPlace.away = it } }
+                        ScrolledHeader(away, Modifier.weight(1f).fillMaxWidth(), header = {
+                            // (One line between the bar and the tabs.)
+                            Column(Modifier.offset(y = (-1).dp)) {
+                                TabsBlock()
+                                Box(Modifier.offset(y = (-1).dp)) { KindTabs() }
+                            }
+                        }) { Results(Modifier.fillMaxSize()) }
                     }
                     return@Column
                 }
@@ -903,15 +915,7 @@ fun SearchOverlay(
             if (bounds != null && origin != null) {
                 val selected = com.mediaviewer.util.UiToggles.taggedSort
                 val accent = vividAccent(profileTint)
-                val options = listOf(
-                    "Most liked" to Icons.Filled.Favorite,
-                    "Most reposted" to Icons.Filled.Repeat,
-                    "Most saved" to Icons.Filled.Bookmark,
-                    "Most comments" to Icons.Filled.ChatBubble,
-                    "Most recently uploaded" to Icons.Filled.Schedule,
-                    "Most recently tagged" to Icons.Filled.LocalOffer,
-                    "Oldest first" to Icons.Filled.History
-                )
+                val options = TAGGED_SORTS
                 BubbleActionStack(
                     visible = sortOpen,
                     anchorOriginRoot = bounds.first,
@@ -1081,8 +1085,21 @@ internal object TaggedSearchPlace {
     var kind = PostKindFilter.ALL
     var index = 0
     var offset = 0
-    fun top() { index = 0; offset = 0 }
+    /** v3: how far the tabs above it were scrolled away. */
+    var away = 0f
+    fun top() { index = 0; offset = 0; away = 0f }
 }
+
+/** The orders Tagged's posts can be in, by their number (UiToggles.taggedSort). */
+private val TAGGED_SORTS = listOf(
+    "Most liked" to Icons.Filled.Favorite,
+    "Most reposted" to Icons.Filled.Repeat,
+    "Most saved" to Icons.Filled.Bookmark,
+    "Most comments" to Icons.Filled.ChatBubble,
+    "Most recently uploaded" to Icons.Filled.Schedule,
+    "Most recently tagged" to Icons.Filled.LocalOffer,
+    "Oldest first" to Icons.Filled.History
+)
 
 @Composable
 private fun EmptyResultsText(text: String = "No results") {

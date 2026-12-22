@@ -67,7 +67,13 @@ const val SPACE_BACKGROUND_DIM = 0.26f
 
 /** A page's own background color. (v3 UI: every page is black space.) */
 fun dimSpaceColor(c: Color, dim: Float = SPACE_BACKGROUND_DIM): Color =
-    if (UiToggles.v3Ui) Color.Black else Color(red = c.red * dim, green = c.green * dim, blue = c.blue * dim, alpha = 1f)
+    if (UiToggles.v3Ui) Color.Black else dimmed(c, dim)
+
+private fun dimmed(c: Color, dim: Float) = Color(red = c.red * dim, green = c.green * dim, blue = c.blue * dim, alpha = 1f)
+
+/** v3: a profile's own background, its color so dark that nothing filled with
+ *  the color itself blends into it. The one page that isn't black. */
+fun profileSpaceColor(c: Color): Color = dimmed(v3Fill(c), 0.30f)
 
 // Fixed seed: the same sky everywhere, so moving between pages feels like
 // looking at one continuous night sky rather than a new random one.
@@ -132,8 +138,8 @@ fun Modifier.skyOccluder(): Modifier = composed {
 }
 
 @Composable
-fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null) {
-    val base = remember(color, dim) { dimSpaceColor(color, dim) }
+fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null, profile: Boolean = false) {
+    val base = remember(color, dim, profile, UiToggles.v3Ui) { if (profile && UiToggles.v3Ui) profileSpaceColor(color) else dimSpaceColor(color, dim) }
     val baseBottom = remember(bottomColor, dim) { bottomColor?.let { dimSpaceColor(it, dim) } }
     if (!UiToggles.starryBackground || com.mediaviewer.util.LocalData.batterySaverActive) {
         Box(if (baseBottom != null) modifier.background(Brush.verticalGradient(listOf(base, baseBottom))) else modifier.background(base))
@@ -163,7 +169,7 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
     }
     val origin = remember { floatArrayOf(0f, 0f) }
     val tallest = remember { floatArrayOf(0f, 0f) }
-    val screenHeight = com.mediaviewer.ui.compat.rememberScreenSizeDp().height
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
     Box(
         modifier
             .clipToBounds()
@@ -171,12 +177,12 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
             // Own layer: see the performance notes above.
             .graphicsLayer { }
             .drawWithCache {
-                // (As tall as the screen, whatever part of it this page has: the
-                // page gets shorter as the keyboard comes up, and the stars
+                // (As tall as the whole window, whatever part of it this page has: the
+                // page gets shorter, or taller by the dock, as the keyboard comes up, and the stars
                 // were laid out again for every step of it, moving and
                 // squeezing together.)
                 if (tallest[0] != size.width) { tallest[0] = size.width; tallest[1] = 0f }
-                tallest[1] = maxOf(tallest[1], size.height, screenHeight * density)
+                tallest[1] = maxOf(tallest[1], size.height, window.toFloat())
                 val field = Size(size.width, tallest[1])
                 val stars = StarField.build(field, density, SKY_SEED)
                 val fill = baseBottom?.let { Brush.verticalGradient(listOf(base, it)) }

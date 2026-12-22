@@ -95,7 +95,7 @@ internal fun HomeFeeds(
                     else LocalOverlays.confirm = ConfirmRequest("Delete \"${names[uri]}\"?", "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
                 }
             ),
-            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp),
+            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = rememberTopCutoutClearance(), bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "search", span = { GridItemSpan(maxLineSpan) }) { 
@@ -120,8 +120,9 @@ internal fun HomeFeeds(
                     tint, Modifier.dragSorted(sort, keyOf(uri), Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
                 )
             }
-            item(key = "add") {
-                AddStack(tint, Modifier.animateItem(placementSpec = motion())) {
+            val alone = order.size % (if (wide) 4 else 2) == 0
+            item(key = "add", span = { GridItemSpan(if (alone) maxLineSpan else 1) }) {
+                AddStack(tint, alone, Modifier.animateItem(placementSpec = motion())) {
                     LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                 }
             }

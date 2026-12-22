@@ -454,7 +454,7 @@ internal fun EmojiPanel(
             )
         }
 
-    val panelBg = Color(red = tint.red * 0.16f, green = tint.green * 0.16f, blue = tint.blue * 0.16f, alpha = 1f)
+    val panelBg = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color(red = tint.red * 0.16f, green = tint.green * 0.16f, blue = tint.blue * 0.16f, alpha = 1f)
     val tabShape = RoundedCornerShape(16.dp)
     val panelShape = RoundedCornerShape(18.dp)
 

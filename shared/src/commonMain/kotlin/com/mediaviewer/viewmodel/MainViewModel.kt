@@ -1923,6 +1923,8 @@ class MainViewModel(
         if (com.mediaviewer.ui.Dock.menuPage == null) return false
         com.mediaviewer.ui.PageSlide.go(forward = false) {
             com.mediaviewer.ui.Dock.menuPage = null
+            // (Settings closes too, or it stays open under the profile.)
+            com.mediaviewer.ui.Dock.homeRequest++
             // (The archive opens over the profile, which is still there.)
             if (isProfileFeedActive()) closeProfileFeed() else { dockToHub(); openOwnProfile() }
         }

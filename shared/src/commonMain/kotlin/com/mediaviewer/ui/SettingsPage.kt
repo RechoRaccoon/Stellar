@@ -944,7 +944,7 @@ internal fun SettingsPageContent(
             }
 
             On(SettingsGroup.GENERAL) {
-            if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE) SearchEngineBubble(liquidGlass, tint, backdrop)
+            if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE && !com.mediaviewer.util.UiToggles.v3Ui) SearchEngineBubble(liquidGlass, tint, backdrop)
             }
             if (!com.mediaviewer.util.UiToggles.v3Ui) {
             if (com.mediaviewer.util.FeatureFlags.ALL_FEATURES_FREE) HolidaysBubble(liquidGlass, tint, backdrop)
@@ -1269,7 +1269,18 @@ internal fun SettingsPageContent(
                     RowLabel("Starry Background", Modifier.weight(1f))
                     CompactSwitch(com.mediaviewer.util.UiToggles.starryBackground) { com.mediaviewer.util.UiToggles.updateStarryBackground(it) }
                 }
-                if (com.mediaviewer.util.UiToggles.starryBackground) {
+                // (In the same block, without a line between them: it's only
+                // for the stars, not the whole app.)
+                if (v3) androidx.compose.animation.AnimatedVisibility(
+                    com.mediaviewer.util.UiToggles.starryBackground,
+                    enter = androidx.compose.animation.expandVertically(motion()) + androidx.compose.animation.fadeIn(motion()),
+                    exit = androidx.compose.animation.shrinkVertically(motion()) + androidx.compose.animation.fadeOut(motion())
+                ) {
+                    SettingChoice(
+                        com.mediaviewer.util.UiToggles.starFrameRateOptions, com.mediaviewer.util.UiToggles.starFrameRate, tint,
+                        onPick = { com.mediaviewer.util.UiToggles.updateStarFrameRate(it) }, name = { fps, ink -> ChoiceName("$fps FPS", ink) }
+                    )
+                } else if (com.mediaviewer.util.UiToggles.starryBackground) {
                     BubbleDivider()
                     var fpsMenuExpanded by remember { mutableStateOf(false) }
                     BubbleRow {
@@ -1299,13 +1310,8 @@ internal fun SettingsPageContent(
             // instantly and fill in as their data arrives), Pixels, Shatter or
             // Space (the default).
             On(SettingsGroup.ANIMATIONS) {
-            if (com.mediaviewer.util.UiToggles.v3Ui) {
-                SettingsBubble(liquidGlass, tint, backdrop) {
-                    BubbleRow { RowLabel("Loading Animation", Modifier.weight(1f)) }
-                    SettingChoice(com.mediaviewer.util.UiToggles.LoadingAnimation.entries, com.mediaviewer.util.UiToggles.loadingAnimation, tint, onPick = { option -> if (com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB) com.mediaviewer.util.UiToggles.updateLoadingAnimation(option) }, name = { option, ink -> ChoiceName(option.label, ink) })
-                }
-            } else
-            SettingsBubble(liquidGlass, tint, backdrop) {
+            // (v3 has none.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) SettingsBubble(liquidGlass, tint, backdrop) {
                 var animMenuExpanded by remember { mutableStateOf(false) }
                 val currentAnim = com.mediaviewer.util.UiToggles.loadingAnimation
                 // (The web has no loading screens: always None there.)
@@ -1926,11 +1932,13 @@ internal fun SettingsPageContent(
                         CompactSwitch(com.mediaviewer.util.UiToggles.devForceScanBubble) { com.mediaviewer.util.UiToggles.updateDevForceScanBubble(it) }
                     }
                     BubbleDivider()
+                    if (!com.mediaviewer.util.UiToggles.v3Ui) {
                     BubbleRow {
                         RowLabel("Preview Loading Animation", Modifier.weight(1f))
                         PillButton("Play", { com.mediaviewer.util.UiToggles.devLoadingPreview = true })
                     }
                     BubbleDivider()
+                    }
                     BubbleRow {
                         RowLabel("Preview Login Page", Modifier.weight(1f))
                         PillButton("Open", { com.mediaviewer.util.UiToggles.devLoginPreview = true })

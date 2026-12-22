@@ -275,10 +275,6 @@ internal fun IconShapeToggle(edit: ProfileEdit, tint: Color) {
 internal fun BioField(edit: ProfileEdit, style: TextStyle, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val blink = rememberInfiniteTransition(label = "bioCaret")
-    val shown by blink.animateFloat(
-        1f, 0f, infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Reverse), label = "bioCaret"
-    )
     BasicTextField(
         value = edit.bio,
         onValueChange = { v ->
@@ -292,24 +288,33 @@ internal fun BioField(edit: ProfileEdit, style: TextStyle, modifier: Modifier) {
         onTextLayout = { laidOut = it },
         modifier = modifier.onFocusChanged { focused = it.isFocused },
         decorationBox = { field ->
-            Box(Modifier.drawWithContent {
-                drawContent()
-                val text = laidOut
-                if (!focused && text != null) {
-                    val end = text.getCursorRect(text.layoutInput.text.length)
-                    drawRect(Color.White.copy(alpha = shown), Offset(end.left + 1.dp.toPx(), end.top), Size(1.75.dp.toPx(), end.height))
-                }
-            }) { field() }
+            Box(Modifier.typingMark(laidOut, !focused)) { field() }
         }
     )
 }
+
+/** A typing mark blinking slowly after the last letter: this can be typed in. */
+@Composable
+private fun Modifier.typingMark(text: TextLayoutResult?, on: Boolean): Modifier {
+    val blink = rememberInfiniteTransition(label = "typingMark")
+    val shown by blink.animateFloat(
+        1f, 0f, infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Reverse), label = "typingMark"
+    )
+    return this.drawWithContent {
+        drawContent()
+        if (on && text != null) {
+            val end = text.getCursorRect(text.layoutInput.text.length)
+            drawRect(Color.White.copy(alpha = shown), Offset(end.left + 1.dp.toPx(), end.top), Size(1.75.dp.toPx(), end.height))
+        }
+    }
+}
 private const val BIO_MAX = 256
 
-/** The name or the handle, to type in where it stands: a line in the color
- *  under it says so. */
+/** The name or the handle, to type in where it stands. */
 @Composable
-internal fun NameField(value: String, onValue: (String) -> Unit, style: TextStyle, tint: Color, enabled: Boolean, prefix: String = "") {
-    val accent = v3Fill(tint)
+internal fun NameField(value: String, onValue: (String) -> Unit, style: TextStyle, enabled: Boolean, prefix: String = "") {
+    var focused by remember { mutableStateOf(false) }
+    var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     BasicTextField(
         value = value, onValueChange = { onValue(it.replace("\n", "")) }, singleLine = true, enabled = enabled,
         textStyle = LocalTextStyle.current.merge(style), cursorBrush = SolidColor(Color.White),
@@ -317,12 +322,10 @@ internal fun NameField(value: String, onValue: (String) -> Unit, style: TextStyl
             capitalization = if (prefix.isEmpty()) KeyboardCapitalization.Words else KeyboardCapitalization.None,
             autoCorrectEnabled = prefix.isEmpty(), imeAction = ImeAction.Done
         ),
-        modifier = Modifier.fillMaxWidth().drawBehind {
-            val line = 1.dp.toPx()
-            drawRect(accent, Offset(0f, size.height), Size(size.width, line))
-        },
+        onTextLayout = { laidOut = it },
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         decorationBox = { field ->
-            Row { if (prefix.isNotEmpty()) androidx.compose.material3.Text(prefix, style = LocalTextStyle.current.merge(style)); field() }
+            Row { if (prefix.isNotEmpty()) androidx.compose.material3.Text(prefix, style = LocalTextStyle.current.merge(style)); Box(Modifier.typingMark(laidOut, !focused)) { field() } }
         }
     )
 }

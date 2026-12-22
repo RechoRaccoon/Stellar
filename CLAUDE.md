@@ -12,6 +12,7 @@ Customization) → **UI Version** (`UiToggles.v3Ui`, on by default):
 - **v2** is the old glass look. It must keep working exactly as it did:
   never delete or restyle v2 UI, put v3's version beside it
   (`if (UiToggles.v3Ui) … else …`). Its own rules are at the end.
+- **v3 has no browser, loading animations or making of polls.**
 - **Nothing v3 doesn't show may run in v3**: no glass being recorded, no
   row, feed or poll loaded for a v2 page. Gate the loading, not only the
   drawing, and start it again in `MainViewModel.onUiVersionChanged`.
@@ -21,7 +22,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 ### v3
 
 1. **Pages are black, with stars** (`SpaceSky`): OLED black, no tint or
-   gradient. The dock is plain black over them.
+   gradient. The dock is plain black over them. Only a profile's page is
+   tinted, in one dark shade of its color (`profileSpaceColor`), far from
+   the shade its buttons have.
 2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
    darker or see-through version of it (but for `v3Glass`, rule 4), and no
    gradient, blur or rim.
@@ -29,7 +32,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    are white. A list with one row per person (the chats, the
    notifications) isn't filled: its rows are black, from edge to edge,
    outlined in that person's color, thicker for something new
-   (`v3ListRow`, `LIST_ROW_GAP`). What isn't picked or is off (a tab, a chip, a switch) is black
+   (`v3ListRow`, `LIST_ROW_GAP`). Lists of feeds, lists, packs and folders
+   (`CollectionRow`) are black too, touching, one hairline between them, with
+   a square picture filling the start and one icon button at the end. What isn't picked or is off (a tab, a chip, a switch) is black
    with a 1dp outline in the color. An icon that's on (liked, saved) is in
    the color on a white cell (`v3LitCell` + `v3LitIcon`); the owner loves
    that look, keep it. Build from
@@ -97,8 +102,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    there too. Tapping the open tab does nothing. A list that a tab opens on
    uses `Dock.listState`.
    **A message box takes the dock's place** (`DockGivesWay`, `MessageInputBox`):
-   the dock's own shape, with the text and plain icons in it. Not on the
-   posting page, or in part of a wide window.
+   the dock's own shape, with the text and plain icons in it, for a Status
+   too. Not on the posting page, or in part of a wide window. Its emoji and
+   GIF menus are exactly as tall as the keyboard (`MenuPlace`), so swapping
+   between them never moves it.
    **On its side** the phone keeps the dock on the same edge of the phone
    (`DockEdge`), and only its icons turn. A profile is split then: who it is
    at the left, its stacks at the right.
@@ -106,20 +113,25 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    up, until it's done. Don't repeat the dock's buttons on a page.
 7. **Home is your feeds as stacks** (`HomeFeeds.kt`), like a profile's, with
    their names underneath, and Search as a bar at the top of the page itself,
-   edge to edge and only outlined. It's the homescreen, not the Hub. Put
+   edge to edge and only outlined. Only Home scrolls behind the camera.
+   It's the homescreen, not the Hub. Put
    nothing else on it unless the owner asks.
    **Dragging works one way everywhere** (`ui/DragSort.kt`): hold until it
    lifts, the rest make room, and what can be removed is dropped on the trash
    that comes up above the dock's Create, shrinking into its icon.
-   **Making a feed**: a + as big as a stack (`AddStack`) after the last one,
-   always on Home, on your profile while it's being edited (a tap on a
-   playlist edits it then). It opens `FeedMaker`: a page, not a popup, with
-   the stack it will be in it, one search for everything posts can come from,
-   and its Create in the dock's place.
+   **Making a feed**: a small + as tall as the dock (`AddStack`), where the
+   next stack would be, always on Home, on your profile while it's being
+   edited (a tap on a playlist edits it then). It opens `FeedMaker`: one
+   page that never scrolls. A name, a search, one strip of tiles with
+   what's picked or found, the stack it will be, its kinds and its order,
+   and Create in the dock's place. Searching never opens another page.
    **Search** is Home's own bar coming apart (`OpenedSearchBar`): Back slides
    in at the left, the magnifying glass runs over to the right. Tabs and
    filters are `EdgeCells`, here and on every page: cells from edge to edge
-   sharing their lines. Long rows (people, feeds, lists) are square, from
+   sharing their lines. They're a part of the page and scroll away with it
+   (`ScrolledHeader` where each tab has a list of its own); only the search
+   bar stays. The kinds of post all fit without scrolling (`fit`), ending
+   with Sort (`SortCell`), which drops down its list. Long rows (people, feeds, lists) are square, from
    edge to edge, a picture or a button at an end filling it.
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`), in Colibri's own shape (10px corners), not v3's.
@@ -130,6 +142,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 9. **Menus come in from the right** (`ProfileMenu`): as tall as the screen,
    85% of its width, black, a line in the color at their edge, icon + name
    rows. They push the page (dock and all) out of the way, not cover it.
+   Everyone else's profile has one too, beside an icon Follow, with Message,
+   Share, Report, Block and the rest (`ProfileMenuRow`).
    They follow the finger; a tap beside them, a pull to the right or Back
    closes them.
    Every page opened from one comes in from the right over it and leaves to
@@ -144,7 +158,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    a page of tiles, one for each `SettingsGroup`, each opening a page of its
    own. A new setting goes inside `On(SettingsGroup.X)`, has a picture in
    `settingIcon`, and shows its choices as cells (`SettingChoice`), never in
-   a dropdown unless there are too many to show. How posts are laid out in
+   a dropdown unless there are too many to show. What only changes another
+   setting is in that one's block, with no line between them. How posts are laid out in
    grids is picked there (Appearance), not on the pages.
 10. **One way of moving** (`ui/theme/Motion.kt`): fast, and easing into
     place. Import `tween` and `spring` from `ui.theme`, never Compose's own,

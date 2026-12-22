@@ -245,6 +245,9 @@ fun CommentsSheet(
     // The GIF picker, in the same place as the emoji menu (riding on the
     // keyboard while its search is typed in).
     var gifPanelOpen by remember { mutableStateOf(false) }
+    // (v3: where the keyboard is, whichever is open.)
+    val menusInPlace = com.mediaviewer.util.UiToggles.v3Ui && !rememberLandscape()
+    val menuPlace = rememberMenuPlace(emojiPanelOpen && menusInPlace, emojiTabEditing, gifPanelOpen && menusInPlace)
     fun toggleEmojiPanel() {
         if (emojiPanelOpen) {
             emojiPanelOpen = false
@@ -550,7 +553,7 @@ fun CommentsSheet(
                         // it sits directly on the menu, as in DMs. (The
                         // insets plus the column's own padding were the gap
                         // under the row.)
-                        .then(if (emojiPanelOpen || gifPanelOpen) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
+                        .then(if (menusInPlace || emojiPanelOpen || gifPanelOpen) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
                         .then(if (v3) Modifier.background(Color.Black) else Modifier)
                         .padding(horizontal = if (v3) 0.dp else 10.dp, vertical = if (v3) 0.dp else 10.dp)
                 ) {
@@ -774,7 +777,8 @@ fun CommentsSheet(
                 // (the column's 10dp sides left gaps at the menu's edges).
                 // No nav-bar padding of its own: like the DM menu, it runs
                 // to the screen's bottom edge.
-                Column(
+                @Composable
+                fun Menus() = Column(
                     Modifier.fillMaxWidth()
                 ) {
                     // Custom emoji menu, under the input row, where the
@@ -783,7 +787,7 @@ fun CommentsSheet(
                     if (emojiPanelOpen) {
                         EmojiPanel(
                             store = emojiStore,
-                            height = emojiPanelHeight,
+                            height = if (menusInPlace) menuPlace.height else emojiPanelHeight,
                             compact = emojiTabEditing,
                             liquidGlass = liquidGlass,
                             tint = dominantColor,
@@ -795,14 +799,14 @@ fun CommentsSheet(
                             // overlapped the last tab).
                             showAccounts = true, selfDid = selfDidForEmoji, selfAvatarUrl = selfAvatarUrl,
                             modifier = Modifier.fillMaxWidth()
-                                .padding(bottom = if (emojiTabEditing) commentImeDp else 0.dp)
+                                .padding(bottom = if (emojiTabEditing && !menusInPlace) commentImeDp else 0.dp)
                         )
                     }
                     // The GIF picker, in the same place (above the keyboard
                     // while its search is being typed in).
                     if (gifPanelOpen && gifs != null) {
                         CommunityGifPanel(
-                            gifs, height = if (commentImeBottomPx > 0) 280.dp else emojiPanelHeight.coerceAtMost(340.dp),
+                            gifs, height = if (menusInPlace) menuPlace.height else if (commentImeBottomPx > 0) 280.dp else emojiPanelHeight.coerceAtMost(340.dp),
                             tint = dominantColor, floating = false,
                             // The GIF goes in the box like a picture, ready
                             // for words to go with it before Send.
@@ -814,13 +818,14 @@ fun CommentsSheet(
                                 keyboardController?.show()
                             },
                             onSignInAgain = onGifSignIn,
-                            modifier = Modifier.padding(bottom = commentImeDp),
+                            modifier = Modifier.padding(bottom = if (menusInPlace) 0.dp else commentImeDp),
                             liquidGlass = liquidGlass
                         )
                     }
-                    // (The first time the emoji menu opens: custom emoji are public.)
-                    if (emojiPanelOpen) PublicDataNotice(PublicDataKind.EMOJI, liquidGlass = liquidGlass, tint = dominantColor, backdrop = backdrop)
                 }
+                if (menusInPlace) MenuRoom(menuPlace) { Menus() } else Menus()
+                // (The first time the emoji menu opens: custom emoji are public.)
+                if (emojiPanelOpen) PublicDataNotice(PublicDataKind.EMOJI, liquidGlass = liquidGlass, tint = dominantColor, backdrop = backdrop)
             }
         }
         // A comment's picture / video / GIF, full screen.

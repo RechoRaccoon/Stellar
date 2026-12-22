@@ -93,7 +93,8 @@ internal fun LazyListScope.stackGrid(
     /** A + after the last one, which makes another. */
     onAdd: (() -> Unit)? = null
 ) {
-    val lines = (stacks + listOfNotNull(if (onAdd == null) null else ADD)).chunked(columns)
+    // (It's in the room the last line has left, or on a line of its own.)
+    val lines = stacks.chunked(columns).let { if (onAdd == null) it else if (it.isNotEmpty() && it.last().size < columns) it.dropLast(1) + listOf(it.last() + ADD) else it + listOf(listOf(ADD)) }
     lines.forEachIndexed { i, line ->
         item(key = "stacks:" + line.joinToString(",") { it.key }) {
             Row(
@@ -102,10 +103,10 @@ internal fun LazyListScope.stackGrid(
             ) {
                 line.forEach { stack ->
                     androidx.compose.runtime.key(stack.key) {
-                        if (stack === ADD) AddStack(tint, Modifier.weight(1f)) { onAdd?.invoke() } else StackButton(stack, tint, Modifier.weight(1f))
+                        if (stack === ADD) AddStack(tint, alone = line.size == 1, Modifier.weight(1f)) { onAdd?.invoke() } else StackButton(stack, tint, Modifier.weight(1f))
                     }
                 }
-                repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
+                if (line.singleOrNull() !== ADD) repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -113,15 +114,18 @@ internal fun LazyListScope.stackGrid(
 
 private val ADD = ProfileStack("add", "", StackShape.SQUARE, emptyList(), loading = false, failed = false) {}
 
-/** Makes a new feed: a square as big as the stacks it comes after. */
+/** Makes a new feed: as big as the dock's own buttons are tall, in the middle
+ *  of the place the next stack will have ([alone]: of the line). */
 @Composable
-internal fun AddStack(tint: Color, modifier: Modifier, onClick: () -> Unit) {
+internal fun AddStack(tint: Color, alone: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier.aspectRatio(1f).clip(shape).background(Color.Black).border(1.5.dp, v3Fill(tint), shape).clickable { tap(); onClick() },
-        contentAlignment = Alignment.Center
-    ) { Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(56.dp)) }
+    Box(modifier.then(if (alone) Modifier.fillMaxWidth() else Modifier.aspectRatio(1f)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(Dock.HEIGHT).clip(shape).background(v3Fill(tint)).clickable { tap(); onClick() },
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(28.dp)) }
+    }
 }
 
 /** A profile's playlists as stacks of their newest posts. */

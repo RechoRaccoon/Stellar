@@ -503,7 +503,8 @@ fun SettingsSheet(
             modifier = Modifier
                 .fillMaxSize()
                 // (Landscape Settings: no gap for a camera cutout at the top.)
-                .padding(top = if (hubLandscape && hubPage == HubPage.SETTINGS) 0.dp else rememberTopCutoutClearance())
+                // (v3's homescreen runs on behind the camera, and starts below it.)
+                .padding(top = if (hubLandscape && hubPage == HubPage.SETTINGS || hubPage == HubPage.MAIN && com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) 0.dp else rememberTopCutoutClearance())
                 // (…and the camera cutout and gesture bar's room on the left
                 // and right instead, the same on both sides.)
                 .then(if (hubLandscape && hubPage == HubPage.SETTINGS) Modifier.padding(horizontal = rememberLandscapeEdgePadding()) else Modifier),

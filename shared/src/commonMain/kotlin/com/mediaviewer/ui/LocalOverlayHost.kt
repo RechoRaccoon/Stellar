@@ -520,5 +520,5 @@ fun LocalOverlayHost(
     }
 
     // ── Floating web pages: over everything, on every page ──
-    BrowserPopoutLayer(tint, Modifier.zIndex(11.5f))
+    if (!com.mediaviewer.util.UiToggles.v3Ui) BrowserPopoutLayer(tint, Modifier.zIndex(11.5f))
 }
