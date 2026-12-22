@@ -120,10 +120,9 @@ internal fun HomeFeeds(
                     tint, Modifier.dragSorted(sort, keyOf(uri), Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
                 )
             }
-            // (Making feeds is for supporters, as it is in v2.)
             item(key = "add") {
                 AddStack(tint, Modifier.animateItem(placementSpec = motion())) {
-                    if (com.mediaviewer.util.Supporter.active) LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed() else com.mediaviewer.util.Supporter.openPage()
+                    LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                 }
             }
         }
