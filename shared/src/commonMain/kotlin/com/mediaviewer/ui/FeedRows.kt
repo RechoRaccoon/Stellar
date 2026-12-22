@@ -175,6 +175,17 @@ internal fun builtFeedHidden(feed: LocalFeed, state: MainViewModel.HubListState?
     return !builtFeedHasContent(feed, state)
 }
 
+/** Reads a built feed while it's on the page, and again after a failed read. */
+@Composable
+internal fun BuiltFeedLoading(feed: LocalFeed, state: MainViewModel.HubListState?, onLoad: () -> Unit) {
+    LaunchedEffect(feed) { onLoad() }
+    // A row built from tags: the shared tags are offered (or updated).
+    LaunchedEffect(feed.id) { if (feed.sources.any { it.kind == "tag" }) com.mediaviewer.tagging.SharedTagDataset.onTaggedSearchOpened() }
+    LaunchedEffect(state?.failed, state?.loadedAt) {
+        if (state?.failed == true) { kotlinx.coroutines.delay(20_000); onLoad() }
+    }
+}
+
 /**
  * A built feed (see [LocalFeed]) as a row: its posts side by side in the
  * feed's own style, [LocalFeed.rows] deep, more loading as it's scrolled to
@@ -202,12 +213,7 @@ fun BuiltFeedRow(
      *  the header (a profile Home tab passes PROFILE_EDGE for both). */
     listEdge: Dp = 16.dp
 ) {
-    LaunchedEffect(feed) { onLoad() }
-    // A row built from tags: the shared tags are offered (or updated).
-    LaunchedEffect(feed.id) { if (feed.sources.any { it.kind == "tag" }) com.mediaviewer.tagging.SharedTagDataset.onTaggedSearchOpened() }
-    LaunchedEffect(state?.failed, state?.loadedAt) {
-        if (state?.failed == true) { kotlinx.coroutines.delay(20_000); onLoad() }
-    }
+    BuiltFeedLoading(feed, state, onLoad)
     // (Still composed while hidden, so it keeps loading and shows up the
     // moment it has something. Not when it's being edited from here.)
     if (onEdit == null && builtFeedHidden(feed, state)) return

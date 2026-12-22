@@ -113,7 +113,18 @@ internal fun LazyListScope.profileHomeRows(
         )
     }
     val style = homeHeaderStyle(did)
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    // v3: playlist buttons, two across. (A feed of only blogs, reviews or
+    // livestreams has no posts to stack or to open, so it stays a row,
+    // under them.)
+    if (v3) playlistGrid(
+        feeds = feeds.filter { it.showsPosts }, columns = if (rowScaled) 4 else 2, align = style.align, tint = tint, liquidGlass = liquidGlass,
+        stateOf = { rows["home:$did:${it.id}"] },
+        onLoad = { LocalOverlays.loadFeedRow?.invoke("home:$did:${it.id}", it, false) },
+        onOpen = { onSeeAll("home:$did:${it.id}") }
+    )
     feeds.forEachIndexed { index, feed ->
+        if (v3 && feed.showsPosts) return@forEachIndexed
         val key = "home:$did:${feed.id}"
         item(key = key) {
             Column(

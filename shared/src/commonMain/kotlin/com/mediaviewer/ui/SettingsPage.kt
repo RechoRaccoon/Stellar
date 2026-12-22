@@ -2690,8 +2690,9 @@ internal fun HeaderStyleSettings(
                     onSelect = { onChange(style.copy(align = it)) }
                 )
             }
-            BubbleDivider()
-            BubbleRow {
+            // (v3 has no row headers: only the playlists' names, aligned.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) BubbleDivider()
+            if (!com.mediaviewer.util.UiToggles.v3Ui) BubbleRow {
                 // S: the small name between lines. L: a big name with lines.
                 RowLabel("Header Size", Modifier.weight(1f))
                 ConnectedChoice(

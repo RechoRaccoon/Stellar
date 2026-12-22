@@ -46,6 +46,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 5. **Posts touch** each other and the screen's edges in every feed and grid,
    and so do the images of one post: no gap, corner or outline (`postGap`).
    Text posts have a black hairline between them (`v3PostFill`).
+   A profile's Home tab is the exception: its feeds are playlist buttons
+   (`playlistGrid`), two across, each a stack of its newest posts leaning
+   to the right behind the front one, its name underneath.
 6. **The dock** (`BottomDock`) is at the bottom of every page, under a line
    in the profile color: Home, Explore, Communities, Create, DMs, Inbox,
    Profile (your own icon, moving if yours does). Icons are white; the open tab's, or one
