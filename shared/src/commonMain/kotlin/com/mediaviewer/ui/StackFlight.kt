@@ -60,7 +60,7 @@ import kotlinx.coroutines.coroutineScope
  */
 object StackFlight {
     /** One end of a card's way. */
-    internal class End(val layer: GraphicsLayer, val corner: Float, val lean: Float) {
+    internal class End(val layer: GraphicsLayer, val corner: Float, val lean: Float, val words: Boolean) {
         var at: LayoutCoordinates? = null
         fun place(): Place? = at?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let {
             val size = Size(it.size.width.toFloat(), it.size.height.toFloat())
@@ -68,7 +68,7 @@ object StackFlight {
         }
     }
     internal class Place(val center: Offset, val size: Size, val corner: Float, val lean: Float)
-    internal class Card(val id: String, val picture: ImageBitmap, val from: Place, val to: Place, val end: End, val opens: Boolean)
+    internal class Card(val id: String, val picture: ImageBitmap, val from: Place, val to: Place, val end: End, val opens: Boolean, val words: Boolean)
     internal class Request(val open: Boolean, val change: () -> Unit)
 
     /** The stack that's open (or was last): its key, and its cards, front
@@ -134,11 +134,12 @@ object StackFlight {
  *  the page, but aren't on it. */
 internal val LocalFlightTiles = staticCompositionLocalOf { true }
 
-/** A thing on a page: where the card of the open stack with this [id] lands. */
-internal fun Modifier.flightTile(id: String): Modifier = composed {
+/** A thing on a page: where the card of the open stack with this [id] lands.
+ *  [words]: it's text, which the two pages don't lay out the same way. */
+internal fun Modifier.flightTile(id: String, words: Boolean = false): Modifier = composed {
     // (Read once: which cards those are only changes with the page.)
     if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current || !remember(id) { id in StackFlight.cards }) return@composed Modifier
-    flightEnd(id, id, StackFlight.onPage, corner = 0f, lean = 0f)
+    flightEnd(id, id, StackFlight.onPage, corner = 0f, lean = 0f, words)
 }
 
 /** A stack's card: where it leaves from, and comes back to. */
@@ -147,9 +148,9 @@ internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean:
 }
 
 @Composable
-private fun flightEnd(key: String, id: String, ends: HashMap<String, StackFlight.End>, corner: Float, lean: Float): Modifier {
+private fun flightEnd(key: String, id: String, ends: HashMap<String, StackFlight.End>, corner: Float, lean: Float, words: Boolean = false): Modifier {
     val layer = rememberGraphicsLayer()
-    val end = remember(key, layer, corner, lean) { StackFlight.End(layer, corner, lean) }
+    val end = remember(key, layer, corner, lean, words) { StackFlight.End(layer, corner, lean, words) }
     DisposableEffect(end) {
         ends[key] = end
         onDispose { if (ends[key] === end) ends.remove(key) }
@@ -199,9 +200,9 @@ fun StackFlightHost() {
             fun landing(id: String) = if (request.open) f.onPage[id] else f.stackEnd(id)
             var frames = 0
             while (frames < 2 || (frames < 8 && sources.any { landing(it.first)?.place() == null })) { withFrameNanos { }; frames++ }
-            f.flying = sources.mapIndexedNotNull { i, (id, _, from) ->
+            f.flying = sources.mapIndexedNotNull { i, (id, was, from) ->
                 val end = landing(id) ?: return@mapIndexedNotNull null
-                StackFlight.Card(id, pictures[i] ?: return@mapIndexedNotNull null, from, end.place() ?: return@mapIndexedNotNull null, end, request.open)
+                StackFlight.Card(id, pictures[i] ?: return@mapIndexedNotNull null, from, end.place() ?: return@mapIndexedNotNull null, end, request.open, words = end.words || was.words)
             }
             f.hidden = f.flying.mapTo(HashSet()) { it.id }
             // By hand: the page behind is still filling in, and a frame that
@@ -287,7 +288,12 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
             val landing = card.end.layer
             val there = Size(landing.size.width.toFloat(), landing.size.height.toFloat())
             val turned = ((t - 0.25f) / 0.5f).coerceIn(0f, 1f)
-            if (card.opens) {
+            // (Words are laid out anew: all of them, one fading into the other.)
+            if (card.words) {
+                landing.alpha = turned
+                scaled(size, own, fill = false) { drawImage(card.picture, alpha = 1f - turned) }
+                scaled(size, there, fill = false) { drawLayer(landing) }
+            } else if (card.opens) {
                 scaled(size, there, fill = true) { drawLayer(landing) }
                 scaled(size, own, fill = false) { drawImage(card.picture, alpha = 1f - turned) }
             } else {

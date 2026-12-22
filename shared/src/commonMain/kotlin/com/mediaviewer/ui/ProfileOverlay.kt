@@ -4027,7 +4027,7 @@ private fun PinterestEntryTile(
 ) {
     if (item.isTextOnly && !item.isEmojiTextshot) {
         // Exactly the card the post is when opened, shrunk to the column.
-        Box(Modifier.flightTile(item.id)) { TimelineShapedTextTile(item, liquidGlass, tint, onClick) }
+        Box(Modifier.flightTile(item.id, words = true)) { TimelineShapedTextTile(item, liquidGlass, tint, onClick) }
     } else if (item.isTextOnly) {
         // (Shrinks with narrower columns rather than growing taller — and,
         // in landscape, the longer the post the smaller, see textLengthFactor.)
@@ -5130,7 +5130,7 @@ private fun TextPostBubble(item: MediaItem, liquidGlass: Boolean, tint: Color, o
     Box(
         modifier
             .fillMaxWidth()
-            .flightTile(item.id)
+            .flightTile(item.id, words = !item.isEmojiTextshot)
             .postSelectable(item, shape)
             .then(
                 if (com.mediaviewer.util.UiToggles.v3Ui) Modifier.v3PostFill(tint)
