@@ -251,6 +251,13 @@ object LocalOverlays {
     /** v3: Saved Posts is showing its stacks (Bookmarks and the folders), not
      *  the posts of one of them (see SavedStacksPage). */
     var savedStacks by mutableStateOf(false)
+        private set
+    /** They were just left. (The page itself goes a frame later, and in that
+     *  frame it was taken for a feed: a whole grid was built, never seen.) */
+    var savedStacksLeft = false
+        private set
+
+    fun showSavedStacks(on: Boolean, leaving: Boolean = false) { savedStacksLeft = leaving; savedStacks = on }
     var openSavedStack: ((String?) -> Unit)? = null
     var moveSavedPost: ((MediaItem, MediaItem) -> Unit)? = null
     var onShowBookmarkFolder: ((String?) -> Unit)? = null

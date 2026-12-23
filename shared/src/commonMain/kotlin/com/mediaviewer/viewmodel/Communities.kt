@@ -45,7 +45,9 @@ class CommunitiesController(
     private val token: () -> String,
     private val did: () -> String,
     /** Renews the sign-in; false when it couldn't. */
-    private val refresh: suspend () -> Boolean
+    private val refresh: suspend () -> Boolean,
+    /** Waits until the app is on screen (straight away when it is). */
+    private val onScreen: suspend () -> Unit = {}
 ) {
     var open by mutableStateOf(false)
         private set
@@ -394,6 +396,8 @@ class CommunitiesController(
             messagesLoading = messages.isEmpty()
             var first = true
             while (isActive && open && channel?.space == c.space) {
+                // (An open channel kept asking with the phone in a pocket.)
+                onScreen()
                 try {
                     val page = authed { t, d -> repo.listMessages(t, d, c.space, limit = if (first) 50 else 30) }
                     if (channel?.space != c.space) break

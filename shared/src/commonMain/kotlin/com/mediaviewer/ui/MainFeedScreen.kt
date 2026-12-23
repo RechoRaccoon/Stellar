@@ -874,7 +874,8 @@ fun MainFeedScreen(
                     onRemoveFeed              = onRemoveFeed,
                     onTogglePinFeed           = onTogglePinFeed
                 )
-                ScreenState.GRID -> if (com.mediaviewer.util.UiToggles.v3Ui && LocalOverlays.savedStacks) SavedStacksPage(
+                ScreenState.GRID -> if (com.mediaviewer.util.UiToggles.v3Ui && (LocalOverlays.savedStacks || LocalOverlays.savedStacksLeft && mediaItems.isEmpty() &&
+                        (screenState != ScreenState.GRID || authorFeedState?.author?.displayName == "Saved Posts"))) SavedStacksPage(
                     liquidGlass, rememberSelfTint(selfAvatarUrl, NeutralGlassTint), onBack = { LocalOverlays.backFromFeed?.invoke() }
                 ) else GridScreen(
                     items           = mediaItems,
