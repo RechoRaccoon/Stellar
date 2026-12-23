@@ -181,7 +181,7 @@ object TagCloud {
     private val foundLock = Mutex()
     private val shareLock = Mutex()
     private var sharing: Job? = null
-    /** It didn't work, or it was enough for today: not again before this. */
+    /** It didn't work: not again before this. */
     private var notBefore = 0L
 
     private fun read(): Found = runCatching { prefs?.getString("found:$did", null)?.let { StellarJson.default.decodeFromString<Found>(it) } }.getOrNull() ?: Found()

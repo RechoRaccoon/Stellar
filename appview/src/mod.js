@@ -191,7 +191,7 @@ export const SIGNED = {
   aiTags: async ({ DB, now }, me, _, b) => {
     const not = await limitsOf(DB, me, now);
     if (not.has("app") || not.has("tagging")) throw notYou();
-    if (!(await takeIn(DB, me, text(b.key, 100, "key"), b, now))) throw new Refused("That's all for today", 429);
+    await takeIn(DB, me, text(b.key, 100, "key"), b);
     return {};
   },
 

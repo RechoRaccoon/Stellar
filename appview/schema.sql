@@ -74,9 +74,6 @@ CREATE INDEX IF NOT EXISTS posts_new ON posts (at);
 -- What people said that isn't added up yet: a record, or that it's gone (no v).
 CREATE TABLE IF NOT EXISTS inbox (did TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, v TEXT, PRIMARY KEY (did, kind, rkey)) WITHOUT ROWID;
 
--- How many posts' AI tags someone sent today, a hundred at a time. Not which.
-CREATE TABLE IF NOT EXISTS sent (did TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;
-
 -- Everyone who said something, and how their own tags did.
 CREATE TABLE IF NOT EXISTS taggers (id INTEGER PRIMARY KEY, did TEXT NOT NULL UNIQUE, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0);
 

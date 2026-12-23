@@ -92,23 +92,14 @@ export const aiRows = (v) =>
 
 const each = "FROM json_each(?1) j";
 
-/** The most posts' worth of these one account can send in a day, a hundred at
- *  a time: about what a day's update has room for. */
-export const BATCHES = 50;
-
 /** What an AI found on [me]'s device, sent by the app and not written down
  *  anywhere public (LEXICON.md section 6). It waits without a name on it: from
- *  here on nobody can tell who had an AI look at which posts, us included. Only
- *  how many they sent today is kept. False: that's enough for today. */
-export async function takeIn(db, me, key, v, now) {
+ *  here on nobody can tell who had an AI look at which posts, us included. */
+export async function takeIn(db, me, key, v) {
   const posts = aiRows(v).map((p) => ({ uri: `at://${p.key.replace("/", "/app.bsky.feed.post/")}`, tags: p.tags }));
-  if (!posts.length) return true;
-  const { meta } = await db.prepare(`INSERT INTO sent (did, day, n) VALUES (?1, ?2, 1) ON CONFLICT (did) DO UPDATE SET n = CASE WHEN day = excluded.day THEN n + 1 ELSE 1 END, day = excluded.day WHERE day <> excluded.day OR n < ${BATCHES}`)
-    .bind(me, Math.floor(now / 86400)).run();
-  if (!meta.changes) return false;
+  if (!posts.length) return;
   // (Sent twice, it's there once.)
   await wait(db, [{ did: "", kind: "found", rkey: await sha(`${me} ${key}`), v: { posts } }]);
-  return true;
 }
 
 /** [rows]: { did, kind: "said"|"post"|"found", rkey, v } waits for the next update. */

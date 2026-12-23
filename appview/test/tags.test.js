@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { dropAccounts } from "../src/store.js";
-import { BATCHES, leftOut, named, readAgain, search, tagsFor, takeIn, update, wait, weight } from "../src/tags.js";
+import { leftOut, named, readAgain, search, tagsFor, takeIn, update, wait, weight } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -24,7 +24,7 @@ function world() {
   const w = {
     sql, db, plans, said,
     author: (n, tags) => wait(db, [{ did: ANN, kind: "post", rkey: KEYS[n], v: tags }]),
-    ai: (who, key, posts) => takeIn(db, who, key, { posts }, NOW),
+    ai: (who, key, posts) => takeIn(db, who, key, { posts }),
     day: async (now = NOW) => { while (!(await update(db, now, OWNER)).done); },
     tags: (n) => tagsFor(db, uri(n)),
     find: async (...tags) => (await search(db, { groups: tags.map((t) => t.split("|")) })).posts,
@@ -167,8 +167,8 @@ test("a second time changes nothing, and nothing reads a whole table", async () 
 });
 
 test("what's sent privately counts, without anyone's name, and once", async () => {
-  const w = world(), send = (who, key, posts, now = NOW) => takeIn(w.db, who, key, { posts }, now);
-  assert.ok(await send(BOB, "1", [{ uri: uri(0), tags: ["tree", "fox"] }, { uri: "nonsense", tags: ["x"] }]));
+  const w = world(), send = (who, key, posts) => takeIn(w.db, who, key, { posts });
+  await send(BOB, "1", [{ uri: uri(0), tags: ["tree", "fox"] }, { uri: "nonsense", tags: ["x"] }]);
   await send(BOB, "1", [{ uri: uri(0), tags: ["tree", "fox"] }]);
   await send(CAT, "1", [{ uri: uri(0), tags: ["dog"] }]);
   assert.equal(w.sql.prepare("SELECT count(*) n FROM inbox").get().n, 2);
@@ -181,9 +181,6 @@ test("what's sent privately counts, without anyone's name, and once", async () =
   await w.day();
   assert.deepEqual(await w.tags(0), ["mine"]);
   assert.ok(JSON.parse(w.sql.prepare("SELECT said FROM tagged").get().said).i.length);
-  for (let i = 2; i < BATCHES; i++) assert.ok(await send(BOB, `${i}`, [{ uri: uri(1), tags: ["fox"] }]));
-  assert.equal(await send(BOB, "x", [{ uri: uri(1), tags: ["fox"] }]), false);
-  assert.equal(await send(BOB, "x", [{ uri: uri(1), tags: ["fox"] }], NOW + 86400), true);
 });
 
 test("a thousand posts cost few rows, whatever's in them and however old they are", async () => {
@@ -192,7 +189,7 @@ test("a thousand posts cost few rows, whatever's in them and however old they ar
   const made = [];
   for (let b = 0; b < 10; b++) {
     const posts = Array.from({ length: 100 }, (_, i) => { const n = b * 100 + i, at = 1_700_000_000 + n * 80_000; made.push(n); return { uri: `at://${ANN}/app.bsky.feed.post/${key(at)}`, tags: Array.from({ length: 40 }, (_, t) => `t${(n * 7 + t * t * 13) % 3000}`) }; });
-    await takeIn(w.db, BOB, `${b}`, { posts }, NOW);
+    await takeIn(w.db, BOB, `${b}`, { posts });
   }
   await w.day();
   assert.equal(w.sql.prepare("SELECT count(*) n FROM tagged").get().n, 1000);
