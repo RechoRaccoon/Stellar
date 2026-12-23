@@ -884,8 +884,9 @@ internal fun SentByTileOverlay(
         val content: @Composable BoxScope.() -> Unit = {
             Row(
                 // A dark wash under the text, so it stays readable over
-                // bright media.
-                Modifier.clip(shape).background(Color.Black.copy(alpha = 0.38f))
+                // bright media. (A theme's words are already made to be read
+                // on its own color, which the wash would only muddy.)
+                Modifier.clip(shape).background(Color.Black.copy(alpha = if (com.mediaviewer.ui.theme.ThemeInk.on) 0f else 0.38f))
                     .padding(start = 3.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
