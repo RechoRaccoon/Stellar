@@ -1432,7 +1432,9 @@ fun ProfileOverlay(
             // drawn over the audio visualizer.
             val pill = profilePillBounds
             val more = profileMoreBounds
-            Box(Modifier.fillMaxSize().onGloballyPositioned { profileRootOrigin = it.positionInRoot() }) {
+            // (v2's: v3 has no bar for it to come out of, and keeping its place
+            // built the whole page again in every frame of a slide.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier.fillMaxSize().onGloballyPositioned { profileRootOrigin = it.positionInRoot() }) {
                 val rootOrigin = profileRootOrigin
                 if (pill != null && more != null && rootOrigin != null) {
                     val isOwn = selfDid.isNotBlank() && author.did == selfDid

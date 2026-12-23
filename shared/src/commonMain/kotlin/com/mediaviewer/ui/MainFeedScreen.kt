@@ -113,6 +113,7 @@ import androidx.compose.foundation.combinedClickable
 // it has always been.
 private val SWIPE_ANIM = Motion.asGiven<IntOffset>(200)
 private val SWIPE_FADE = Motion.asGiven<Float>(150)
+private val SWIPE_SLIDE = Motion.asGiven<Float>(200)
 
 // Item 11 follow-up: threshold used to decide whether the video transport
 // controls (bar + buttons) should be visible/interactive at all, and
@@ -873,7 +874,8 @@ fun MainFeedScreen(
                     onRemoveFeed              = onRemoveFeed,
                     onTogglePinFeed           = onTogglePinFeed
                 )
-                ScreenState.GRID -> if (com.mediaviewer.util.UiToggles.v3Ui && LocalOverlays.savedStacks) SavedStacksPage(
+                ScreenState.GRID -> if (com.mediaviewer.util.UiToggles.v3Ui && (LocalOverlays.savedStacks || LocalOverlays.savedStacksLeft && mediaItems.isEmpty() &&
+                        (screenState != ScreenState.GRID || authorFeedState?.author?.displayName == "Saved Posts"))) SavedStacksPage(
                     liquidGlass, rememberSelfTint(selfAvatarUrl, NeutralGlassTint), onBack = { LocalOverlays.backFromFeed?.invoke() }
                 ) else GridScreen(
                     items           = mediaItems,
@@ -1303,20 +1305,10 @@ private fun FeedView(
                 CircularProgressIndicator(color = Color.White, strokeWidth = 1.5.dp)
             }
         } else {
-            AnimatedContent(
-                targetState = currentIndex,
-                transitionSpec = {
-                    if (reducedAnimations || navDirection == 0) EnterTransition.None togetherWith ExitTransition.None
-                    else {
-                        val dir = if (targetState > initialState) 1 else -1
-                        slideInHorizontally(SWIPE_ANIM) { it * dir } togetherWith
-                        slideOutHorizontally(SWIPE_ANIM) { -it * dir }
-                    }
-                },
-                label = "post"
-            ) { idx ->
-                val item = (mediaItems.getOrNull(idx) ?: return@AnimatedContent).forTimeline()
-                Box(swipeFade(!reducedAnimations && navDirection != 0)) {
+            // One post, whole. (Said once, so the next one can be put together
+            // here before it's swiped to: see [nextPost].)
+            val post: @Composable (Int) -> Unit = post@{ idx ->
+                val item = (mediaItems.getOrNull(idx) ?: return@post).forTimeline()
                 PostContent(
                     item             = item,
                     isCurrent        = idx == currentIndex,
@@ -1374,6 +1366,89 @@ private fun FeedView(
                     externallyPaused       = externallyPaused,
                     hateFunBlurNsfw        = hateFunBlurNsfw
                 )
+            }
+            if (com.mediaviewer.util.UiToggles.v3Ui) PostSlides(currentIndex, mediaItems, animated = !reducedAnimations && navDirection != 0, post = post)
+            else AnimatedContent(
+                targetState = currentIndex,
+                transitionSpec = {
+                    if (reducedAnimations || navDirection == 0) EnterTransition.None togetherWith ExitTransition.None
+                    else {
+                        val dir = if (targetState > initialState) 1 else -1
+                        slideInHorizontally(SWIPE_ANIM) { it * dir } togetherWith
+                        slideOutHorizontally(SWIPE_ANIM) { -it * dir }
+                    }
+                },
+                label = "post"
+            ) { idx ->
+                Box(swipeFade(!reducedAnimations && navDirection != 0)) {
+                    post(idx)
+                }
+            }
+        }
+    }
+}
+
+/** A post in [PostSlides]: how far aside it is (in screens), and how much of
+ *  it shows. */
+private class PostSlide(val idx: Int, x: Float, alpha: Float) {
+    var x by mutableFloatStateOf(x)
+    var alpha by mutableFloatStateOf(alpha)
+    var toX = 0f
+    var toAlpha = 1f
+}
+
+/**
+ * v3's posts, one at a time, sliding from one to the next the way they always
+ * have. The one a swipe goes to next is put together beside the screen while
+ * this one is looked at, so all a swipe does is move them: building it as the
+ * swipe began held the slide up by a few frames, every time. (Not a video,
+ * which would start playing.)
+ */
+@Composable
+private fun PostSlides(current: Int, items: List<MediaItem>, animated: Boolean, post: @Composable (Int) -> Unit) {
+    val slides = remember { mutableStateListOf<PostSlide>() }
+    val last = remember { intArrayOf(current) }
+    val way = remember { intArrayOf(1) }
+    // (As this is composed, not after: the new post is there in the same frame.)
+    remember(current) {
+        val side = if (current < last[0]) -1f else 1f
+        if (current != last[0]) way[0] = side.toInt()
+        last[0] = current
+        val coming = slides.firstOrNull { it.idx == current }
+        if (!animated || slides.isEmpty()) {
+            slides.removeAll { it !== coming }
+            if (coming == null) slides.add(PostSlide(current, 0f, 1f)) else { coming.x = 0f; coming.alpha = 1f; coming.toX = 0f; coming.toAlpha = 1f }
+        } else {
+            // One that's put together but was never seen just goes.
+            slides.removeAll { it !== coming && it.alpha == 0f }
+            slides.forEach { it.toX = -side; it.toAlpha = 0f }
+            val next = coming ?: PostSlide(current, side, 0f).also { slides.add(it) }
+            if (next.alpha == 0f) next.x = side
+            next.toX = 0f; next.toAlpha = 1f
+        }
+    }
+    LaunchedEffect(current, items.size) {
+        kotlinx.coroutines.coroutineScope {
+            slides.toList().forEach { s ->
+                if (s.x != s.toX) launch { animate(s.x, s.toX, animationSpec = SWIPE_SLIDE) { v, _ -> s.x = v } }
+                if (s.alpha != s.toAlpha) launch { animate(s.alpha, s.toAlpha, animationSpec = SWIPE_FADE) { v, _ -> s.alpha = v } }
+            }
+        }
+        val next = current + way[0]
+        val fits = items.getOrNull(next)?.isVideo == false
+        slides.removeAll { it.idx != current && !(fits && it.idx == next && it.alpha == 0f) }
+        delay(150)
+        while (StackFlight.running) delay(100)
+        if (fits && slides.none { it.idx == next }) slides.add(PostSlide(next, way[0].toFloat(), 0f).also { it.toX = it.x; it.toAlpha = 0f })
+    }
+    Layout(content = { slides.forEach { s -> key(s.idx) { Box { post(s.idx) } } } }) { parts, room ->
+        val placed = parts.map { it.measure(room) }
+        layout(room.maxWidth, room.maxHeight) {
+            placed.forEachIndexed { i, part ->
+                val s = slides.getOrNull(i) ?: return@forEachIndexed
+                part.placeWithLayer((s.x * room.maxWidth).roundToInt(), 0) {
+                    alpha = s.alpha
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 }
             }
         }
@@ -1675,8 +1750,9 @@ private fun PostContent(
     // language (see translationState's targetLangTag) — including a cached
     // "nothing to translate" (Skipped/IDLE) result, so a post that's already
     // in the target language doesn't get re-checked every time it's revisited.
-    LaunchedEffect(item.id, translationEnabled, translationTargetLang, item.text) {
-        if (!translationEnabled || item.text.isBlank()) return@LaunchedEffect
+    // (Not one that's only put together ahead.)
+    LaunchedEffect(item.id, translationEnabled, translationTargetLang, item.text, isCurrent) {
+        if (!translationEnabled || item.text.isBlank() || !isCurrent) return@LaunchedEffect
         val cached = translationState
         if (cached != null && cached.targetLangTag == translationTargetLang) return@LaunchedEffect
         onSetTranslationState(TranslationState(status = TranslationStatus.TRANSLATING, targetLangTag = translationTargetLang))

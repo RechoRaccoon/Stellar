@@ -60,7 +60,8 @@ class MainViewModel(
     val communities by lazy {
         CommunitiesController(
             com.mediaviewer.repository.ColibriRepository(bskyRepo), viewModelScope,
-            token = { bskyToken }, did = { _bskyDid.value }, refresh = { refreshBskyTokenIfPossible() }
+            token = { bskyToken }, did = { _bskyDid.value }, refresh = { refreshBskyTokenIfPossible() },
+            onScreen = { awaitForeground() }
         ).also { it.openDms = ::openDmInbox }
     }
     private val e621Repo  = E621Repository()
@@ -1087,7 +1088,7 @@ class MainViewModel(
     fun showSavedStacks() {
         clearHomeRowExplore()
         if (!_bskyLoggedIn.value) return
-        com.mediaviewer.ui.LocalOverlays.savedStacks = true
+        com.mediaviewer.ui.LocalOverlays.showSavedStacks(true)
         _currentIndex.value = 0
         _bookmarkFolderId.value = null
         startShown()
@@ -1105,7 +1106,7 @@ class MainViewModel(
      *  its stack has. */
     fun openSavedStack(id: String?) {
         val posts = _feedStacks.value[SAVED_STACK + id.orEmpty()]?.posts.orEmpty()
-        com.mediaviewer.ui.LocalOverlays.savedStacks = false
+        com.mediaviewer.ui.LocalOverlays.showSavedStacks(false)
         com.mediaviewer.ui.GridScrollMemory.forget()
         startShown()
         _mediaItems.value = posts
@@ -1945,7 +1946,7 @@ class MainViewModel(
             _searchHiddenBehindPost.value = searchBehindPost
             _searchHiddenBehindFeed.value = searchBehindFeed
             _dmHiddenBehindFeed.value = dmsBehindFeed
-            com.mediaviewer.ui.LocalOverlays.savedStacks = savedStacks
+            com.mediaviewer.ui.LocalOverlays.showSavedStacks(savedStacks)
             com.mediaviewer.ui.Dock.menuPage = menuPage
             grid()
             // (What was still being read then never arrived: it's asked for again.)
@@ -9112,7 +9113,7 @@ class MainViewModel(
         // reached through their own buttons, never by swiping into the
         // Timeline).
         if (screen == ScreenState.SETTINGS && activeFeedMode.ownList) {
-            com.mediaviewer.ui.LocalOverlays.savedStacks = false
+            com.mediaviewer.ui.LocalOverlays.showSavedStacks(false, leaving = com.mediaviewer.ui.LocalOverlays.savedStacks)
             feedLoadGeneration++
             _bookmarkFolderId.value = null
             val saved = _authorFeedState.value
