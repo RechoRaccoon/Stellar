@@ -387,10 +387,11 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   table, and every new one is counted (`metered`).
 - **Tags are everyone's** (`util/TagCloud.kt`, `appview/src/tags.js`,
   LEXICON.md section 6): what someone adds or votes on is a record of theirs,
-  what the AI finds goes out many posts at once (only of liked posts), and
+  what the AI finds is private (a Space, then the AppView, which doesn't keep
+  who sent it; never a public record, and no AI tagging without a Space) and goes out many posts at once, and
   the AppView adds it all up once a day. Search asks it, in v3 and v2; nobody
   downloads a dataset. A device's own older tags stay on it and are searched
-  too.
+  too. Nothing new is added to those.
 - **Moderation** (`appview/src/mod.js`, `util/Moderation.kt`,
   `ui/ModerationPages.kt`): the AppView checks who signed every request and
   decides; the app only knows which buttons to show. The owner's account is

@@ -1333,8 +1333,6 @@ data class QueuedTagItem(
     val thumbUrl: String = "",
     val taggingUrl: String = "",
     val isVideo: Boolean = false,
-    /** Tagged because it was liked, not only viewed. */
-    val liked: Boolean = false,
 )
 
 // ── Chat / DMs (chat.bsky.convo.*, proxied via did:web:api.bsky.chat) ───────

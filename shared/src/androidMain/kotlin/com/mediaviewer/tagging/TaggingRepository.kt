@@ -48,7 +48,10 @@ class TaggingRepository(
     @Volatile private var cancelRequested = false
 
 
-    override fun currentCounts(): Pair<Int, Int> = db.scannedCount() to db.taggedCount()
+    /** Posts whose tags went to the cloud since the start. */
+    private val sharedCount = java.util.concurrent.atomic.AtomicInteger()
+
+    override fun currentCounts(): Pair<Int, Int> = db.scannedCount() to db.taggedCount() + sharedCount.get()
     override fun ownDatasetCount(): Int = db.ownDatasetCount()
     override fun datasetSizeBytes(): Long = db.datasetSizeBytes()
     override fun isModelReady(): Boolean = modelManager.isReady()
@@ -215,7 +218,7 @@ class TaggingRepository(
             }
 
             val scanned = java.util.concurrent.atomic.AtomicInteger(db.scannedCount())
-            val tagged = java.util.concurrent.atomic.AtomicInteger(db.taggedCount())
+            val tagged = java.util.concurrent.atomic.AtomicInteger(db.taggedCount() + sharedCount.get())
             // Tagging page redesign (item 3): tracks whichever post the
             // single serial inference consumer below is currently on, for
             // reportProgress() to attach to every update. An AtomicReference
@@ -469,8 +472,9 @@ class TaggingRepository(
         // moment this function returns; nothing here is ever written to
         // disk, and Coil-owned bitmaps are left untouched for Coil's own
         // cache to manage.
-        db.storeTags(item.postUri, item.postCid, prepared.sourceUrlForRecord, tags)
-        AiTaggers.onTagged?.invoke(item, tags.map { it.first })
+        val shared = AiTaggers.onTagged?.invoke(item, tags.map { it.first }) == true
+        if (shared) sharedCount.incrementAndGet()
+        db.storeTags(item.postUri, item.postCid, prepared.sourceUrlForRecord, if (shared) emptyList() else tags)
         return tags
     }
 

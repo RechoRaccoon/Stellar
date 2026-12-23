@@ -74,21 +74,22 @@ CREATE INDEX IF NOT EXISTS posts_new ON posts (at);
 -- What people said that isn't added up yet: a record, or that it's gone (no v).
 CREATE TABLE IF NOT EXISTS inbox (did TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, v TEXT, PRIMARY KEY (did, kind, rkey)) WITHOUT ROWID;
 
+-- How many posts' AI tags someone sent today, a hundred at a time. Not which.
+CREATE TABLE IF NOT EXISTS sent (did TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;
+
 -- Everyone who said something, and how their own tags did.
 CREATE TABLE IF NOT EXISTS taggers (id INTEGER PRIMARY KEY, did TEXT NOT NULL UNIQUE, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0);
 
--- Each post that was tagged, by anyone. said: who said what; tags: what that makes.
-CREATE TABLE IF NOT EXISTS tagged (id INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL, said TEXT NOT NULL, tags TEXT NOT NULL, UNIQUE (did, rkey));
+-- Each post that was tagged, by anyone. id: when it was made (tags.js); said: who
+-- said what; tags: what that makes, or nothing when it's just what an AI found.
+CREATE TABLE IF NOT EXISTS tagged (id INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, said TEXT NOT NULL, tags TEXT NOT NULL, UNIQUE (did, rkey));
 
 -- What was said of a post the one rule leaves out (tags.js), without which post
 -- that is: h can only be worked out from its address.
 CREATE TABLE IF NOT EXISTS apart (h TEXT PRIMARY KEY, said TEXT NOT NULL, tags TEXT NOT NULL) WITHOUT ROWID;
 
--- Which posts an AI's record is about, for when it changes or goes.
-CREATE TABLE IF NOT EXISTS batches (did TEXT NOT NULL, rkey TEXT NOT NULL, posts TEXT NOT NULL, PRIMARY KEY (did, rkey)) WITHOUT ROWID;
-
--- A tag's posts of one month (years * 12 + month), newest first: [[id, at],…].
-CREATE TABLE IF NOT EXISTS packed (tag TEXT NOT NULL, month INTEGER NOT NULL, posts TEXT NOT NULL, PRIMARY KEY (tag, month)) WITHOUT ROWID;
+-- A 64th of all tags, and their posts of three months: {tag: ids}. (How: tags.js.)
+CREATE TABLE IF NOT EXISTS packed (k INTEGER PRIMARY KEY, posts TEXT NOT NULL);
 
 -- Tags by their first two letters, most used first: [[tag, posts],…].
 CREATE TABLE IF NOT EXISTS names (start TEXT PRIMARY KEY, tags TEXT NOT NULL) WITHOUT ROWID;

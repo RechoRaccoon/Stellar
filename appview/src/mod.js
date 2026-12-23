@@ -15,6 +15,7 @@
 //   POST /mod/report              { did, post?, text }
 //   POST /mod/appeal              { action, text }
 //   POST /mod/join                { accept }
+//   POST /mod/aiTags              { key, posts: [{ uri, tags }] }: what an AI found
 // Admins and the owner:
 //   POST /mod/history             the actions, with who did them
 //   POST /mod/reports, /mod/appeals  what's waiting
@@ -26,7 +27,7 @@
 // The owner alone:
 //   POST /mod/invite              { did, role: "admin"|"trusted"|null }
 import { Refused, isDid, whoAsks } from "./auth.js";
-import { readAgain } from "./tags.js";
+import { readAgain, takeIn } from "./tags.js";
 
 export const METHOD = "com.rechoraccoon.stellar.mod.";
 /** What an account can be kept from. app: Stellar as a whole. */
@@ -186,6 +187,14 @@ export const SIGNED = {
     return {};
   },
 
+  // (Not moderation, but only for who may tag, and signed the same way.)
+  aiTags: async ({ DB, now }, me, _, b) => {
+    const not = await limitsOf(DB, me, now);
+    if (not.has("app") || not.has("tagging")) throw notYou();
+    if (!(await takeIn(DB, me, text(b.key, 100, "key"), b, now))) throw new Refused("That's all for today", 429);
+    return {};
+  },
+
   history: async ({ DB }, _, role, b) => {
     staff(role);
     const { results } = await DB.prepare(`SELECT ${WHOLE} ${FROM} WHERE a.id < ?1 ORDER BY a.id DESC LIMIT ${PAGE}`).bind(Number(b.cursor) || 1e15).all();
@@ -288,7 +297,7 @@ export const ALWAYS = new Set(["act", "undo", "decide", "close", "invite", "peop
 export async function signed(name, request, env, look) {
   const does = Object.hasOwn(SIGNED, name) ? SIGNED[name] : null;
   if (!does) throw new Refused("Not found", 404);
-  if (Number(request.headers.get("Content-Length") ?? 0) > 20_000) throw wrong("Too long");
+  if (Number(request.headers.get("Content-Length") ?? 0) > (name === "aiTags" ? 200_000 : 20_000)) throw wrong("Too long");
   const me = await whoAsks(request, { me: env.SERVICE_DID, method: METHOD + name, look, now: env.now * 1000 });
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) throw wrong("The body isn't JSON");

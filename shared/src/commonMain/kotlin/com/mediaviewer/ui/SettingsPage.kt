@@ -1595,7 +1595,14 @@ internal fun SettingsPageContent(
             // The on-device model. Datasets and hand-added tags don't need
             // it: downloading it only brings in the AI's own options below.
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.AI_TAGGING) {
-                SettingsBubble(liquidGlass, tint, backdrop) {
+                if (bskyLoggedIn && com.mediaviewer.util.TagCloud.noSpace) SettingsBubble(liquidGlass, tint, backdrop) {
+                    // (AI tags are only ever kept in a Space.)
+                    val again = com.mediaviewer.util.TagCloud.signInAgain
+                    BubbleRow {
+                        RowLabel("AI Tagging", Modifier.weight(1f), sub = if (again) "Sign in again to use AI tagging" else "Your account's server doesn't have Spaces, where AI tags are kept")
+                        if (again) PillButton("Sign In", { onLoginBluesky(bskyHandle, "") })
+                    }
+                } else SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
                         RowLabel("Download On-Device Tagging Model", Modifier.weight(1f))
                         PillButton(

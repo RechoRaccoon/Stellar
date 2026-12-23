@@ -27,15 +27,12 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * What somebody adds, and votes on, is one record of theirs per post
  * ([COLLECTION]); what their AI tagger found is many posts in one ([AI]), so
- * tagging a thousand likes is a few writes. The AppView adds everybody's up
+ * tagging a thousand likes is a few writes, and private: see [share]. The AppView adds everybody's up
  * once a day (appview/src/tags.js), and search asks it. See LEXICON.md.
  */
 object TagCloud {
     const val COLLECTION = "com.rechoraccoon.stellar.tags"
     const val AI = "com.rechoraccoon.stellar.aiTags"
-    /** What's shared of posts that were only viewed: nothing (a like is
-     *  public already, but who looked at what isn't). */
-    private const val SHARE_VIEWED = false
 
     /** What this account says of one post. */
     data class Said(val add: Set<String> = emptySet(), val up: Set<String> = emptySet(), val down: Set<String> = emptySet()) {
@@ -51,13 +48,23 @@ object TagCloud {
         val did: String
         /** Null: there's none. Throws when it couldn't be read. */
         suspend fun get(rkey: String): JsonObject?
-        suspend fun put(collection: String, rkey: String, record: Map<String, Any>)
+        suspend fun put(rkey: String, record: Map<String, Any>)
+        /** Into [space]. Throws when there's none. */
+        suspend fun putPrivately(space: String, rkey: String, record: Map<String, Any>)
+        /** Hands what an AI found to the AppView. */
+        suspend fun count(key: String, posts: List<Map<String, Any>>)
         suspend fun delete(rkey: String)
         /** What everyone's tags of [uri] make, most agreed on first. */
         suspend fun tags(uri: String): List<String>
     }
 
     var remote: Remote? = null
+
+    /** AI tags are only ever kept in a Space, so who has none can't have an AI
+     *  tag anything. */
+    val noSpace: Boolean get() = PrivateSync.state == PrivateSync.State.UNAVAILABLE
+    /** It's only this sign-in, from before OAuth: a new one has Spaces. */
+    val signInAgain: Boolean get() = noSpace && !com.mediaviewer.util.oauth.OAuthSessions.isOAuth(PrivateSync.account)
     var onError: ((String) -> Unit)? = null
 
     /** By post: what you said of it (Compose state, for the ones looked at). */
@@ -143,7 +150,7 @@ object TagCloud {
         for (attempt in 0 until 3) {
             if (!PrivateSync.WriteBudget.take(1)) { last = IllegalStateException("Too many writes this hour"); break }
             last = try {
-                if (said.nothing) r.delete(key) else r.put(COLLECTION, key, buildMap {
+                if (said.nothing) r.delete(key) else r.put(key, buildMap {
                     put("\$type", COLLECTION)
                     put("post", uri)
                     if (said.add.isNotEmpty()) put("add", said.add.toList())
@@ -161,42 +168,33 @@ object TagCloud {
 
     // ── What the AI tagger found ──
 
-    /** [waiting]: to be written. [viewed]: found in a post that was only
-     *  viewed; it's shared if that post is liked. */
+    /** [waiting]: to be sent. [key]: the record the next of them go in, once
+     *  it's written, so trying again doesn't write another. */
     @Serializable
-    private data class Found(val waiting: Map<String, List<String>> = emptyMap(), val viewed: Map<String, List<String>> = emptyMap())
+    private data class Found(val waiting: Map<String, List<String>> = emptyMap(), val key: String = "")
 
     private const val POSTS = 100
     /** (A PDS takes 150 KB in one request.) */
     private const val LETTERS = 90_000
     private const val FIRST_MS = 60_000L
     private const val WAIT_MS = 10 * 60_000L
-    private const val VIEWED_KEPT = 300
     private val foundLock = Mutex()
     private val shareLock = Mutex()
     private var sharing: Job? = null
+    /** It didn't work, or it was enough for today: not again before this. */
+    private var notBefore = 0L
 
     private fun read(): Found = runCatching { prefs?.getString("found:$did", null)?.let { StellarJson.default.decodeFromString<Found>(it) } }.getOrNull() ?: Found()
     private fun keep(f: Found) { prefs?.edit()?.putString("found:$did", StellarJson.default.encodeToString(Found.serializer(), f))?.apply() }
 
-    /** The tagger looked at [uri] and found [tags], best first. */
-    suspend fun found(uri: String, tags: List<String>, liked: Boolean) {
-        if (keyOf(uri) == null || did.isBlank()) return
-        val list = tags.mapNotNull { clean(it) }.distinct().take(200).ifEmpty { return }
-        val many = foundLock.withLock {
-            val f = read()
-            val now = if (liked || SHARE_VIEWED) f.copy(waiting = f.waiting + (uri to list), viewed = f.viewed - uri)
-                else f.copy(viewed = (f.viewed - uri + (uri to list)).entries.toList().takeLast(VIEWED_KEPT).associate { it.key to it.value })
-            keep(now)
-            now.waiting.size
-        }
-        if (many > 0) shareLater(if (many >= POSTS) 0 else WAIT_MS)
-    }
-
-    /** [uri] was liked: what was found in it before can be shared now. */
-    suspend fun liked(uri: String) {
-        val list = foundLock.withLock { read().viewed[uri] } ?: return
-        found(uri, list, liked = true)
+    /** The tagger looked at [uri] and found [tags], best first. True: they're
+     *  everyone's now, and there's nothing for this device to keep. */
+    suspend fun found(uri: String, tags: List<String>): Boolean {
+        if (keyOf(uri) == null || did.isBlank()) return false
+        val list = tags.mapNotNull { clean(it) }.distinct().take(200).ifEmpty { return true }
+        val many = foundLock.withLock { val f = read(); keep(f.copy(waiting = f.waiting + (uri to list))); f.waiting.size + 1 }
+        shareLater(if (many >= POSTS) 0 else WAIT_MS)
+        return true
     }
 
     private fun shareLater(ms: Long) {
@@ -206,32 +204,45 @@ object TagCloud {
         }
     }
 
-    private suspend fun share() = shareLock.withLock {
+    /** What was found goes into a Space only this account can read, and to the
+     *  AppView, which counts it without keeping who it's from: nobody can see
+     *  what somebody looked at. */
+    private suspend fun share(): Unit = shareLock.withLock {
         while (true) {
             val r = remote ?: return@withLock
             val of = did
             // (Who may not tag keeps what was found, for when they may again.)
-            if (of.isBlank() || r.did != of || Moderation.stops(ModLimit.TAGGING)) return@withLock
+            if (of.isBlank() || r.did != of || currentTimeMillis() < notBefore || noSpace || Moderation.stops(ModLimit.TAGGING)) return@withLock
             val some = LinkedHashMap<String, List<String>>()
             var letters = 0
-            for ((uri, tags) in foundLock.withLock { read() }.waiting) {
-                letters += uri.length + tags.sumOf { it.length + 3 } + 30
-                if (some.size == POSTS || some.isNotEmpty() && letters > LETTERS) break
-                some[uri] = tags
+            val key = foundLock.withLock {
+                val f = read()
+                for ((uri, tags) in f.waiting) {
+                    letters += uri.length + tags.sumOf { it.length + 3 } + 30
+                    if (some.size == POSTS || some.isNotEmpty() && letters > LETTERS) break
+                    some[uri] = tags
+                }
+                f.key.ifBlank { newKey().also { keep(f.copy(key = it)) } }
             }
             if (some.isEmpty() || !PrivateSync.WriteBudget.take(1)) return@withLock
+            val posts = some.map { (uri, tags) -> mapOf("uri" to uri, "tags" to tags) }
             val ok = try {
-                r.put(AI, newKey(), mapOf(
+                r.putPrivately(spaceOf(of), key, mapOf(
                     "\$type" to AI, "tagger" to com.mediaviewer.tagging.AiTaggers.CURRENT.removePrefix(com.mediaviewer.tagging.AiTaggers.PREFIX),
-                    "posts" to some.map { (uri, tags) -> mapOf("uri" to uri, "tags" to tags) }, "createdAt" to com.mediaviewer.platform.nowIsoString()
+                    "posts" to posts, "createdAt" to com.mediaviewer.platform.nowIsoString()
                 ))
+                r.count(key, posts)
                 true
             } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
-            // (Tried again with the next one found, or the next start.)
-            if (!ok || of != did) return@withLock
-            foundLock.withLock { val f = read(); keep(f.copy(waiting = f.waiting.filterNot { some[it.key] == it.value })) }
+            if (!ok) { notBefore = currentTimeMillis() + WAIT_MS; scope.launch { delay(WAIT_MS + 5_000); share() }; return@withLock }
+            if (of != did) return@withLock
+            foundLock.withLock { val f = read(); keep(Found(f.waiting.filterNot { some[it.key] == it.value })) }
         }
     }
+
+    /** The Space AI tags are kept in: beside the one Private Sync has, so the
+     *  permission given for that is enough. */
+    private fun spaceOf(did: String) = "at:space/$did/${PrivateSync.SPACE_TYPE}/tags"
 
     /** A record's key, by the time (atproto's TID). */
     private fun newKey(): String {

@@ -296,7 +296,8 @@ class TagDatabase(context: Context) : SQLiteOpenHelper(context.applicationContex
      *  [listImportedDatasets] counts each imported one. (scannedCount
      *  counts every dataset's posts together.) */
     fun ownDatasetCount(): Int {
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM post_sources WHERE dataset_id = ?", arrayOf(LOCAL_DATASET_ID)).use {
+        // (One whose tags are in the cloud is only remembered as looked at.)
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM post_sources p WHERE p.dataset_id = ? AND EXISTS (SELECT 1 FROM media_tags t WHERE t.post_uri = p.post_uri)", arrayOf(LOCAL_DATASET_ID)).use {
             return if (it.moveToFirst()) it.getInt(0) else 0
         }
     }

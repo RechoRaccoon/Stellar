@@ -131,8 +131,10 @@ object AiTaggers {
     const val CURRENT = "ai:z3d_e621_convnext_v1"
     /** Its confidence: low, so it's listed after the post's real tags. */
     const val CONFIDENCE = 0.01f
-    /** Hears what the tagger found in a post, best first (see util/TagCloud). */
-    var onTagged: (suspend (MediaItem, List<String>) -> Unit)? = null
+    /** Hears what the tagger found in a post, best first. True: it's in the
+     *  cloud from here on (see util/TagCloud), so the device only remembers
+     *  that the post was looked at. */
+    var onTagged: (suspend (MediaItem, List<String>) -> Boolean)? = null
 }
 
 /** Passed as the id to the VM's exportDataset to mean "every dataset

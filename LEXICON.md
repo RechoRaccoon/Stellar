@@ -552,8 +552,13 @@ record is deleted.
 
 ### By an AI: `com.rechoraccoon.stellar.aiTags`
 
-What an AI on someone's device found, in up to 100 posts at once. The key is
-a timestamp. Stellar writes one for posts its owner liked.
+What an AI on someone's device found, in up to 100 posts at once, liked or
+only viewed. **Never a public record:** it would tell everyone what its owner
+looked at. Stellar writes it into a permissioned Space only that account can
+read, `at:space/<did>/com.rechoraccoon.stellar.private/tags`, and hands the
+same posts and tags to its AppView (`POST /mod/aiTags`, signed), which counts
+them without writing down who sent them. An account without Spaces has no AI
+tags. The key is a timestamp.
 
 | Field | Type | Meaning |
 |---|---|---|

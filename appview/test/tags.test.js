@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { dropAccounts } from "../src/store.js";
-import { leftOut, named, readAgain, search, tagsFor, update, wait, weight } from "../src/tags.js";
+import { BATCHES, leftOut, named, readAgain, search, tagsFor, takeIn, update, wait, weight } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -17,14 +17,14 @@ function world() {
   const prepare = (q) => {
     plans.push(q);
     const s = sql.prepare(q);
-    return { bind: (...a) => ({ reads: /^SELECT/.test(q), run: () => ({ meta: { rows_written: Number(s.run(...a).changes) } }), all: () => ({ results: s.all(...a).map((r) => ({ ...r })) }), first: () => s.get(...a) ?? null }) };
+    return { bind: (...a) => ({ reads: /^SELECT/.test(q), run: () => { const n = Number(s.run(...a).changes); return { meta: { rows_written: n, changes: n } }; }, all: () => ({ results: s.all(...a).map((r) => ({ ...r })) }), first: () => s.get(...a) ?? null }) };
   };
   const db = { prepare, batch: async (list) => { sql.exec("BEGIN"); try { const r = list.map((s) => (s.reads ? s.all() : s.run())); sql.exec("COMMIT"); return r; } catch (e) { sql.exec("ROLLBACK"); throw e; } } };
   const said = (who, n, v, by = ANN) => wait(db, [{ did: who, kind: "said", rkey: `${by}_${KEYS[n]}`, v: v && { post: uri(n, by), ...v } }]);
   const w = {
     sql, db, plans, said,
     author: (n, tags) => wait(db, [{ did: ANN, kind: "post", rkey: KEYS[n], v: tags }]),
-    ai: (who, rkey, posts) => wait(db, [{ did: who, kind: "ai", rkey, v: posts && { posts } }]),
+    ai: (who, key, posts) => takeIn(db, who, key, { posts }, NOW),
     day: async (now = NOW) => { while (!(await update(db, now, OWNER)).done); },
     tags: (n) => tagsFor(db, uri(n)),
     find: async (...tags) => (await search(db, { groups: tags.map((t) => t.split("|")) })).posts,
@@ -90,20 +90,15 @@ test("votes hide a tag, and taking them back shows it again", async () => {
   assert.deepEqual({ ...w.sql.prepare("SELECT good, bad FROM taggers WHERE did = ?").get(BOB) }, { good: 1, bad: 0 });
 });
 
-test("an AI's tags count, change and go with their record", async () => {
+test("an AI's tags count until they're voted off", async () => {
   const w = world();
   await w.ai(BOB, "1", [{ uri: uri(0), tags: ["fox", "tree"] }, { uri: uri(1), tags: ["fox"] }, { uri: "nonsense", tags: ["x"] }]);
   await w.day();
   assert.deepEqual(await w.find("fox"), [uri(1), uri(0)]);
   await w.said(CAT, 0, { down: ["tree"] });
-  await w.ai(BOB, "1", [{ uri: uri(0), tags: ["fox", "tree"] }]);
   await w.day();
-  assert.deepEqual(await w.find("fox"), [uri(0)]);
+  assert.deepEqual(await w.find("fox"), [uri(1), uri(0)]);
   assert.deepEqual(await w.find("tree"), []);
-  await w.ai(BOB, "1", null);
-  await w.day();
-  assert.deepEqual(await w.find("fox"), []);
-  assert.equal(w.sql.prepare("SELECT count(*) n FROM packed").get().n + w.sql.prepare("SELECT count(*) n FROM batches").get().n, 0);
 });
 
 test("the one rule takes both, keeps no address, and ends with the wrong tag", async () => {
@@ -133,7 +128,7 @@ test("who may not tag or vote isn't counted, until they may again", async () => 
   await w.day();
   w.sql.prepare("INSERT INTO actions (did, by, at, limits, reason) VALUES (?, ?, ?, '[\"tagging\"]', 'x')").run(BOB, OWNER, NOW);
   await readAgain(w.db, [BOB]);
-  assert.equal(w.sql.prepare("SELECT count(*) n FROM todo WHERE did = ?").get(BOB).n, 3);
+  assert.equal(w.sql.prepare("SELECT count(*) n FROM todo WHERE did = ?").get(BOB).n, 2);
   await w.said(BOB, 0, { add: ["spam"] });
   await w.day();
   assert.deepEqual(await w.find("spam"), []);
@@ -169,4 +164,39 @@ test("a second time changes nothing, and nothing reads a whole table", async () 
   const whole = [...new Set(w.plans)].map((q) => [q.slice(0, 90), w.sql.prepare("EXPLAIN QUERY PLAN " + q).all().map((r) => r.detail)])
     .filter(([q, d]) => !/FROM inbox LIMIT/.test(q) && d.some((l) => /^SCAN (?!CONSTANT|[a-z] VIRTUAL|v$|\(|t VIRTUAL|m VIRTUAL)/.test(l)));
   assert.deepEqual(whole, []);
+});
+
+test("what's sent privately counts, without anyone's name, and once", async () => {
+  const w = world(), send = (who, key, posts, now = NOW) => takeIn(w.db, who, key, { posts }, now);
+  assert.ok(await send(BOB, "1", [{ uri: uri(0), tags: ["tree", "fox"] }, { uri: "nonsense", tags: ["x"] }]));
+  await send(BOB, "1", [{ uri: uri(0), tags: ["tree", "fox"] }]);
+  await send(CAT, "1", [{ uri: uri(0), tags: ["dog"] }]);
+  assert.equal(w.sql.prepare("SELECT count(*) n FROM inbox").get().n, 2);
+  await w.day();
+  const first = await w.tags(0);
+  assert.ok([["fox", "tree"], ["dog"]].some((t) => t.join() === [...first].join()));
+  for (const t of ["inbox", "tagged", "taggers", "packed"]) assert.ok(!JSON.stringify(w.sql.prepare(`SELECT * FROM ${t}`).all()).match(new RegExp(`${BOB}|${CAT}`)), t);
+  // Everyone can still say it's wrong, and hand tags stay apart from it.
+  await w.said(ANN, 0, { add: ["mine"], down: await w.tags(0) });
+  await w.day();
+  assert.deepEqual(await w.tags(0), ["mine"]);
+  assert.ok(JSON.parse(w.sql.prepare("SELECT said FROM tagged").get().said).i.length);
+  for (let i = 2; i < BATCHES; i++) assert.ok(await send(BOB, `${i}`, [{ uri: uri(1), tags: ["fox"] }]));
+  assert.equal(await send(BOB, "x", [{ uri: uri(1), tags: ["fox"] }]), false);
+  assert.equal(await send(BOB, "x", [{ uri: uri(1), tags: ["fox"] }], NOW + 86400), true);
+});
+
+test("a thousand posts cost few rows, whatever's in them and however old they are", async () => {
+  const w = world(), ABC = "234567abcdefghijklmnopqrstuvwxyz";
+  const key = (at) => { let n = BigInt(at) * 1_000_000n << 10n, s = ""; for (let j = 0; j < 13; j++) { s = ABC[Number(n & 31n)] + s; n >>= 5n; } return s; };
+  const made = [];
+  for (let b = 0; b < 10; b++) {
+    const posts = Array.from({ length: 100 }, (_, i) => { const n = b * 100 + i, at = 1_700_000_000 + n * 80_000; made.push(n); return { uri: `at://${ANN}/app.bsky.feed.post/${key(at)}`, tags: Array.from({ length: 40 }, (_, t) => `t${(n * 7 + t * t * 13) % 3000}`) }; });
+    await takeIn(w.db, BOB, `${b}`, { posts }, NOW);
+  }
+  await w.day();
+  assert.equal(w.sql.prepare("SELECT count(*) n FROM tagged").get().n, 1000);
+  assert.ok(w.sql.prepare("SELECT count(*) n FROM packed").get().n <= 64 * 13);
+  const bytes = w.sql.prepare("SELECT (SELECT sum(length(said) + length(tags) + length(did) * 2 + length(rkey) * 2) FROM tagged) + (SELECT sum(length(posts)) FROM packed) n").get().n;
+  assert.ok(bytes / 1000 < 1000, `${bytes / 1000} a post`);
 });

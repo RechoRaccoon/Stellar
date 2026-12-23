@@ -102,7 +102,7 @@ test("nobody but admins can do or see what's theirs", async () => {
   await w.as("owner", "invite", { did: w.people.dan.did, role: "trusted" });
   await w.as("dan", "join", { accept: true });
   assert.equal((await w.as("dan", "me")).role, "trusted");
-  const everyones = ["me", "vote", "voted", "report", "appeal", "join"];
+  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"];
   const theirs = Object.keys(SIGNED).filter((n) => !everyones.includes(n));
   assert.deepEqual([...theirs].sort(), [...ALWAYS].sort());
   const body = { did: w.people.bob.did, ...BAN, action: 1, why: "x", appeal: 1, accept: true, answer: "x", report: 1, role: "admin" };

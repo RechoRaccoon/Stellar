@@ -241,7 +241,7 @@ private class TagStore(private val engine: TaggerEngine) {
     /** This device's own posts only (it tagged them, or they carry a hand
      *  tag) — the same set exportOne("") exports. scannedCount() counts
      *  every dataset's posts together. */
-    fun ownCount(): Int = locked { posts.values.count { p -> "" in p.sources || p.tags.any { it.m } } }
+    fun ownCount(): Int = locked { posts.values.count { p -> p.tags.isNotEmpty() && "" in p.sources || p.tags.any { it.m } } }
     fun taggedCount(): Int = locked { posts.values.count { it.tags.isNotEmpty() } }
     fun sizeBytes(): Long = synchronizedCompat(lock) { bytesOnDisk }
 
@@ -379,7 +379,11 @@ class EngineTaggingRepository(
     @Volatile private var cancelRequested = false
     @Volatile private var entries: List<TagEntry>? = null
 
-    override fun currentCounts(): Pair<Int, Int> = store.scannedCount() to store.taggedCount()
+    /** Posts whose tags went to the cloud since the start. */
+    @Volatile private var sharedCount = 0
+    private fun taggedCount() = store.taggedCount() + sharedCount
+
+    override fun currentCounts(): Pair<Int, Int> = store.scannedCount() to taggedCount()
     override fun ownDatasetCount(): Int = store.ownCount()
     override fun datasetSizeBytes(): Long = store.sizeBytes()
     override fun isModelReady(): Boolean = engine.hasModel()
@@ -473,8 +477,9 @@ class EngineTaggingRepository(
         val (picture, recordUrl) = pictureOf(item)
         // The tagger's own tag goes on every post it could look at.
         val tags = infer(picture)?.let { it + (AiTaggers.CURRENT to AiTaggers.CONFIDENCE) }.orEmpty()
-        store.storeTags(item.postUri, item.postCid, recordUrl, tags)
-        AiTaggers.onTagged?.invoke(item, tags.map { it.first })
+        val shared = tags.isNotEmpty() && AiTaggers.onTagged?.invoke(item, tags.map { it.first }) == true
+        if (shared) synchronizedCompat(store) { sharedCount++ }
+        store.storeTags(item.postUri, item.postCid, recordUrl, if (shared) emptyList() else tags)
         return tags
     }
 
@@ -524,7 +529,7 @@ class EngineTaggingRepository(
             var last: MediaItem? = null
             var lastTags: List<String> = emptyList()
             fun snapshot(running: Boolean, complete: Boolean, state: TaggerState = TaggerState.Ready, current: MediaItem? = null) =
-                TaggingProgress(store.scannedCount(), store.taggedCount(), store.sizeBytes(), running, complete, state, current, last, lastTags)
+                TaggingProgress(store.scannedCount(), taggedCount(), store.sizeBytes(), running, complete, state, current, last, lastTags)
 
             onProgress(snapshot(running = true, complete = false, state = TaggerState.Downloading(0, 0)))
             try {

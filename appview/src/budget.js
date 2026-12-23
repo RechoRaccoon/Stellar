@@ -4,8 +4,9 @@
 
 /** Old records stop being read for the day here… */
 export const OLDER = { read: 400_000, written: 10_000 };
-/** …the day's tags are added up until here, and go on tomorrow… */
-export const ADDING_UP = { read: 500_000, written: 14_000 };
+/** …the day's tags are added up until here, and go on tomorrow (a thousand posts
+ *  at a time, for 3,000 written or so: the last ones fit before the next)… */
+export const ADDING_UP = { read: 500_000, written: 11_000 };
 /** …new ones here… */
 export const LIVE = { read: 600_000, written: 18_000 };
 /** …and the app's questions aren't answered any more here. (The last 2,000

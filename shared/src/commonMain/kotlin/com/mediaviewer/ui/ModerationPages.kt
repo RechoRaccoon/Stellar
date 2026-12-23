@@ -353,7 +353,8 @@ private const val UNREACHED = "Couldn't reach Stellar"
 
 @Composable
 private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Transparency", liquidGlass, tint) {
-    ModTabs(listOf("Actions", "Terms of Service"), ModPages.openTab, tint) { ModPages.openTab = it }
+    ModTabs(listOf("Actions", "Tags", "Terms of Service"), ModPages.openTab, tint) { ModPages.openTab = it }
+    if (ModPages.openTab == 1) return@ModFrame TagsKept(liquidGlass, tint)
     // (The terms are still to be written.)
     if (ModPages.openTab != 0) return@ModFrame
     val scope = rememberCoroutineScope()
@@ -402,6 +403,24 @@ private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tin
         if (list.next != null) item(key = "more${list.next}") { LaunchedEffect(Unit) { list.more() } }
         if (list.failed && list.all.isEmpty()) nothing(UNREACHED)
         else if (list.asked && list.all.isEmpty() && mine.isEmpty()) nothing("Nothing yet")
+    }
+}
+
+/** Where what somebody tags is kept, and who can see it. */
+@Composable
+private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("Tags you add", strong = true)
+            Line("They're saved publicly in your account, and so are your votes. Anyone can see who added them.")
+        }
+    }
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("AI tags", strong = true)
+            Line("They're saved in a private Space in your account, for posts you like and posts you view. Stellar's server adds them to everyone's tags without keeping who they came from.")
+            Line("AI tagging is off for accounts without Spaces.")
+        }
     }
 }
 
