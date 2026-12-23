@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -337,6 +338,8 @@ private fun DockProfileIcon(did: String, avatarUrl: String?, ringNow: State<Colo
     }
     // (The picture stays the same size whether or not it's outlined.)
     Box(base.then(if (ring != null) Modifier.border(2.dp, ring, shape) else Modifier).padding(3.dp)) {
-        ProfileIconImage(did, avatarUrl, shape, 22.dp, Modifier.fillMaxSize())
+        // (The small moving one, like beside a post. It was a video player of
+        // its own: on every page, for as long as the app was open.)
+        IconPicture(did, avatarUrl, Modifier.fillMaxSize().clip(shape))
     }
 }

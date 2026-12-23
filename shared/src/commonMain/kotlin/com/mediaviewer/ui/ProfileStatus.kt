@@ -742,7 +742,10 @@ fun ProfileBannerVideo(
     }
     // It keeps playing: one that stopped (a load that failed, the app
     // going to the background and back) is started again.
-    LaunchedEffect(player) {
+    val under = LocalPageUnder.current
+    LaunchedEffect(player, under) {
+        if (under) { player.pause(); return@LaunchedEffect }
+        if (!player.isPlaying) player.play()
         // (One that can't be played isn't loaded again every second for as
         // long as the page is open: each try waits longer, up to a minute.)
         var wait = 1000L

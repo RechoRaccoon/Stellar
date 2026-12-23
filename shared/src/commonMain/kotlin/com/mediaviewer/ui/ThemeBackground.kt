@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.mediaviewer.ui.theme.FramePictures
 import com.mediaviewer.ui.theme.imageBitmapOf
 import com.mediaviewer.util.AppTheme
 import com.mediaviewer.util.GifDecoder
@@ -80,12 +81,13 @@ internal object ThemeBackground {
             kept = key to frames
             while (true) for ((picture, ms) in frames) show(picture, key, ms)
         }
+        val pictures = FramePictures()
         while (true) {
             val frames = GifDecoder.frames(bytes, background = 0).iterator()
             var any = false
             while (true) {
                 val (picture, ms) = withContext(Dispatchers.Default) {
-                    runCatching { if (frames.hasNext()) frames.next().let { imageBitmapOf(it.canvas, it.width, it.height) to it.delayMs } else null }.getOrNull()
+                    runCatching { if (frames.hasNext()) frames.next().let { pictures.next(it.canvas, it.width, it.height) to it.delayMs } else null }.getOrNull()
                 } ?: break
                 any = true
                 show(picture, key, ms)

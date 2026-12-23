@@ -1236,6 +1236,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // multi-image tiles came back on their last picture.)
             val profileHidden = currentProfileOverlay.hidden || !profileRevealArmed
             androidx.compose.runtime.SideEffect { com.mediaviewer.ui.StackFlight.profileHidden = profileHidden }
+            // (A page over it: once it has finished opening.)
+            val profileCovered = v3 && ((dmInboxOpen && !dmCovering) || inboxOpen)
+            var profileUnder by remember { mutableStateOf(false) }
+            LaunchedEffect(profileCovered) { if (profileCovered) kotlinx.coroutines.delay(600); profileUnder = profileCovered }
+            CompositionLocalProvider(LocalPageUnder provides (v3 && currentProfileOverlay.hidden || profileUnder && profileCovered)) {
             Box(
                 if (!profileHidden) Modifier.fillMaxSize()
                 else if (!com.mediaviewer.util.UiToggles.v3Ui) Modifier.size(0.dp)
@@ -1332,6 +1337,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     onCheckTitleBacklog = viewModel::checkTitleBacklog,
                     onToggleTitleBacklog = viewModel::toggleTitleBacklog
                 )
+            }
             }
         }
 

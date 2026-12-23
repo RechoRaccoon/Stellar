@@ -19,3 +19,8 @@ import androidx.compose.runtime.setValue
 object PageCover {
     var covered by mutableStateOf(false)
 }
+
+/** v3: whether the profile around this can't be seen, because of a post opened
+ *  from it or a page over it. It stays as it was for the way back, but its
+ *  icon and banner don't play on where nobody sees them. */
+internal val LocalPageUnder = androidx.compose.runtime.compositionLocalOf { false }

@@ -808,21 +808,19 @@ internal fun EmojiPicture(store: EmojiStore, entry: EmojiEntry, modifier: Modifi
 /** Someone's emoji picture, from their PDS (moving, if it's animated). */
 @Composable
 internal fun RemoteEmojiPicture(did: String, cid: String, animated: Boolean, name: String, modifier: Modifier = Modifier) {
+    val context = coil3.compose.LocalPlatformContext.current
     // (Keyed, so a different emoji in this spot — a new status, say — never
     // shows the last one's picture while its own is looked up.)
-    var url by remember(did, cid) { mutableStateOf<String?>(null) }
-    LaunchedEffect(did, cid) {
-        url = runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, cid) }.getOrNull()
-    }
-    val u = url ?: return
+    var bytes by remember(did, cid) { mutableStateOf(EmojiPictures.now(cid)) }
+    LaunchedEffect(did, cid) { if (bytes == null) bytes = EmojiPictures.load(context, did, cid) }
+    val picture = bytes ?: return
     if (animated) {
-        AnimatedGifBytes(
-            key = "blob:$cid",
-            load = { com.mediaviewer.network.PlainHttp.get(u).takeIf { it.code in 200..299 }?.body },
-            contentDescription = name, modifier = modifier, contentScale = ContentScale.Fit
-        )
+        AnimatedGifBytes(key = "blob:$cid", load = { picture }, contentDescription = name, modifier = modifier, contentScale = ContentScale.Fit)
     } else {
-        AsyncImage(model = u, contentDescription = name, contentScale = ContentScale.Fit, modifier = modifier)
+        AsyncImage(
+            model = remember(cid, context) { coil3.request.ImageRequest.Builder(context).data(picture).memoryCacheKey("blob:$cid").build() },
+            contentDescription = name, contentScale = ContentScale.Fit, modifier = modifier
+        )
     }
 }
 

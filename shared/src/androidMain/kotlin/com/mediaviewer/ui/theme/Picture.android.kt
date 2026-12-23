@@ -23,3 +23,17 @@ actual fun fontFamilyOf(id: String, bytes: ByteArray): FontFamily {
         return FontFamily(requireNotNull(Typeface.Builder(file).build()))
     } finally { file.delete() }
 }
+
+actual class FramePictures {
+    private val turns = arrayOfNulls<Bitmap>(3)
+    private val shown = arrayOfNulls<ImageBitmap>(3)
+    private var at = 0
+
+    actual fun next(pixels: IntArray, width: Int, height: Int): ImageBitmap {
+        at = (at + 1) % turns.size
+        val bitmap = turns[at]?.takeIf { it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { turns[at] = it; shown[at] = it.asImageBitmap() }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        return shown[at]!!
+    }
+}

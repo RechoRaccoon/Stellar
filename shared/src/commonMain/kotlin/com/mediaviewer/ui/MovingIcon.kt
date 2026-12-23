@@ -4,7 +4,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitCancellation
 import com.mediaviewer.util.GifDecoder
-import com.mediaviewer.ui.theme.imageBitmapOf
+import com.mediaviewer.ui.theme.FramePictures
+import androidx.compose.runtime.DisposableEffect
 import com.mediaviewer.platform.currentTimeMillis
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.IntOffset
@@ -63,6 +64,33 @@ internal object MovingIcons {
 
     fun gif(cid: String): ByteArray? = ready[cid]
 
+    /** How many places each is in, and the ones that are nowhere now, longest
+     *  ago first: only the last few of those stay in memory (one takes a
+     *  megabyte or two), the rest are read from the device again. */
+    private val places = HashMap<String, Int>()
+    private val idle = LinkedHashSet<String>()
+    private const val KEPT_IDLE = 12
+
+    /** (Both from the main thread.) */
+    fun shown(cid: String) {
+        places[cid] = (places[cid] ?: 0) + 1
+        idle.remove(cid)
+    }
+
+    fun gone(cid: String) {
+        val left = (places[cid] ?: 1) - 1
+        if (left > 0) { places[cid] = left; return }
+        places.remove(cid)
+        idle.remove(cid); idle.add(cid)
+        while (idle.size > KEPT_IDLE) {
+            val oldest = idle.first()
+            idle.remove(oldest)
+            // (One that failed still waits for the next start.)
+            if (ready.remove(oldest) != null) tried.remove(oldest)
+            IconPlayer.forget(oldest)
+        }
+    }
+
     /** (Called from the main thread. One that failed waits for the next start.) */
     fun load(context: PlatformContext, did: String, cid: String) {
         if (cid in ready || !tried.add(cid)) return
@@ -100,6 +128,7 @@ private class IconPlayer(private val gif: ByteArray) {
     var frame by mutableStateOf<ImageBitmap?>(null)
         private set
     private val playing = Mutex()
+    private val pictures = FramePictures()
 
     /** Whoever comes first plays it, the rest take over once it's gone. */
     suspend fun play() = playing.withLock {
@@ -108,7 +137,7 @@ private class IconPlayer(private val gif: ByteArray) {
             var count = 0
             while (true) {
                 val next = withContext(Dispatchers.Default) {
-                    runCatching { if (frames.hasNext()) frames.next().let { imageBitmapOf(it.canvas, it.width, it.height) to it.delayMs } else null }.getOrNull()
+                    runCatching { if (frames.hasNext()) frames.next().let { pictures.next(it.canvas, it.width, it.height) to it.delayMs } else null }.getOrNull()
                 } ?: break
                 count++
                 // (Waits for a frame of the app's own, so it stops with it
@@ -127,13 +156,15 @@ private class IconPlayer(private val gif: ByteArray) {
         private const val STEP_MS = 80L
         private val players = HashMap<String, IconPlayer>()
         fun of(cid: String, gif: ByteArray) = players.getOrPut(cid) { IconPlayer(gif) }
+        fun forget(cid: String) { players.remove(cid) }
     }
 }
 
 @Composable
 private fun PlayingIcon(cid: String, gif: ByteArray, modifier: Modifier) {
     val player = remember(cid) { IconPlayer.of(cid, gif) }
-    LaunchedEffect(player) { player.play() }
+    val under = LocalPageUnder.current
+    LaunchedEffect(player, under) { if (!under) player.play() }
     // (Its own layer, and read where it's drawn: a new frame is only this
     // small picture again.)
     Canvas(modifier.graphicsLayer { }) {
@@ -162,6 +193,7 @@ fun IconPicture(did: String?, url: Any?, modifier: Modifier, contentDescription:
     if (cid != null) {
         val context = LocalContext.current
         LaunchedEffect(cid) { MovingIcons.load(context, did!!, cid) }
+        DisposableEffect(cid) { MovingIcons.shown(cid); onDispose { MovingIcons.gone(cid) } }
     }
     val gif = cid?.let(MovingIcons::gif)
     // (The picture stays under it: there's something to see from the start.)

@@ -1450,7 +1450,7 @@ private fun PostSlides(current: Int, items: List<MediaItem>, animated: Boolean, 
         slides.forEach { s ->
             key(s.idx) {
                 val seen by remember { derivedStateOf { s.alpha > 0f } }
-                androidx.compose.runtime.CompositionLocalProvider(LocalPostSeen provides { seen }) { Box { post(s.idx) } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalPostSeen provides { seen && !PageCover.covered }) { Box { post(s.idx) } }
             }
         }
     }) { parts, room ->

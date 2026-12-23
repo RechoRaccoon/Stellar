@@ -1827,6 +1827,7 @@ fun ProfileOverlay(
             }
             val statusScope = rememberCoroutineScope()
             val statusContext = com.mediaviewer.ui.compat.LocalContext.current
+            val pictureContext = coil3.compose.LocalPlatformContext.current
             ProfileStatusEditor(
                 did = author.did,
                 current = ownStyle.status, tint = blended, liquidGlass = liquidGlass,
@@ -1837,7 +1838,7 @@ fun ProfileOverlay(
                         // Custom emoji: uploaded (if they aren't yet) and kept
                         // beside the words.
                         val store = com.mediaviewer.util.EmojiStore.get(statusContext)
-                        val (words, emoji) = runCatching { com.mediaviewer.util.EmojiCloud.prepareStatus(store, author.did, text) }
+                        val (words, emoji) = runCatching { com.mediaviewer.util.EmojiCloud.prepareStatus(store, author.did, text) { cid, bytes -> EmojiPictures.keep(pictureContext, cid, bytes) } }
                             .getOrElse { store.toShortcodes(text) to emptyList() }
                         val status = newProfileStatus(words, minutes, emoji)
                         // Kept on this device too (Archived → Statuses), at once.

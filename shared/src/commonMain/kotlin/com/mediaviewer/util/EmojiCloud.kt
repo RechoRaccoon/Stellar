@@ -889,7 +889,11 @@ object EmojiCloud {
      *  emoji an invisible character with its place and picture beside it
      *  (uploaded to [did]'s PDS first if needed; one that can't be is kept
      *  as ":name:"). */
-    suspend fun prepareStatus(store: EmojiStore, did: String, text: String): Pair<String, List<StatusEmoji>> {
+    suspend fun prepareStatus(
+        store: EmojiStore, did: String, text: String,
+        /** Each emoji's picture, by its id there. */
+        onPicture: (cid: String, bytes: ByteArray) -> Unit = { _, _ -> }
+    ): Pair<String, List<StatusEmoji>> {
         if (!store.containsEmoji(text)) return text to emptyList()
         val out = StringBuilder()
         val emoji = ArrayList<StatusEmoji>()
@@ -899,6 +903,7 @@ object EmojiCloud {
             val up = ensureUploaded(store, did, entry)
             if (up == null) { out.append(':').append(entry.name).append(':'); continue }
             emoji += StatusEmoji(out.length, did, up.cid, entry.name, entry.animated)
+            store.pngBytes(entry)?.let { onPicture(up.cid, it) }
             out.append(HIDDEN)
         }
         return out.toString() to emoji

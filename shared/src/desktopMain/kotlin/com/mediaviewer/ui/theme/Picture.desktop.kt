@@ -30,3 +30,7 @@ actual fun fontFamilyOf(id: String, bytes: ByteArray): FontFamily {
     requireNotNull(FontMgr.default.makeFromData(Data.makeFromBytes(bytes)))
     return FontFamily(Font(identity = id, data = bytes))
 }
+
+actual class FramePictures {
+    actual fun next(pixels: IntArray, width: Int, height: Int): ImageBitmap = imageBitmapOf(pixels, width, height)
+}
