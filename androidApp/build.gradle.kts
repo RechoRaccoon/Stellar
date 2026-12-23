@@ -53,7 +53,11 @@ android {
             // looked up by name can go missing. If a release build ever
             // misbehaves where a debug one doesn't, set this to false.
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+            // (The "optimize" one lets R8 also make the code it keeps faster:
+            // short calls are written out where they're made, and Compose's
+            // notes for its own debugging tools, made in every single piece
+            // of UI there is, are left out.)
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
