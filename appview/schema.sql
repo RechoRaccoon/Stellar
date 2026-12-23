@@ -40,6 +40,8 @@ CREATE INDEX IF NOT EXISTS reviews_new ON reviews (at);
 
 -- Which review has a title's cover (a picture in its author's own repo).
 CREATE TABLE IF NOT EXISTS covers (title INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, cid TEXT NOT NULL);
+-- (Without it, taking a deleted account's covers out reads all of them.)
+CREATE INDEX IF NOT EXISTS covers_of ON covers (did, rkey);
 
 -- A title's numbers follow its reviews by themselves.
 CREATE TRIGGER IF NOT EXISTS review_in AFTER INSERT ON reviews BEGIN
@@ -78,7 +80,7 @@ CREATE INDEX IF NOT EXISTS tags_of ON tags (did, rkey);
 -- Where the firehose was left, and other single values.
 CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
 
--- Accounts whose older records still have to be read, a few every minute.
+-- Accounts whose older records still have to be read, a few at a time.
 CREATE TABLE IF NOT EXISTS todo (
   did TEXT NOT NULL, coll TEXT NOT NULL, cursor TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (did, coll)

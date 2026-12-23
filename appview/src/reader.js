@@ -1,19 +1,21 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
-// it was left a minute ago, and then some of what was there before us.
+// it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
+import { ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
 import { POST, PROFILE, REVIEW, STELLAR, iconRow, postRow, reviewRow } from "./records.js";
 import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
 
 const JETSTREAM = "https://jetstream2.us-east.bsky.network/subscribe";
 const RELAY = "https://relay1.us-west.bsky.network";
-/** How long one minute's reading may take. */
+/** How long one reading may take. */
 const LISTEN_MS = 25_000;
-/** Older records stop for the day here, so new ones always have room (the
- *  free plan stops at 100,000). */
-const WRITES_A_DAY = 60_000;
 /** Accounts whose older records are read in one go (each is a request or
- *  more; the free plan stops at 50). */
-const AT_ONCE = 12;
+ *  more; the free plan stops at 50, and what one go writes can go over the
+ *  day's budget). */
+const AT_ONCE = 4;
+/** New records are written this many at a time, with a look at the budget
+ *  between them. */
+const CHUNK = 200;
 /** Whose accounts are listed at the start, and what of theirs is read. */
 const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post"].map((c) => STELLAR + c)];
 
@@ -22,17 +24,45 @@ export class Reader extends DurableObject {
   known = new Set();
   running = null;
 
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.db = metered(env.DB, (meta) => this.budget.spend(meta));
+    ctx.blockConcurrencyWhile(async () => { this.budget = new Budget(await ctx.storage.get("today")); });
+  }
+
+  /** The app asked something that read [rows]. Whether more may be asked today. */
+  async asked(rows) {
+    this.budget.spend({ rows_read: rows });
+    await this.keepBudget();
+    return this.budget.allows(ASKED);
+  }
+
+  today() {
+    return this.budget.today();
+  }
+
+  keepBudget() {
+    return this.ctx.storage.put("today", this.budget.today());
+  }
+
   tick() {
     return (this.running ??= this.read().finally(() => (this.running = null)));
   }
 
   async read() {
-    const db = this.env.DB;
-    const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
-    report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
-    // (Shown by /stats, to see how it's doing.)
-    await putState(db, "report", JSON.stringify(report)).catch(() => {});
-    return report;
+    const db = this.db;
+    // (What waits is read tomorrow, from where this was left.)
+    if (!this.budget.allows(LIVE)) return { waiting: "tomorrow" };
+    try {
+      const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
+      report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
+      await this.countAll(db).catch(() => {});
+      // (Shown by /stats, to see how it's doing.)
+      await putState(db, "report", JSON.stringify(report)).catch(() => {});
+      return report;
+    } finally {
+      await this.keepBudget();
+    }
   }
 
   // ── What's new ──
@@ -44,12 +74,22 @@ export class Reader extends DurableObject {
     // (A little again of what was read: nothing is written twice for it.)
     if (from) url.searchParams.set("cursor", String(Number(from) - 2_000_000));
     const { events, gone, cursor } = await listen(url);
-    const writes = (await this.keep(db, events)) + (await dropAccounts(db, [...gone]));
+    // (Whoever is gone goes first, and nothing of theirs comes in after it.)
+    let writes = await dropAccounts(db, [...gone]);
     for (const did of gone) this.known.delete(did);
+    const left = events.filter((e) => !gone.has(e.did));
+    let until = cursor;
+    while (left.length) {
+      const some = left.splice(0, CHUNK);
+      writes += await this.keep(db, some);
+      if (left.length && !this.budget.allows(LIVE)) {
+        until = some.at(-1).time;
+        break;
+      }
+    }
     // (Last: whatever failed is read again.)
-    if (cursor) await putState(db, "cursor", cursor);
-    await this.count(db, writes);
-    return { changes: events.length, writes };
+    if (until) await putState(db, "cursor", until);
+    return { changes: events.length, writes, waiting: left.length || undefined };
   }
 
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
@@ -81,8 +121,7 @@ export class Reader extends DurableObject {
   async catchUp(db) {
     if (!(await getState(db, "listed"))) return this.listAll(db);
     const today = new Date().toISOString().slice(0, 10);
-    const [day, n] = ((await getState(db, "writes")) ?? "").split(" ");
-    if (day === today && Number(n) > WRITES_A_DAY) return { waiting: "tomorrow" };
+    if (!this.budget.allows(OLDER)) return { waiting: "tomorrow" };
     // Read before covers were kept: once more. (What hasn't changed writes
     // nothing.)
     if (!(await getState(db, "covers"))) {
@@ -109,7 +148,6 @@ export class Reader extends DurableObject {
       db.prepare(`INSERT OR REPLACE INTO todo (did, coll, cursor, tries) ${one}, j.value->>'cursor', j.value->>'tries' FROM json_each(?1) j`).bind(JSON.stringify([...more, ...again])),
     ]);
     writes += todo.length;
-    await this.count(db, writes);
     return { accounts: todo.length, failed: pages.filter((p) => p.error).map((p) => `${p.t.did}: ${p.error}`), writes };
   }
 
@@ -131,11 +169,12 @@ export class Reader extends DurableObject {
     return { listed: accounts };
   }
 
-  async count(db, writes) {
-    if (!writes) return;
-    const today = new Date().toISOString().slice(0, 10);
-    const [day, n] = ((await getState(db, "writes")) ?? "").split(" ");
-    await putState(db, "writes", `${today} ${(day === today ? Number(n) : 0) + writes}`);
+  /** How much there is of everything. Counting reads all of it, so once a day. */
+  async countAll(db) {
+    const { day } = this.budget.today();
+    if (JSON.parse((await getState(db, "counts")) ?? "{}").counted === day) return;
+    const n = await db.prepare("SELECT (SELECT count(*) FROM titles) titles, (SELECT count(*) FROM reviews) reviews, (SELECT count(*) FROM users) users, (SELECT count(*) FROM posts) posts, (SELECT count(*) FROM todo) left_to_read").first();
+    await putState(db, "counts", JSON.stringify({ ...n, counted: day }));
   }
 }
 
@@ -184,7 +223,7 @@ async function listen(url) {
       const time = Number(/"time_us":(\d+)/.exec(data)?.[1]);
       if (data.includes('"kind":"commit"')) {
         const { did, commit: c } = JSON.parse(data);
-        events.push({ did, coll: c.collection, rkey: c.rkey, record: c.operation === "delete" ? null : c.record });
+        events.push({ time, did, coll: c.collection, rkey: c.rkey, record: c.operation === "delete" ? null : c.record });
       } else if (data.includes('"status":"deleted"')) {
         gone.add(JSON.parse(data).did);
       }

@@ -3,9 +3,9 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
-# Reads what's new once a minute (see Reader).
+# Reads what's new every ten minutes (see Reader).
 [triggers]
-crons = ["* * * * *"]
+crons = ["*/10 * * * *"]
 
 [[d1_databases]]
 binding = "DB"

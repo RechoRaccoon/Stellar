@@ -382,6 +382,9 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   icon moves or is square. It never
   holds pictures or links to them, only the id of a cover a review keeps on
   Bluesky (Wikipedia's is for titles without one). Its workflow deploys it.
+  The owner's other sites share its Cloudflare account, so it keeps to a
+  small daily budget (`appview/src/budget.js`): no query may read a whole
+  table, and every new one is counted (`metered`).
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or

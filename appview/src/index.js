@@ -9,6 +9,7 @@
 //   GET  /icons                            whose profile icon is square or moves
 //   GET  /stats
 export { Reader } from "./reader.js";
+import { metered } from "./budget.js";
 import { cleanTag, reviewRow } from "./records.js";
 import { getState } from "./store.js";
 
@@ -27,12 +28,23 @@ export default {
     ctx.waitUntil(reader(env).tick());
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: HEADERS });
     try {
       const route = ROUTES[`${request.method} ${url.pathname}`];
-      if (route) return await route(url.searchParams, env, request);
+      if (route) {
+        if (usedUp === today()) return new Response('{"error":"Back tomorrow"}', { status: 503, headers: HEADERS });
+        let rows = 0;
+        const DB = metered(env.DB, (meta) => (rows += meta?.rows_read ?? 0));
+        try {
+          return await route(url.searchParams, { ...env, DB }, request);
+        } finally {
+          // (Told after the answer, so nobody waits for it.)
+          const day = today();
+          ctx.waitUntil(reader(env).asked(rows).then((more) => { if (!more) usedUp = day; }));
+        }
+      }
       return new Response('{"error":"Not found"}', { status: 404, headers: HEADERS });
     } catch (e) {
       if (!(e instanceof Bad)) console.error(e);
@@ -40,6 +52,10 @@ export default {
     }
   },
 };
+
+/** The day whose budget for the app's questions is gone (see budget.js). */
+let usedUp = null;
+const today = () => new Date().toISOString().slice(0, 10);
 
 const reader = (env) => env.READER.get(env.READER.idFromName("one"));
 
@@ -49,8 +65,10 @@ const ROUTES = {
     const words = (q.get("q") ?? "").slice(0, 100).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
     if (!words.length) return answer({ titles: [] });
     const { results } = await DB.prepare(
-      `SELECT ${TITLE} FROM titles_fts f JOIN titles t ON t.id = f.rowid
-       WHERE titles_fts MATCH ?1 AND t.reviews > 0 AND (?2 IS NULL OR t.kind = ?2) ORDER BY t.reviews DESC, t.id LIMIT 50`,
+      // (A word half of all titles have doesn't read half of all titles, and a
+      // cover is only looked up for those that are shown.)
+      `SELECT ${TITLE} FROM (SELECT t.id FROM (SELECT rowid AS id FROM titles_fts WHERE titles_fts MATCH ?1 LIMIT 1000) f JOIN titles t ON t.id = f.id
+       WHERE t.reviews > 0 AND (?2 IS NULL OR t.kind = ?2) ORDER BY t.reviews DESC, t.id LIMIT 50) f JOIN titles t ON t.id = f.id ORDER BY t.reviews DESC, t.id`,
     ).bind(words.map((w) => `"${w}"`).join(" ") + "*", q.get("kind")).all();
     return answer({ titles: results.map(title) }, 300);
   },
@@ -123,10 +141,11 @@ const ROUTES = {
     return answer({ icons: results.map((r) => ({ did: r.did, square: !!r.square, video: r.video ?? undefined })) }, 300);
   },
 
-  "GET /stats": async (_, { DB }) => {
-    const n = await DB.prepare("SELECT (SELECT count(*) FROM titles) titles, (SELECT count(*) FROM reviews) reviews, (SELECT count(*) FROM users) users, (SELECT count(*) FROM posts) posts, (SELECT count(*) FROM todo) left_to_read").first();
+  "GET /stats": async (_, env) => {
+    const { DB } = env;
+    const n = JSON.parse((await getState(DB, "counts")) ?? "{}");
     const cursor = await getState(DB, "cursor");
     const report = JSON.parse((await getState(DB, "report")) ?? "null");
-    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report }, 30);
+    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report, today: await reader(env).today() }, 30);
   },
 };
