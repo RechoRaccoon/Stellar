@@ -167,6 +167,9 @@ fun IconPicture(did: String?, url: Any?, modifier: Modifier, contentDescription:
     // (The picture stays under it: there's something to see from the start.)
     Box(modifier) {
         AsyncImage(model = url, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        if (gif != null) PlayingIcon(cid, gif, Modifier.matchParentSize())
+        // (Android only: elsewhere the frames are kept, fewer of them, and
+        // already change together.)
+        if (gif != null && com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.ANDROID) PlayingIcon(cid, gif, Modifier.matchParentSize())
+        else if (gif != null) AnimatedGifBytes("icon:$cid", { gif }, null, Modifier.matchParentSize(), ContentScale.Crop)
     }
 }
