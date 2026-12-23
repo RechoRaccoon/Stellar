@@ -23,6 +23,7 @@ object UiToggles {
     private const val KEY_TAGGED_SORT = "tagged_sort"
     private const val KEY_SHOW_TAGGING_STATUS = "show_tagging_status"
     private const val KEY_TAG_WHEN_VIEWED = "tag_when_viewed"
+    private const val KEY_AI_TAG_RESULTS = "ai_tag_results"
     private const val KEY_V3_UI = "v3_ui"
     private const val KEY_SQUARE_CORNERS = "square_corners"
     private const val KEY_PROFILE_LAYOUT = "profile_layout"
@@ -97,6 +98,9 @@ object UiToggles {
         private set
     /** Settings → Media Tagging → Tag Media When Viewed: every post looked
      *  at in Timeline mode is tagged (like Tag Media When Liked). */
+    /** Posts that only an AI found a tag in are results for it too. */
+    var aiTagResults by mutableStateOf(false)
+        private set
     var tagWhenViewed by mutableStateOf(false)
         private set
     /** Settings → UI Customization → UI Version: Stellar 3's look (black pages,
@@ -551,6 +555,7 @@ object UiToggles {
         likeAnimation = p.getString(KEY_LIKE_ANIMATION, null)?.let { runCatching { LikeAnimation.valueOf(it) }.getOrNull() } ?: LikeAnimation.HEART_3D
         taggedSort = p.getInt(KEY_TAGGED_SORT, 0).coerceIn(0, 6)
         showTaggingStatus = p.getBoolean(KEY_SHOW_TAGGING_STATUS, true)
+        aiTagResults = p.getBoolean(KEY_AI_TAG_RESULTS, false)
         tagWhenViewed = p.getBoolean(KEY_TAG_WHEN_VIEWED, false)
         v3Ui = p.getBoolean(KEY_V3_UI, true)
         squareCorners = p.getBoolean(KEY_SQUARE_CORNERS, false)
@@ -724,6 +729,11 @@ object UiToggles {
     fun updateSquareCorners(enabled: Boolean) {
         squareCorners = enabled
         prefs?.edit()?.putBoolean(KEY_SQUARE_CORNERS, enabled)?.apply()
+    }
+
+    fun updateAiTagResults(enabled: Boolean) {
+        aiTagResults = enabled
+        prefs?.edit()?.putBoolean(KEY_AI_TAG_RESULTS, enabled)?.apply()
     }
 
     fun updateTagWhenViewed(enabled: Boolean) {

@@ -96,6 +96,8 @@ interface TaggingService {
     fun search(query: String): List<String>
     fun browseAllTagged(limit: Int = 200): List<String>
     fun tagsForPost(postUri: String): List<String>
+    /** Those of them nobody typed. */
+    fun aiTagsForPost(postUri: String): List<String> = emptyList()
 
     /** The current AI tagger ([AiTaggers.CURRENT]) has already tagged this
      *  post — its own tag is on it (or, from before the tag was added, this

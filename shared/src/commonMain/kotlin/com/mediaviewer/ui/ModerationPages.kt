@@ -70,13 +70,19 @@ import kotlinx.coroutines.launch
 /**
  * Transparency (what was done to whom, and why: for everyone) and the pages
  * admins work on. What isn't somebody's to see never reaches the app at all,
- * see [Moderation], so nothing here has to hide it.
+ * see [Moderation], so nothing here has to hide it. The pages about tags open
+ * the same way.
  */
 internal sealed interface ModPage {
     data object Transparency : ModPage
     data object Admin : ModPage
     /** Doing something about [who]. */
     data class Act(val who: AuthorInfo, val post: String?, val report: Long?) : ModPage
+    /** How someone's tags did, and whether they're a trusted tagger. */
+    data class Tagger(val who: AuthorInfo) : ModPage
+    /** Everyone's to see (TagPages.kt): a tag, and the tags of many posts. */
+    data class Tag(val tag: String) : ModPage
+    data class ManyTags(val posts: List<MediaItem>) : ModPage
 }
 
 internal object ModPages {
@@ -103,7 +109,7 @@ internal object ModPages {
 }
 
 /** Does [work], and says what went wrong if it did. */
-private fun CoroutineScope.tryTo(busy: (Boolean) -> Unit = {}, work: suspend () -> Unit) = launch {
+internal fun CoroutineScope.tryTo(busy: (Boolean) -> Unit = {}, work: suspend () -> Unit) = launch {
     busy(true)
     try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) {
         showPlatformToast(tr(e.message ?: "Something went wrong"))
@@ -115,10 +121,13 @@ private fun CoroutineScope.tryTo(busy: (Boolean) -> Unit = {}, work: suspend () 
 internal fun ModPagesHost(viewModel: MainViewModel, liquidGlass: Boolean, tint: Color, dockShown: Boolean) {
     val page = ModPages.open ?: return
     CompositionLocalProvider(LocalDockBelow provides (dockShown && rememberDockEdge() == DockEdge.BOTTOM)) {
-        Box(Modifier.fillMaxSize().zIndex(10.56f).then(if (dockShown) Modifier.aboveDock() else Modifier).then(if (UiToggles.v3Ui) Modifier.movedByPageSlide() else Modifier)) {
+        Box(Modifier.fillMaxSize().zIndex(10.56f).then(if (dockShown) Modifier.aboveDock() else Modifier).then(if (UiToggles.v3Ui) Modifier.movedByPageSlide() else Modifier).pageBlur(if (LocalOverlays.confirm != null) 26.dp else 0.dp)) {
             when (page) {
                 ModPage.Transparency -> TransparencyPage(viewModel, liquidGlass, tint)
                 ModPage.Admin -> ModerationPage(viewModel, liquidGlass, tint)
+                is ModPage.Tag -> androidx.compose.runtime.key(page.tag) { TagPage(page.tag, viewModel, liquidGlass, tint) }
+                is ModPage.ManyTags -> ManyTagsPage(page.posts, viewModel, liquidGlass, tint)
+                is ModPage.Tagger -> TaggerPage(page.who, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
                 is ModPage.Act -> ActPage(page, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
             }
         }
@@ -128,7 +137,8 @@ internal fun ModPagesHost(viewModel: MainViewModel, liquidGlass: Boolean, tint: 
 // ── What they're made of ──
 
 @Composable
-private fun ModFrame(title: String, liquidGlass: Boolean, tint: Color, content: @Composable ColumnScope.() -> Unit) {
+/** [plain]: the title isn't to be translated. */
+internal fun ModFrame(title: String, liquidGlass: Boolean, tint: Color, plain: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     if (!UiToggles.v3Ui) { LaunchAppPage(title, tint, liquidGlass, onClose = { ModPages.back() }, content = content); return }
     BackHandler { ModPages.back() }
     Box(Modifier.fillMaxSize().background(dimSpaceColor(tint)).blockClicksBehind()) {
@@ -137,7 +147,8 @@ private fun ModFrame(title: String, liquidGlass: Boolean, tint: Color, content: 
             Spacer(Modifier.height(rememberTopCutoutClearance() + 6.dp))
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ProfileBackBubble(liquidGlass, tint, null) { ModPages.back() }
-                Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (plain) PlainText(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             content()
         }
@@ -420,6 +431,20 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Line("AI tags", strong = true)
             Line("They're saved in a private Space in your account, for posts you like and posts you view. Stellar's server adds them to everyone's tags without keeping who they came from.")
             Line("AI tagging is off for accounts without Spaces.")
+            Line("Search only looks at them if you turn on AI Tag Results in Settings.")
+        }
+    }
+    // (What TRUST in appview/src/tags.js and BY_HAND in pace.js say.)
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("Trusted taggers", strong = true)
+            Line("They can link tags together. An admin approves them after 30 days, 500 tags on 100 posts with 95% still there, and 3 other people agreeing with them.")
+        }
+    }
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("Tagging speed", strong = true)
+            Line("There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.")
         }
     }
 }
@@ -546,7 +571,13 @@ private fun HistoryTab(viewModel: MainViewModel, liquidGlass: Boolean) {
 private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
     val scope = rememberCoroutineScope()
     val owner = Moderation.role == "owner"
-    val asked = rememberAsked<ModPerson> { Moderation.remote?.people().orEmpty().also { all -> Moderation.learn(all.map { it.did }) } }
+    var waiting by remember { mutableStateOf<List<String>>(emptyList()) }
+    val asked = rememberAsked<ModPerson> {
+        val (all, ready) = Moderation.remote?.people() ?: (emptyList<ModPerson>() to emptyList())
+        waiting = ready
+        Moderation.learn(all.map { it.did } + ready)
+        all
+    }
     var adding by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<AuthorInfo>>(emptyList()) }
@@ -561,13 +592,13 @@ private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
         picked = null; adding = false; query = ""; ModPages.changes++
     }
     @Composable
-    fun Person(who: AuthorInfo, role: String?, joined: Boolean) {
+    fun Person(who: AuthorInfo, role: String?, joined: Boolean, paused: Boolean = false) {
         val color = rememberAuthorProfileTint(who.did, who.avatarUrl)
         val roles = listOf("admin", "trusted")
         ModCard(color, liquidGlass) {
             PersonLine(who, null, end = {
-                if (role != null) Line(if (!joined) "Invited" else when (role) { "owner" -> "Owner"; "admin" -> "Admin"; else -> "Trusted" })
-            }) { if (owner && role != "owner") picked = who.did.takeIf { it != picked } else openPerson(who) }
+                if (role != null) Line(if (!joined) "Invited" else when (role) { "owner" -> "Owner"; "admin" -> "Admin"; else -> if (paused) "Paused" else "Trusted" })
+            }) { if (role == "trusted") ModPages.go(ModPage.Tagger(who)) else if (owner && role != "owner") picked = who.did.takeIf { it != picked } else openPerson(who) }
             if (picked == who.did) ModCells(listOf("Admin", "Trusted") + if (role != null) listOf("Remove") else emptyList(), { roles.getOrNull(it) == role && role != null }, color, 3) { i ->
                 if (roles.getOrNull(i) != role || role == null) give(who.did, roles.getOrNull(i))
             }
@@ -586,8 +617,77 @@ private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
         }
         val people = asked.first.orEmpty()
         if (adding) items(found.filter { f -> people.none { it.did == f.did } }, key = { "found${it.did}" }) { Person(it, null, false) }
-        else items(people, key = { it.did }) { Person(rememberPerson(it.did), it.role, it.joined) }
+        else {
+            // Whose tags say they could be a trusted tagger.
+            items(waiting, key = { "ready$it" }) { did ->
+                val who = rememberPerson(did)
+                ModCard(rememberAuthorProfileTint(did, who.avatarUrl), liquidGlass) { PersonLine(who, null, end = { Line("Ready to be trusted") }) { ModPages.go(ModPage.Tagger(who)) } }
+            }
+            items(people, key = { it.did }) { Person(rememberPerson(it.did), it.role, it.joined, it.paused) }
+        }
         if (asked.first == null && asked.second) nothing(UNREACHED)
+    }
+}
+
+/** What says whether someone is a trusted tagger: how their tags did, who
+ *  agreed with them, and the last things they tagged. */
+@Composable
+private fun TaggerPage(who: AuthorInfo, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Trusted Tagger", liquidGlass, tint) {
+    val scope = rememberCoroutineScope()
+    val t by produceState<com.mediaviewer.network.ModAnswer?>(null, who.did, ModPages.changes) {
+        value = try { Moderation.remote?.tagger(who.did)?.also { a -> Moderation.learn(a.agreed.map { it.did }) } } catch (e: CancellationException) { throw e } catch (e: Exception) { showPlatformToast(tr(e.message ?: UNREACHED)); null }
+    }
+    val people by produceState<List<ModPerson>>(emptyList(), ModPages.changes) { value = try { Moderation.remote?.people()?.first.orEmpty() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+    val recent by produceState<List<Pair<String, List<String>>>>(emptyList(), who.did) { value = viewModel.lastTagged(who.did) }
+    val now = people.firstOrNull { it.did == who.did && it.role == "trusted" }
+    var busy by remember { mutableStateOf(false) }
+    val edge = if (UiToggles.v3Ui) 12.dp else 0.dp
+    fun say(yes: Boolean, undo: Boolean = false) = scope.tryTo({ busy = it }) { Moderation.trust(who.did, yes, undo); ModPages.changes++; ModPages.back() }
+    Box(Modifier.weight(1f)) {
+        ModList {
+            item { ModCard(tint, liquidGlass) { PersonLine(who, null) } }
+            val a = t ?: return@ModList
+            item {
+                ModCard(tint, liquidGlass) {
+                    val all = a.good + a.bad
+                    Line(if (all == 0) "No tags yet" else "${a.good * 100 / all}% of ${DateText.groupedInteger(all.toLong())} tags still there", strong = true)
+                    Line("On ${DateText.groupedInteger(a.posts.toLong())} posts")
+                    a.since?.let { Line("Since ${day(it)}") }
+                }
+            }
+            if (a.agreed.isNotEmpty()) item {
+                ModCard(tint, liquidGlass) {
+                    Line(if (a.agreed.size == 1) "Agreed with by 1 person" else "Agreed with by ${a.agreed.size} people", strong = true)
+                    a.agreed.take(20).forEach { by -> PersonLine(rememberPerson(by.did), null, end = { Line(DateText.groupedInteger(by.tags.toLong())) }) }
+                }
+            }
+            if (a.links.isNotEmpty()) item {
+                ModCard(tint, liquidGlass) {
+                    Line("Links", strong = true)
+                    a.links.take(50).forEach { l -> Words("${tagWords(l.tag)} ${if (l.kind == "is") "=" else if (l.kind == "adds") "+" else "→"} ${tagWords(l.other)}") }
+                }
+            }
+            items(recent, key = { it.first }) { (uri, tags) ->
+                ModCard(tint, liquidGlass) {
+                    PostOf(uri, viewModel, liquidGlass, tint)
+                    Words(tags.joinToString(", ") { tagWords(it) })
+                }
+            }
+        }
+    }
+    Row(Modifier.padding(horizontal = edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (now == null) {
+            LocalPillButton("Not Yet", liquidGlass, tint, { say(false) }, Modifier.weight(1f), enabled = !busy, height = 44.dp)
+            LocalPillButton("Approve", liquidGlass, tint, { say(true) }, Modifier.weight(1f), enabled = !busy, height = 44.dp)
+        } else {
+            LocalPillButton("Remove", liquidGlass, tint, {
+                LocalOverlays.confirm = ConfirmRequest("Remove @${who.handle}?", "", "Remove", tint, destructive = false) { say(false).join() }
+            }, Modifier.weight(1f), enabled = !busy, height = 44.dp)
+            LocalPillButton("Remove and Undo", liquidGlass, tint, {
+                LocalOverlays.confirm = ConfirmRequest("Remove and Undo?", "Every link they made, and every tag they gave many posts at once, is taken back.", "Remove", tint, destructive = false) { say(false, undo = true).join() }
+            }, Modifier.weight(1f), enabled = !busy, height = 44.dp)
+            if (now.paused) LocalPillButton("Approve", liquidGlass, tint, { say(true) }, Modifier.weight(1f), enabled = !busy, height = 44.dp)
+        }
     }
 }
 

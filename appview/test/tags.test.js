@@ -5,7 +5,7 @@ import test from "node:test";
 import { dropAccounts } from "../src/store.js";
 import { link, unlink } from "../src/links.js";
 import { aiInPace, inPace, slowDown, takeUp } from "../src/pace.js";
-import { leftOut, named, readAgain, search, slipped, tagPage, tagsFor, takeIn, update, wait, weight } from "../src/tags.js";
+import { leftOut, named, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, takeIn, update, wait, weight } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -93,15 +93,29 @@ test("votes hide a tag, and taking them back shows it again", async () => {
   assert.deepEqual({ ...w.sql.prepare("SELECT good, bad FROM taggers WHERE did = ?").get(BOB) }, { good: 1, bad: 0 });
 });
 
-test("an AI's tags count until they're voted off", async () => {
-  const w = world();
+test("what only an AI found is apart, until a person says it too", async () => {
+  const w = world(), ai = async (...tags) => (await search(w.db, { groups: tags.map((t) => [t]), ai: true })).posts;
   await w.ai(BOB, "1", [{ uri: uri(0), tags: ["fox", "tree"] }, { uri: uri(1), tags: ["fox"] }, { uri: "nonsense", tags: ["x"] }]);
   await w.day();
-  assert.deepEqual(await w.find("fox"), [uri(1), uri(0)]);
-  await w.said(CAT, 0, { down: ["tree"] });
+  assert.deepEqual([await w.find("fox"), await ai("fox"), await ai("fox", "tree")], [[], [uri(1), uri(0)], [uri(0)]]);
+  assert.deepEqual(await w.names("fo"), [{ tag: "fox", posts: 0, ai: 2 }]);
+  // Voted for, or added too: it's a person's. Voted off: it's gone.
+  await w.said(CAT, 0, { down: ["tree"], up: ["fox"], add: ["art"] });
   await w.day();
-  assert.deepEqual(await w.find("fox"), [uri(1), uri(0)]);
-  assert.deepEqual(await w.find("tree"), []);
+  assert.deepEqual([await w.find("fox"), await ai("fox"), await ai("tree")], [[uri(0)], [uri(1), uri(0)], []]);
+  assert.deepEqual(await w.names("fo"), [{ tag: "fox", posts: 1, ai: 1 }]);
+  assert.deepEqual([(await tagPage(w.db, "fox")).posts, (await tagPage(w.db, "fox", true)).posts], [1, 2]);
+  // Under a post people's come first, and what only an AI's add is an AI's.
+  await w.said(CAT, 1, { add: ["zebra"] }); await w.day();
+  await link(w.db, { kind: "adds", tag: "fox", other: "canine", by: OWNER, now: NOW });
+  const under = await tagsFor(w.db, uri(1));
+  assert.deepEqual([under.tags, under.ai, under.posts.fox], [["zebra", "fox", "canine"], ["fox", "canine"], 1]);
+  assert.deepEqual([await w.find("canine"), await ai("canine")], [[uri(0)], [uri(1), uri(0)]]);
+  assert.deepEqual((await search(w.db, { by: ANN, groups: [["fox"]] })).posts, [uri(0)]);
+  assert.deepEqual((await search(w.db, { by: ANN, groups: [["fox"]], ai: true })).posts, [uri(1), uri(0)]);
+  // Taken back, it's only the AI's again.
+  await w.said(CAT, 0, null); await w.day();
+  assert.deepEqual([await w.find("fox"), await ai("fox"), await w.names("fo")], [[], [uri(1), uri(0)], [{ tag: "fox", posts: 0, ai: 2, adds: ["canine"] }]]);
 });
 
 test("the one rule takes both, keeps no address, and ends with the wrong tag", async () => {
@@ -216,13 +230,14 @@ test("another name is the tag itself, everywhere, and undone it never was", asyn
   assert.deepEqual((await search(w.db, { groups: [["canine"]], by: ANN })).posts.length, 3);
   const { tags, from, words, posts } = await tagsFor(w.db, uri(0));
   assert.deepEqual([tags, { ...from }, { ...words }, posts.wolf], [["tree", "wolf", "canine"], { canine: "wolf" }, { wolf: ["wolfy"] }, 2]);
+  assert.deepEqual((await tagsForAll(w.db, [uri(0), "x", uri(2)])).map((p) => [p.uri, p.tags.length]).sort(), [[uri(0), 3], [uri(2), 3]]);
   // Typing any of its words finds it, and says what else comes with it.
   assert.deepEqual(await w.names("wolfy"), [{ tag: "wolf", posts: 2, is: ["wolfy"], adds: ["canine"] }]);
   assert.deepEqual((await w.names("how"))[0], { tag: "wolf", posts: 2, finds: ["howling"], adds: ["canine"] });
   assert.deepEqual((await w.names("wo")).map((t) => t.tag), ["wolf"]);
   assert.deepEqual((await w.names("can"))[0]?.tag, undefined);
   const page = await tagPage(w.db, "wolfy");
-  assert.deepEqual([page.tag, page.posts, page.links.map((l) => l.kind)], ["wolf", 2, ["is", "adds", "adds", "finds"]]);
+  assert.deepEqual([page.tag, page.posts, page.links.map((l) => l.kind)], ["wolf", 3, ["is", "adds", "adds", "finds"]]);
   assert.ok(await is("adds", "canine", "werewolf"), "around in a circle");
   assert.ok(await is("is", "wolf", "wolfy")); assert.ok(await is("is", "wolfy", "fox")); assert.ok(await is("adds", "wolf", "wolf"));
   await unlink(w.db, { id: 1, by: OWNER, now: NOW });

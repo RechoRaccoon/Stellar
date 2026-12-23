@@ -112,6 +112,9 @@ fun SearchOverlay(
     // Liked tab, where the vocabulary is the tagger's own fixed tag list —
     // see TagSuggestionProvider). Empty list = nothing to show.
     tagSuggestions: List<String> = emptyList(),
+    /** How many posts each has, and by which other name it was found. */
+    tagSuggestionFacts: Map<String, com.mediaviewer.network.AppView.Tag> = emptyMap(),
+    onCloseTagSuggestions: () -> Unit = {},
     /** The accounts among [tagSuggestions] ("@handle" → who). */
     tagSuggestionAccounts: Map<String, com.mediaviewer.model.AuthorInfo> = emptyMap(),
     onQueryChange: (String) -> Unit,
@@ -263,7 +266,7 @@ fun SearchOverlay(
     // jumps straight to the feed).
     val isE621Filter = state.filter == MainViewModel.SearchFilter.E621
     val isTagInputFilter = isLiked || isE621Filter
-    val showSuggestions = isTagInputFilter && tagSuggestions.isNotEmpty()
+    val showSuggestions = (isTagInputFilter || state.filter == MainViewModel.SearchFilter.ALL && state.query.isNotBlank()) && tagSuggestions.isNotEmpty()
     var barBottomLeft by remember { mutableStateOf(Offset.Zero) }
     var barWidthPx by remember { mutableStateOf(0) }
     var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -299,6 +302,7 @@ fun SearchOverlay(
     val gridScreen = if (isLiked) "search_tagged" else "search_posts"
     val submitSearch: () -> Unit = {
         val typedLink = if (isWeb) null else state.query.trim()
+        onCloseTagSuggestions()
         when {
             typedLink != null && typedLink.contains("bsky.app/profile/") && onOpenBlueskyLink(typedLink) -> {}
             isWeb -> {
@@ -989,6 +993,9 @@ fun SearchOverlay(
         // in its coordinates rather than the window's.
         Spacer(Modifier.size(0.dp).onGloballyPositioned { overlayOrigin = it.positionInRoot() })
         if (showSuggestions) {
+            // (A tap beside them puts them away. The bar itself stays as it is.)
+            com.mediaviewer.ui.compat.BackHandler(onBack = onCloseTagSuggestions)
+            Box(Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, (barBottomLeft.y - overlayOrigin.y).toInt()) }.clickable(interactionSource = null, indication = null) { onCloseTagSuggestions() })
             val density = androidx.compose.ui.platform.LocalDensity.current
             val suggestionsShape = if (v3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
             Box(
@@ -1024,13 +1031,17 @@ fun SearchOverlay(
                                     )
                                 }
                             }
-                        } else Text(
-                            suggestion, color = Color.White, fontSize = 14.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onTagSuggestionSelected(suggestion) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                        )
+                        } else Row(
+                            Modifier.fillMaxWidth().clickable { onTagSuggestionSelected(suggestion) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val fact = tagSuggestionFacts[suggestion]
+                            Column(Modifier.weight(1f)) {
+                                PlainText(suggestion, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                if (fact != null) IdeaNote(fact, 12)
+                            }
+                            if (fact != null) PlainText(com.mediaviewer.util.DateText.groupedInteger(fact.posts.toLong()), color = DimGray, fontSize = 13.sp, maxLines = 1)
+                        }
                     }
                 }
             }

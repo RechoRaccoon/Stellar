@@ -2693,10 +2693,6 @@ class MainViewModel(
         }
     }
 
-    /** Search › All: searches as you type, like the other tabs (see
-     *  runSearch's short pause between keystrokes). */
-    fun setSearchQueryText(query: String) = runSearch(query)
-
     fun runSearch(query: String) {
         searchJob?.cancel()
         _searchState.value = _searchState.value.copy(query = query)
@@ -2884,8 +2880,8 @@ class MainViewModel(
      *  it reproduces these same results) with its top posts, or null when
      *  no word guesses a tag. Words are segmented greedily, longest run
      *  first: a run is consecutive words joined with "_", matching a
-     *  vocabulary tag exactly or via TagSuggestionProvider's prefix /
-     *  did-you-mean guess (the old single-tag behaviour was the whole query
+     *  tag exactly, by another name of it, or as its start
+     *  (see TagNames) (the old single-tag behaviour was the whole query
      *  as one such run). A run's "-" / "~" comes from its first word; a
      *  prefixed word always starts its own run, never joins the previous
      *  one. "@handle" words are not tags and are skipped, as is a word
@@ -2893,11 +2889,6 @@ class MainViewModel(
     private suspend fun bestTaggedFor(query: String): Pair<String, List<MediaItem>>? {
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         if (words.isEmpty()) return null
-        val local = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
-            .also { tagVocabularyCache = it }
-        // (Everyone's tags too: the ones that start with a word of it, or with all of it.)
-        val asked = (listOf(words.joinToString("_") { it.trimStart('-', '~') }) + words.map { it.trimStart('-', '~') }).filter { it.isNotBlank() && it[0] != '@' }.distinct().take(4)
-        val vocabulary = (local + kotlinx.coroutines.coroutineScope { asked.map { async { tagsStarting(it.lowercase()) } }.awaitAll() }.flatten()).distinct()
         // Each word's operator prefix ("-", "~", or none) and its bare word.
         val prefixes = words.map { it.takeWhile { c -> c == '-' || c == '~' } }
         val bare = words.mapIndexed { i, w -> w.drop(prefixes[i].length).lowercase() }
@@ -2912,11 +2903,10 @@ class MainViewModel(
             var matched: String? = null
             var runLen = 0
             var len = 1
-            while (i + len <= words.size) {
+            while (i + len <= words.size && len <= 4) {
                 if (len > 1 && prefixes[i + len - 1].isNotEmpty()) break
                 val candidate = bare.subList(i, i + len).joinToString("_")
-                val tag = vocabulary.firstOrNull { it.equals(candidate, ignoreCase = true) }
-                    ?: TagSuggestionProvider.suggest(candidate, vocabulary, maxResults = 1).firstOrNull()
+                val tag = com.mediaviewer.util.TagNames.guess(candidate)
                 if (tag != null) { matched = tag; runLen = len }
                 len++
             }
@@ -7442,6 +7432,11 @@ class MainViewModel(
      *  Tagged tab, searching that tag, with the post closed behind it. */
     fun searchTagInTagged(tag: String) {
         if (isE621(currentItem.value)) { if (com.mediaviewer.util.UiToggles.v3Ui) searchE621For(tag) else searchSingleTag(tag); return }
+        searchTagged(tag)
+    }
+
+    /** Search › Tagged, on [tag]. */
+    fun searchTagged(tag: String) {
         tapHaptic()
         searchJob?.cancel()
         _tagSuggestions.value = emptyList()
@@ -8039,14 +8034,19 @@ class MainViewModel(
                     put("posts", com.mediaviewer.json.StellarJson.default.parseToJsonElement(com.mediaviewer.json.anyToJsonString(posts)))
                 } ?: error("Not ready")
             }
-            override suspend fun tags(uri: String) = withContext(ioDispatcher) { appView.tagged(uri).body()?.tags.orEmpty() }
+            override suspend fun tags(uri: String) = withContext(ioDispatcher) { appView.tagged(uri).body() }
         }
+        com.mediaviewer.util.TagNames.ask = { start -> runCatching { withContext(ioDispatcher) { appView.tags(start).body() } }.getOrNull() }
         com.mediaviewer.util.TagCloud.onError = { showToast(it) }
         com.mediaviewer.tagging.AiTaggers.onTagged = { item, tags ->
             com.mediaviewer.util.TagCloud.found(item.postUri, tags).also { shared ->
                 // (On the post straight away, though everyone else's search has it tomorrow.)
-                if (shared) cloudTags = (cloudTags - item.postUri + (item.postUri to (cloudTags[item.postUri].orEmpty() + tags.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }).distinct()))
-                    .entries.toList().takeLast(300).associate { it.key to it.value }
+                if (shared) {
+                    val found = tags.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }
+                    fun Map<String, List<String>>.with(all: List<String>) = (this - item.postUri + (item.postUri to all)).entries.toList().takeLast(300).associate { it.key to it.value }
+                    foundTags = foundTags.with(found)
+                    cloudTags = cloudTags.with((cloudTags[item.postUri].orEmpty() + found).distinct())
+                }
             }
         }
         // Public bookmark folders: one plain record each on your own PDS.
@@ -8423,7 +8423,8 @@ class MainViewModel(
         override suspend fun history(cursor: Long?) = ask("history") { put("cursor", kotlinx.serialization.json.JsonPrimitive(cursor)) }.let { it.actions to it.cursor }
         override suspend fun reports() = ask("reports").reports
         override suspend fun appeals() = ask("appeals").appeals
-        override suspend fun people() = ask("people").people
+        override suspend fun people() = ask("people").let { it.people to it.waiting }
+        override suspend fun tagger(did: String) = ask("tagger") { put("did", kotlinx.serialization.json.JsonPrimitive(did)) }
         override suspend fun votes(actions: List<Long>) =
             ask("voted") { put("actions", kotlinx.serialization.json.JsonArray(actions.map { kotlinx.serialization.json.JsonPrimitive(it) })) }.votes.associate { it.action to it.agree }
         override suspend fun send(name: String, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) { ask(name, body) }
@@ -9246,7 +9247,9 @@ class MainViewModel(
         if (postUri.isBlank() || _appMode.value != AppMode.BLUESKY) return
         viewModelScope.launch(ioDispatcher) {
             val tags = tagsShown(postUri).joinToString(" ")
+            val byAi = taggingRepo.aiTagsForPost(postUri).toSet() + foundTags[postUri].orEmpty()
             withContext(Dispatchers.Main) {
+                com.mediaviewer.util.TagCloud.here[postUri] = byAi
                 val list = _mediaItems.value
                 if (list.none { it.postUri == postUri && it.e621PostId == null && it.tags != tags }) return@withContext
                 _mediaItems.value = list.map { if (it.postUri == postUri && it.e621PostId == null && tags.isNotBlank()) it.copy(tags = tags) else it }
@@ -9256,6 +9259,9 @@ class MainViewModel(
 
     /** Everyone's tags of the posts whose Tags page was opened. */
     @kotlin.concurrent.Volatile private var cloudTags: Map<String, List<String>> = emptyMap()
+
+    /** What the AI here just found, before it's everyone's. */
+    @kotlin.concurrent.Volatile private var foundTags: Map<String, List<String>> = emptyMap()
 
     /** This device's own tags of a post, and everyone's, but for the ones you took off. */
     private fun tagsShown(postUri: String): List<String> =
@@ -9272,26 +9278,73 @@ class MainViewModel(
         }
     }
 
+    /** A tag's own page: what it's linked to. Null: it couldn't be asked. */
+    suspend fun tagPage(tag: String): com.mediaviewer.network.AppView.TagAnswer? =
+        withContext(ioDispatcher) { runCatching { appView.tag(tag).body() }.getOrNull() }
+
+    /** The newest [n] posts with [tag]. */
+    suspend fun postsTagged(tag: String, n: Int): List<MediaItem> = withContext(ioDispatcher) {
+        val uris = runCatching { appView.posts(listOf(tag)).body()?.posts }.getOrNull().orEmpty().take(25)
+        if (uris.isEmpty()) return@withContext emptyList()
+        val order = uris.withIndex().associate { it.value to it.index }
+        filterHidden(bskyRepo.getPostsByUris(bskyToken, uris).getOrNull().orEmpty()).sortedBy { order[it.postUri] }.take(n)
+    }
+
+    /** Which tags each of [items] has, for all of them at once, and whether only
+     *  an AI found it: just what was said, not what that adds. */
+    suspend fun tagsOfAll(items: List<MediaItem>): Map<String, Map<String, Boolean>> = withContext(ioDispatcher) {
+        val found = items.map { it.postUri }.chunked(100).flatMap { some -> runCatching { appView.taggedAll(some).body()?.posts }.getOrNull().orEmpty() }.associateBy { it.uri }
+        items.associate { item ->
+            val all = found[item.postUri]
+            val said = com.mediaviewer.util.TagCloud.mine[item.postUri]
+            val people = all?.tags.orEmpty().toSet() - all?.ai.orEmpty().toSet() + said?.add.orEmpty() + said?.up.orEmpty()
+            val byAi = all?.ai.orEmpty().toSet() + taggingRepo.aiTagsForPost(item.postUri) + foundTags[item.postUri].orEmpty() - people
+            item.postUri to ((all?.tags.orEmpty().filter { it !in all?.from.orEmpty() } + tagsShown(item.postUri).filter { t -> t !in all?.from.orEmpty() && all?.words.orEmpty().values.none { t in it } } + said?.add.orEmpty()).toSet() - said?.down.orEmpty()).associateWith { it in byAi }
+        }
+    }
+
+    /** The last posts [did] tagged, by their own records, for who has to say
+     *  whether they're a trusted tagger. */
+    suspend fun lastTagged(did: String): List<Pair<String, List<String>>> = withContext(ioDispatcher) {
+        runCatching { bskyRepo.stellarRecords(did, com.mediaviewer.util.TagCloud.COLLECTION) }.getOrNull().orEmpty().mapNotNull { v ->
+            fun text(k: String) = (v[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val tags = (v["add"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+            val post = text("post")
+            if (post == null || tags.isEmpty()) null else Triple(text("createdAt").orEmpty(), post, tags)
+        }.sortedByDescending { it.first }.take(20).map { it.second to it.third }
+    }
+
     /** Your vote on one of its tags. (One only this device has isn't there to
      *  be voted on yet: agreeing puts it there.) */
     fun voteCurrentPostTag(tag: String, good: Boolean?) {
         val uri = _mediaItems.value.getOrNull(_currentIndex.value)?.postUri?.ifBlank { null } ?: return
         val clean = com.mediaviewer.util.TagCloud.clean(tag) ?: return
+        if (uri.startsWith("https://e621.net/")) return
+        // (By another name on this post: it's those words the vote is about.)
+        val said = com.mediaviewer.util.TagCloud.everyones[uri]?.words?.get(clean)
         viewModelScope.launch(ioDispatcher) {
             if (stoppedFrom(com.mediaviewer.util.ModLimit.VOTING)) return@launch
+            if (said != null) {
+                com.mediaviewer.util.TagCloud.change(uri) { s -> said.fold(s) { a, w -> if (good == false) a.removing(w).voting(w, false) else if (good == null && w in a.add) a.removing(w) else a.voting(w, good) } }
+                return@launch
+            }
             val there = clean in cloudTags[uri].orEmpty()
             if (good == true && !there && stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) return@launch
-            com.mediaviewer.util.TagCloud.change(uri) { if (good == true && !there) it.adding(clean) else it.voting(clean, good) }
+            com.mediaviewer.util.TagCloud.change(uri) { if (good == true && !there) it.adding(clean) else if (clean in it.add) it.removing(clean).voting(clean, good) else it.voting(clean, good) }
         }
     }
 
     /** What you add to and take off a post, for everyone. On your own post
      *  it's also what you said of it when you posted it. */
-    private suspend fun shareTags(postUri: String, adds: List<String>, removes: List<String>) {
+    private suspend fun shareTags(postUri: String, adds: List<String>, removes: List<String>, many: Boolean = false) {
         val add = adds.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }
         val remove = removes.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) } - add.toSet()
         if (add.isEmpty() && remove.isEmpty()) return
-        com.mediaviewer.util.TagCloud.change(postUri) { s -> remove.fold(add.fold(s) { a, t -> a.adding(t) }) { a, t -> a.removing(t) } }
+        // (Taken off by its real name, it goes by whatever it was put there as.)
+        val words = remove.flatMap { com.mediaviewer.util.TagCloud.everyones[postUri]?.words?.get(it) ?: listOf(it) }
+        com.mediaviewer.util.TagCloud.change(postUri) { s ->
+            words.fold(add.fold(s) { a, t -> a.adding(t) }) { a, t -> a.removing(t) }.let { if (many) it.atOnce((add + words).toSet()) else it }
+        }
         if (remove.isEmpty() || !postUri.startsWith("at://${_bskyDid.value}/")) return
         val own = tagsOfPost(postUri).orEmpty()
         if (own.any { it in remove }) withBskySession { bskyRepo.savePostRecord(it, _bskyDid.value, postUri, own - remove.toSet()) }
@@ -9305,7 +9358,8 @@ class MainViewModel(
         if (_appMode.value != AppMode.BLUESKY) return
         val idx = _currentIndex.value
         val item = _mediaItems.value.getOrNull(idx) ?: return
-        if (item.postUri.isBlank()) return
+        // (e621's posts are e621's to tag.)
+        if (item.postUri.isBlank() || item.e621PostId != null) return
         val cleanNew = newTag?.let { com.mediaviewer.tagging.normalizeTypedTag(it) }?.takeIf { it.isNotBlank() }
         if (newTag != null && cleanNew == null) return
         if (oldTag == null && cleanNew == null) return
@@ -9373,7 +9427,7 @@ class MainViewModel(
             if (changed) withContext(Dispatchers.Main) { _mediaItems.value = list }
             var firstError: Throwable? = null
             picked.forEach { item ->
-                shareTags(item.postUri, cleanAdds, cleanRemoves)
+                shareTags(item.postUri, cleanAdds, cleanRemoves, many = picked.size > 1)
                 cloudTags = cloudTags + (item.postUri to (cloudTags[item.postUri].orEmpty() - cleanRemoves.toSet() + cleanAdds).distinct())
                 runCatching { editTagHere(item, cleanAdds, cleanRemoves) }.onFailure { if (firstError == null) firstError = it }
             }
@@ -10441,6 +10495,9 @@ class MainViewModel(
     // being typed in the Liked tab's search bar.
     private val _tagSuggestions = MutableStateFlow<List<String>>(emptyList())
     val tagSuggestions: StateFlow<List<String>> = _tagSuggestions
+    /** How many posts each of those has, and by which other name it was found. */
+    private val _tagSuggestionFacts = MutableStateFlow<Map<String, com.mediaviewer.network.AppView.Tag>>(emptyMap())
+    val tagSuggestionFacts: StateFlow<Map<String, com.mediaviewer.network.AppView.Tag>> = _tagSuggestionFacts
 
     // Item 4 (Import/Export): every dataset imported on this device, for
     // Settings' list under the Import/Export buttons — refreshed after
@@ -10616,7 +10673,7 @@ class MainViewModel(
         tagQueueMutex.withLock {
             val kept = mutableListOf<QueuedTagItem>()
             for (record in records) {
-                if (record.postUri.isBlank()) continue
+                if (!record.postUri.startsWith("at://")) continue
                 val item = record.toMediaItem()
                 if (item.isTextOnly) continue
                 if (!likeTagQueued.add(record.postUri)) { kept.add(record); continue }
@@ -10638,7 +10695,8 @@ class MainViewModel(
     /** One post into the tagging queue (liked or viewed). */
     private fun enqueueTagging(item: MediaItem) {
         if (!taggingRepo.isModelReady() || item.isTextOnly || com.mediaviewer.util.TagCloud.noSpace) return
-        if (item.postUri.isBlank()) return
+        // (Not e621's own: those have e621's tags.)
+        if (!item.postUri.startsWith("at://")) return
         if (!likeTagQueued.add(item.postUri)) return
         viewModelScope.launch(ioDispatcher) {
             // Anything left over from the last run goes first, in order,
@@ -10679,7 +10737,7 @@ class MainViewModel(
         _taggingUiState.value = _taggingUiState.value.copy(isRunning = true, isComplete = false, errorMessage = null)
         viewModelScope.launch(ioDispatcher) {
             taggingRepo.tagAllLiked(
-                isBlueskyMode = _appMode.value == AppMode.BLUESKY,
+                isBlueskyMode = true,
                 bskyToken = bskyToken,
                 bskyDid = _bskyDid.value,
                 e621Username = e621Username,
@@ -10712,7 +10770,7 @@ class MainViewModel(
      *  (newest first), skipping ones already tagged. */
     fun startTaggingViewed() {
         if (_taggingUiState.value.isRunning || com.mediaviewer.util.TagCloud.noSpace) return
-        val items = _history.value.map { it.toMediaItem() }.filter { it.postUri.isNotBlank() }
+        val items = _history.value.map { it.toMediaItem() }.filter { it.postUri.startsWith("at://") }
         if (items.isEmpty()) { showToast("No history yet"); return }
         _taggingOverlayOpen.value = true
         _taggingUiState.value = _taggingUiState.value.copy(isRunning = true, isComplete = false, errorMessage = null)
@@ -10934,6 +10992,17 @@ class MainViewModel(
      *  last word. */
     fun updateLikedQueryText(text: String) {
         _searchState.value = _searchState.value.copy(query = text)
+        suggestTagsFor(text)
+    }
+
+    /** Search › All: it searches as you type, with the tags it could be under the bar. */
+    fun setSearchQueryText(query: String) { runSearch(query); if (_searchState.value.filter == SearchFilter.ALL) suggestTagsFor(query) }
+
+    /** The suggestions were put away, or what was typed is searched for. */
+    fun closeTagSuggestions() { tagSuggestJob?.cancel(); _tagSuggestions.value = emptyList() }
+
+    private fun suggestTagsFor(text: String) {
+        tagSuggestJob?.cancel()
         val lastWord = text.substringAfterLast(' ')
         if (lastWord.isBlank()) {
             // Item 4: "tapping space should close this menu" — an empty
@@ -10942,7 +11011,7 @@ class MainViewModel(
             _tagSuggestions.value = emptyList()
             return
         }
-        tagSuggestJob?.cancel()
+        val filter = _searchState.value.filter
         tagSuggestJob = viewModelScope.launch(ioDispatcher) {
             // "-tag" (leave out) / "~tag" (either): suggest for what's after it.
             val word = lastWord.trimStart('-', '~')
@@ -10961,18 +11030,29 @@ class MainViewModel(
                 _tagSuggestions.value = actors.map { "@${it.handle}" }
                 return@launch
             }
-            // The tagger's tags, and every tag in the dataset (added by hand,
-            // or from an imported dataset like the shared one).
-            val vocabulary = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
-                .also { tagVocabularyCache = it }
-            val known = if (word.isBlank()) emptyList() else TagSuggestionProvider.suggest(word, vocabulary)
-            _tagSuggestions.value = known
-            if (word.isBlank() || _searchState.value.filter == SearchFilter.E621) return@launch
-            delay(150)
-            // (Everyone's first: those are sure to find something.)
-            _tagSuggestions.value = (tagsStarting(word.lowercase()) + known).distinct().take(8)
+            if (filter == SearchFilter.E621) {
+                // e621's own tags: it's e621 that's searched.
+                val vocabulary = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
+                    .also { tagVocabularyCache = it }
+                _tagSuggestionFacts.value = emptyMap()
+                _tagSuggestions.value = if (word.isBlank()) emptyList() else TagSuggestionProvider.suggest(word, vocabulary)
+                return@launch
+            }
+            if (word.isBlank()) { _tagSuggestions.value = emptyList(); return@launch }
+            // (A letter typed right after this one asks instead.)
+            delay(80)
+            val found = LinkedHashMap<String, com.mediaviewer.network.AppView.Tag>()
+            // Words with spaces between them, as All has them, can be one tag.
+            if (filter == SearchFilter.ALL) for (n in 3 downTo 2) lastWords(text, n)?.let { words -> com.mediaviewer.util.TagNames.suggest(words).forEach { if (it.tag !in found) found[it.tag] = it } }
+            com.mediaviewer.util.TagNames.suggest(word).forEach { if (it.tag !in found) found[it.tag] = it }
+            _tagSuggestionFacts.value = found
+            _tagSuggestions.value = found.keys.take(8)
         }
     }
+
+    /** The last [n] words of [text] as one tag; null: it doesn't have that many. */
+    private fun lastWords(text: String, n: Int): String? =
+        text.trim().split(Regex("\\s+")).takeLast(n).takeIf { it.size == n && it.drop(1).none { w -> w[0] in "-~@" } }?.joinToString("_")?.trimStart('-', '~')
 
     private var tagSuggestJob: Job? = null
     /** The autocomplete's tags (rebuilt after tagging, importing or editing tags). */
@@ -10991,6 +11071,17 @@ class MainViewModel(
         val lastSpace = current.lastIndexOf(' ')
         // Its "-" (leave out) or "~" (either) stays.
         val lastWord = current.substring(lastSpace + 1)
+        if (_searchState.value.filter == SearchFilter.ALL) {
+            // As many words as it was found by become it, and it's searched for.
+            val fact = _tagSuggestionFacts.value[suggestion]
+            val names = listOf(suggestion) + fact?.names.orEmpty() + fact?.finds.orEmpty()
+            val words = current.trim().split(Regex("\\s+"))
+            val n = (3 downTo 1).firstOrNull { n -> lastWords(current, n)?.lowercase()?.let { typed -> names.any { it.startsWith(typed) } } == true } ?: 1
+            val sign = words[words.size - n].takeWhile { it == '-' || it == '~' }
+            _tagSuggestions.value = emptyList()
+            runSearch((words.dropLast(n) + (sign + suggestion)).joinToString(" ") + " ")
+            return
+        }
         val minus = lastWord.takeWhile { it == '-' || it == '~' }
         val newQuery = (if (lastSpace >= 0) current.substring(0, lastSpace + 1) else "") + minus + suggestion + " "
         _searchState.value = _searchState.value.copy(query = newQuery)
@@ -11106,7 +11197,8 @@ class MainViewModel(
     /** [words], accounts resolved. Null when it can't be asked: only "-" words,
      *  or either of two accounts. */
     private fun cloudSearch(words: String): CloudSearch? {
-        val q = com.mediaviewer.tagging.TagAliases.parse(words)
+        // (Which words mean the same is up to everyone's links there.)
+        val q = com.mediaviewer.tagging.TagAliases.parse(words, asTyped = true)
         fun account(t: String) = com.mediaviewer.tagging.TagAliases.accountDid(t)
         val (people, tags) = q.include.partition { g -> g.any { account(it) != null } }
         if (people.size > 1 || people.any { it.size > 1 } || tags.isEmpty() && people.isEmpty()) return null
@@ -11126,10 +11218,6 @@ class MainViewModel(
         }
         return found to next
     }
-
-    /** Everyone's tags that start with [word], most used first. */
-    private suspend fun tagsStarting(word: String): List<String> =
-        runCatching { withContext(ioDispatcher) { appView.tags(word).body()?.tags } }.getOrNull().orEmpty().map { it.tag }
 
     /** "@handle" words (with any "-" or "~" before them) become the
      *  account's "user:did" word the tagged search reads. */
@@ -12647,10 +12735,7 @@ class MainViewModel(
      *  close to) what's typed. */
     fun suggestTagsForBuilder(typed: String, onDone: (List<String>) -> Unit) {
         viewModelScope.launch(ioDispatcher) {
-            val vocabulary = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
-                .also { tagVocabularyCache = it }
-            val word = typed.lowercase().replace(' ', '_')
-            val ideas = (tagsStarting(word) + TagSuggestionProvider.suggest(word, vocabulary)).distinct().take(8)
+            val ideas = com.mediaviewer.util.TagNames.suggest(typed).map { it.tag }
             withContext(Dispatchers.Main) { onDone(ideas) }
         }
     }

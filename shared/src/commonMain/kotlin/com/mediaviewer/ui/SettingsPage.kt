@@ -1592,6 +1592,13 @@ internal fun SettingsPageContent(
                 }
             }
 
+            SettingsBubble(liquidGlass, tint, backdrop) {
+                BubbleRow {
+                    RowLabel("AI Tag Results", Modifier.weight(1f))
+                    CompactSwitch(com.mediaviewer.util.UiToggles.aiTagResults) { com.mediaviewer.util.UiToggles.updateAiTagResults(it) }
+                }
+            }
+
             // The on-device model. Datasets and hand-added tags don't need
             // it: downloading it only brings in the AI's own options below.
             PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.AI_TAGGING) {

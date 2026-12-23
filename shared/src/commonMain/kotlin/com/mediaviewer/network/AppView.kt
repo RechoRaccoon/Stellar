@@ -1,5 +1,6 @@
 package com.mediaviewer.network
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -20,14 +21,24 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     /** Everyone's newest reviews, one of each title. */
     suspend fun newReviews(cursor: Long? = null): Response<NewReviewsAnswer> = call("GET", "reviews/new", query = listOf("cursor" to cursor))
 
+    /** Whether what only an AI found counts for what's found: a setting. */
+    private val ai: Int? get() = if (com.mediaviewer.util.UiToggles.aiTagResults) 1 else null
+
     /** Posts with every one of [tags] ("a|b": either of them), none of [not],
      *  and by [by], newest first. */
     suspend fun posts(tags: List<String>, not: List<String> = emptyList(), by: String? = null, cursor: Long? = null): Response<PostsAnswer> =
-        call("GET", "posts", query = listOf("tag" to tags, "not" to not, "by" to by, "cursor" to cursor))
+        call("GET", "posts", query = listOf("tag" to tags, "not" to not, "by" to by, "cursor" to cursor, "ai" to ai))
 
     /** What everyone's tags of a post make, most agreed on first. */
-    suspend fun tagged(uri: String): Response<TaggedAnswer> = call("GET", "tagged", query = listOf("uri" to uri))
+    suspend fun tagged(uri: String): Response<TaggedAnswer> = call("GET", "tagged", query = listOf("uri" to uri, "ai" to ai))
 
+    /** The same for up to 100 posts at once, without how many posts each tag has. */
+    suspend fun taggedAll(uris: List<String>): Response<TaggedAllAnswer> = call("POST", "tagged", body = json(mapOf("uris" to uris)))
+
+    /** One tag, and what it's linked to. */
+    suspend fun tag(tag: String): Response<TagAnswer> = call("GET", "tag", query = listOf("tag" to tag, "ai" to ai))
+
+    /** Tags starting with [start], or that have another word that does. */
     suspend fun tags(start: String): Response<TagsAnswer> = call("GET", "tags", query = listOf("q" to start))
 
     /** Everyone whose profile icon is square or moves. */
@@ -69,13 +80,35 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         /** What it's of (newReviews only). */
         val title: Title? = null
     )
-    @Serializable data class Tag(val tag: String = "", val posts: Int = 0)
+    @Serializable data class Tag(
+        val tag: String = "", val posts: Int = 0,
+        /** How many more have it if what only an AI found counts. */
+        val ai: Int = 0,
+        /** Its other names, and words that only suggest it, that start with what was asked. */
+        @SerialName("is") val names: List<String> = emptyList(), val finds: List<String> = emptyList(),
+        /** What comes with it. */
+        val adds: List<String> = emptyList()
+    )
+    /** [tag] [kind] ("is", "adds", "finds") [other]. */
+    @Serializable data class TagLink(val id: Long = 0, val kind: String = "", val tag: String = "", val other: String = "", val at: Long = 0)
+    @Serializable data class TagAnswer(val tag: String = "", val posts: Int = 0, val links: List<TagLink> = emptyList())
     @Serializable data class TitlesAnswer(val titles: List<Title> = emptyList())
     @Serializable data class ReviewsAnswer(val title: Title? = null, val reviews: List<Review> = emptyList(), val cursor: Long? = null)
     @Serializable data class NewReviewsAnswer(val reviews: List<Review> = emptyList(), val cursor: Long? = null)
     @Serializable data class PostsAnswer(val posts: List<String> = emptyList(), val cursor: Long? = null)
-    @Serializable data class TaggedAnswer(val tags: List<String> = emptyList())
-    @Serializable data class TagsAnswer(val tags: List<Tag> = emptyList())
+    @Serializable data class TaggedAnswer(
+        val uri: String = "", val tags: List<String> = emptyList(),
+        /** One that's there because of another → which. */
+        val from: Map<String, String> = emptyMap(),
+        /** What was really said, for one that's there by another name: votes are about that. */
+        val words: Map<String, List<String>> = emptyMap(),
+        /** Those of [tags] only an AI found; they're the last ones. */
+        val ai: List<String> = emptyList(),
+        /** How many posts each has. */
+        val posts: Map<String, Int> = emptyMap()
+    )
+    @Serializable data class TaggedAllAnswer(val posts: List<TaggedAnswer> = emptyList())
+    @Serializable data class TagsAnswer(val tags: List<Tag> = emptyList(), val more: Boolean = false)
 
     companion object {
         const val URL = "https://stellar-appview.creatorharbor.workers.dev/"

@@ -3121,6 +3121,11 @@ class BlueskyRepository {
         else resp.body()?.value?.toKx() as? kotlinx.serialization.json.JsonObject
     }
 
+    /** Up to a hundred of anyone's records in [collection]: they're public. */
+    suspend fun stellarRecords(did: String, collection: String): List<kotlinx.serialization.json.JsonObject> = withContext(ioDispatcher) {
+        publicListRecords(did, collection, 100, null).body()?.records.orEmpty().mapNotNull { it.value?.toKx() as? kotlinx.serialization.json.JsonObject }
+    }
+
     /** The tags on your post; empty when it has none, null if that couldn't
      *  be read (then they mustn't be written over). */
     suspend fun postTags(token: String, did: String, postUri: String): List<String>? = withContext(ioDispatcher) {

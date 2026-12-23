@@ -35,12 +35,16 @@ object TagCloud {
     const val AI = "com.rechoraccoon.stellar.aiTags"
 
     /** What this account says of one post. */
-    data class Said(val add: Set<String> = emptySet(), val up: Set<String> = emptySet(), val down: Set<String> = emptySet()) {
+    data class Said(val add: Set<String> = emptySet(), val up: Set<String> = emptySet(), val down: Set<String> = emptySet(),
+        /** Those of them that were said of many posts at once. */
+        val many: Set<String> = emptySet()
+    ) {
         val nothing: Boolean get() = add.isEmpty() && up.isEmpty() && down.isEmpty()
-        fun adding(tag: String) = Said(add + tag, up - tag, down - tag)
+        fun adding(tag: String) = Said(add + tag, up - tag, down - tag, many - tag)
         /** A tag of your own is just gone; anyone else's gets your vote against it. */
-        fun removing(tag: String) = if (tag in add) copy(add = add - tag) else voting(tag, false)
-        fun voting(tag: String, good: Boolean?) = Said(add, if (good == true) up + tag else up - tag, if (good == false) down + tag else down - tag)
+        fun removing(tag: String) = if (tag in add) copy(add = add - tag, many = many - tag) else voting(tag, false)
+        fun voting(tag: String, good: Boolean?) = Said(add, if (good == true) up + tag else up - tag, if (good == false) down + tag else down - tag, many - tag)
+        fun atOnce(tags: Set<String>) = copy(many = many + tags.filter { it in add || it in down })
     }
 
     /** The server's side, set by the ViewModel. */
@@ -55,7 +59,7 @@ object TagCloud {
         suspend fun count(key: String, posts: List<Map<String, Any>>)
         suspend fun delete(rkey: String)
         /** What everyone's tags of [uri] make, most agreed on first. */
-        suspend fun tags(uri: String): List<String>
+        suspend fun tags(uri: String): com.mediaviewer.network.AppView.TaggedAnswer?
     }
 
     var remote: Remote? = null
@@ -69,6 +73,20 @@ object TagCloud {
 
     /** By post: what you said of it (Compose state, for the ones looked at). */
     val mine = mutableStateMapOf<String, Said>()
+
+    /** By post: what everyone's tags make, for the ones looked at. */
+    val everyones = mutableStateMapOf<String, com.mediaviewer.network.AppView.TaggedAnswer>()
+
+    /** By post: what only the AI on this device found in it. */
+    val here = mutableStateMapOf<String, Set<String>>()
+
+    /** The tags of [uri] nobody but an AI has said: labeled, and under the others. */
+    fun onlyAi(uri: String): Set<String> {
+        val all = everyones[uri]; val said = mine[uri]
+        val ai = all?.ai.orEmpty().toSet()
+        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty()
+        return (ai + here[uri].orEmpty()).filter { t -> t !in people && all?.words?.get(t).orEmpty().none { it in people } }.toSet()
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Mutex()
@@ -87,7 +105,7 @@ object TagCloud {
         com.mediaviewer.platform.synchronizedCompat(pending) { pending.values.forEach { it.cancel() }; pending.clear() }
         scope.launch {
             lock.withLock { written.clear() }
-            withContext(Dispatchers.Main) { mine.clear() }
+            withContext(Dispatchers.Main) { mine.clear(); everyones.clear(); here.clear() }
             shareLater(FIRST_MS)
         }
     }
@@ -107,7 +125,7 @@ object TagCloud {
         val r = remote ?: error("Not signed in")
         val v = r.get(keyOf(uri) ?: error("Not a post"))
         fun set(k: String) = (v?.get(k) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty().toSet()
-        return Said(set("add"), set("up"), set("down")).also { said ->
+        return Said(set("add"), set("up"), set("down"), set("many")).also { said ->
             written[uri] = said
             withContext(Dispatchers.Main) { mine[uri] = said }
         }
@@ -117,8 +135,9 @@ object TagCloud {
     suspend fun load(uri: String): List<String> {
         if (remote == null || keyOf(uri) == null) return emptyList()
         val said = try { lock.withLock { known(uri) } } catch (e: CancellationException) { throw e } catch (_: Exception) { Said() }
-        val all = try { remote?.tags(uri) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }.orEmpty()
-        return (all + said.add).distinct() - said.down
+        val all = try { remote?.tags(uri) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        if (all != null) withContext(Dispatchers.Main) { everyones[uri] = all }
+        return (all?.tags.orEmpty() + said.add).distinct() - said.down
     }
 
     /** Changes what you say of [uri]: there at once, written a moment later, so
@@ -156,6 +175,7 @@ object TagCloud {
                     if (said.add.isNotEmpty()) put("add", said.add.toList())
                     if (said.up.isNotEmpty()) put("up", said.up.toList())
                     if (said.down.isNotEmpty()) put("down", said.down.toList())
+                    if (said.many.isNotEmpty()) put("many", said.many.toList())
                     put("createdAt", com.mediaviewer.platform.nowIsoString())
                 })
                 null

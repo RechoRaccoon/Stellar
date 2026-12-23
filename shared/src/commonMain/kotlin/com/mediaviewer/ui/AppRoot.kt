@@ -220,6 +220,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val taggedExhausted by viewModel.likedTagExhausted.collectAsState()
     val taggedStatsProgress by viewModel.likedTagStatsProgress.collectAsState()
     val tagSuggestions         by viewModel.tagSuggestions.collectAsState()
+    val tagSuggestionFacts     by viewModel.tagSuggestionFacts.collectAsState()
     val tagSuggestionAccounts  by viewModel.tagSuggestionAccounts.collectAsState()
     val tagPostWhenLiked       by viewModel.tagPostWhenLiked.collectAsState()
     val importedDatasets       by viewModel.importedDatasets.collectAsState()
@@ -1156,6 +1157,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 taggedExhausted    = taggedExhausted,
                 taggedStatsProgress = taggedStatsProgress,
                 tagSuggestions     = tagSuggestions,
+                tagSuggestionFacts = tagSuggestionFacts,
+                onCloseTagSuggestions = viewModel::closeTagSuggestions,
                 tagSuggestionAccounts = tagSuggestionAccounts,
                 onQueryChange      = viewModel::runSearch,
                 onQueryTextChange  = viewModel::setSearchQueryText,

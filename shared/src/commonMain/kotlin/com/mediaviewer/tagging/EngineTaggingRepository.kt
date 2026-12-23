@@ -267,6 +267,7 @@ private class TagStore(private val engine: TaggerEngine) {
         posts.values.asSequence().filter { it.tags.isNotEmpty() }.sortedByDescending { it.at }.take(limit).map { it.uri }.toList()
     }
 
+    fun aiTagsFor(uri: String): List<String> = locked { posts[uri]?.tags?.filter { !it.m }?.map { it.n }.orEmpty() }
     fun tagsFor(uri: String): List<String> = locked { posts[uri]?.tags?.sortedByDescending { it.c }?.map { it.n }.orEmpty() }
 
     fun export(exclude: Set<String> = emptySet()): List<TagExportedPost> = locked {
@@ -605,6 +606,7 @@ class EngineTaggingRepository(
     }
 
     override fun browseAllTagged(limit: Int): List<String> = store.allTagged(limit)
+    override fun aiTagsForPost(postUri: String): List<String> = store.aiTagsFor(postUri)
     override fun tagsForPost(postUri: String): List<String> = store.tagsFor(postUri)
     override fun isTaggedByCurrentModel(postUri: String): Boolean = store.isTaggedByCurrentModel(postUri)
     override fun datasetTagNames(): List<String> = store.allTagNames()

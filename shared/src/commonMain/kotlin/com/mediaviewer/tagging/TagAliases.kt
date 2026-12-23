@@ -63,7 +63,9 @@ object TagAliases {
     /** [postUri] (at://did/…) is a post by [did]. */
     fun isPostBy(postUri: String, did: String): Boolean = postUri.startsWith("at://$did/")
 
-    fun parse(rawQuery: String): TagQuery {
+    /** [asTyped]: no word stands for others too. */
+    fun parse(rawQuery: String, asTyped: Boolean = false): TagQuery {
+        val aliases = if (asTyped) emptyMap() else aliases
         val terms = rawQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         val include = ArrayList<List<String>>()
         val exclude = LinkedHashSet<String>()

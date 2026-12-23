@@ -9,6 +9,9 @@
 //   GET  /posts?tag=a[&tag=b|c][&not=d][&by=did][&cursor=]
 //                                          posts with a, and b or c, without d
 //   GET  /tagged?uri=at://…                what a post is tagged with
+//   POST /tagged {"uris": […]}             the same for up to 100
+//   (With ai=1, posts that only an AI found a tag in count too, for /tag, /posts
+//   and how many posts /tagged says a tag has.)
 //   GET  /icons                            whose profile icon is square or moves
 //   GET  /stats
 //   …and moderation: see mod.js
@@ -17,7 +20,7 @@ import { metered } from "./budget.js";
 import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
-import { named, search, tagPage, tagsFor } from "./tags.js";
+import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
 import { getState } from "./store.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
@@ -147,20 +150,26 @@ const ROUTES = {
     const tag = anyTag(q.get("tag") ?? "");
     if (!tag) throw new Bad("tag: which one");
     // (Whoever links something sees it at once.)
-    return answer(await tagPage(DB, tag), 5);
+    return answer(await tagPage(DB, tag, q.get("ai") === "1"), 5);
   },
 
   "GET /posts": async (q, { DB }) => {
     // (a|b: either of them.)
     const groups = q.getAll("tag").map((g) => [...new Set(g.split("|").map(anyTag))]), not = q.getAll("not").map(anyTag), by = q.get("by");
     if ((!groups.length && !by) || (by && !isDid(by)) || [...groups.flat(), ...not].includes(null) || groups.length > 10 || groups.flat().length + not.length > 40) throw new Bad("tag, or by: what to look for");
-    return answer(await search(DB, { groups, not, by, cursor: q.get("cursor") }), 300);
+    return answer(await search(DB, { groups, not, by, cursor: q.get("cursor"), ai: q.get("ai") === "1" }), 300);
   },
 
   "GET /tagged": async (q, { DB }) => {
-    const tags = await tagsFor(DB, q.get("uri"));
+    const tags = await tagsFor(DB, q.get("uri"), q.get("ai") === "1");
     if (!tags) throw new Bad("uri: a post's");
     return answer(tags, 60);
+  },
+
+  "POST /tagged": async (_, { DB }, request) => {
+    const { uris } = await request.json().catch(() => ({}));
+    if (!Array.isArray(uris) || uris.length > 100) throw new Bad("uris: up to 100 of them");
+    return answer({ posts: await tagsForAll(DB, uris) }, 60);
   },
 
   "GET /icons": async (_, { DB }) => {

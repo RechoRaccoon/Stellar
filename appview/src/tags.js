@@ -59,6 +59,18 @@ export function tagsOf(said, who = {}) {
   return [...sums].filter(([, n]) => n >= 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 }
 
+/** Those of a post's tags that a person said or agreed with. The others are
+ *  only what an AI found. */
+function byPeople(said, who = {}) {
+  const may = (p, limit) => !who[p]?.not?.has("app") && !who[p]?.not?.has(limit);
+  return new Set([...(may(said.ob, "tagging") ? said.o ?? [] : []),
+    ...Object.entries(said.p ?? {}).flatMap(([p, { a, u }]) => [...(may(p, "tagging") ? a ?? [] : []), ...(may(p, "voting") ? u ?? [] : [])])]);
+}
+/** One that only an AI found is written down as "~tag" (no tag starts with
+ *  that), next to the same one that people said: whoever doesn't want those
+ *  just isn't shown them, and it costs nothing more. */
+const isAi = (t) => t[0] === "~", bare = (t) => (isAi(t) ? t.slice(1) : t);
+
 // ── The one rule ──
 //
 // A post whose tags say both that a character is a child and that it's sexual
@@ -142,7 +154,7 @@ const timeIn = (id) => Math.floor(id / SAME) + EPOCH;
 const quarter = (at) => { const d = new Date(at * 1000); return Math.max(0, (d.getUTCFullYear() - FIRST_YEAR) * 4 + Math.floor(d.getUTCMonth() / 3)); };
 /** The row of "packed" that has a tag's posts of [q]. */
 const ROWS = 64;
-const rowOf = (tag, q) => { let h = 2166136261; for (let i = 0; i < tag.length; i++) h = Math.imul(h ^ tag.charCodeAt(i), 16777619); return q * ROWS + ((h ^ (h >>> 15)) >>> 0) % ROWS; };
+const rowOf = (marked, q) => { const tag = bare(marked); let h = 2166136261; for (let i = 0; i < tag.length; i++) h = Math.imul(h ^ tag.charCodeAt(i), 16777619); return q * ROWS + ((h ^ (h >>> 15)) >>> 0) % ROWS; };
 /** Numbers, highest first, as how far each is from the one before. */
 const pack = (ids) => ids.map((id, i) => (i ? ids[i - 1] - id : id).toString(36)).join();
 const unpack = (s) => { let id = 0; return s ? s.split(",").map((x, i) => (id = i ? id - parseInt(x, 36) : parseInt(x, 36))) : []; };
@@ -155,9 +167,9 @@ async function unpacked(db, asked) {
     .bind(JSON.stringify([...rows].map(([k, tags]) => ({ k, tags })))).all();
   return new Map(results.flatMap((r) => JSON.parse(r.has).filter(([, ids]) => ids).map(([tag, ids]) => [`${r.k}/${tag}`, unpack(ids)])));
 }
-/** What a post's tags are. (What only an AI looked at has what it found: that's
+/** What a post's tags are, those only an AI found marked. (What only an AI looked at has what it found: that's
  *  most of them, and it isn't kept twice.) */
-const tagsIn = (row) => JSON.parse(row.tags || "null") ?? JSON.parse(row.said).i;
+const tagsIn = (row) => JSON.parse(row.tags || "null") ?? JSON.parse(row.said).i.map((t) => `~${t}`);
 
 // ── The day's update ──
 
@@ -219,7 +231,7 @@ export async function update(db, now, ownerDid, posts = 1000) {
   const found = keys.map((k) => {
     const row = rows.get(k.key), hid = apart.get(k.h), old = row ?? hid;
     const said = old ? JSON.parse(old.said) : {}, was = old ? tagsIn(old) : [];
-    const credit = credits(said, was), agree = agreed(said);
+    const credit = credits(said, was.map(bare)), agree = agreed(said);
     changes.get(k.key).forEach((f) => f(said));
     return { ...k, row, hid, said, was, credit, agree };
   });
@@ -231,7 +243,8 @@ export async function update(db, now, ownerDid, posts = 1000) {
   for (const { did, rkey, h, first, slot, row, hid, said, was, credit, agree } of found) {
     if (said.p && !Object.keys(said.p).length) delete said.p;
     const empty = !said.o && !said.i && !said.p;
-    const tags = empty ? [] : tagsOf(said, who), names = tags.map(([t]) => t), out = leftOut(names);
+    const names = empty ? [] : tagsOf(said, who).map(([t]) => t), out = leftOut(names), people = byPeople(said, who);
+    const marked = [...names.filter((t) => people.has(t)), ...names.filter((t) => !people.has(t)).map((t) => `~${t}`)];
     for (const [of, sign] of [[credits(said, names), 1], [credit, -1]])
       for (const [p, [g, b]] of of) { const c = good.get(p) ?? [0, 0, 0]; good.set(p, [c[0] + sign * g, c[1] + sign * b, c[2] + sign]); }
     for (const [of, sign] of [[agreed(said), 1], [agree, -1]])
@@ -239,14 +252,14 @@ export async function update(db, now, ownerDid, posts = 1000) {
     const id = row?.id ?? (empty || out ? null : number({ first, slot }));
     // (Over thirty posts made in one second can't be told apart: made up ones.)
     if (id === null && !empty && !out) continue;
-    const shown = empty || out ? [] : names;
+    const shown = empty || out ? [] : marked;
     const old = row ? was : [];
     for (const t of old) if (!shown.includes(t)) move(t, id, false);
     for (const t of shown) if (!old.includes(t)) move(t, id, true);
     if (row && (empty || out)) noRow.push(row.id);
     if (hid && (empty || !out)) noHid.push(h);
     if (empty) continue;
-    const kept = { said: JSON.stringify(said), tags: !said.o && !said.p && names.join() === said.i.join() ? "" : JSON.stringify(names) };
+    const kept = { said: JSON.stringify(said), tags: !said.o && !said.p && names.join() === said.i.join() ? "" : JSON.stringify(marked) };
     // (What's left out is kept without saying which post it was: only
     // something new about that post finds it again.)
     if (out) hide.push({ h, ...kept });
@@ -260,11 +273,13 @@ export async function update(db, now, ownerDid, posts = 1000) {
   for (const [k, tag] of asked) {
     const had = packed.get(`${k}/${tag}`) ?? [], ids = new Set(had);
     for (const { id, on } of moves.get(`${k}/${tag}`)) on ? ids.add(id) : ids.delete(id);
-    counts.set(tag, (counts.get(tag) ?? 0) + ids.size - had.length);
+    const n = counts.get(bare(tag)) ?? [0, 0];
+    n[isAi(tag) ? 1 : 0] += ids.size - had.length;
+    counts.set(bare(tag), n);
     if (!packs.has(k)) packs.set(k, Object.create(null));
     packs.get(k)[tag] = ids.size ? pack([...ids].sort((a, b) => b - a)) : null;
   }
-  const names = await renamed(db, [...counts].filter(([, n]) => n));
+  const names = await renamed(db, [...counts].filter(([, n]) => n.some(Boolean)));
 
   // (One statement can be handed two megabytes at most.)
   const some = (list, sql) => pieces(list).map((l) => db.prepare(sql).bind(`[${l.join()}]`));
@@ -333,15 +348,16 @@ async function about(db, ids, now, ownerDid) {
 async function renamed(db, changed) {
   const wanted = [...new Set(changed.flatMap(([t]) => starts(t)))];
   const rows = new Map(wanted.map((s) => [s, new Map()]));
-  for (const r of (await db.prepare(`SELECT n.start, n.tags ${each} JOIN names n ON n.start = j.value`).bind(JSON.stringify(wanted)).all()).results) rows.set(r.start, new Map(JSON.parse(r.tags)));
-  for (const [tag, n] of changed) {
-    const [whole, ...tops] = starts(tag), all = rows.get(whole), now = Math.max(0, (all.get(tag) ?? 0) + n);
-    now ? all.set(tag, now) : all.delete(tag);
+  for (const r of (await db.prepare(`SELECT n.start, n.tags ${each} JOIN names n ON n.start = j.value`).bind(JSON.stringify(wanted)).all()).results) rows.set(r.start, new Map(JSON.parse(r.tags).map(([t, n, ai = 0]) => [t, [n, ai]])));
+  for (const [tag, [n, ai]] of changed) {
+    const [whole, ...tops] = starts(tag), all = rows.get(whole), had = all.get(tag) ?? [0, 0];
+    const now = [Math.max(0, had[0] + n), Math.max(0, had[1] + ai)], there = now.some(Boolean);
+    there ? all.set(tag, now) : all.delete(tag);
     // (The shorter ones only have the most used.)
-    for (const s of tops) now ? rows.get(s).set(tag, now) : rows.get(s).delete(tag);
+    for (const s of tops) there ? rows.get(s).set(tag, now) : rows.get(s).delete(tag);
   }
   return [...rows].map(([start, tags]) => {
-    const list = [...tags].sort((a, b) => b[1] - a[1]);
+    const list = [...tags].sort(([, a], [, b]) => b[0] - a[0] || b[1] - a[1]).map(([t, [n, ai]]) => (ai ? [t, n, ai] : [t, n]));
     return { start, tags: JSON.stringify([...start].length > 1 ? list : list.slice(0, [...start].length ? 1000 : TOP)) };
   });
 }
@@ -354,14 +370,14 @@ export const readAgain = (db, dids) =>
 
 // ── What's asked ──
 
-/** How many posts each of [tags] has, by that very word. */
+/** How many posts each of [tags] has, by that very word: [people's, only an AI's]. */
 async function countsOf(db, tags) {
   const by = new Map();
   for (const t of new Set(tags)) by.set(starts(t)[0], [...(by.get(starts(t)[0]) ?? []), t]);
   if (!by.size) return new Map();
   const { results } = await db.prepare(`SELECT (SELECT json_group_array(e.value) FROM json_each(n.tags) e WHERE e.value->>0 IN (SELECT t.value FROM json_each(j.value->'tags') t)) AS has ${each} JOIN names n ON n.start = j.value->>'start'`)
     .bind(JSON.stringify([...by].map(([start, tags]) => ({ start, tags })))).all();
-  return new Map(results.flatMap((r) => JSON.parse(r.has).map((x) => (typeof x === "string" ? JSON.parse(x) : x))));
+  return new Map(results.flatMap((r) => JSON.parse(r.has).map((x) => (typeof x === "string" ? JSON.parse(x) : x)).map(([t, n, ai = 0]) => [t, [n, ai]])));
 }
 
 /** The same for tags by their real names, whatever they're called on a post.
@@ -370,8 +386,9 @@ async function postsOf(db, l, tags) {
   const words = new Map(tags.map((t) => [t, l.none ? [t] : l.saidBy(t)])), counts = await countsOf(db, [...words.values()].flat());
   return new Map([...words].map(([t, all]) => {
     const by = new Map();
-    for (const w of all) by.set(l.name(w), (by.get(l.name(w)) ?? 0) + (counts.get(w) ?? 0));
-    return [t, Math.max(0, ...by.values())];
+    for (const w of all) { const [n, ai] = counts.get(w) ?? [0, 0], had = by.get(l.name(w)) ?? [0, 0]; by.set(l.name(w), [had[0] + n, had[1] + ai]); }
+    const n = Math.max(0, ...[...by.values()].map((x) => x[0]));
+    return [t, [n, Math.max(n, ...[...by.values()].map((x) => x[0] + x[1])) - n]];
   }));
 }
 
@@ -381,39 +398,54 @@ const SUGGESTED = 400;
 
 /** Tags that start with [q], or have another word that does, most used first.
  *  is: those of its other names that do; finds: words that suggest it;
- *  adds: what comes with it. */
+ *  adds: what comes with it; ai: how many more posts have it if what only an
+ *  AI found counts. */
 export async function named(db, q) {
   const start = [...q].slice(0, 2).join(""), l = await links(db);
   const row = await db.prepare("SELECT tags FROM names WHERE start = ?").bind(start).first();
   const found = new Map(), at = (tag) => { if (!found.has(tag)) found.set(tag, { tag, posts: 0 }); return found.get(tag); };
-  for (const [t, n] of row ? JSON.parse(row.tags) : []) if (t.startsWith(q)) at(l.name(t)).posts += n;
+  for (const [t, n, ai = 0] of row ? JSON.parse(row.tags) : []) if (t.startsWith(q)) { const o = at(l.name(t)); o.posts += n; if (ai) o.ai = (o.ai ?? 0) + ai; }
   // (Without a letter it's just what's used most.)
   for (const kind of q ? ["is", "finds"] : [])
     for (const word of Object.keys(l[kind])) if (word.startsWith(q)) for (const o of [l[kind][word]].flat()) (at(l.name(o))[kind] ??= []).push(word);
   // Those a link has a say in have posts under other words too.
   const linked = [...found.keys()].filter((t) => found.get(t).is || found.get(t).finds || (!l.none && l.saidBy(t).length > 1));
-  for (const [t, n] of await postsOf(db, l, linked)) at(t).posts = n;
-  const all = [...found.values()].filter((t) => t.posts || t.is || t.finds).sort((a, b) => b.posts - a.posts || (a.tag < b.tag ? -1 : 1));
+  for (const [t, [n, ai]] of await postsOf(db, l, linked)) { const o = at(t); o.posts = n; delete o.ai; if (ai) o.ai = ai; }
+  const all = [...found.values()].filter((t) => t.posts || t.ai || t.is || t.finds).sort((a, b) => b.posts - a.posts || (b.ai ?? 0) - (a.ai ?? 0) || (a.tag < b.tag ? -1 : 1));
   for (const t of all.slice(0, SUGGESTED)) { const adds = l.says(t.tag).filter((o) => o !== t.tag && l.name(o) === o); if (adds.length) t.adds = adds; }
   // (more: not all of them, ask again with another letter.)
   return { tags: all.slice(0, SUGGESTED), more: all.length > SUGGESTED || (!!row && [...start].length < 2) || undefined };
 }
 
+/** [n] of postsOf as one number: with what only an AI found, or without. */
+const total = ([n, more] = [0, 0], ai) => n + (ai ? more : 0);
+/** [tags] as they're looked up, with what only an AI found or without. */
+const asked = (tags, ai) => (ai ? tags.flatMap((t) => [t, `~${t}`]) : tags);
+
+/** How many posts a search for [tag] finds. (One that very many others add is
+ *  only known to have as many as the most used of them.) */
+async function postsWith(db, l, tag, ai) {
+  const words = l.none ? [tag] : l.saidBy(tag), last = quarter(Date.now() / 1000 + 3600);
+  if (words.length === 1 || words.length > 40) return total((await postsOf(db, l, [tag])).get(tag), ai);
+  const has = await unpacked(db, asked(words, ai).flatMap((t) => Array.from({ length: last + 1 }, (_, q) => [rowOf(t, q), t])));
+  return new Set([...has.values()].flat()).size;
+}
+
 /** A tag's own page: its links, both ways, and how many posts it and what it's linked to have. */
-export async function tagPage(db, tag) {
+export async function tagPage(db, tag, ai) {
   const l = await links(db), name = l.name(tag), words = [name, ...l.names(name)];
   const { results } = await db.prepare(`SELECT id, kind, tag, other, at FROM links WHERE undone_at IS NULL AND id IN (SELECT k.id ${each} JOIN links k ON k.tag = j.value UNION SELECT k.id ${each} JOIN links k ON k.other = j.value) ORDER BY id`).bind(JSON.stringify(words)).all();
-  const posts = await postsOf(db, l, [name]);
-  return { tag: name, posts: posts.get(name) ?? 0, links: results };
+  return { tag: name, posts: await postsWith(db, l, name, ai), links: results };
 }
 
 const PAGE = 100, AT_ONCE = 4;
 
 /** Posts newest first, from before [cursor] (seconds). [groups]: a post has
- *  one tag of each; [not]: it has none of these; [by]: it's this account's. */
-export async function search(db, { groups = [], not = [], by, cursor }) {
+ *  one tag of each; [not]: it has none of these; [by]: it's this account's; [ai]: also
+ *  by what only an AI found. */
+export async function search(db, { groups = [], not = [], by, cursor, ai }) {
   const until = Number(cursor) || 1e12;
-  const l = await links(db), wider = (g) => (l.none ? g : [...new Set(g.flatMap((t) => l.saidBy(t)))]);
+  const l = await links(db), wider = (g) => asked(l.none ? g : [...new Set(g.flatMap((t) => l.saidBy(t)))], ai);
   groups = groups.map(wider);
   not = wider(not);
   if (by) return byAccount(db, l, groups, not, by, until);
@@ -452,7 +484,7 @@ function risky(l) {
  *  the links themselves, so a wrong one leaves nothing behind.) */
 function outByLinks(l, row) {
   if (!risky(l).size) return false;
-  const tags = tagsIn(row);
+  const tags = tagsIn(row).map(bare);
   return tags.some((t) => l.risky.has(t)) && leftOut(tags.flatMap((t) => l.says(t)));
 }
 
@@ -473,15 +505,30 @@ function keyAt(at) {
   return s;
 }
 
+/** A post's tags with what they add: people's first, then what only an AI
+ *  found ([ai] says which those are). */
+function shownOf(l, row) {
+  const tags = tagsIn(row), people = tags.filter((t) => !isAi(t)), said = new Set(people.flatMap((t) => l.says(t)));
+  const shown = l.shown([...people, ...tags.filter(isAi).map(bare)]), ai = shown.tags.filter((t) => !said.has(t));
+  return { ...shown, ...(ai.length && { ai }) };
+}
+
+/** The same for many posts at once, without how many posts each tag has. */
+export async function tagsForAll(db, uris) {
+  const keys = uris.map(postKey).filter(Boolean).map((k) => ({ did: k.split("/")[0], rkey: k.split("/")[1] })), l = await links(db);
+  const { results } = await db.prepare(`SELECT t.did, t.rkey, t.said, t.tags ${each} JOIN tagged t ON t.did = j.value->>'did' AND t.rkey = j.value->>'rkey'`).bind(JSON.stringify(keys)).all();
+  return results.filter((r) => !outByLinks(l, r)).map((r) => ({ uri: uriOf(r), ...shownOf(l, r) }));
+}
+
 /** What a post is tagged with, most agreed on first, then what those add
  *  (from: which one did). words: what was really said, for one that's there by
  *  another name: votes are about that. */
-export async function tagsFor(db, uri) {
+export async function tagsFor(db, uri, ai) {
   const key = postKey(uri);
   if (!key) return null;
   const [did, rkey] = key.split("/");
   const row = await db.prepare("SELECT said, tags FROM tagged WHERE did = ? AND rkey = ?").bind(did, rkey).first(), l = await links(db);
   if (!row || outByLinks(l, row)) return { tags: [], from: {}, words: {}, posts: {} };
-  const shown = l.shown(tagsIn(row));
-  return { ...shown, posts: Object.fromEntries(await postsOf(db, l, shown.tags)) };
+  const shown = shownOf(l, row);
+  return { ...shown, posts: Object.fromEntries([...await postsOf(db, l, shown.tags)].map(([t, n]) => [t, total(n, ai)])) };
 }

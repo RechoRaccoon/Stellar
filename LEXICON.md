@@ -535,9 +535,10 @@ One record for each post you said something of.
 | `add` | array of strings | Optional. Tags you put on it. |
 | `up` | array of strings | Optional. Tags of others you agree with. |
 | `down` | array of strings | Optional. Tags of others that are wrong. |
+| `many` | array of strings | Optional. Those of the tags above that were said of many posts at once. |
 | `createdAt` | string | ISO 8601. |
 
-A tag is in one of the three lists at most. With nothing left to say, the
+A tag is in one of the first three lists at most. With nothing left to say, the
 record is deleted.
 
 ```json
@@ -579,6 +580,25 @@ Stellar's AppView does it once a day (`appview/src/tags.js`):
   `GET /tagged?uri=` gives a post's tags; `GET /tags?q=` the ones in use.
 - A post whose tags say both that a character is a child and that it's
   sexual isn't in the search.
+- What only an AI found is kept apart (`~tag` in the packed rows) until a person
+  adds or agrees with it. `/posts`, `/tag` and the numbers in `/tagged` leave it
+  out unless `ai=1` is asked for. `/tagged` always has it, last, and names it in
+  `ai`; `/tags` says how many more posts it would be, also in `ai`.
+
+### Linked tags
+
+Trusted taggers, admins and the owner link tags, in the AppView only (`links.js`):
+another name (`is`), what a tag also adds (`adds`), and words that only suggest
+it (`finds`). Records are never rewritten for them: links are looked at when a
+question is answered, so undoing one leaves everything as it was. `GET /tag?tag=`
+gives a tag's links. In `/tagged`, `from` says which tag added one, and `words`
+what was really said: vote on those.
+
+### Pace
+
+There's no limit on how many posts anyone tags, only on how fast by hand: about
+10 a minute, with room for bursts (`pace.js`). What's faster isn't lost, it's read
+bit by bit later. Trusted taggers, admins and the owner have no pace.
 
 ---
 

@@ -102,7 +102,8 @@ CREATE INDEX IF NOT EXISTS links_tag ON links (tag);
 CREATE INDEX IF NOT EXISTS links_other ON links (other);
 
 -- Each post that was tagged, by anyone. id: when it was made (tags.js); said: who
--- said what; tags: what that makes, or nothing when it's just what an AI found.
+-- said what; tags: what that makes, or nothing when it's just what an AI found
+-- (~tag: only an AI did).
 CREATE TABLE IF NOT EXISTS tagged (id INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, said TEXT NOT NULL, tags TEXT NOT NULL, UNIQUE (did, rkey));
 
 -- What was said of a post the one rule leaves out (tags.js), without which post
@@ -112,7 +113,8 @@ CREATE TABLE IF NOT EXISTS apart (h TEXT PRIMARY KEY, said TEXT NOT NULL, tags T
 -- A 64th of all tags, and their posts of three months: {tag: ids}. (How: tags.js.)
 CREATE TABLE IF NOT EXISTS packed (k INTEGER PRIMARY KEY, posts TEXT NOT NULL);
 
--- Tags by their first two letters, most used first: [[tag, posts],…].
+-- Tags by their first two letters, most used first: [[tag, posts, and how
+-- many more only an AI found it in],…].
 CREATE TABLE IF NOT EXISTS names (start TEXT PRIMARY KEY, tags TEXT NOT NULL) WITHOUT ROWID;
 
 -- Where the firehose was left, and other single values.

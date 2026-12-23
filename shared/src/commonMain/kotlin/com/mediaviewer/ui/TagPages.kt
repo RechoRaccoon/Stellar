@@ -1,0 +1,453 @@
+package com.mediaviewer.ui
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMerge
+import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mediaviewer.i18n.Text
+import com.mediaviewer.i18n.tr
+import com.mediaviewer.model.MediaItem
+import com.mediaviewer.network.AppView
+import com.mediaviewer.ui.compat.BackHandler
+import com.mediaviewer.ui.compat.navBarSpace
+import com.mediaviewer.ui.theme.Icon
+import com.mediaviewer.ui.theme.PlainText
+import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.ui.theme.background
+import com.mediaviewer.util.DateText
+import com.mediaviewer.util.Moderation
+import com.mediaviewer.util.TagCloud
+import com.mediaviewer.util.TagNames
+import com.mediaviewer.util.UiToggles
+import com.mediaviewer.util.rememberHapticTap
+import com.mediaviewer.viewmodel.MainViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** A tag as it's read: with spaces, like words. */
+internal fun tagWords(tag: String) = tag.replace('_', ' ')
+private fun count(n: Int) = DateText.groupedInteger(n.toLong())
+
+/** How tall a row of a list of tags is. */
+private val TAG_ROW = 44.dp
+
+/** A black row with a line in the color under it, like the next one. */
+private fun Modifier.tagRow(tint: Color): Modifier {
+    val line = v3Fill(tint)
+    return this.fillMaxWidth().background(v3Bar(tint)).drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+}
+
+/** One of the buttons at the end of a row: lit once it's on. */
+@Composable
+private fun RowButton(icon: ImageVector, label: String, on: Boolean, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    Box(
+        Modifier.width(46.dp).fillMaxHeight().padding(bottom = 1.dp).then(if (on) Modifier.background(Color.White) else Modifier)
+            .clickable(interactionSource = null, indication = null, enabled = enabled) { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = tr(label), tint = if (on) v3Fill(tint) else Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(24.dp))
+    }
+}
+
+// ── Under a post ──
+
+/** One tag of a post as its list has it. [from]: what added it. */
+private class ShownTag(val tag: String, val from: String?, val words: List<String>, val posts: Int?, val ai: Boolean)
+
+/** v3: a post's tags, one under the other (what only an AI found last), each with what it's worth: how many
+ *  posts have it, and your vote. A tap opens the tag's own page. */
+@Composable
+internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifier: Modifier = Modifier) {
+    val uri = item.postUri
+    val all = TagCloud.everyones[uri]
+    val said = TagCloud.mine[uri]
+    val byAi = TagCloud.onlyAi(uri)
+    val tags = remember(item.tags, all, said, byAi) {
+        val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
+        val from = all?.from.orEmpty()
+        // (What you said is there at once, though everyone else has it tomorrow.)
+        val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
+        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
+        val added = LinkedHashMap<String, String>()
+        from.forEach { (t, by) -> if (t !in there) added[t] = by }
+        said?.add.orEmpty().forEach { by -> TagNames.addedBy(by).forEach { t -> if (t !in there && t !in added) added[t] = names[by] ?: by } }
+        there.flatMap { t -> listOf(ShownTag(t, null, all?.words?.get(t) ?: listOf(t), all?.posts?.get(t), t in byAi)) + added.filter { it.value == t }.keys.sorted().map { ShownTag(it, t, listOf(it), all?.posts?.get(it), t in byAi) } }
+    }
+    LazyColumn(modifier.fillMaxSize()) {
+        if (tags.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("no tags", color = Color.White, fontSize = 14.sp) }
+        }
+        items(tags, key = { it.tag }) { t ->
+            val up = said != null && t.words.any { it in said.add || it in said.up }
+            val down = said != null && t.words.any { it in said.down }
+            // (Only you said it so far: taking it back takes it off.)
+            val onlyMine = said != null && all?.tags?.contains(t.tag) != true && t.words.any { it in said.add }
+            TagLine(t.tag, t.from != null, t.posts?.takeIf { it > 0 }?.let { count(it) }, tint, struck = down, ai = t.ai, onClick = { ModPages.go(ModPage.Tag(t.tag)) }) {
+                // (What another tag adds goes with that one.)
+                if (canEdit && t.from != null) Spacer(Modifier.width(92.dp))
+                else if (canEdit && said != null) {
+                    RowButton(Icons.Default.KeyboardArrowUp, "Agree", up, tint) {
+                        if (up && onlyMine) LocalOverlays.editPostTag?.invoke(t.tag, null) else LocalOverlays.votePostTag?.invoke(t.tag, if (up) null else true)
+                    }
+                    RowButton(Icons.Default.KeyboardArrowDown, "Disagree", down, tint) {
+                        if (onlyMine || !down && item.author.did == LocalOverlays.selfDid) LocalOverlays.editPostTag?.invoke(t.tag, null)
+                        else LocalOverlays.votePostTag?.invoke(t.tag, if (down) null else false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagLine(tag: String, added: Boolean, end: String?, tint: Color, struck: Boolean = false, ai: Boolean = false, onClick: (() -> Unit)?, buttons: @Composable RowScope.() -> Unit) {
+    val tap = rememberHapticTap()
+    Row(
+        Modifier.tagRow(tint).height(TAG_ROW).then(if (onClick != null) Modifier.clickable(interactionSource = null, indication = null) { tap(); onClick() } else Modifier),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Spacer(Modifier.width(16.dp))
+        if (added) { AddedMark(); Spacer(Modifier.width(6.dp)) }
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            PlainText(
+                tagWords(tag), color = Color.White.copy(alpha = if (struck) 0.45f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textDecoration = if (struck) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f, fill = false)
+            )
+            if (ai) AiLabel(tint, Modifier.padding(start = 8.dp))
+        }
+        if (end != null) Text(end, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp))
+        buttons()
+    }
+}
+
+/** Only an AI said so. */
+@Composable
+internal fun AiLabel(tint: Color, modifier: Modifier = Modifier) = Box(
+    modifier.clip(RoundedCornerShape(6.dp)).background(if (UiToggles.v3Ui) v3Fill(tint) else Color.White.copy(alpha = 0.22f)).padding(horizontal = 6.dp, vertical = 1.dp),
+    contentAlignment = Alignment.Center
+) { PlainText("AI", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+
+/** ↳: it's there because of another. */
+@Composable
+private fun AddedMark(size: Int = 16) =
+    Icon(Icons.AutoMirrored.Filled.KeyboardReturn, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(size.dp).graphicsLayer { scaleX = -1f })
+
+/** Tags for what's being typed, out of all there are, right above where it's
+ *  typed: by which other name one was found, and what comes with it. */
+@Composable
+internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppView.Tag) -> Unit) {
+    var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
+    LaunchedEffect(typed) {
+        if (typed.isBlank()) { ideas = emptyList(); return@LaunchedEffect }
+        delay(80)
+        ideas = TagNames.suggest(typed, most, all = true)
+    }
+    if (typed.isBlank() || ideas.isEmpty()) return
+    val tap = rememberHapticTap()
+    val word = TagCloud.clean(typed)
+    val line = v3Fill(tint)
+    Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }.padding(top = 1.dp)) {
+        ideas.forEach { idea ->
+            // (The very word, or another name of it: that's the one it will be.)
+            val it = word == idea.tag || word in idea.names
+            Row(
+                Modifier.tagRow(tint).then(if (it) Modifier.background(line) else Modifier).clickable(interactionSource = null, indication = null) { tap(); onPick(idea) }
+                    .heightIn(min = TAG_ROW).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    PlainText(tagWords(idea.tag), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IdeaNote(idea, 12)
+                }
+                if (idea.posts > 0) PlainText(count(idea.posts), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** "wolfy → wolf", or what else it adds. */
+@Composable
+internal fun IdeaNote(idea: AppView.Tag, size: Int) {
+    val other = (idea.names.firstOrNull() ?: idea.finds.firstOrNull())
+    if (other != null) PlainText("${tagWords(other)} → ${tagWords(idea.tag)}", color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    else if (idea.adds.isNotEmpty()) PlainText(tr("Also adds ${idea.adds.joinToString(", ") { tagWords(it) }}"), color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** Where tags are typed in v3: the dock's own place, with what they could be
+ *  above it. [onAdd] gets each by the name it really has. */
+@Composable
+internal fun TagBar(tint: Color, sendLabel: String = "Add", named: Boolean = false, onSend: (() -> Unit)? = null, onAdd: (String) -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    // (Several at once, with commas between them.)
+    fun add(text: String) {
+        val words = text.split(',').mapNotNull { TagCloud.clean(it) }
+        if (words.isEmpty()) return
+        typed = ""
+        scope.launch { words.forEach { onAdd(TagNames.official(it)?.tag ?: it) } }
+    }
+    Column(Modifier.fillMaxWidth().background(v3Bar(tint)).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
+        TagIdeas(typed.substringAfterLast(','), tint) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
+        val writing = typed.isNotBlank()
+        MessageInputBox(
+            liquidGlass = true, tint = tint, backdrop = null, canSend = writing || onSend != null, sending = false,
+            onSend = { if (writing) add(typed) else onSend?.invoke() }, singleLine = true,
+            sendIcon = Icons.Default.Check, sendLabel = if (writing) "Add" else sendLabel, sendNamed = named
+        ) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                if (typed.isEmpty()) Text("Add tags", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1)
+                TagInput(typed, { typed = it }) { add(typed) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagInput(value: String, onValue: (String) -> Unit, onDone: () -> Unit) = BasicTextField(
+    value, { onValue(it.lowercase()) }, singleLine = true, cursorBrush = SolidColor(Color.White),
+    textStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 15.sp)),
+    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+    keyboardActions = KeyboardActions(onDone = { onDone() }), modifier = Modifier.fillMaxWidth()
+)
+
+// ── A tag's own page ──
+
+/** What a tag is linked to, one way or the other. [mine]: this tag is the one
+ *  that is, adds or finds. */
+private enum class LinkSide(val title: String, val kind: String, val mine: Boolean, val icon: ImageVector) {
+    NAMES("Other names", "is", false, Icons.Default.SwapHoriz),
+    ADDS("Also adds", "adds", true, Icons.AutoMirrored.Filled.KeyboardReturn),
+    FINDS("Shows up for", "finds", false, Icons.Default.Search),
+    ADDED_BY("Added by", "adds", false, Icons.AutoMirrored.Filled.CallMerge)
+}
+
+/** A tag: a few of its posts, and everything it's linked to. Whoever may link
+ *  tags does it right here. */
+@Composable
+internal fun TagPage(asked: String, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) {
+    val scope = rememberCoroutineScope()
+    var changes by remember { mutableStateOf(0) }
+    val page by produceState<AppView.TagAnswer?>(null, asked, changes) { viewModel.tagPage(asked)?.let { value = it } }
+    val tag = page?.tag ?: asked
+    var adding by remember { mutableStateOf<LinkSide?>(null) }
+    val may = Moderation.links
+    LaunchedEffect(Unit) { Moderation.learnMe() }
+    val posts by produceState<List<MediaItem>>(emptyList(), tag) { value = viewModel.postsTagged(tag, 12) }
+    fun changed() { TagNames.forget(); changes++ }
+    if (UiToggles.v3Ui) DockWears(tint)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().pageBlur(if (adding != null) 26.dp else 0.dp)) {
+        ModFrame(tagWords(tag), liquidGlass, tint, plain = true) {
+            val tap = rememberHapticTap()
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                if (posts.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val each = maxWidth / 4
+                    LazyRow(Modifier.fillMaxWidth().height(each)) {
+                        items(posts, key = { it.postUri }) { PostSquare(it, tint, liquidGlass, each) { ModPages.leave(); viewModel.openInboxPost(it.postUri) } }
+                    }
+                }
+                val find = { ModPages.leave(); TaggedSearchPlace.top(); viewModel.searchTagged(tag) }
+                val found = page?.posts ?: 0
+                val label = if (found == 1) "1 Post" else "${count(found)} Posts"
+                if (UiToggles.v3Ui) Row(
+                    Modifier.fillMaxWidth().height(48.dp).background(v3Fill(tint)).clickable { tap(); find() },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                } else LocalPillButton(label, liquidGlass, tint, find, Modifier.fillMaxWidth().padding(top = 10.dp), height = 44.dp)
+                LinkSide.entries.forEach { side ->
+                    val words = page?.links.orEmpty().filter { it.kind == side.kind && (if (side.mine) it.tag else it.other) == tag }
+                    if (words.isEmpty() && !may) return@forEach
+                    Row(Modifier.padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = 22.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(side.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp).graphicsLayer { if (side == LinkSide.ADDS) scaleX = -1f })
+                        Text(side.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TagFlow(Modifier.padding(horizontal = PROFILE_EDGE)) {
+                        words.forEach { link ->
+                            val word = if (side.mine) link.other else link.tag
+                            TagBubble(word, tint, liquidGlass, onRemove = if (!may) null else ({
+                                LocalOverlays.confirm = ConfirmRequest(tr("Unlink ${tagWords(word)}?"), "", "Unlink", tint, destructive = false) {
+                                    scope.tryTo { Moderation.unlink(link.id); changed() }.join()
+                                }
+                            })) { if (side.kind == "adds") ModPages.go(ModPage.Tag(word)) }
+                        }
+                        if (may) Box(
+                            Modifier.height(36.dp).width(42.dp).clip(RoundedCornerShape(12.dp)).glassPanel(liquidGlass, tint, RoundedCornerShape(12.dp)).clickable { tap(); adding = side },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Add, contentDescription = tr("Add"), tint = Color.White, modifier = Modifier.size(20.dp)) }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+        }
+        adding?.let { side -> LinkPopup(tag, side, liquidGlass, tint, scope, { adding = null }) { adding = null; changed() } }
+    }
+}
+
+/** Says what a link will do before it's made, in the tag's own words. */
+@Composable
+private fun LinkPopup(tag: String, side: LinkSide, liquidGlass: Boolean, tint: Color, scope: CoroutineScope, onDismiss: () -> Unit, onDone: () -> Unit) {
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val word = TagCloud.clean(typed)
+    var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
+    LaunchedEffect(word) { if (word == null) { ideas = emptyList(); return@LaunchedEffect }; delay(80); ideas = TagNames.suggest(word, 4, all = true) }
+    val name = tagWords(tag); val other = word?.let { tagWords(it) }
+    val posts = ideas.firstOrNull { it.tag == word }?.posts ?: 0
+    fun link(word: String) = scope.tryTo({ busy = it }) {
+        if (side.mine) Moderation.link(side.kind, tag, word) else Moderation.link(side.kind, word, tag)
+        onDone()
+    }
+    ConfirmPopup(
+        title = when (side) {
+            LinkSide.NAMES -> tr("Other name for $name"); LinkSide.ADDS -> tr("Tag that $name also adds")
+            LinkSide.FINDS -> tr("Word that suggests $name"); LinkSide.ADDED_BY -> tr("Tag that also adds $name")
+        },
+        message = if (other == null) "" else when (side) {
+            LinkSide.NAMES -> if (posts == 0) tr("Posts tagged $other will show up as $name.") else if (posts == 1) tr("1 post tagged $other will show up as $name.") else tr("${count(posts)} posts tagged $other will show up as $name.")
+            LinkSide.ADDS -> tr("Posts tagged $name will have $other too.")
+            LinkSide.ADDED_BY -> tr("Posts tagged $other will have $name too.")
+            LinkSide.FINDS -> tr("Typing $other will suggest $name.")
+        },
+        confirmLabel = "Link", liquidGlass = liquidGlass, tint = tint, backdrop = null, destructive = false, busy = busy,
+        input = typed, onInputChange = { typed = it.lowercase() }, inputPlaceholder = "Tag name", confirmEnabled = word != null && word != tag,
+        onConfirm = { if (word != null && word != tag) link(word) }, onDismiss = onDismiss,
+        extra = if (ideas.none { it.tag != word }) null else ({
+            TagFlow(Modifier.padding(top = 10.dp)) { ideas.filter { it.tag != word && it.tag != tag }.forEach { TagBubble(it.tag, tint, liquidGlass, posts = it.posts) { typed = tagWords(it.tag) } } }
+        })
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagFlow(modifier: Modifier, content: @Composable () -> Unit) =
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+
+/** A tag by itself: black, outlined in the color. */
+@Composable
+private fun TagBubble(tag: String, tint: Color, liquidGlass: Boolean, posts: Int? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.height(36.dp).clip(shape)
+            .then(if (UiToggles.v3Ui) Modifier.background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape) else Modifier.glassPanel(liquidGlass, tint, shape))
+            .clickable { tap(); onClick() }.padding(start = 12.dp, end = if (onRemove != null) 0.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PlainText(tagWords(tag), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (posts != null) PlainText(count(posts), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        if (onRemove != null) Box(Modifier.width(32.dp).fillMaxHeight().clickable { tap(); onRemove() }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Close, contentDescription = tr("Unlink"), tint = Color.White, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+/** A post as a square, touching the next. */
+@Composable
+private fun PostSquare(item: MediaItem, tint: Color, liquidGlass: Boolean, side: androidx.compose.ui.unit.Dp, onClick: () -> Unit) =
+    Box(Modifier.size(side).clip(androidx.compose.ui.graphics.RectangleShape)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalTinyTiles provides true) { HubPostTile(item, tint, liquidGlass, side, onClick) }
+    }
+
+// ── Many posts at once ──
+
+/** v3: the tags of every picked post together: how many of them have each, and
+ *  + or − for all of them. Nothing happens before Save. */
+@Composable
+internal fun ManyTagsPage(posts: List<MediaItem>, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) {
+    var plus by remember { mutableStateOf(emptySet<String>()) }
+    var minus by remember { mutableStateOf(emptySet<String>()) }
+    var new by remember { mutableStateOf(emptyList<String>()) }
+    val on by produceState<Map<String, Map<String, Boolean>>?>(null) { value = viewModel.tagsOfAll(posts) }
+    val n = posts.size
+    val counts = remember(on) { on.orEmpty().values.flatMap { it.keys }.groupingBy { it }.eachCount() }
+    // (Nobody but an AI said it of any of them.)
+    val byAi = remember(on) { counts.keys.filter { t -> on.orEmpty().values.none { it[t] == false } }.toSet() }
+    val tags = remember(counts, new) { new + counts.keys.filter { it !in new }.sortedWith(compareBy<String> { it in byAi }.thenByDescending { counts[it] }.thenBy { it }) }
+    BackHandler { ModPages.back() }
+    DockWears(tint)
+    DockGivesWay(true) { reach ->
+        Box(reach.fillMaxSize().background(dimSpaceColor(tint)).blockClicksBehind()) {
+            SpaceSky(tint, Modifier.matchParentSize())
+            Column(Modifier.fillMaxSize()) {
+                Spacer(Modifier.height(rememberTopCutoutClearance() + 6.dp))
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ProfileBackBubble(liquidGlass, tint, null, Icons.Default.Close, "Close") { ModPages.back() }
+                    Text(if (n == 1) "1 Post" else "$n Posts", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    item(key = "posts") {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            // (Up to nine all show; more of them are one row.)
+                            val side = if (n > 9) maxWidth / 4 else maxWidth / 3
+                            if (n > 9) LazyRow(Modifier.fillMaxWidth().height(side)) { items(posts, key = { it.id }) { PostSquare(it, tint, liquidGlass, side) {} } }
+                            else Column { posts.chunked(3).forEach { row -> Row { row.forEach { PostSquare(it, tint, liquidGlass, side) {} } } } }
+                        }
+                    }
+                    items(tags, key = { "tag$it" }) { t ->
+                        val have = counts[t] ?: 0
+                        TagLine(t, false, if (have == n) "all $n" else "$have of $n", tint, struck = t in minus, ai = t in byAi && t !in plus, onClick = null) {
+                            RowButton(Icons.Default.Add, "Add", t in plus, tint, enabled = have < n) { minus -= t; plus = if (t in plus) plus - t else plus + t }
+                            RowButton(Icons.Default.Remove, "Remove", t in minus, tint, enabled = have > 0) { plus -= t; minus = if (t in minus) minus - t else minus + t }
+                        }
+                    }
+                }
+                val change = plus.isNotEmpty() || minus.isNotEmpty()
+                TagBar(tint, sendLabel = "Save", named = true, onSend = if (!change) null else ({
+                    viewModel.editTags(posts, plus.toList(), minus.toList())
+                    PostSelection.clear()
+                    ModPages.back()
+                })) { t -> if (t !in tags) new = listOf(t) + new; minus -= t; if ((counts[t] ?: 0) < n) plus += t }
+            }
+        }
+    }
+}
