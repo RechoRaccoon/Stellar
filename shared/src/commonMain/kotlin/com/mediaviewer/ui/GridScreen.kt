@@ -254,6 +254,12 @@ fun GridScreen(
     // Posts shown under the current sub-tab. Deduped by id: lazy layouts
     // crash on duplicate keys, and feeds can repeat a post.
     val matched = remember(items, kind) { items.filter { kind.matches(it) }.distinctBy { it.id } }
+    // (Text posts further down: how big their words are, while nothing moves.)
+    LaunchedEffect(matched, gridState) {
+        if (!com.mediaviewer.util.UiToggles.v3Ui) return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        fitAhead(matched.drop(gridState.firstVisibleItemIndex).take(150).filter { it.isTextOnly }.map { it.text }) { !gridState.isScrollInProgress }
+    }
     val indexById = remember(matched) { HashMap<String, Int>(matched.size * 2).also { m -> matched.forEachIndexed { i, it -> m[it.id] = i } } }
 
     // ── Keeping its place ─────────────────────────────────────────────────

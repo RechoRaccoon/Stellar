@@ -125,10 +125,12 @@ val LocalPostSelectable = androidx.compose.runtime.staticCompositionLocalOf { fa
 fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Modifier = composed {
     if (!LocalPostSelectable.current) return@composed this
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
-    val self = rememberSelfTint(null, NeutralGlassTint)
-    val tint = if (com.mediaviewer.util.UiToggles.v3Ui) self else lerp(self, Color.White, 0.2f)
     val order = PostSelection.orderOf(item)
-    val measurer = rememberTextMeasurer()
+    // (Only a picked one has a color and a number: every tile that scrolled in
+    // looked yours up and got something to measure text with, for nothing.)
+    val self = if (order > 0) rememberSelfTint(null, NeutralGlassTint) else NeutralGlassTint
+    val tint = if (com.mediaviewer.util.UiToggles.v3Ui) self else lerp(self, Color.White, 0.2f)
+    val measurer = if (order > 0) rememberTextMeasurer() else null
     val latest by androidx.compose.runtime.rememberUpdatedState(item)
     // (Where the tile is, to tell a drag where the finger is on screen.)
     val coords = androidx.compose.runtime.remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
@@ -229,7 +231,7 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
         }
         .drawWithContent {
             drawContent()
-            if (order > 0) {
+            if (order > 0 && measurer != null) {
                 // Over everything the tile draws (its picture too), in its own shape.
                 val outline = shape.createOutline(size, layoutDirection, this)
                 // (v3: the outline and number alone, or the wash is a shade of its own.)
