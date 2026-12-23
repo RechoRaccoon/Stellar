@@ -112,7 +112,7 @@ fun Modifier.accountFan(fan: AccountFan, others: List<StoredBskyAccount>, onSwit
 /** The accounts themselves, behind your own icon. [upright] keeps them so on
  *  a phone on its side. */
 @Composable
-internal fun BoxScope.AccountFanIcons(fan: AccountFan, others: List<StoredBskyAccount>, accent: Color, upright: () -> Float) {
+internal fun BoxScope.AccountFanIcons(fan: AccountFan, others: List<StoredBskyAccount>, accent: () -> Color, upright: () -> Float) {
     others.forEachIndexed { i, account ->
         key(account.did) {
             val out = remember { Animatable(0f) }
@@ -138,7 +138,7 @@ internal fun BoxScope.AccountFanIcons(fan: AccountFan, others: List<StoredBskyAc
                         scaleX = s; scaleY = s
                         rotationZ = upright()
                         alpha = (p * 4f).coerceIn(0f, 1f)
-                    }.background(if (on) Color.White else accent, shape).padding(2.dp).background(Color.Black, shape).padding(2.dp)
+                    }.background(if (on) Color.White else accent(), shape).padding(2.dp).background(Color.Black, shape).padding(2.dp)
                 ) { ProfileIconImage(account.did, account.avatarUrl, shape, ICON, Modifier.fillMaxSize()) }
             }
         }

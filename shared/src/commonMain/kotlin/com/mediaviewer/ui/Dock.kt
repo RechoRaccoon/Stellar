@@ -6,6 +6,7 @@ import com.mediaviewer.ui.theme.Motion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -252,7 +253,10 @@ fun BottomDock(
         upright.animateTo(-turned, spring())
     }
     // (Follows the page or post that's open, which may be swiped through fast.)
-    val accent by animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
+    // (Handed on without being read: only what's in the color is drawn again
+    // as it changes, not the whole dock.)
+    val accentNow = animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
+    val accent by accentNow
     val barRoom = if (edge == DockEdge.BOTTOM) Modifier.windowInsetsPadding(WindowInsets.platformNavBarSpace)
         else Modifier.padding(bottom = dockSideWidth() - Dock.HEIGHT)
     Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(Color.Black).then(barRoom)) {
@@ -280,16 +284,13 @@ fun BottomDock(
                     val lit = pressed || tab == selected
                     val fanned = tab == DockTab.PROFILE && (fan.open || fan.switchingTo != null)
                     val press by animateFloatAsState(if (fanned) 1.3f else if (pressed) 0.86f else 1f, if (fanned) Motion.burst() else spring(), label = "dockPress")
-                    if (tab == DockTab.PROFILE) AccountFanIcons(fan, otherAccounts, accent) { upright.value }
+                    if (tab == DockTab.PROFILE) AccountFanIcons(fan, otherAccounts, { accent }) { upright.value }
                     Box(Modifier.graphicsLayer { rotationZ = upright.value }, contentAlignment = Alignment.Center) {
                     Box(Modifier.graphicsLayer { scaleX = press; scaleY = press }) {
                     if (tab == DockTab.PROFILE) Crossfade(fan.switchingTo, animationSpec = motion(), label = "dockAccount") { to ->
-                        DockProfileIcon(to?.did ?: selfDid, if (to != null) to.avatarUrl else selfAvatarUrl, if (lit || fanned) accent else null)
+                        DockProfileIcon(to?.did ?: selfDid, if (to != null) to.avatarUrl else selfAvatarUrl, if (lit || fanned) accentNow else null)
                     }
-                    else Icon(
-                        tab.icon, contentDescription = tr(tab.label),
-                        tint = if (lit) accent else Color.White, modifier = Modifier.size(26.dp)
-                    )
+                    else DockIcon(tab, if (lit) accentNow else null)
                     }
                     val unread = when (tab) { DockTab.INBOX -> inboxUnread; DockTab.DMS -> dmUnread; else -> 0 }
                     if (tab == DockTab.INBOX || tab == DockTab.DMS) HubCountBadge(unread, tint, Modifier.offset(x = 13.dp, y = (-10).dp))
@@ -312,10 +313,16 @@ private fun Modifier.turnedOnItsSide(degrees: Float) = layout { measurable, cons
     }
 }
 
+/** Its icon, in the color if it's [lit]. */
+@Composable
+private fun DockIcon(tab: DockTab, lit: State<Color>?) =
+    Icon(tab.icon, contentDescription = tr(tab.label), tint = lit?.value ?: Color.White, modifier = Modifier.size(26.dp))
+
 /** Your profile icon in the dock: its own shape, and playing if it's one of
  *  Stellar's moving ones. [ring] outlines it (the open tab, or pressed). */
 @Composable
-private fun DockProfileIcon(did: String, avatarUrl: String?, ring: Color?) {
+private fun DockProfileIcon(did: String, avatarUrl: String?, ringNow: State<Color>?) {
+    val ring = ringNow?.value
     val shape = profileIconShape(did)
     val label = tr(DockTab.PROFILE.label)
     val base = Modifier.size(28.dp).semantics { contentDescription = label }

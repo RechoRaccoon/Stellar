@@ -77,7 +77,7 @@ fun LocalOverlayHost(
     /** The signed-in account's own profile color. */
     tint: Color,
     /** The color of the post on screen (popups about that post wear it). */
-    postTint: Color,
+    postTint: () -> Color,
     savedFeedUris: Set<String>,
     /** The app page behind the popups, recorded live: their glass blurs it. */
     backdrop: GlassBackdrop?,
@@ -371,10 +371,10 @@ fun LocalOverlayHost(
         PrivateDataPopups.Host(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop)
     }
     FadingPopupHost(LocalOverlays.editHistoryFor, Modifier.zIndex(10.6f)) { item ->
-        EditHistoryPopup(item, liquidGlass, postTint, backdrop, onClose = { LocalOverlays.editHistoryFor = null })
+        EditHistoryPopup(item, liquidGlass, postTint(), backdrop, onClose = { LocalOverlays.editHistoryFor = null })
     }
     FadingPopupHost(LocalOverlays.bookmarkFolderFor, Modifier.zIndex(10.6f)) { item ->
-        BookmarkFolderPopup(item, liquidGlass, postTint, backdrop, onClose = { LocalOverlays.bookmarkFolderFor = null })
+        BookmarkFolderPopup(item, liquidGlass, postTint(), backdrop, onClose = { LocalOverlays.bookmarkFolderFor = null })
     }
     // (Selection mode's Save: every picked post at once.)
     FadingPopupHost(LocalOverlays.bookmarkFolderForMany, Modifier.zIndex(10.6f)) { items ->
@@ -485,7 +485,7 @@ fun LocalOverlayHost(
     // More → Edit: what editing does to a post, before the composer opens.
     FadingPopupHost(if (LocalOverlays.editWarningOpen) true else null, Modifier.zIndex(10.6f)) { _ ->
         LocalPopup(
-            title = "Important", liquidGlass = liquidGlass, tint = postTint, backdrop = backdrop,
+            title = "Important", liquidGlass = liquidGlass, tint = postTint(), backdrop = backdrop,
             onClose = { LocalOverlays.editWarningOpen = false }
         ) {
             Text(
@@ -495,7 +495,7 @@ fun LocalOverlayHost(
                 modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 14.dp)
             )
             LocalPillButton(
-                "Edit Post", liquidGlass, postTint,
+                "Edit Post", liquidGlass, postTint(),
                 { LocalOverlays.editWarningOpen = false; viewModel.editCurrentPost() },
                 Modifier.fillMaxWidth()
             )

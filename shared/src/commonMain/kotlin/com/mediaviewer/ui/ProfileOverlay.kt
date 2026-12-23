@@ -4545,6 +4545,14 @@ private fun TimelineShapedTextTile(
  *  column (see shrinkToWidth): about what each gets on a phone in portrait. */
 private val COMPACT_TEXT_REFERENCE = 170.dp
 
+/** The size each text was found to fit at, so a tile scrolled back to doesn't
+ *  work it out again. (Only ever touched while composing.) */
+private val fittedSizes = com.mediaviewer.util.LruMap<FittedKey, Float>(400)
+private data class FittedKey(
+    val text: String, val width: Int, val height: Float, val maxSp: Float, val minSp: Float, val lineFactor: Float,
+    val base: androidx.compose.ui.text.TextStyle, val density: Float, val fontScale: Float
+)
+
 /**
  * A text post's words the way the opened post shows them (centered,
  * medium weight), at the largest size from [maxSp] down to [minSp] that
@@ -4574,11 +4582,21 @@ internal fun FittedPostText(text: String, maxSp: Float, minSp: Float, modifier: 
         fun style(sp: Float) = base.merge(androidx.compose.ui.text.TextStyle(
             fontSize = sp.sp, lineHeight = (sp * lineFactor).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center
         ))
-        val size = remember(measureText, widthPx, heightPx, base, lineFactor) {
-            var sp = maxSp
-            while (sp > minSp && measurer.measure(androidx.compose.ui.text.AnnotatedString(measureText), style(sp),
-                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = widthPx)).size.height > heightPx) sp -= 0.5f
-            sp.coerceAtLeast(minSp)
+        val size = remember(measureText, widthPx, heightPx, base, lineFactor, density) {
+            val key = FittedKey(measureText, widthPx, heightPx, maxSp, minSp, lineFactor, base, density.density, density.fontScale)
+            fittedSizes[key] ?: run {
+                fun fits(sp: Float) = measurer.measure(androidx.compose.ui.text.AnnotatedString(measureText), style(sp),
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = widthPx)).size.height <= heightPx
+                // The largest size, in steps of a half, that fits. (Halving what's
+                // left each time: smaller letters never need more room, and trying
+                // every size in turn took up to 16 layouts of the text for a tile,
+                // which was most of what made scrolling a grid stutter.)
+                if (fits(maxSp)) maxSp else {
+                    var tooBig = 0; var ok = kotlin.math.ceil((maxSp - minSp) / 0.5f).toInt()
+                    while (ok - tooBig > 1) { val mid = (ok + tooBig) / 2; if (fits(maxSp - mid * 0.5f)) ok = mid else tooBig = mid }
+                    (maxSp - ok * 0.5f).coerceAtLeast(minSp)
+                }
+            }.also { fittedSizes[key] = it }
         }
         val lines = with(density) { (heightPx / (size * lineFactor).sp.toPx()).toInt().coerceAtLeast(1) }
         if (spans.isEmpty()) {

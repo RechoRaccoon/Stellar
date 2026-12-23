@@ -723,14 +723,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // The color of the page or post that's on top. (The rest of the
             // app's pages are in yours.)
             val dmBehindFeed by viewModel.dmHiddenBehindFeed.collectAsState()
-            val dockTint = when {
-                (composePostOpen && !composeTucked) || inboxOpen || (dmInboxOpen && !dmBehindFeed) -> selfProfileTint
-                com.mediaviewer.ui.Dock.pageTints.isNotEmpty() -> com.mediaviewer.ui.Dock.pageTints.last().second
-                searchOpen -> selfProfileTint
-                profileOverlay?.hidden == false -> profileTint
-                screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> currentDominantColor
-                else -> selfProfileTint
-            }
             androidx.compose.animation.AnimatedVisibility(
                 com.mediaviewer.ui.Dock.inputs.isEmpty(), modifier = Modifier.align(
                     when (dockEdge) {
@@ -741,6 +733,16 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 ).zIndex(1f),
                 enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()), exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion())
             ) {
+            // (Worked out in here, so that a post's color changes the dock and
+            // not everything else in the app.)
+            val dockTint = when {
+                (composePostOpen && !composeTucked) || inboxOpen || (dmInboxOpen && !dmBehindFeed) -> selfProfileTint
+                com.mediaviewer.ui.Dock.pageTints.isNotEmpty() -> com.mediaviewer.ui.Dock.pageTints.last().second
+                searchOpen -> selfProfileTint
+                profileOverlay?.hidden == false -> profileTint
+                screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> currentDominantColor
+                else -> selfProfileTint
+            }
             BottomDock(
                 // (Everything it goes by is collected above.)
                 selected = viewModel.dockTabHere().also { com.mediaviewer.ui.Dock.tab = it },
@@ -1695,7 +1697,10 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             val openProfile = profileOverlay
             // (Read here too: the notch now sits outside the app box that declares it.)
             val dmHiddenBehindFeed by viewModel.dmHiddenBehindFeed.collectAsState()
-            val notchTint = if (vrmModeOpen || cameraModeOpen || composePostOpen) {
+            // (Nothing's in its color, and no picture is read for it, while
+            // neither of the two that wear it is on.)
+            val notchTint = if (!com.mediaviewer.util.UiToggles.devCameraVrm && !com.mediaviewer.util.UiToggles.debugOverlay) Color.Transparent
+            else if (vrmModeOpen || cameraModeOpen || composePostOpen) {
                 val selfAvatar = selfProfile?.author?.avatarUrl
                 com.mediaviewer.ui.rememberSelfTint(selfAvatar, currentDominantColor)
             } else if (dmInboxOpen && !dmHiddenBehindFeed) {
@@ -1793,7 +1798,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             viewModel = viewModel,
             liquidGlass = liquidGlass,
             tint = selfProfileTint,
-            postTint = if (screenState == ScreenState.FEED) currentDominantColor else selfProfileTint,
+            postTint = { if (screenState == ScreenState.FEED) currentDominantColor else selfProfileTint },
             savedFeedUris = savedFeedUris,
             backdrop = if (liquidGlass) appBackdrop else null,
             hubShowing = screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false,

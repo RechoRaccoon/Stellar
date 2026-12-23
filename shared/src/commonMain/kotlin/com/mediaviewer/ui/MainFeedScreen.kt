@@ -1361,6 +1361,11 @@ private fun FeedView(
 
 // ─── Post Content ─────────────────────────────────────────────────────────────
 
+/** What's in here is composed on its own: what it reads (where a button is, how
+ *  far a video has played) changing isn't the whole post composed again. */
+@Composable
+private fun OnItsOwn(content: @Composable () -> Unit) = content()
+
 @Composable
 private fun PostContent(
     item: MediaItem, appMode: AppMode, liquidGlass: Boolean,
@@ -1511,6 +1516,15 @@ private fun PostContent(
     var moreButtonOrigin by remember(item.id) { mutableStateOf<Offset?>(null) }
     var moreButtonSize   by remember(item.id) { mutableStateOf(IntSize.Zero) }
 
+    // What's laid out by those goes by where they are in the post, which stays
+    // the same as it slides in and out. (By where they are on the screen, the
+    // whole post was composed again on every frame of a swipe.)
+    val boxTop by remember { derivedStateOf { postBoxRootOrigin.y } }
+    val videoInBox by remember(item.id) { derivedStateOf { videoBoundsOrigin - postBoxRootOrigin } }
+    val moreInBox by remember(item.id) { derivedStateOf { moreButtonOrigin?.minus(postBoxRootOrigin) } }
+    val repostInBox by remember(item.id) { derivedStateOf { repostButtonOrigin?.minus(postBoxRootOrigin) } }
+    val barInBox by remember(item.id) { derivedStateOf { actionBarOrigin?.minus(postBoxRootOrigin) } }
+
     // ── Multi-image posts: every image at once as a grid, tap one to zoom
     // it to full screen (then swipe between them / pick from the selector
     // row above the interaction bar). ──
@@ -1628,7 +1642,10 @@ private fun PostContent(
     // Big Update #10: report this post's live backdrop + dominant color upward so
     // the Share and Add To overlays — which live above the whole pager, not inside
     // it — can show the same real-time reflection the in-post glass panels do.
-    SideEffect { onBackdropChanged(glassBackdrop, dominantColor) }
+    // (Only the post being shown: while one slides away, the two of them each
+    // reporting their own color took turns, and the whole app was put together
+    // again on every frame of a swipe.)
+    if (isCurrent) SideEffect { onBackdropChanged(glassBackdrop, dominantColor) }
 
     // Phase 4 — on-device translation: fires when this post first appears with
     // translation on, and re-fires if the user flips the setting on for a post
@@ -2042,7 +2059,7 @@ private fun PostContent(
                     onBoundsChanged = { origin, size -> videoBoundsOrigin = origin; videoBoundsSize = size },
                     externallyPaused = externallyPaused
                 )
-            } else if (isImageGrid) {
+            } else if (isImageGrid) OnItsOwn {
                 val gridBlurred = item.isBlocked || nsfwBlurred
                 val progress = viewerAnim.value
                 val openIdx = viewerIndex
@@ -2250,18 +2267,18 @@ private fun PostContent(
         // and out themselves — see VideoControlsOverlay.)
         // (Portrait: the bubbles run the whole width under the video.)
         val videoControlsBottom: Float? = if (landscape || !item.isVideo) null else interactionTopRoot?.let { top ->
-            minOf(top - postBoxRootOrigin.y, videoBoundsOrigin.y - postBoxRootOrigin.y + videoBoundsSize.height)
+            minOf(top - boxTop, videoInBox.y + videoBoundsSize.height)
         }
         val seekBarHeightPx = with(LocalDensity.current) { 60.dp.toPx() }
         val seekBarOverBubbles = videoControlsBottom != null && !uiHidden && bottomUiTopRoot?.let {
-            val top = it - postBoxRootOrigin.y
+            val top = it - boxTop
             // (v3: the buttons at the side stand higher than the text, so it's
             // only when the seek bar really is behind them.)
             if (com.mediaviewer.util.UiToggles.v3Ui) videoControlsBottom > top else videoControlsBottom - seekBarHeightPx < top
         } == true
-        if (item.isVideo && !item.isBlocked && scale <= VIDEO_UI_ZOOM_EPSILON && videoBoundsSize != IntSize.Zero) {
+        if (item.isVideo && !item.isBlocked) OnItsOwn { if (scale <= VIDEO_UI_ZOOM_EPSILON && videoBoundsSize != IntSize.Zero) {
             val density = LocalDensity.current
-            val localOrigin = videoBoundsOrigin - postBoxRootOrigin
+            val localOrigin = videoInBox
             val vbx = with(density) { localOrigin.x.toDp() }
             val vby = with(density) { localOrigin.y.toDp() }
             val vbw = with(density) { videoBoundsSize.width.toDp() }
@@ -2280,7 +2297,7 @@ private fun PostContent(
                     onSeekFinish = { videoIsSeeking = false; videoPlayerRef?.seekTo(videoSeekPreviewMs) }
                 )
             }
-        }
+        } }
 
         // Author and action rows on top (zIndex ensures they're tappable over the media).
         // (While the video's seek bar is over the text bubble, the bubble
@@ -2675,17 +2692,18 @@ private fun PostContent(
         // grid — never from an outside tap.
         // (v3: beside the column of buttons, not over it: the repost ones level
         // with their button, More's on the text bar.)
+        OnItsOwn {
         val beside = com.mediaviewer.util.UiToggles.v3Ui
         val besideBy = with(LocalDensity.current) { 54.dp.toPx() }
-        val barOrigin = if (beside) Offset(0f, textBarTop) else actionBarOrigin
-        val moreOrigin = moreButtonOrigin?.let { if (beside) it - Offset(besideBy, 0f) else it }
-        val repostOrigin = repostButtonOrigin?.let { if (beside) it - Offset(besideBy, 0f) else it }
+        val barOrigin = if (beside) Offset(0f, textBarTop - boxTop) else barInBox
+        val moreOrigin = moreInBox?.let { if (beside) it - Offset(besideBy, 0f) else it }
+        val repostOrigin = repostInBox?.let { if (beside) it - Offset(besideBy, 0f) else it }
         if (barOrigin != null && repostOrigin != null && appMode == AppMode.BLUESKY) {
             BubbleActionStack(
                 visible = repostMenuExpanded && !uiHidden,
                 anchorOriginRoot = Offset(repostOrigin.x, if (beside) repostOrigin.y + repostButtonSize.height else barOrigin.y),
                 anchorSize = repostButtonSize,
-                containerRootOrigin = postBoxRootOrigin,
+                containerRootOrigin = Offset.Zero,
                 actions = listOf(
                     BubbleAction(if (item.isReposted) "Undo Repost" else "Repost", icon = Icons.Default.Repeat,
                         iconTint = if (item.isReposted) vividAccent(dominantColor) else null) { onToggleRepost() },
@@ -2703,7 +2721,7 @@ private fun PostContent(
                 anchorOriginRoot = moreOrigin,
                 anchorSize = moreButtonSize,
                 barTopRoot = barOrigin.y,
-                containerRootOrigin = postBoxRootOrigin,
+                containerRootOrigin = Offset.Zero,
                 onDismissRequest = { moreMenuExpanded = false },
                 liquidGlass = liquidGlass, tint = dominantColor, backdrop = glassBackdrop,
                 onShowMoreLikeThis = onShowMoreLikeThis,
@@ -2716,12 +2734,13 @@ private fun PostContent(
                 onDelete = onDeletePost
             )
         }
+        }
         // The like hearts, over everything on the post — including the
         // author and interaction bars (zIndex 2) and the More menu (7).
         if (likeBursts.isNotEmpty()) Box(Modifier.fillMaxSize().zIndex(8f)) {
             likeBursts.forEach { b ->
                 androidx.compose.runtime.key(b.id) {
-                    LikeHeart(b, vividAccent(dominantColor), postBoxRootOrigin.y) { likeBursts.remove(b) }
+                    LikeHeart(b, vividAccent(dominantColor), boxTop) { likeBursts.remove(b) }
                 }
             }
         }
@@ -3763,6 +3782,11 @@ internal fun FlippingButtons(
                 runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) }
                 turn.animateTo(to, Motion.spin())
             }
+            // (Its back is only there once it can be seen, or the post has come to
+            // rest: with it, a post being swiped to had twice as many buttons
+            // to make before it could move.)
+            var hasBack by remember { mutableStateOf(open) }
+            LaunchedEffect(open) { if (!open) delay(500); hasBack = true }
             var playing by remember { mutableStateOf(false) }
             var presses by remember { mutableStateOf(0) }
             val press = remember { MutableInteractionSource() }
@@ -3792,7 +3816,7 @@ internal fun FlippingButtons(
                         .filled(if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
                 ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses, button.open, button.openIcon) { playing = it } }
-                if (action != null) Box(
+                if (action != null && (open || hasBack)) Box(
                     // (Seen from behind, so it's turned the right way round again.)
                     Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }
                         .filled(if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)

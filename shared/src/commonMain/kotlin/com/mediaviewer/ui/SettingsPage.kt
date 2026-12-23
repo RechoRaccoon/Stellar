@@ -74,6 +74,9 @@ internal enum class SettingsTab { SETTINGS, CREDITS, SUPPORT }
  *  already took: multiple-account handling, the tagging-model download, and
  *  the e621 download button. Bundled into one object with defaults so it
  *  travels through MainFeedScreen as a single parameter. */
+// (Compared by what's in it: a new one is made each time the app is composed,
+// and the whole Timeline or Home was composed again for it.)
+@androidx.compose.runtime.Immutable
 data class SettingsExtras(
     val otherBskyAccounts: List<StoredBskyAccount> = emptyList(),
     val showSwitchAccountsRow: Boolean = true,
