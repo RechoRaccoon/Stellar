@@ -327,7 +327,6 @@ fun MainFeedScreen(
     settingsExtras: SettingsExtras = SettingsExtras(),
     importedDatasets: List<com.mediaviewer.tagging.TagDatasetInfo> = emptyList(),
     onExportDataset: (String?, String, com.mediaviewer.platform.PlatformUri) -> Unit = { _, _, _ -> },
-    onImportDataset: (com.mediaviewer.platform.PlatformUri) -> Unit = {},
     onDeleteImportedDataset: (String) -> Unit = {},
     onShowLikes: () -> Unit,
     onShowFriends: () -> Unit,
@@ -784,7 +783,6 @@ fun MainFeedScreen(
                     settingsExtras            = settingsExtras,
                     importedDatasets          = importedDatasets,
                     onExportDataset           = onExportDataset,
-                    onImportDataset           = onImportDataset,
                     onDeleteImportedDataset   = onDeleteImportedDataset,
                     // Opens your own profile's Likes tab (an overlay), so
                     // the Hub stays underneath it.

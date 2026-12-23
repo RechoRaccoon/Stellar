@@ -390,8 +390,9 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   what the AI finds is private (a Space, then the AppView, which doesn't keep
   who sent it; never a public record, and no AI tagging without a Space) and goes out many posts at once, and
   the AppView adds it all up once a day. Search asks it, in v3 and v2; nobody
-  downloads a dataset. A device's own older tags stay on it and are searched
-  too. Nothing new is added to those.
+  downloads a dataset. No tag is kept on the device, by hand or by AI, only which posts the
+  tagger looked at. What a device kept from before is never read, shown or searched;
+  v2's Tag Datasets can still export it.
   Under a post they're a list of rows (`PostTagList`), a tag's own page has
   bubbles (`TagPage`), and many posts are tagged on one page (`ManyTagsPage`).
   What only an AI found is labeled "AI", under everything people said, and is

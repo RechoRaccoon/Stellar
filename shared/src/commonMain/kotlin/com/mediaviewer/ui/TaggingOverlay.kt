@@ -121,7 +121,7 @@ fun TaggingOverlay(
                     Spacer(Modifier.height(14.dp))
                     CardTitle("Tagging Complete", 19.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("${state.tagged} of ${state.scanned} liked posts tagged · ${formatBytes(state.datasetBytes)}", color = DimGray, fontSize = 12.sp, textAlign = TextAlign.Center)
+                    Text("${state.tagged} of ${state.scanned} liked posts tagged", color = DimGray, fontSize = 12.sp, textAlign = TextAlign.Center)
                     if (state.tagged > 0) {
                         Spacer(Modifier.height(20.dp))
                         DismissButton(liquidGlass, profileTint, "Search Liked Posts", onSearchLiked)
@@ -325,7 +325,7 @@ private fun ActiveTaggingView(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         OneLineShrink(
-                            "${groupDigits(state.tagged)} Posts · ${formatBytes(state.datasetBytes)}",
+                            "${groupDigits(state.tagged)} Posts",
                             maxSp = 11f, minSp = 8f, color = Color.White.copy(alpha = 0.8f), fontWeight = FontWeight.Medium
                         )
                     }

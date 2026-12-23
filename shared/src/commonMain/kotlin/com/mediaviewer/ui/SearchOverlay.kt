@@ -91,11 +91,6 @@ fun SearchOverlay(
     // and glass surfaces reflect their profile color — same pattern the
     // Hub (SettingsSheet's `dominantColor` shadow) and DM inbox use.
     selfAvatarUrl: String? = null,
-    // AI Tagging feature: the "Liked" tab's whole tab content depends on
-    // whether an initial tagging pass has ever completed (hasTaggedDataset)
-    // — before that it's just the explainer card + "Start Tagging" button;
-    // after, it's a normal tag search reading from likedTagResults.
-    hasTaggedDataset: Boolean = false,
     likedTagResults: List<MediaItem> = emptyList(),
     onOpenLikedPost: (Int) -> Unit = {},
     /** Search › Tagged › Sort (see UiToggles.taggedSort for the numbers). */
@@ -587,8 +582,8 @@ fun SearchOverlay(
                     // Checking the LIKED_TAGS filter before that generic
                     // fallback fixes it.
                     state.filter == MainViewModel.SearchFilter.LIKED_TAGS -> {
-                        if (!hasTaggedDataset && state.query.isBlank()) {
-                            EmptyResultsText("Nothing tagged yet")
+                        if (state.query.isBlank()) {
+                            // (There's nothing to show before something is searched for.)
                         } else if (state.loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -915,7 +910,7 @@ fun SearchOverlay(
                 modifier = if (rememberLandscape()) Modifier.align(Alignment.BottomEnd).padding(end = SEARCH_EDGE)
                     else Modifier.align(Alignment.BottomCenter)
             )
-        } else if (!isE621Filter && !(isLiked && !hasTaggedDataset && state.query.isBlank())) {
+        } else if (!isE621Filter && !(isLiked && state.query.isBlank())) {
             val sortTap = rememberHapticTap()
             val sideways = rememberLandscape()
             ResultsInteractionBar(

@@ -8,6 +8,7 @@ import com.mediaviewer.platform.randomUuidString
 import com.mediaviewer.platform.synchronizedCompat
 import com.mediaviewer.repository.BlueskyRepository
 import com.mediaviewer.repository.E621Repository
+import com.mediaviewer.util.TagCloud
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -148,13 +149,11 @@ private class TagStore(private val engine: TaggerEngine) {
     private val datasets = ArrayList<StoredDataset>()
     private var loaded = false
     private var unsaved = 0
-    private var bytesOnDisk = 0L
 
     private fun load() {
         if (loaded) return
         loaded = true
         val text = engine.readDataset() ?: return
-        bytesOnDisk = text.length.toLong()
         val file = runCatching { StellarJson.default.decodeFromString(StoredFile.serializer(), text) }.getOrNull() ?: return
         file.posts.forEach { if (it.uri.isNotBlank()) posts[it.uri] = it }
         datasets.addAll(file.datasets)
@@ -177,7 +176,7 @@ private class TagStore(private val engine: TaggerEngine) {
             unsaved = 0
             StellarJson.default.encodeToString(StoredFile.serializer(), StoredFile(posts.values.toList(), datasets.toList()))
         } ?: return
-        if (engine.writeDataset(text)) synchronizedCompat(lock) { bytesOnDisk = text.length.toLong() }
+        engine.writeDataset(text)
     }
 
     private fun changed(urgent: Boolean = false) {
@@ -185,90 +184,10 @@ private class TagStore(private val engine: TaggerEngine) {
         if (urgent || unsaved >= 25) flush()
     }
 
-    /** The AI has already tagged it (hand tags alone don't count). */
-    fun isAiTagged(uri: String): Boolean = locked { posts[uri]?.aiDone == true }
-    fun isInImportedDataset(uri: String): Boolean = locked { posts[uri]?.sources?.any { it.isNotEmpty() } == true }
-
-    /** See TaggingService.isTaggedByCurrentModel. */
-    fun isTaggedByCurrentModel(uri: String): Boolean = locked {
-        val p = posts[uri] ?: return@locked false
-        when {
-            p.tags.any { it.n == AiTaggers.CURRENT } -> true
-            p.ai == true && "" in p.sources -> true
-            else -> p.sources.any { it.isNotEmpty() } && p.tags.none { it.n.startsWith(AiTaggers.PREFIX) }
-        }
-    }
-
-    fun allTagNames(): List<String> = locked {
-        val names = LinkedHashSet<String>()
-        posts.values.forEach { p -> p.tags.forEach { names.add(it.n) } }
-        names.toList()
-    }
-
-    fun storeTags(uri: String, cid: String, url: String, tags: List<Pair<String, Float>>) {
-        locked {
-            // This device's earlier AI tags are replaced; hand-added ones,
-            // and the ones imported datasets gave it, stay.
-            val base = posts.remove(uri)?.normalized()?.without("")
-                ?: StoredPost(uri, cid, url, 0L, "", emptyList(), sets = emptyList())
-            posts[uri] = base.merged("", tags).copy(cid = cid, url = url, at = currentTimeMillis(), ai = true)
-        }
-        changed()
-    }
-
-    /** The Tags page's hand edits (see TaggingService.editPostTag). */
-    fun editTag(uri: String, cid: String, url: String, oldTag: String?, newTag: String?) {
-        locked {
-            // A post first tagged by hand is still tagged by the AI later.
-            val existing = posts[uri]
-            val post = existing?.let { it.normalized().copy(ai = it.aiDone) }
-                ?: StoredPost(uri, cid, url, currentTimeMillis(), "", emptyList(), ai = false, sets = listOf(""))
-            var tags = post.tags
-            when {
-                oldTag != null && newTag == null -> tags = tags.filterNot { it.n == oldTag }
-                oldTag == null && newTag != null -> tags = tags.filterNot { it.n == newTag } + StoredTag(newTag, 1f, m = true)
-                oldTag != null && newTag != null && oldTag != newTag -> {
-                    val kept = tags.firstOrNull { it.n == oldTag }?.c ?: 1f
-                    tags = tags.filterNot { it.n == oldTag || it.n == newTag } + StoredTag(newTag, kept, m = true)
-                }
-            }
-            posts[uri] = post.copy(tags = tags)
-        }
-        changed(urgent = true)
-    }
-
-    fun scannedCount(): Int = locked { posts.size }
     /** This device's own posts only (it tagged them, or they carry a hand
      *  tag) — the same set exportOne("") exports. scannedCount() counts
      *  every dataset's posts together. */
     fun ownCount(): Int = locked { posts.values.count { p -> p.tags.isNotEmpty() && "" in p.sources || p.tags.any { it.m } } }
-    fun taggedCount(): Int = locked { posts.values.count { it.tags.isNotEmpty() } }
-    fun sizeBytes(): Long = synchronizedCompat(lock) { bytesOnDisk }
-
-    /** Whole tags only: every include group must match one of the post's
-     *  tags exactly (any alias in the group), and none of the excluded tags
-     *  may be on it. Only include → every tagged post. Newest first. */
-    fun search(query: TagAliases.TagQuery, limit: Int): List<String> = locked {
-        if (query.isEmpty) return@locked emptyList()
-        posts.values.asSequence()
-            .filter { it.tags.isNotEmpty() }
-            .filter { post ->
-                val names = post.tags.mapTo(HashSet()) { it.n.lowercase() }
-                // A word is a tag, or an account (the posts by it).
-                fun matches(term: String): Boolean =
-                    TagAliases.accountDid(term)?.let { TagAliases.isPostBy(post.uri, it) } ?: (term in names)
-                query.include.all { group -> group.any(::matches) } && query.exclude.none(::matches)
-            }
-            .sortedByDescending { it.at }
-            .take(limit).map { it.uri }.toList()
-    }
-
-    fun allTagged(limit: Int): List<String> = locked {
-        posts.values.asSequence().filter { it.tags.isNotEmpty() }.sortedByDescending { it.at }.take(limit).map { it.uri }.toList()
-    }
-
-    fun aiTagsFor(uri: String): List<String> = locked { posts[uri]?.tags?.filter { !it.m }?.map { it.n }.orEmpty() }
-    fun tagsFor(uri: String): List<String> = locked { posts[uri]?.tags?.sortedByDescending { it.c }?.map { it.n }.orEmpty() }
 
     fun export(exclude: Set<String> = emptySet()): List<TagExportedPost> = locked {
         posts.values.mapNotNull { raw ->
@@ -277,29 +196,6 @@ private class TagStore(private val engine: TaggerEngine) {
             if (p.sources.none { it !in exclude } && tags.isEmpty()) return@mapNotNull null
             TagExportedPost(p.uri, p.cid, p.url, tags.sortedByDescending { it.c }.map { it.n to it.c })
         }
-    }
-
-    /** Added as its own dataset. A post this device already has (from its
-     *  own tagging or another dataset) gets this dataset's tags added to it,
-     *  each tag once; every post and tag remembers which datasets it came
-     *  from, so [deleteDataset] removes only what this one alone brought. */
-    fun import(name: String, incoming: List<TagExportedPost>): TagDatasetInfo {
-        val id = randomUuidString()
-        val now = currentTimeMillis()
-        val added = locked {
-            datasets.add(StoredDataset(id, name, now))
-            var count = 0
-            for (post in incoming) {
-                if (post.postUri.isBlank()) continue
-                val base = posts[post.postUri]?.normalized()
-                    ?: StoredPost(post.postUri, post.cid, post.mediaUrl, now, id, emptyList(), sets = emptyList())
-                posts[post.postUri] = base.merged(id, post.tags)
-                count++
-            }
-            count
-        }
-        changed(urgent = true)
-        return TagDatasetInfo(id, name, now, added)
     }
 
     /** One dataset's posts with the tags it gave them ("" = this device's
@@ -380,13 +276,9 @@ class EngineTaggingRepository(
     @Volatile private var cancelRequested = false
     @Volatile private var entries: List<TagEntry>? = null
 
-    /** Posts whose tags went to the cloud since the start. */
-    @Volatile private var sharedCount = 0
-    private fun taggedCount() = store.taggedCount() + sharedCount
 
-    override fun currentCounts(): Pair<Int, Int> = store.scannedCount() to taggedCount()
+    override fun currentCounts(): Pair<Int, Int> = TagCloud.lookedAt
     override fun ownDatasetCount(): Int = store.ownCount()
-    override fun datasetSizeBytes(): Long = store.sizeBytes()
     override fun isModelReady(): Boolean = engine.hasModel()
     override fun isTaggerLoaded(): Boolean = engine.isLoaded()
     override fun cancel() { cancelRequested = true }
@@ -441,18 +333,16 @@ class EngineTaggingRepository(
 
     override suspend fun deleteDatabase() = withContext(ioDispatcher) { store.clear() }
     override suspend fun exportAllPosts(exclude: Set<String>): List<TagExportedPost> = withContext(ioDispatcher) { store.export(exclude) }
-    override suspend fun importDataset(name: String, posts: List<TagExportedPost>, onProgress: (Float) -> Unit): TagDatasetInfo =
-        withContext(ioDispatcher) { store.import(name, posts).also { onProgress(1f) } }
     override suspend fun exportDataset(id: String?): List<TagExportedPost> = withContext(ioDispatcher) { store.exportOne(id.orEmpty()) }
     override suspend fun deleteOwnDataset() = withContext(ioDispatcher) { store.deleteOwn() }
     override suspend fun listImportedDatasets(): List<TagDatasetInfo> = withContext(ioDispatcher) { store.listDatasets() }
     override suspend fun deleteDataset(id: String) = withContext(ioDispatcher) { store.deleteDataset(id) }
 
-    /** The picture the model looks at, and the link kept with the tags. */
-    private fun pictureOf(item: MediaItem): Pair<String, String> =
-        if (item.isVideo) item.thumbUrl.ifBlank { item.mediaUrl } to item.mediaUrl.ifBlank { item.thumbUrl }
+    /** The picture the model looks at. */
+    private fun pictureOf(item: MediaItem): String =
+        if (item.isVideo) item.thumbUrl.ifBlank { item.mediaUrl }
         // The mid-size picture is plenty for a 448-pixel input.
-        else item.taggingUrl.ifBlank { item.mediaUrl.ifBlank { item.thumbUrl } } to item.mediaUrl.ifBlank { item.thumbUrl }
+        else item.taggingUrl.ifBlank { item.mediaUrl.ifBlank { item.thumbUrl } }
 
     /** Runs the model on the post's picture; every tag over its threshold,
      *  best first. Null when the picture couldn't be read. */
@@ -472,15 +362,12 @@ class EngineTaggingRepository(
         return out.sortedByDescending { it.second }
     }
 
-    /** The tags stored for [item] (best first). */
-    private suspend fun tagAndStore(item: MediaItem): List<Pair<String, Float>> {
-        if (item.isTextOnly) { store.storeTags(item.postUri, item.postCid, "", emptyList()); return emptyList() }
-        val (picture, recordUrl) = pictureOf(item)
+    /** What it found in [item], best first. */
+    private suspend fun tagAndShare(item: MediaItem): List<String> {
+        if (item.isTextOnly) { AiTaggers.found(item, emptyList()); return emptyList() }
         // The tagger's own tag goes on every post it could look at.
-        val tags = infer(picture)?.let { it + (AiTaggers.CURRENT to AiTaggers.CONFIDENCE) }.orEmpty()
-        val shared = tags.isNotEmpty() && AiTaggers.onTagged?.invoke(item, tags.map { it.first }) == true
-        if (shared) synchronizedCompat(store) { sharedCount++ }
-        store.storeTags(item.postUri, item.postCid, recordUrl, if (shared) emptyList() else tags)
+        val tags = infer(pictureOf(item))?.let { it.map { t -> t.first } + AiTaggers.CURRENT }.orEmpty()
+        AiTaggers.found(item, tags)
         return tags
     }
 
@@ -530,7 +417,7 @@ class EngineTaggingRepository(
             var last: MediaItem? = null
             var lastTags: List<String> = emptyList()
             fun snapshot(running: Boolean, complete: Boolean, state: TaggerState = TaggerState.Ready, current: MediaItem? = null) =
-                TaggingProgress(store.scannedCount(), taggedCount(), store.sizeBytes(), running, complete, state, current, last, lastTags)
+                TaggingProgress(TagCloud.lookedAt.first, TagCloud.lookedAt.second, running, complete, state, current, last, lastTags)
 
             onProgress(snapshot(running = true, complete = false, state = TaggerState.Downloading(0, 0)))
             try {
@@ -549,7 +436,7 @@ class EngineTaggingRepository(
             // setting): fetching one's picture overlaps the model working
             // on another's.
             suspend fun tagBatch(items: List<MediaItem>) {
-                val toTag = items.filter { it.postUri.isNotBlank() && !store.isAiTagged(it.postUri) }
+                val toTag = items.filter { AiTaggers.isNew(it) }
                 if (toTag.isEmpty() || cancelRequested) return
                 coroutineScope {
                     val queue = Channel<MediaItem>(Channel.UNLIMITED)
@@ -560,8 +447,8 @@ class EngineTaggingRepository(
                             for (item in queue) {
                                 if (cancelRequested) break
                                 if (!item.isTextOnly) { current = item; report() }
-                                val tags = tagAndStore(item)
-                                if (!item.isTextOnly) { last = item; lastTags = tags.map { it.first } }
+                                val tags = tagAndShare(item)
+                                if (!item.isTextOnly) { last = item; lastTags = tags }
                                 report()
                             }
                         }
@@ -569,11 +456,7 @@ class EngineTaggingRepository(
                 }
             }
 
-            try {
-                source { tagBatch(it) }
-            } finally {
-                store.flush()
-            }
+            source { tagBatch(it) }
             onProgress(snapshot(running = false, complete = !cancelRequested))
         }
     }
@@ -589,32 +472,12 @@ class EngineTaggingRepository(
     override suspend fun tagOnLike(item: MediaItem) {
         if (!engine.hasModel() || item.postUri.isBlank()) return
         withContext(ioDispatcher) {
-            // Never twice by the same tagger (hand tags don't count).
-            if (store.isTaggedByCurrentModel(item.postUri)) return@withContext
+            // Never twice by the same tagger.
+            if (!AiTaggers.isNew(item)) return@withContext
             try { ensureLoaded { } } catch (e: CancellationException) { throw e } catch (_: Exception) { return@withContext }
-            tagAndStore(item)
-            store.flush()
+            tagAndShare(item)
         }
     }
-
-    override fun search(query: String): List<String> {
-        val parsed = TagAliases.parse(query)
-        // Every match in the dataset (no cap): Search › Tagged sorts them
-        // all, so the most liked etc. really is first.
-        if (parsed.isEmpty) return browseAllTagged(Int.MAX_VALUE)
-        return store.search(parsed, Int.MAX_VALUE)
-    }
-
-    override fun browseAllTagged(limit: Int): List<String> = store.allTagged(limit)
-    override fun aiTagsForPost(postUri: String): List<String> = store.aiTagsFor(postUri)
-    override fun tagsForPost(postUri: String): List<String> = store.tagsFor(postUri)
-    override fun isTaggedByCurrentModel(postUri: String): Boolean = store.isTaggedByCurrentModel(postUri)
-    override fun datasetTagNames(): List<String> = store.allTagNames()
-    override suspend fun editPostTag(postUri: String, cid: String, mediaUrl: String, oldTag: String?, newTag: String?): List<String> =
-        withContext(ioDispatcher) {
-            store.editTag(postUri, cid, mediaUrl, oldTag, newTag)
-            store.tagsFor(postUri)
-        }
 
     companion object {
         private const val GENERAL_THRESHOLD = 0.25f

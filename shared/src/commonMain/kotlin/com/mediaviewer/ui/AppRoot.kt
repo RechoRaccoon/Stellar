@@ -214,7 +214,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val taggingQueueView       by viewModel.taggingQueueView.collectAsState()
     val taggingUiState         by viewModel.taggingUiState.collectAsState()
     val ownDatasetCount        by viewModel.ownDatasetCount.collectAsState()
-    val hasTaggedDataset       by viewModel.hasTaggedDataset.collectAsState()
     val likedTagSearchResults  by viewModel.likedTagSearchResults.collectAsState()
     val taggedLoadingMore by viewModel.likedTagLoadingMore.collectAsState()
     val taggedExhausted by viewModel.likedTagExhausted.collectAsState()
@@ -932,7 +931,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onDeleteTaggedDatabase    = viewModel::deleteOwnTagDataset,
             importedDatasets          = importedDatasets,
             onExportDataset           = viewModel::exportDataset,
-            onImportDataset           = viewModel::importDatasetFromUri,
             onDeleteImportedDataset   = viewModel::deleteImportedDataset,
             // Hub "Liked Posts" opens your own profile on its Likes tab.
             onShowLikes               = viewModel::openOwnLikes,
@@ -1148,7 +1146,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 state              = searchState,
                 liquidGlass        = liquidGlass,
                 selfAvatarUrl      = selfProfile?.author?.avatarUrl,
-                hasTaggedDataset   = hasTaggedDataset,
                 likedTagResults    = likedTagSearchResults,
                 onOpenLikedPost    = viewModel::openLikedPostFromSearch,
                 onSetTaggedSort    = viewModel::setTaggedSort,

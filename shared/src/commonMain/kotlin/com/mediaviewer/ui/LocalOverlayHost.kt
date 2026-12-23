@@ -102,7 +102,7 @@ fun LocalOverlayHost(
     LaunchedEffect(archiveBusyNow) { LocalOverlays.archiveBusy = archiveBusyNow }
     // Anyone can tag any Bluesky post by hand — no AI model needed.
     val signedInNow by viewModel.bskyLoggedIn.collectAsState()
-    val tagsEditable = signedInNow || viewModel.taggingSupported
+    val tagsEditable = signedInNow
     LaunchedEffect(tagsEditable) { LocalOverlays.canEditTags = tagsEditable }
     val selfDidNow by viewModel.bskyDid.collectAsState()
     LaunchedEffect(selfDidNow) { LocalOverlays.selfDid = selfDidNow }

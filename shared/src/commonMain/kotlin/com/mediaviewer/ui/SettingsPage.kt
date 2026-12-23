@@ -754,7 +754,6 @@ internal fun SettingsPageContent(
     importedDatasets: List<com.mediaviewer.tagging.TagDatasetInfo>,
     /** (dataset id — null = your own, its name, where to save it) */
     onExportDataset: (String?, String, com.mediaviewer.platform.PlatformUri) -> Unit,
-    onImportDataset: (com.mediaviewer.platform.PlatformUri) -> Unit,
     onDeleteImportedDataset: (String) -> Unit,
     combineListsAndPacks: Boolean,
     onToggleCombineListsPacks: (Boolean) -> Unit,
@@ -1488,9 +1487,6 @@ internal fun SettingsPageContent(
                 if (uri != null && p != null) onExportDataset(p.first, p.second, uri)
                 pendingExport = null
             }
-            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) onImportDataset(uri)
-            }
             // Delete (beside any dataset): asked first, like everywhere else.
             var deleteTarget by remember { mutableStateOf<com.mediaviewer.tagging.TagDatasetInfo?>(null) } // id "" = yours
             val ownName = extras.selfDisplayName.ifBlank { bskyHandle }
@@ -1512,12 +1508,12 @@ internal fun SettingsPageContent(
                 }
             }
 
-            PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.AI_TAGGING) {
+            // (What this device kept from before tags were everyone's. Nothing
+            // uses it any more, but in v2 it can still be saved to a file.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) PlatformFeatureGate(com.mediaviewer.platform.PlatformFeature.AI_TAGGING) {
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
                         RowLabel("Tag Datasets", Modifier.weight(1f))
-                        PillButton("Import", { importLauncher.launch(arrayOf("application/json")) })
-                        Spacer(Modifier.width(6.dp))
                         // Every dataset — yours, each imported one and the shared
                         // one — as a single file of all their posts and tags.
                         PillButton(

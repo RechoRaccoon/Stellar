@@ -77,7 +77,7 @@ object TagCloud {
     /** By post: what everyone's tags make, for the ones looked at. */
     val everyones = mutableStateMapOf<String, com.mediaviewer.network.AppView.TaggedAnswer>()
 
-    /** By post: what only the AI on this device found in it. */
+    /** By post: what the AI on this device just found in it, before everyone has it. */
     val here = mutableStateMapOf<String, Set<String>>()
 
     /** The tags of [uri] nobody but an AI has said: labeled, and under the others. */
@@ -207,14 +207,46 @@ object TagCloud {
     private fun read(): Found = runCatching { prefs?.getString("found:$did", null)?.let { StellarJson.default.decodeFromString<Found>(it) } }.getOrNull() ?: Found()
     private fun keep(f: Found) { prefs?.edit()?.putString("found:$did", StellarJson.default.encodeToString(Found.serializer(), f))?.apply() }
 
-    /** The tagger looked at [uri] and found [tags], best first. True: they're
-     *  everyone's now, and there's nothing for this device to keep. */
+    /** The tagger looked at [uri] and found [tags], best first. True: they'll be
+     *  everyone's (they wait here until they're sent). */
     suspend fun found(uri: String, tags: List<String>): Boolean {
         if (keyOf(uri) == null || did.isBlank()) return false
         val list = tags.mapNotNull { clean(it) }.distinct().take(200).ifEmpty { return true }
         val many = foundLock.withLock { val f = read(); keep(f.copy(waiting = f.waiting + (uri to list))); f.waiting.size + 1 }
         shareLater(if (many >= POSTS) 0 else WAIT_MS)
         return true
+    }
+
+    // ── What the tagger looked at ──
+    //
+    // Only which posts, as a number made from each one's address, so none is
+    // looked at twice. "+" after it: something was found.
+
+    private const val SEEN = "seen"
+    private var seen: HashMap<String, Boolean>? = null
+    private var seenLater: Job? = null
+    private fun numberOf(uri: String): String {
+        var h = -3750763034362895579L
+        for (c in uri) h = (h xor c.code.toLong()) * 1099511628211L
+        return h.toULong().toString(36)
+    }
+    private fun <T> seenHere(use: (HashMap<String, Boolean>) -> T): T = com.mediaviewer.platform.synchronizedCompat(pending) {
+        use(seen ?: HashMap<String, Boolean>().also { all ->
+            prefs?.getString(SEEN, null)?.split(' ')?.forEach { if (it.isNotEmpty()) all[it.removeSuffix("+")] = it.endsWith('+') }
+            if (prefs != null) seen = all
+        })
+    }
+    fun wasLooked(uri: String): Boolean = seenHere { numberOf(uri) in it }
+    /** How many posts were looked at, and in how many something was found. */
+    val lookedAt: Pair<Int, Int> get() = seenHere { all -> all.size to all.values.count { it } }
+    fun looked(uri: String, found: Boolean) = seenHere { all ->
+        all[numberOf(uri)] = found
+        // (A few at once: it's one long line.)
+        if (seenLater?.isActive != true) seenLater = scope.launch {
+            delay(3000)
+            val line = seenHere { now -> now.entries.joinToString(" ") { if (it.value) it.key + "+" else it.key } }
+            prefs?.edit()?.putString(SEEN, line)?.apply()
+        }
     }
 
     private fun shareLater(ms: Long) {
