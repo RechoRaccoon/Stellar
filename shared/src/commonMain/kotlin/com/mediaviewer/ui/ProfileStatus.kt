@@ -347,7 +347,7 @@ fun ProfileStatusEditor(
             ) {
                 // Everything you've had, over the page; tap one to use it again.
                 if (historyOpen) Box(
-                    Modifier.fillMaxWidth().weight(1f, fill = false).background(Color.Black)
+                    Modifier.fillMaxWidth().weight(1f, fill = false).background(v3Bar(tint))
                         .clickable(interactionSource = null, indication = null) {}
                 ) {
                     val history = com.mediaviewer.util.StatusHistory.entries
@@ -405,7 +405,7 @@ fun ProfileStatusEditor(
                         }
                     }
                 }
-                MenuRoom(place, Modifier.background(Color.Black)) {
+                MenuRoom(place, Modifier.background(v3Bar(tint))) {
                     if (emojiOpen) EmojiPanel(
                         store = emojiStore, height = place.height, compact = false, liquidGlass = liquidGlass, tint = tint,
                         onPickEmoji = { entry ->
@@ -663,11 +663,11 @@ private fun StatusDurationBar(
     val fill = v3Fill(tint)
     @Composable
     fun Cell(on: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) = Row(
-        modifier.fillMaxHeight().background(if (on) fill else Color.Black).border(1.dp, fill).clickable { tap(); onClick() },
+        modifier.fillMaxHeight().background(if (on) fill else v3Bar(tint)).border(1.dp, fill).clickable { tap(); onClick() },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
     ) { content() }
     val style = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
-    Row(Modifier.fillMaxWidth().height(TIMELINE_BAR).background(Color.Black)) {
+    Row(Modifier.fillMaxWidth().height(TIMELINE_BAR).background(v3Bar(tint))) {
         Cell(historyOpen, Modifier.width(46.dp), onHistory) {
             Icon(Icons.Default.History, contentDescription = "Status history", tint = Color.White, modifier = Modifier.size(20.dp))
         }

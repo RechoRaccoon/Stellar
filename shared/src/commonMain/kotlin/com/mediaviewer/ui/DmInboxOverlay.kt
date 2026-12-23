@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
@@ -1027,7 +1028,7 @@ private fun DmThreadView(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onSizeChanged { barHeightPx = it.height }
                 .then(if (menusInPlace || (emojiPanelOpen || gifPanelOpen) && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
-                .then(if (v3) Modifier.background(Color.Black) else Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
+                .then(if (v3) Modifier.background(v3Bar(profileTint)) else Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
         ) {
             // "Replying to …" — slides in above the field while a reply is set.
             androidx.compose.animation.AnimatedVisibility(
@@ -1530,7 +1531,7 @@ private fun DmBubble(
                 val innerShape = RoundedCornerShape(12.dp)
                 Column(
                     Modifier.fillMaxWidth().clip(innerShape)
-                        .background(Color.Black.copy(0.22f))
+                        .background(Color.Black.copy(alpha = 0.22f))
                         // A press and hold anywhere on the post (its picture
                         // included) opens the reactions, like the rest of
                         // the bubble; a tap still opens the post.
@@ -1935,7 +1936,7 @@ private fun SharedProfileCard(actor: String, onLongPress: () -> Unit = {}) {
     val innerShape = RoundedCornerShape(14.dp)
     Column(
         Modifier.widthIn(min = 150.dp, max = 190.dp).clip(innerShape)
-            .background(Color.Black.copy(0.22f))
+            .background(Color.Black.copy(alpha = 0.22f))
             .combinedClickable(onLongClick = onLongPress) { if (a != null) { tap(); cards?.open?.invoke(a) } }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally

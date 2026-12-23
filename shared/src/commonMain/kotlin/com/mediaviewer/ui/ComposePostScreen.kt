@@ -46,7 +46,7 @@ import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.StarHalf
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
@@ -3113,7 +3113,7 @@ internal fun DraftsPopup(
                 drafts.forEach { draft ->
                     val shape = RoundedCornerShape(16.dp)
                     Row(
-                        Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.28f))
+                        Modifier.fillMaxWidth().clip(shape).background(sunken(0.28f))
                             .border(1.dp, wash(tint, 0.45f), shape)
                             .clickable { tap(); onPick(draft) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),

@@ -196,7 +196,7 @@ internal fun <T> SettingChoice(
                     val on = option == picked
                     val ink = if (on) v3Fill(tint) else Color.White
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else Color.Black)
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(if (on) v3Picked(tint) else v3Bar(tint))
                             .clickable { if (!on) { tap(); onPick(option) } }
                             .padding(horizontal = 6.dp, vertical = if (picture != null) 12.dp else 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)

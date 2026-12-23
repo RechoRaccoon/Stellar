@@ -106,7 +106,7 @@ fun ReportDialog(
                     color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp)
-                        .popupTextShadow().padding(horizontal = 10.dp, vertical = 3.dp)
+                        .popupTextShadow(tint = tint).padding(horizontal = 10.dp, vertical = 3.dp)
                 )
 
                 Column(
@@ -139,7 +139,7 @@ fun ReportDialog(
                     "Sent to Bluesky's moderation team.",
                     color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 10.dp)
-                        .popupTextShadow().padding(horizontal = 10.dp, vertical = 3.dp)
+                        .popupTextShadow(tint = tint).padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
         }
@@ -157,7 +157,7 @@ private fun ReasonRow(reason: ReportReason, selected: Boolean, tint: Color, onTa
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) ring.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.22f))
+            .background(if (selected) ring.copy(alpha = 0.16f) else sunken(0.22f))
             .border(if (selected) 1.5.dp else 1.dp, if (selected) ring else Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClick = onTap)
             .padding(horizontal = 14.dp, vertical = 9.dp),

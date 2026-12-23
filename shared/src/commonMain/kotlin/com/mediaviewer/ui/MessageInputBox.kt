@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -163,7 +163,7 @@ private fun DockInput(
         }
 
     Row(
-        modifier.fillMaxWidth().background(Color.Black).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
+        modifier.fillMaxWidth().background(v3Bar(tint)).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
         verticalAlignment = Alignment.Bottom
     ) {
         if (onMedia != null) Key(Icons.Default.Image, "Add media", mediaEnabled, 24.dp, onMedia)

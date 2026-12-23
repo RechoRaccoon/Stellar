@@ -47,6 +47,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
@@ -4050,7 +4051,10 @@ private fun PostTextBubble(
 
     @Composable
     fun Body() {
-        val style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
+        val style = androidx.compose.ui.text.TextStyle(
+            color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
+            fontFamily = if (com.mediaviewer.util.UiToggles.v3Ui) androidx.compose.material3.LocalTextStyle.current.fontFamily else null
+        )
         // Both versions are laid out; the bubble's height slides between the
         // one-line height and the full height (the column it sits in is
         // anchored at the bottom, so it grows upward) while the two
@@ -4119,7 +4123,10 @@ private fun PostStatsBubble(
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     // (v3: at the screen's edges but for the top right, where the buttons are.)
     val shape = if (v3) RoundedCornerShape(topEnd = 12.dp) else RoundedCornerShape(18.dp)
-    val style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp)
+    val style = androidx.compose.ui.text.TextStyle(
+            color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
+            fontFamily = if (com.mediaviewer.util.UiToggles.v3Ui) androidx.compose.material3.LocalTextStyle.current.fontFamily else null
+        )
     var open by remember { mutableStateOf(false) }
     val bubbleModifier = modifier.tipAnchor("tl.text").clip(shape).horizontalSwipeWatcher(onHorizontalSwipe)
         .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { open = !open }

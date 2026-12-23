@@ -198,7 +198,7 @@ fun ColorWheelDialog(
                 Spacer(Modifier.width(12.dp))
                 Row(
                     Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(sunken(0.35f))
                         .border(1.dp, if (hexError) Color(0xFFE0245E) else picked.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically

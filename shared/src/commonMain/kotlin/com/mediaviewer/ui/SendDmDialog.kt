@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
@@ -166,7 +167,7 @@ fun SendDmDialog(
                             CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp), color = Color.White, strokeWidth = 1.5.dp)
                         conversations.isEmpty() ->
                             Text("No conversations yet", color = Color.White, fontSize = 13.sp,
-                                modifier = Modifier.align(Alignment.Center).popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp))
+                                modifier = Modifier.align(Alignment.Center).popupTextShadow(tint = tint).padding(horizontal = 12.dp, vertical = 6.dp))
                         // (Landscape: more people a row, about 140 dp each.)
                         else -> LazyVerticalGrid(
                             columns = GridCells.Fixed(Landscape.lanes(3, wideDp, 140)),

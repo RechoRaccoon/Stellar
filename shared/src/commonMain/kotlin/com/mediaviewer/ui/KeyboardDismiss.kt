@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mediaviewer.ui.theme.fieldInk
 import com.mediaviewer.platform.PlatformKind
 import com.mediaviewer.platform.currentPlatform
 
@@ -109,13 +110,15 @@ fun BasicTextField(
     cursorBrush: Brush = SolidColor(Color.Black),
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { innerTextField -> innerTextField() }
 ) {
+    val (ink, inked) = fieldInk(textStyle.color)
+    val cursor = if (ink != textStyle.color && cursorBrush == SolidColor(Color.White)) SolidColor(ink) else cursorBrush
     androidx.compose.foundation.text.BasicTextField(
-        value = value, onValueChange = onValueChange, modifier = modifier.trackedTextField(),
-        enabled = enabled, readOnly = readOnly, textStyle = textStyle,
+        value = value, onValueChange = onValueChange, modifier = modifier.trackedTextField().then(inked),
+        enabled = enabled, readOnly = readOnly, textStyle = if (ink == textStyle.color) textStyle else textStyle.copy(color = ink),
         keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         visualTransformation = visualTransformation, onTextLayout = onTextLayout,
-        interactionSource = interactionSource, cursorBrush = cursorBrush, decorationBox = decorationBox
+        interactionSource = interactionSource, cursorBrush = cursor, decorationBox = decorationBox
     )
 }
 
@@ -138,12 +141,14 @@ fun BasicTextField(
     cursorBrush: Brush = SolidColor(Color.Black),
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit = { innerTextField -> innerTextField() }
 ) {
+    val (ink, inked) = fieldInk(textStyle.color)
+    val cursor = if (ink != textStyle.color && cursorBrush == SolidColor(Color.White)) SolidColor(ink) else cursorBrush
     androidx.compose.foundation.text.BasicTextField(
-        value = value, onValueChange = onValueChange, modifier = modifier.trackedTextField(),
-        enabled = enabled, readOnly = readOnly, textStyle = textStyle,
+        value = value, onValueChange = onValueChange, modifier = modifier.trackedTextField().then(inked),
+        enabled = enabled, readOnly = readOnly, textStyle = if (ink == textStyle.color) textStyle else textStyle.copy(color = ink),
         keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         visualTransformation = visualTransformation, onTextLayout = onTextLayout,
-        interactionSource = interactionSource, cursorBrush = cursorBrush, decorationBox = decorationBox
+        interactionSource = interactionSource, cursorBrush = cursor, decorationBox = decorationBox
     )
 }

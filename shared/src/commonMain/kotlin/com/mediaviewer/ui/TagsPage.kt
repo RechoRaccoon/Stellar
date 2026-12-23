@@ -263,7 +263,7 @@ private val CELL_HEIGHT = 44.dp
 @Composable
 private fun TagCell(tag: String, on: Boolean, tint: Color, enabled: Boolean = true, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     val tap = rememberHapticTap()
-    val fill by animateColorAsState(if (on) v3Fill(tint) else Color.Black, motion(), label = "tag")
+    val fill by animateColorAsState(if (on) v3Fill(tint) else v3Bar(tint), motion(), label = "tag")
     Box(
         Modifier.height(CELL_HEIGHT).clip(CELL).background(fill).border(1.dp, v3Fill(tint), CELL)
             .combinedClickable(enabled = enabled, onLongClick = onHold?.let { { tap(); it() } }) { tap(); onClick() }.padding(horizontal = 16.dp),
@@ -279,7 +279,7 @@ private fun TagCell(tag: String, on: Boolean, tint: Color, enabled: Boolean = tr
 @Composable
 private fun TagField(tag: PageTag, on: Boolean, tint: Color, onLeft: () -> Unit) {
     Box(
-        Modifier.height(CELL_HEIGHT).clip(CELL).background(if (on) v3Fill(tint) else Color.Black).border(1.dp, v3Fill(tint), CELL),
+        Modifier.height(CELL_HEIGHT).clip(CELL).background(if (on) v3Fill(tint) else v3Bar(tint)).border(1.dp, v3Fill(tint), CELL),
         contentAlignment = Alignment.Center
     ) { TagInput(tag.text, { tag.text = it }, bold = on, mark = true, onLeft = onLeft) }
 }
@@ -292,7 +292,7 @@ private fun AddTagCell(tint: Color, onAdd: (String) -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
     val focus = remember { FocusRequester() }
-    val fill by animateColorAsState(if (typing) Color.Black else v3Fill(tint), motion(), label = "addTag")
+    val fill by animateColorAsState(if (typing) v3Bar(tint) else v3Fill(tint), motion(), label = "addTag")
     fun done() {
         if (!typing) return
         typing = false

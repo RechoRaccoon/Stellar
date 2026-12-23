@@ -31,7 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
@@ -164,7 +164,7 @@ fun BlockedAccountsDialog(
 internal fun BlockedSearchField(value: String, tint: Color, placeholder: String = "Search blocked accounts", onChange: (String) -> Unit) {
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(42.dp)
-            .clip(RoundedCornerShape(21.dp)).background(Color.Black.copy(alpha = 0.28f))
+            .clip(RoundedCornerShape(21.dp)).background(sunken(0.28f))
             .border(1.dp, wash(tint, 0.55f), RoundedCornerShape(21.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically

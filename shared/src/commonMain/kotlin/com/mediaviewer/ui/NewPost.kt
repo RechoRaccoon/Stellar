@@ -666,7 +666,7 @@ fun NewPostScreen(
                                 }
                             }
                         }
-                        MenuRoom(place, Modifier.background(Color.Black)) {
+                        MenuRoom(place, Modifier.background(v3Bar(tint))) {
                             if (gifOpen && gifs != null) CommunityGifPanel(
                                 gifs, height = place.height, tint = tint, floating = false, onPick = { pickGif(it) },
                                 onSignInAgain = MessageGifs.signIn, liquidGlass = false

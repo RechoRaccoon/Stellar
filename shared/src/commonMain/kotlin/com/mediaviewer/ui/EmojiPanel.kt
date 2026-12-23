@@ -46,7 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -454,7 +454,7 @@ internal fun EmojiPanel(
             )
         }
 
-    val panelBg = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color(red = tint.red * 0.16f, green = tint.green * 0.16f, blue = tint.blue * 0.16f, alpha = 1f)
+    val panelBg = if (com.mediaviewer.util.UiToggles.v3Ui) v3Bar(tint) else Color(red = tint.red * 0.16f, green = tint.green * 0.16f, blue = tint.blue * 0.16f, alpha = 1f)
     val tabShape = RoundedCornerShape(16.dp)
     val panelShape = RoundedCornerShape(18.dp)
 

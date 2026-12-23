@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
@@ -572,7 +572,7 @@ private fun CollectionRow(
     val tap = rememberHapticTap()
     val line = v3Fill(tint)
     Row(
-        modifier.fillMaxWidth().height(COLLECTION_ROW + 1.dp).background(Color.Black)
+        modifier.fillMaxWidth().height(COLLECTION_ROW + 1.dp).background(v3Bar(tint))
             .drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
             .then(if (onOpen != null) Modifier.clickable { tap(); onOpen() } else Modifier)
             .padding(bottom = 1.dp),

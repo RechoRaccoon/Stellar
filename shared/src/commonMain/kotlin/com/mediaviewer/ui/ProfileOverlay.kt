@@ -111,7 +111,9 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
+import com.mediaviewer.ui.theme.ink
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -262,7 +264,9 @@ internal fun GridModePicture(list: Boolean, mode: Int, ink: Color) {
         list || mode < 2 -> listOf(listOf(3f, 5f, 3f), listOf(5f, 3f, 3f), listOf(2f, 4f, 5f))
         else -> List(3) { listOf(1f, 1f, 1f) }
     }
-    Canvas(Modifier.size(44.dp)) {
+    val own = com.mediaviewer.ui.theme.rememberInk()
+    Canvas(Modifier.size(44.dp).ink(own)) {
+        val color = own.of(ink)
         val gap = 2.dp.toPx()
         val wide = (size.width - gap * (columns.size - 1)) / columns.size
         columns.forEachIndexed { c, tiles ->
@@ -270,7 +274,7 @@ internal fun GridModePicture(list: Boolean, mode: Int, ink: Color) {
             var y = 0f
             tiles.forEach { part ->
                 val tall = room * part / tiles.sum()
-                drawRoundRect(ink, Offset(c * (wide + gap), y), Size(wide, tall), CornerRadius(2.dp.toPx()))
+                drawRoundRect(color, Offset(c * (wide + gap), y), Size(wide, tall), CornerRadius(2.dp.toPx()))
                 y += tall + gap
             }
         }
@@ -351,11 +355,12 @@ private fun ListModeIcon(modifier: Modifier = Modifier, tint: Color = Color.Whit
 // (was blue in the source art) — rather than approximated by hand again.
 @Composable
 internal fun BlueskyLogoIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
+    val (color, under) = com.mediaviewer.ui.theme.fieldInk(tint)
     androidx.compose.foundation.Image(
         painter = org.jetbrains.compose.resources.painterResource(com.mediaviewer.resources.Res.drawable.ic_bluesky_butterfly),
         contentDescription = "Bluesky",
-        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint),
-        modifier = modifier
+        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(color),
+        modifier = modifier.then(under)
     )
 }
 
@@ -3340,7 +3345,7 @@ private fun FacetPill(labels: List<String>, selected: Int, liquidGlass: Boolean,
         verticalAlignment = Alignment.CenterVertically
     ) {
         labels.forEachIndexed { i, label ->
-            if (i > 0 && com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black))
+            if (i > 0 && com.mediaviewer.util.UiToggles.v3Ui) Box(Modifier.width(1.dp).fillMaxHeight().background(v3Bar(tint)))
             else if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 5.dp).background(Color.White.copy(alpha = 0.25f)))
             val on = i == selected
             Box(
@@ -5170,7 +5175,8 @@ private fun WrappedTotalsCard(w: com.mediaviewer.model.RockskyWrapped, liquidGla
             wrappedCount(w.totalScrobbles),
             style = androidx.compose.ui.text.TextStyle(
                 brush = Brush.linearGradient(listOf(deep, light, deep)),
-                fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp
+                fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp,
+                fontFamily = if (com.mediaviewer.util.UiToggles.v3Ui) androidx.compose.material3.LocalTextStyle.current.fontFamily else null
             ),
             maxLines = 1
         )
@@ -5206,7 +5212,7 @@ private fun WrappedStatTile(
         modifier
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = accent.copy(alpha = 0.55f), shape = shape)
-                else Modifier.clip(shape).background(Color.Black.copy(alpha = 0.25f)).border(1.dp, wash(accent, 0.3f), shape)
+                else Modifier.clip(shape).background(sunken(0.25f)).border(1.dp, wash(accent, 0.3f), shape)
             )
             .padding(12.dp)
     ) {
@@ -5379,7 +5385,7 @@ private fun ReviewCard(review: PopfeedReview, tint: Color, onOpen: (PopfeedRevie
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(12.dp)
     Column(
-        modifier.flightTile(review.uri).clip(shape).background(Color.Black).border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
+        modifier.flightTile(review.uri).clip(shape).background(v3Bar(tint)).border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
             .clickable { tap(); onOpen(review) }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
@@ -7206,7 +7212,7 @@ private fun SummaryPanel(title: TitleSearchResult, liquidGlass: Boolean, tint: C
                 }
                 ClickableText(
                     text = annotated,
-                    style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(0.65f), fontSize = 11.sp),
+                    style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(0.65f), fontSize = 11.sp, fontFamily = if (com.mediaviewer.util.UiToggles.v3Ui) androidx.compose.material3.LocalTextStyle.current.fontFamily else null),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     onClick = { offset ->
                         annotated.getStringAnnotations("url", offset, offset).firstOrNull()?.let { onOpenLink(it.item) }
@@ -7566,7 +7572,7 @@ fun ProfileStyleTabRow(
             val shape = RoundedCornerShape(20.dp)
             Box(
                 Modifier
-                    .then(if (shadowed) Modifier.popupTextShadow(shape) else Modifier)
+                    .then(if (shadowed) Modifier.popupTextShadow(shape, tint) else Modifier)
                     .then(
                         if (liquidGlass) Modifier.glassPanel(true, tint = if (isSelected) tint else tint.copy(alpha = 0.4f), shape = shape)
                         else Modifier.clip(shape).background(if (isSelected) Color.White.copy(0.15f) else Color.White.copy(0.06f))

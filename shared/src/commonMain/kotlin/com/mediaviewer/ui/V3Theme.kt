@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
@@ -63,6 +64,22 @@ fun v3Fill(tint: Color): Color {
     return v3PlainFill(tint)
 }
 
+/** What's black in v3: the dock, bars, menus, popups, rows, posts of only
+ *  words, whatever isn't picked. A theme can have a shade of [tint] there. */
+fun v3Bar(tint: Color): Color = ThemeStore.current.bar?.let { themeShade(tint, it) } ?: Color.Black
+
+/** What's black on something white. On a theme with light bars it's the
+ *  page's dark shade, or it would be light on light. */
+fun v3Dark(tint: Color): Color = if (ThemeStore.current.bar == null) Color.Black else v3Bar(tint).let { if (it.luminance() < 0.4f) it else v3SpaceColor(tint) }
+
+/** A field or a cell sunk a little into what it's on. Black on black it was
+ *  never seen in v3, and on a theme's light bars it would be a gray smear. */
+fun sunken(alpha: Float): Color = if (ThemeStore.current.bar != null) Color.Transparent else Color.Black.copy(alpha = alpha)
+
+/** The one that's picked of a few black cells: white, or that dark shade
+ *  among light ones. */
+fun v3Picked(tint: Color): Color = if (v3Bar(tint).luminance() < 0.4f) Color.White else v3Dark(tint)
+
 /** The same without a theme. */
 internal fun v3PlainFill(tint: Color): Color {
     val r = toLinear(tint.red); val g = toLinear(tint.green); val b = toLinear(tint.blue)
@@ -98,7 +115,7 @@ fun wash(tint: Color, alpha: Float): Color = if (UiToggles.v3Ui) v3Fill(tint) el
 /** The solid surface everything on a v3 page is made of. A faint [tint] (how
  *  v2 draws the choices that aren't picked) is black, outlined in the color. */
 fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
-    if (tint.alpha <= 0.55f) this.clip(shape).background(Color.Black).border(1.dp, v3Fill(tint), shape)
+    if (tint.alpha <= 0.55f) this.clip(shape).background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape)
     else this.clip(shape).background(v3Fill(tint))
 
 /*
@@ -121,7 +138,7 @@ fun v3GlassText(): TextStyle = with(LocalDensity.current) {
 /** One cell of joined choices (filters, a page's switcher): v2 lightens the
  *  picked one, v3 fills it and leaves the others black. */
 fun cellFill(on: Boolean, tint: Color, v2On: Color): Color =
-    if (UiToggles.v3Ui) (if (on) v3Fill(tint) else Color.Black) else if (on) v2On else Color.Transparent
+    if (UiToggles.v3Ui) (if (on) v3Fill(tint) else v3Bar(tint)) else if (on) v2On else Color.Transparent
 
 /*
  * Icons that light up when they're on (liked, saved, reposted…). On v3's
@@ -153,10 +170,10 @@ val LocalPostDividers = staticCompositionLocalOf { true }
  *  own edge, where there's nothing to divide.) */
 fun Modifier.v3PostFill(tint: Color): Modifier = composed {
     val fill = v3Fill(tint)
-    if (!LocalPostDividers.current) return@composed this.background(Color.Black)
+    if (!LocalPostDividers.current) return@composed this.background(v3Bar(tint))
     var atEdge by remember { mutableStateOf(false) }
     this.onPlaced { atEdge = it.positionInRoot().x + it.size.width >= it.findRootCoordinates().size.width - 1 }
-        .background(Color.Black).drawWithContent {
+        .background(v3Bar(tint)).drawWithContent {
             drawContent()
             val line = 1.dp.toPx()
             drawRect(fill, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
@@ -168,12 +185,12 @@ fun Modifier.v3PostFill(tint: Color): Modifier = composed {
  *  black, from edge to edge, outlined in their color. [strong]: there's
  *  something new in it. */
 fun Modifier.v3ListRow(tint: Color, strong: Boolean = false): Modifier =
-    this.background(Color.Black).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
+    this.background(v3Bar(tint)).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
 
 /** A cell of a [PopupSheetSurface], which has the page's own dark shade:
  *  black, and filled with the color once it's picked. [v2]: its look there. */
 fun Modifier.popupCell(tint: Color, shape: Shape, on: Boolean = false, v2: Modifier.() -> Modifier): Modifier =
-    if (!UiToggles.v3Ui) v2() else this.clip(shape).background(if (on) v3Fill(tint) else Color.Black)
+    if (!UiToggles.v3Ui) v2() else this.clip(shape).background(if (on) v3Fill(tint) else v3Bar(tint))
 
 /** The gap between two such rows. */
 val LIST_ROW_GAP = 1.dp

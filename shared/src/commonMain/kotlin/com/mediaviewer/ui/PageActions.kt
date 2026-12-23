@@ -53,7 +53,7 @@ internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modif
     val fill = v3Fill(tint)
     // (A black line around them: what they lie on can be filled with the same color.)
     Column(
-        modifier.background(Color.Black, RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
+        modifier.background(v3Bar(tint), RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
             .then(if (words) Modifier.width(IntrinsicSize.Max) else Modifier),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {

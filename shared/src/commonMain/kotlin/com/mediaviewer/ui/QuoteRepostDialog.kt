@@ -112,7 +112,7 @@ fun QuoteRepostDialog(
 
     Box(
         modifier = Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = if (liquidGlass) 0.22f else 0.6f))
+            .background(sunken(if (liquidGlass) 0.22f else 0.6f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .padding(top = rememberTopCutoutClearance())
             // With the menu up, no bottom insets: the menu takes the

@@ -40,7 +40,7 @@ internal fun TitleTile(title: AppView.Title, tint: Color, review: com.mediaviewe
     val tap = rememberHapticTap()
     val ids = remember(title) { StellarJson.default.encodeToString<Map<String, String>>(title.ids) }
     val cover = rememberTitleCover(title.coverUrl, title.title, title.kind, ids, title.year?.toString(), imdbId = title.ids["imdbId"])
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(Color.Black).clickable { tap(); onClick() }) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(v3Bar(tint)).clickable { tap(); onClick() }) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
             Text(
                 listOfNotNull(title.title, title.year?.toString()).joinToString("\n"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,

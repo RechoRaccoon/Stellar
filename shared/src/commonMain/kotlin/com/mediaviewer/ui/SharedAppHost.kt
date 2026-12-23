@@ -91,8 +91,7 @@ fun SharedAppHost(
 ) {
     remember { SharedAppStartup.init(context); true }
     var pendingCrash by remember { mutableStateOf(crashLog) }
-    val selectedFont = com.mediaviewer.util.FontStore.selected
-    val fontFamily = com.mediaviewer.util.FontStore.familyFor(selectedFont)
+    val fontFamily = com.mediaviewer.util.FontStore.appFamily()
     MediaViewerTheme(customFontFamily = fontFamily) {
         // (The chosen language's words are loaded before the first frame.)
         com.mediaviewer.i18n.AppLanguageGate(context) {

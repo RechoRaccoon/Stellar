@@ -34,8 +34,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
+import com.mediaviewer.ui.theme.ink
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -252,7 +253,7 @@ internal fun IconShapeToggle(edit: ProfileEdit, tint: Color) {
     val shape = RoundedCornerShape(12.dp)
     val label = tr("Square Profile Icon")
     Row(
-        Modifier.clip(shape).background(Color.Black).border(1.dp, v3Fill(tint), shape)
+        Modifier.clip(shape).background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape)
             .semantics { contentDescription = label }
             .clickable(enabled = !edit.saving) {
                 tap()
@@ -260,11 +261,12 @@ internal fun IconShapeToggle(edit: ProfileEdit, tint: Color) {
             }
     ) {
         listOf(false, true).forEach { cell ->
-            Canvas(Modifier.size(26.dp).background(cellFill(cell == square, tint, Color.Transparent))) {
+            val ink = com.mediaviewer.ui.theme.rememberInk()
+            Canvas(Modifier.size(26.dp).background(cellFill(cell == square, tint, Color.Transparent)).ink(ink)) {
                 val side = 11.dp.toPx()
                 val at = Offset((size.width - side) / 2f, (size.height - side) / 2f)
                 val line = Stroke(1.75.dp.toPx())
-                drawRoundRect(Color.White, at, Size(side, side), CornerRadius(if (cell) side / 5f else side / 2f), style = line)
+                drawRoundRect(ink.of(Color.White), at, Size(side, side), CornerRadius(if (cell) side / 5f else side / 2f), style = line)
             }
         }
     }

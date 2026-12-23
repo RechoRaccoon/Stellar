@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,6 +73,8 @@ import com.mediaviewer.ui.compat.Toast
 import com.mediaviewer.ui.compat.platformNavBarSpace
 import com.mediaviewer.ui.compat.rememberLauncherForActivityResult
 import com.mediaviewer.ui.theme.Icon
+import androidx.compose.material3.Icon as PlainIcon
+import androidx.compose.ui.graphics.luminance
 import com.mediaviewer.ui.theme.PlainText
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.ui.theme.ThemeInk
@@ -103,15 +106,40 @@ private val SLOT_ICONS: Map<String, Pair<String, ImageVector>> = mapOf(
     "show" to ("Show" to Icons.Default.Visibility), "time" to ("History" to Icons.Default.Schedule), "book" to ("Blogs" to Icons.AutoMirrored.Filled.MenuBook),
     "list" to ("Lists" to Icons.AutoMirrored.Filled.List), "folder" to ("Folders" to Icons.Default.Folder), "palette" to ("Appearance" to Icons.Default.Palette),
     "world" to ("Language" to Icons.Default.Public), "pets" to ("Pets" to Icons.Default.Pets), "cloud" to ("Data" to Icons.Default.Cloud),
-    "grid" to ("Grid" to Icons.Default.GridView), "refresh" to ("Refresh" to Icons.Default.Refresh)
+    "grid" to ("Grid" to Icons.Default.GridView), "refresh" to ("Refresh" to Icons.Default.Refresh),
+    "addto" to ("Add To" to Icons.AutoMirrored.Filled.PlaylistAdd), "archive" to ("Archive" to Icons.Default.Inventory2), "note" to ("Notes" to Icons.Default.StickyNote2),
+    "quote" to ("Quote" to Icons.Default.FormatQuote), "up" to ("Up" to Icons.Default.ArrowUpward), "down" to ("Down" to Icons.Default.ArrowDownward),
+    "next" to ("Next" to Icons.AutoMirrored.Filled.ArrowForward), "right" to ("Right" to Icons.Default.ChevronRight), "left" to ("Left" to Icons.Default.ChevronLeft),
+    "drop" to ("Expand" to Icons.Default.KeyboardArrowDown), "follow" to ("Follow" to Icons.Default.PersonAdd), "following" to ("Following" to Icons.Default.HowToReg),
+    "group" to ("Group" to Icons.Default.Group), "person_search" to ("People" to Icons.Default.PersonSearch), "open" to ("Open" to Icons.AutoMirrored.Filled.OpenInNew),
+    "sound" to ("Volume" to Icons.AutoMirrored.Filled.VolumeUp), "mute" to ("Mute" to Icons.AutoMirrored.Filled.VolumeOff), "sort" to ("Sort" to Icons.Default.SwapVert),
+    "storage" to ("Storage" to Icons.Default.Storage), "halfstar" to ("Half a star" to Icons.Default.StarHalf), "qr" to ("QR Code" to Icons.Default.QrCode2),
+    "info" to ("About" to Icons.Default.Info), "gif" to ("GIF" to Icons.Default.Gif), "align_left" to ("Left" to Icons.AutoMirrored.Filled.FormatAlignLeft),
+    "align_center" to ("Center" to Icons.Default.FormatAlignCenter), "align_right" to ("Right" to Icons.AutoMirrored.Filled.FormatAlignRight),
+    "flag" to ("Report" to Icons.Default.Flag), "calendar" to ("Calendar" to Icons.Default.CalendarMonth), "at" to ("Mention" to Icons.Default.AlternateEmail),
+    "text" to ("Font" to Icons.Default.TextFields), "phone" to ("Phone" to Icons.Default.Smartphone), "shield" to ("Labels" to Icons.Default.Shield),
+    "back10" to ("Back 10 seconds" to Icons.Default.Replay10), "forward10" to ("Forward 10 seconds" to Icons.Default.Forward10),
+    "drag" to ("Move" to Icons.Default.DragIndicator), "copy" to ("Copy" to Icons.Default.ContentCopy), "paste" to ("Paste" to Icons.Default.ContentPaste),
+    "buzz" to ("Haptics" to Icons.Default.Vibration), "translate" to ("Translate" to Icons.Default.Translate), "timer" to ("Timer" to Icons.Default.Timer),
+    "thumbup" to ("Show more like this" to Icons.Default.ThumbUp), "thumbdown" to ("Show less like this" to Icons.Default.ThumbDown),
+    "film" to ("Movies" to Icons.Default.Theaters), "game" to ("Games" to Icons.Default.SportsEsports), "speed" to ("Speed" to Icons.Default.Speed),
+    "nochat" to ("Hide Text Only Posts" to Icons.Default.SpeakerNotesOff), "review" to ("Reviews" to Icons.Default.RateReview),
+    "media" to ("Media" to Icons.Default.PermMedia), "money" to ("Support" to Icons.Default.AttachMoney), "mic" to ("Microphone" to Icons.Default.Mic),
+    "fire" to ("Streak" to Icons.Default.LocalFireDepartment), "cup" to ("Coffee" to Icons.Default.LocalCafe), "key" to ("Password" to Icons.Default.Key),
+    "headphones" to ("Sound Source" to Icons.Default.Headphones), "wave" to ("Audio Visualizer" to Icons.Default.GraphicEq), "chart" to ("Stats" to Icons.Default.BarChart),
+    "emoji" to ("Emoji" to Icons.Default.EmojiEmotions), "react" to ("React" to Icons.Default.AddReaction), "code" to ("Dev Tools" to Icons.Default.Code),
+    "cake" to ("Birthday" to Icons.Default.Cake), "bug" to ("Bugs & Ideas" to Icons.Default.BugReport), "bolt" to ("Lightning" to Icons.Default.Bolt),
+    "disc" to ("Album" to Icons.Default.Album), "calc" to ("Calculator" to Icons.Default.Calculate), "erase" to ("Backspace" to Icons.AutoMirrored.Filled.Backspace),
+    "minus" to ("Remove" to Icons.Default.Remove), "verified" to ("Verified" to Icons.Default.Verified), "still" to ("Reduced Animations" to Icons.Default.MotionPhotosOff),
+    "square" to ("Square" to Icons.Default.CropSquare), "update" to ("Update" to Icons.Default.SystemUpdate), "quill" to ("Quote Repost" to QuillIcon)
 )
 
 /**
  * Making a theme, all of it on one page that never scrolls. The app wears it
  * while it's being made, so the page is its own preview: behind everything is
  * the background, tapped to pick another; under it the name, how strong and
- * how light the profile color is on buttons and on pages, and every icon,
- * each tapped to pick a picture for it. (See ThemeStore.draft.)
+ * how light the profile color is on buttons, bars and pages, the font, and
+ * every icon, each tapped to pick a picture for it. (See ThemeStore.draft.)
  */
 @Composable
 internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onClose: () -> Unit) {
@@ -144,6 +172,10 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
         if (uri != null) scope.launch { if (!ThemeStore.setBackground(uri)) Toast.makeText(null, failed, Toast.LENGTH_LONG).show() }
     }
 
+    val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch { if (!ThemeStore.setFont(uri)) Toast.makeText(null, failed, Toast.LENGTH_LONG).show() }
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black).blockClicksBehind()) { SpaceSky(tint, Modifier.fillMaxSize()) }
     val density = LocalDensity.current
     val typing = WindowInsets.ime.getBottom(density) > WindowInsets.platformNavBarSpace.getBottom(density)
@@ -169,7 +201,7 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
     }
 
     @Composable
-    fun Name() = Row(Modifier.fillMaxWidth().height(48.dp).background(Color.Black).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
+    fun Name() = Row(Modifier.fillMaxWidth().height(48.dp).background(v3Bar(tint)).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
             BasicTextField(
                 value = name, onValueChange = { name = it.take(30) }, singleLine = true,
@@ -202,18 +234,26 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
             }
         }
         ShadeRow("Buttons", theme.fill, fill, tint) { change(theme.copy(fill = it)) }
+        ShadeRow("Bars", theme.bar, v3Bar(tint), tint) { change(theme.copy(bar = it)) }
         ShadeRow("Pages", theme.page, v3SpaceColor(tint), tint) { change(theme.copy(page = it)) }
+        // (Written in itself, like the whole page is.)
+        BarRow("Font", tint, if (theme.font.isNotBlank()) ({ scope.launch { ThemeStore.setFont(null) } }) else null) {
+            Box(Modifier.weight(1f).height(30.dp).background(if (theme.font.isNotBlank()) fill else Color.Transparent).border(1.dp, fill).clickable { tap(); pickFont.launch("*/*") }, contentAlignment = Alignment.Center) {
+                if (theme.font.isNotBlank()) PlainText(theme.fontName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
+                else Icon(Icons.Default.Add, contentDescription = tr("Import"), tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 
     // (As big as they can be with all of them on the page.)
     @Composable
     fun Icons(across: Int, modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        // (Their name and how many are picked take four of the places, which fills the last line.)
-        (List(4) { null } + ThemeStore.SLOTS).chunked(across).forEachIndexed { i, row ->
+        // (Their name and how many are picked take five of the places, which fills the last line.)
+        (List(5) { null } + ThemeStore.SLOTS).chunked(across).forEachIndexed { i, row ->
             val line = row.filterNotNull()
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 if (i == 0) Row(
-                    Modifier.weight(4f).fillMaxHeight().background(Color.Black).border(1.dp, fill).padding(horizontal = 14.dp),
+                    Modifier.weight(5f).fillMaxHeight().background(v3Bar(tint)).border(1.dp, fill).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Icons", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -223,12 +263,12 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
                     val (label, icon) = SLOT_ICONS.getValue(s.id)
                     val own = s.id in theme.icons
                     Cell(tint, own, Modifier.weight(1f).fillMaxHeight(), onClick = { slot = s.id; pickIcon.launch("image/*") }) {
-                        Icon(icon, contentDescription = tr(label), tint = Color.White, modifier = Modifier.size(24.dp))
+                        Icon(icon, contentDescription = tr(label), tint = Color.White, modifier = Modifier.size(20.dp))
                         if (own) Box(
-                            Modifier.align(Alignment.TopEnd).size(18.dp).background(Color.Black, RoundedCornerShape(12.dp))
+                            Modifier.align(Alignment.TopEnd).size(14.dp).background(Color.Black, RoundedCornerShape(12.dp))
                                 .clickable { tap(); scope.launch { ThemeStore.setIcon(s.id, null) } },
                             contentAlignment = Alignment.Center
-                        ) { com.mediaviewer.ui.theme.Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(12.dp)) }
+                        ) { com.mediaviewer.ui.theme.Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(10.dp)) }
                     }
                 }
                 repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
@@ -239,23 +279,23 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
     Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance()).imePadding()) {
         if (rememberLandscape()) Row(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.weight(1f).fillMaxHeight()) { Background(Modifier.weight(1f).fillMaxWidth()); Name(); if (!typing) Colors() }
-            if (!typing) Icons(8, Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp))
+            if (!typing) Icons(12, Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp))
         } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val lines = ceil((ThemeStore.SLOTS.size + 4) / 8f)
+            val lines = ceil((ThemeStore.SLOTS.size + 5) / 12f)
             // (The background keeps some of the page to itself, however short it is.)
-            val rows = if (theme.background.isNotBlank()) 3 else 2
-            val icons = minOf(maxWidth / 8 * lines, maxHeight - 48.dp - (BAR_ROW + 1.dp) * rows - 100.dp)
+            val rows = if (theme.background.isNotBlank()) 5 else 4
+            val icons = minOf(maxWidth / 12 * lines, maxHeight - 48.dp - (BAR_ROW + 1.dp) * rows - 100.dp)
             Column(Modifier.fillMaxSize()) {
                 Background(Modifier.weight(1f).fillMaxWidth())
                 Name()
-                if (!typing) { Colors(); Icons(8, Modifier.fillMaxWidth().height(icons).padding(top = 1.dp)) }
+                if (!typing) { Colors(); Icons(12, Modifier.fillMaxWidth().height(icons).padding(top = 1.dp)) }
             }
         }
         if (typing) return@Column
         val ready = name.isNotBlank() && !saving
         val phoneBar = with(density) { WindowInsets.platformNavBarSpace.getBottom(this).toDp() }
         Box(
-            Modifier.fillMaxWidth().padding(top = 1.dp).height(Dock.HEIGHT + phoneBar).background(if (ready) fill else Color.Black)
+            Modifier.fillMaxWidth().padding(top = 1.dp).height(Dock.HEIGHT + phoneBar).background(if (ready) fill else v3Bar(tint))
                 .drawBehind { drawRect(fill, size = Size(size.width, 1.dp.toPx())) }
                 .clickable(enabled = ready) {
                     tap()
@@ -285,7 +325,7 @@ private fun Cell(tint: Color, on: Boolean, modifier: Modifier, onClick: () -> Un
     val tap = rememberHapticTap()
     val color = v3Fill(tint)
     Box(
-        modifier.background(if (on) color else Color.Black).then(if (on) Modifier else Modifier.border(1.dp, color)).clickable { tap(); onClick() },
+        modifier.background(if (on) color else v3Bar(tint)).then(if (on) Modifier else Modifier.border(1.dp, color)).clickable { tap(); onClick() },
         contentAlignment = Alignment.Center, content = content
     )
 }
@@ -306,7 +346,7 @@ private fun ShadeRow(name: String, shade: ThemeShade?, now: Color, tint: Color, 
 @Composable
 private fun BarRow(name: String, tint: Color, onReset: (() -> Unit)?, bars: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val tap = rememberHapticTap()
-    Row(Modifier.fillMaxWidth().height(BAR_ROW).background(Color.Black).border(1.dp, v3Fill(tint)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(BAR_ROW).background(v3Bar(tint)).border(1.dp, v3Fill(tint)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.width(100.dp))
         bars()
         Box(Modifier.fillMaxHeight().width(44.dp).clickable(enabled = onReset != null) { tap(); onReset?.invoke() }, contentAlignment = Alignment.Center) {
@@ -349,6 +389,7 @@ internal fun ThemeCard(theme: AppTheme, shown: Color) {
     val tint = ownSelfTint(shown)
     val fill = theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint)
     val page = theme.page?.let { themeShade(tint, it) } ?: Color(fill.red * 0.3f, fill.green * 0.3f, fill.blue * 0.3f)
+    val bar = theme.bar?.let { themeShade(tint, it) } ?: Color.Black
     val icons by produceState<ThemeStore.Icons?>(null, theme.id, theme.sheet) { value = ThemeStore.iconsOf(theme) }
     Column(
         Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(page).border(1.dp, fill, RoundedCornerShape(12.dp)),
@@ -357,8 +398,8 @@ internal fun ThemeCard(theme: AppTheme, shown: Color) {
         Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf("like", "save", "edit").forEach { CardIcon(icons, it, page) }
         }
-        Row(Modifier.fillMaxWidth().height(26.dp).background(fill), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("home", "chat", "mail").forEach { CardIcon(icons, it, fill, small = true) }
+        Row(Modifier.fillMaxWidth().height(26.dp).background(bar), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf("home", "chat", "mail").forEach { CardIcon(icons, it, bar, small = true) }
         }
     }
 }
@@ -368,7 +409,7 @@ private fun CardIcon(icons: ThemeStore.Icons?, slot: String, under: Color, small
     val at: IntOffset? = icons?.find(slot)
     val side = if (small) 14.dp else 18.dp
     if (icons == null || at == null) {
-        com.mediaviewer.ui.theme.Icon(SLOT_ICONS.getValue(slot).second, contentDescription = null, tint = ThemeInk.on(under, Color.White), modifier = Modifier.size(side))
+        PlainIcon(SLOT_ICONS.getValue(slot).second, contentDescription = null, tint = if (under.luminance() > 0.4f) Color.Black else Color.White, modifier = Modifier.size(side))
         return
     }
     Box(Modifier.size(side).drawBehind {

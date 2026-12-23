@@ -132,7 +132,7 @@ private fun VersionCard(
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Color.Black.copy(alpha = if (current) 0.34f else 0.24f))
+            .background(sunken(if (current) 0.34f else 0.24f))
             .border(1.dp, shade(tint, Color.White, 0.25f, if (current) 0.8f else 0.35f), shape)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
@@ -335,7 +335,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                 // The new folder's cover: tap to pick a picture.
                 Box(
                     Modifier.size(44.dp).clip(RoundedCornerShape(11.dp))
-                        .background(Color.Black.copy(alpha = 0.3f))
+                        .background(sunken(0.3f))
                         .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
                         .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     contentAlignment = Alignment.Center
@@ -423,7 +423,7 @@ fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: Gla
             Box(Modifier.size(44.dp)) {
                 Box(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp))
-                        .background(Color.Black.copy(alpha = 0.3f))
+                        .background(sunken(0.3f))
                         .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
                         .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 ) { FolderCover(folder, tint, Modifier.fillMaxSize()) }
@@ -578,7 +578,7 @@ fun FeedBuilderPopup(
     fun Card(heading: String, sub: String? = null, content: @Composable () -> Unit) {
         val shape = RoundedCornerShape(18.dp)
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.22f))
+            Modifier.fillMaxWidth().clip(shape).background(sunken(0.22f))
                 .border(1.dp, shade(tint, Color.White, 0.2f, 0.25f), shape)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

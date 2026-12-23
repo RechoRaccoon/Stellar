@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.RowScope
@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Image
 import com.mediaviewer.ui.theme.Icon
+import com.mediaviewer.ui.theme.ink
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -262,7 +263,7 @@ internal fun CreateHeader(
             extra()
             Box(
                 Modifier.height(BACK_BUBBLE_SIZE).widthIn(min = 72.dp).clip(shape)
-                    .then(if (ready || busy) Modifier.background(v3Fill(tint)) else Modifier.background(Color.Black).border(1.dp, v3Fill(tint), shape))
+                    .then(if (ready || busy) Modifier.background(v3Fill(tint)) else Modifier.background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape))
                     .clickable(enabled = ready && !busy) { tap(); onGo() }.padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -279,7 +280,7 @@ internal fun CreateHeader(
 internal fun CreateBar(tint: Color, keys: @Composable RowScope.() -> Unit) {
     val line = v3Fill(tint)
     Row(
-        Modifier.fillMaxWidth().height(Dock.HEIGHT).background(Color.Black)
+        Modifier.fillMaxWidth().height(Dock.HEIGHT).background(v3Bar(tint))
             .drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically, content = keys
     )
@@ -309,11 +310,12 @@ internal fun LettersLeft(tint: Color, used: Int, limit: Int) {
     val part = (used.toFloat() / limit).coerceIn(0f, 1f)
     Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         com.mediaviewer.ui.theme.PlainText("${limit - used}", color = Color.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
-        Canvas(Modifier.size(20.dp)) {
+        val ink = com.mediaviewer.ui.theme.rememberInk()
+        Canvas(Modifier.size(20.dp).ink(ink)) {
             val thick = 2.5.dp.toPx()
             val at = Offset(thick / 2, thick / 2)
             val box = Size(size.width - thick, size.height - thick)
-            drawArc(Color.White.copy(alpha = 0.25f), 0f, 360f, false, at, box, style = Stroke(thick))
+            drawArc(ink.of(Color.White).copy(alpha = 0.25f), 0f, 360f, false, at, box, style = Stroke(thick))
             drawArc(v3Fill(tint), -90f, 360f * part, false, at, box, style = Stroke(thick))
         }
     }

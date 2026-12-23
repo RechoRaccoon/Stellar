@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mediaviewer.json.JSONArray
@@ -20,6 +21,7 @@ import com.mediaviewer.platform.SharedPreferences
 import com.mediaviewer.platform.ioDispatcher
 import com.mediaviewer.platform.sharedPreferences
 import com.mediaviewer.ui.theme.encodePng
+import com.mediaviewer.ui.theme.fontFamilyOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,8 +35,8 @@ import kotlin.math.roundToInt
  * Settings → Appearance → Themes (v3 only).
  *
  * A theme is what anyone can make on the one page ThemeMaker is: a picture
- * for the background (moving or not), pictures for the icons, and how strong
- * and how light everyone's color is on it. Babyfur, the one that comes with
+ * for the background (moving or not), pictures for the icons, a font, and how
+ * strong and how light everyone's color is on it. Babyfur, the one that comes with
  * the app, is made of the very same things and has nothing a theme of your
  * own can't have.
  */
@@ -50,6 +52,8 @@ data class AppTheme(
     val fill: ThemeShade? = null,
     /** The pages behind it. */
     val page: ThemeShade? = null,
+    /** What's black in v3: the dock, menus, popups, rows, whatever isn't picked. */
+    val bar: ThemeShade? = null,
     /** The background's file, "" for the stars. */
     val background: String = "",
     /** The background is a pattern, repeated; or else one picture filling the screen. */
@@ -59,7 +63,10 @@ data class AppTheme(
     /** The icons it has, in the order they're in its sheet ([ThemeStore.SHEET]). */
     val icons: List<String> = emptyList(),
     /** The sheet's file: a new name each time, so a change is never missed. */
-    val sheet: String = ""
+    val sheet: String = "",
+    /** Its font's file, in place of the one picked in Settings; "" for that one. */
+    val font: String = "",
+    val fontName: String = ""
 ) {
     val builtIn: Boolean get() = id == ThemeStore.PLAIN || id == ThemeStore.BABYFUR
 }
@@ -82,27 +89,48 @@ object ThemeStore {
     private const val VIDEO_SECONDS = 5.0
 
     val SLOTS = listOf(
-        ThemeSlot("home", "Home"), ThemeSlot("chat", "Chat", "ChatBubble"), ThemeSlot("add", "Add", "Upload", "AddPhotoAlternate"),
-        ThemeSlot("mail", "Email", "Mail", "MarkEmailRead"), ThemeSlot("person", "Person", "Group", "Groups"),
+        ThemeSlot("home", "Home"), ThemeSlot("chat", "Chat", "ChatBubble"), ThemeSlot("add", "Add", "Upload", "AddPhotoAlternate", "AddCircleOutline"),
+        ThemeSlot("mail", "Email", "Mail", "MarkEmailRead"), ThemeSlot("person", "Person"),
         ThemeSlot("like", "Favorite", "FavoriteBorder"), ThemeSlot("repeat", "Repeat"), ThemeSlot("save", "Bookmark", "BookmarkBorder"),
         ThemeSlot("send", "Send", "Share", "Forward"), ThemeSlot("reply", "Reply"), ThemeSlot("more", "MoreVert", "MoreHoriz"), ThemeSlot("menu", "Menu"),
         ThemeSlot("delete", "Delete", "DeleteForever"), ThemeSlot("download", "Download", "FileDownload"), ThemeSlot("block", "Block"),
         ThemeSlot("edit", "Edit"), ThemeSlot("search", "Search"), ThemeSlot("close", "Close"), ThemeSlot("check", "Check"), ThemeSlot("back", "ArrowBack"),
-        ThemeSlot("settings", "Settings", "Tune"), ThemeSlot("star", "Star", "AutoAwesome"), ThemeSlot("image", "Image", "Photo", "PhotoLibrary"),
-        ThemeSlot("video", "Videocam", "Tv", "OndemandVideo"), ThemeSlot("play", "PlayArrow"), ThemeSlot("pause", "Pause"), ThemeSlot("music", "MusicNote"),
+        ThemeSlot("settings", "Settings", "Tune"), ThemeSlot("star", "Star", "StarBorder", "AutoAwesome"), ThemeSlot("image", "Image", "Photo", "PhotoLibrary"),
+        ThemeSlot("video", "Videocam", "Tv", "OndemandVideo", "CropLandscape"), ThemeSlot("play", "PlayArrow"), ThemeSlot("pause", "Pause"), ThemeSlot("music", "MusicNote"),
         ThemeSlot("bell", "Notifications", "NotificationsActive"), ThemeSlot("pin", "PushPin"), ThemeSlot("tag", "LocalOffer", "Label", "Tag"),
         ThemeSlot("link", "Link"), ThemeSlot("lock", "Lock"), ThemeSlot("hide", "VisibilityOff"), ThemeSlot("show", "Visibility"),
         ThemeSlot("time", "Schedule", "History", "WatchLater"), ThemeSlot("book", "MenuBook", "AutoStories", "Article"),
-        ThemeSlot("list", "List", "FormatListBulleted"), ThemeSlot("folder", "Folder", "Inventory"), ThemeSlot("palette", "Palette", "FormatPaint"),
+        ThemeSlot("list", "List", "ViewList", "FormatListBulleted"), ThemeSlot("folder", "Folder"), ThemeSlot("palette", "Palette", "FormatPaint"),
         ThemeSlot("world", "Public", "Language"), ThemeSlot("pets", "Pets"), ThemeSlot("cloud", "Cloud"), ThemeSlot("grid", "GridView", "Apps", "GridOn"),
-        ThemeSlot("refresh", "Refresh", "Autorenew", "Sync", "Replay")
+        ThemeSlot("refresh", "Refresh", "Autorenew", "Sync", "Replay"),
+        ThemeSlot("addto", "PlaylistAdd"), ThemeSlot("archive", "Inventory2", "Inventory", "Unarchive", "Archive"),
+        ThemeSlot("note", "StickyNote2", "Notes", "EditNote"), ThemeSlot("quote", "FormatQuote"), ThemeSlot("up", "ArrowUpward", "KeyboardArrowUp"),
+        ThemeSlot("down", "ArrowDownward"), ThemeSlot("next", "ArrowForward", "ArrowOutward"), ThemeSlot("right", "ChevronRight", "KeyboardArrowRight"),
+        ThemeSlot("left", "ChevronLeft", "KeyboardArrowLeft"), ThemeSlot("drop", "KeyboardArrowDown", "ArrowDropDown"),
+        ThemeSlot("follow", "PersonAdd", "GroupAdd"), ThemeSlot("following", "HowToReg"), ThemeSlot("group", "Group", "Groups"),
+        ThemeSlot("person_search", "PersonSearch"), ThemeSlot("open", "OpenInNew"), ThemeSlot("sound", "VolumeUp", "VolumeDown"), ThemeSlot("mute", "VolumeOff"),
+        ThemeSlot("sort", "SwapVert"), ThemeSlot("storage", "Storage", "Memory"), ThemeSlot("halfstar", "StarHalf"), ThemeSlot("qr", "QrCode2"),
+        ThemeSlot("info", "Info"), ThemeSlot("gif", "Gif"), ThemeSlot("align_left", "FormatAlignLeft"), ThemeSlot("align_center", "FormatAlignCenter"),
+        ThemeSlot("align_right", "FormatAlignRight"), ThemeSlot("flag", "Flag"), ThemeSlot("calendar", "CalendarMonth", "CalendarToday"),
+        ThemeSlot("at", "AlternateEmail"), ThemeSlot("text", "TextFields", "FontDownload"), ThemeSlot("phone", "Smartphone", "CropPortrait"),
+        ThemeSlot("shield", "Shield"), ThemeSlot("back10", "Replay10"), ThemeSlot("forward10", "Forward10"), ThemeSlot("drag", "DragIndicator", "DragHandle"),
+        ThemeSlot("copy", "ContentCopy"), ThemeSlot("paste", "ContentPaste"), ThemeSlot("buzz", "Vibration"), ThemeSlot("translate", "Translate"),
+        ThemeSlot("timer", "Timer", "HourglassEmpty"), ThemeSlot("thumbup", "ThumbUp"), ThemeSlot("thumbdown", "ThumbDown"), ThemeSlot("film", "Theaters"),
+        ThemeSlot("game", "SportsEsports"), ThemeSlot("speed", "Speed", "ShutterSpeed"), ThemeSlot("nochat", "SpeakerNotesOff"), ThemeSlot("review", "RateReview"),
+        ThemeSlot("media", "PermMedia"), ThemeSlot("money", "AttachMoney", "Payments"), ThemeSlot("mic", "Mic"), ThemeSlot("fire", "LocalFireDepartment"),
+        ThemeSlot("cup", "LocalCafe"), ThemeSlot("key", "Key"), ThemeSlot("headphones", "Headphones"), ThemeSlot("wave", "GraphicEq"),
+        ThemeSlot("chart", "BarChart"), ThemeSlot("emoji", "EmojiEmotions"), ThemeSlot("react", "AddReaction"), ThemeSlot("code", "Code"),
+        ThemeSlot("cake", "Cake"), ThemeSlot("bug", "BugReport"), ThemeSlot("bolt", "Bolt"), ThemeSlot("disc", "Album"), ThemeSlot("calc", "Calculate"),
+        ThemeSlot("erase", "Backspace"), ThemeSlot("minus", "Remove"), ThemeSlot("verified", "Verified"), ThemeSlot("still", "MotionPhotosOff"),
+        ThemeSlot("square", "CropSquare"), ThemeSlot("update", "SystemUpdate"), ThemeSlot("quill", "Quill")
     )
     private val slotOf: Map<String, String> = HashMap<String, String>().also { map -> SLOTS.forEach { s -> s.names.forEach { map[it] = s.id } } }
 
     private val plain = AppTheme(PLAIN, "Stellar")
     private val babyfur = AppTheme(
-        BABYFUR, "Babyfur", fill = ThemeShade(0.36f, 0.86f), page = ThemeShade(0.24f, 0.36f),
-        background = "background.gif", tiled = true, strength = 0.5f, icons = SLOTS.map { it.id }, sheet = "icons.webp"
+        BABYFUR, "Babyfur", fill = ThemeShade(0.42f, 0.80f), page = ThemeShade(0.24f, 0.36f), bar = ThemeShade(0.14f, 0.95f),
+        background = "background.gif", tiled = true, strength = 0.5f, icons = SLOTS.map { it.id }, sheet = "icons.webp",
+        font = "font.ttf", fontName = "Darumadrop One"
     )
 
     private const val PREFS = "app_themes"
@@ -140,6 +168,17 @@ object ThemeStore {
             return loaded?.takeIf { it.theme == key(current) }
         }
 
+    private var loadedFont by mutableStateOf<Pair<String, FontFamily>?>(null)
+
+    /** The theme's own font; null: the one picked in Settings. */
+    val font: FontFamily?
+        get() {
+            val t = current
+            if (t.font.isBlank()) return null
+            draft?.let { return it.family }
+            return loadedFont?.takeIf { it.first == t.id + "/" + t.font }?.second
+        }
+
     /** Which icon a theme can draw instead of Material's [vector] name ("Filled.Home"). */
     fun slot(vector: String): String? = slotOf[vector.substringAfterLast('.')]
 
@@ -166,6 +205,11 @@ object ThemeStore {
 
     private fun loadIcons() {
         val t = all.firstOrNull { it.id == selected } ?: return
+        if (t.font.isBlank()) loadedFont = null
+        else scope.launch {
+            val family = fontOf(t)?.let { bytes -> withContext(Dispatchers.Main) { runCatching { fontFamilyOf(t.id + "/" + t.font, bytes) }.getOrNull() } } ?: return@launch
+            withContext(Dispatchers.Main) { if (selected == t.id) loadedFont = (t.id + "/" + t.font) to family }
+        }
         if (t.icons.isEmpty()) { loaded = null; return }
         scope.launch {
             val sheet = iconsOf(t) ?: return@launch
@@ -182,6 +226,8 @@ object ThemeStore {
 
     suspend fun backgroundOf(t: AppTheme): ByteArray? =
         draft?.takeIf { it.theme.background == t.background }?.background ?: if (t.background.isBlank()) null else fileOf(t, t.background)
+
+    private suspend fun fontOf(t: AppTheme): ByteArray? = if (t.font.isBlank()) null else fileOf(t, t.font)
 
     private suspend fun fileOf(t: AppTheme, name: String): ByteArray? = withContext(ioDispatcher) {
         runCatching {
@@ -202,9 +248,11 @@ object ThemeStore {
 
     private fun write(t: AppTheme) = JSONObject().put("id", t.id).put("name", t.name).put("background", t.background).put("tiled", t.tiled).put("strength", t.strength.toString())
         .put("sheet", t.sheet).put("icons", t.icons.joinToString(",")).put("fill", shade(t.fill)).put("page", shade(t.page))
+        .put("bar", shade(t.bar)).put("font", t.font).put("fontName", t.fontName)
     private fun read(o: JSONObject) = AppTheme(
-        o.optString("id"), o.optString("name"), shade(o.optString("fill")), shade(o.optString("page")), o.optString("background"),
-        o.optBoolean("tiled"), o.optString("strength").toFloatOrNull() ?: 1f, o.optString("icons").split(',').filter { it.isNotBlank() }, o.optString("sheet")
+        o.optString("id"), o.optString("name"), shade(o.optString("fill")), shade(o.optString("page")), shade(o.optString("bar")), o.optString("background"),
+        o.optBoolean("tiled"), o.optString("strength").toFloatOrNull() ?: 1f, o.optString("icons").split(',').filter { it.isNotBlank() }, o.optString("sheet"),
+        font = o.optString("font"), fontName = o.optString("fontName")
     )
     private fun shade(s: ThemeShade?): String = if (s == null) "" else "${s.vivid},${s.light}"
     private fun shade(s: String): ThemeShade? = s.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 2 }?.let { ThemeShade(it[0], it[1]) }
@@ -212,7 +260,8 @@ object ThemeStore {
     /** Starts making one, or changing [t]. */
     suspend fun edit(t: AppTheme?) {
         val theme = t ?: AppTheme("", "")
-        val draft = ThemeDraft(theme, iconsOf(theme), backgroundOf(theme))
+        val font = fontOf(theme)
+        val draft = ThemeDraft(theme, iconsOf(theme), backgroundOf(theme), font, font?.let { runCatching { fontFamilyOf(theme.id + "/" + theme.font, it) }.getOrNull() })
         withContext(Dispatchers.Main) { this@ThemeStore.draft = draft }
     }
 
@@ -236,6 +285,11 @@ object ThemeStore {
                     theme = theme.copy(background = if (picture == null) "" else "background-$now")
                     if (picture != null) PrivateFiles.write(context, folder(id), theme.background, picture) ?: return@runCatching false
                 }
+                val font = d.font
+                if (d.fontChanged) {
+                    theme = theme.copy(font = if (font == null) "" else "font-$now")
+                    if (font != null) PrivateFiles.write(context, folder(id), theme.font, font) ?: return@runCatching false
+                }
                 true
             }.getOrDefault(false)
         }
@@ -245,9 +299,10 @@ object ThemeStore {
         selected = id
         prefs?.edit()?.putString(KEY_SELECTED, id)?.apply()
         loaded = d.icons?.let { Icons(key(theme), it.sheet, theme.icons) }
+        loadedFont = d.family?.let { (theme.id + "/" + theme.font) to it }
         draft = null
         // (What it had before, once nothing points to it.)
-        if (before != null) listOf(before.sheet to theme.sheet, before.background to theme.background).forEach { (old, new) ->
+        if (before != null) listOf(before.sheet to theme.sheet, before.background to theme.background, before.font to theme.font).forEach { (old, new) ->
             if (old.isNotBlank() && old != new) scope.launch { runCatching { PrivateFiles.delete(context, uri(context, id, old)) } }
         }
         return true
@@ -311,6 +366,19 @@ object ThemeStore {
         return true
     }
 
+    /** The font of the one being made (null: the one picked in Settings again). */
+    suspend fun setFont(uri: PlatformUri?): Boolean {
+        val context = context ?: return false
+        if (uri == null) { draft = draft?.let { it.copy(theme = it.theme.copy(font = "", fontName = ""), font = null, family = null, fontChanged = true) }; return true }
+        val bytes = withContext(ioDispatcher) { runCatching { MediaBridge.readBytes(context, uri) }.getOrNull() } ?: return false
+        val id = "draft-" + com.mediaviewer.platform.nanoTime()
+        val family = runCatching { fontFamilyOf(id, bytes) }.getOrNull() ?: return false
+        val name = FontStore.prettyName(runCatching { PrivateFiles.displayName(context, uri) }.getOrNull().orEmpty())
+        val d = draft ?: return false
+        draft = d.copy(theme = d.theme.copy(font = id, fontName = name), font = bytes, family = family, fontChanged = true)
+        return true
+    }
+
     private suspend fun backgroundFrom(context: PlatformContext, uri: PlatformUri): ByteArray? {
         val video = MediaBridge.mimeTypeOf(context, uri)?.startsWith("video/") == true ||
             EmojiMedia.isVideoName(PrivateFiles.displayName(context, uri).orEmpty())
@@ -342,5 +410,6 @@ object ThemeStore {
 /** A theme while it's being made: its pictures aren't files yet. */
 data class ThemeDraft(
     val theme: AppTheme, val icons: ThemeStore.Icons?, val background: ByteArray?,
-    val iconsChanged: Boolean = false, val backgroundChanged: Boolean = false
+    val font: ByteArray? = null, val family: FontFamily? = null,
+    val iconsChanged: Boolean = false, val backgroundChanged: Boolean = false, val fontChanged: Boolean = false
 )

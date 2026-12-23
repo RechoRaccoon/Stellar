@@ -46,7 +46,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
@@ -272,7 +272,7 @@ private fun SearchField(value: String, tint: Color, onChange: (String) -> Unit) 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(44.dp)
-            .clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.28f))
+            .clip(RoundedCornerShape(22.dp)).background(sunken(0.28f))
             .border(1.dp, wash(tint, 0.55f), RoundedCornerShape(22.dp))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -387,7 +387,7 @@ private fun GroupNamingStep(
         )
         Spacer(Modifier.height(16.dp))
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = 0.28f))
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(sunken(0.28f))
                 .border(1.dp, wash(tint, 0.7f), RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

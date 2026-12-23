@@ -277,8 +277,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(legacyFontPath) {
                 if (legacyFontPath != null) com.mediaviewer.util.FontStore.adoptLegacy(legacyFontPath, legacyFontName)
             }
-            val selectedFont = com.mediaviewer.util.FontStore.selected
-            val customFontFamily = com.mediaviewer.util.FontStore.familyFor(selectedFont)
+            val customFontFamily = com.mediaviewer.util.FontStore.appFamily()
             MediaViewerTheme(customFontFamily = customFontFamily) {
                 // (The chosen language's words are loaded before the first frame.)
                 com.mediaviewer.i18n.AppLanguageGate(applicationContext) {

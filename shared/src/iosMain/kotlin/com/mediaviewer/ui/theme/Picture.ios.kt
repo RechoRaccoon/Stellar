@@ -3,9 +3,13 @@ package com.mediaviewer.ui.theme
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.platform.Font
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Data
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 
@@ -20,3 +24,9 @@ actual fun imageBitmapOf(pixels: IntArray, width: Int, height: Int): ImageBitmap
 
 actual fun encodePng(bitmap: ImageBitmap): ByteArray =
     Image.makeFromBitmap(bitmap.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes
+
+actual fun fontFamilyOf(id: String, bytes: ByteArray): FontFamily {
+    // (Asked first if it's a font at all: a broken one would only be found out by the first page drawn with it.)
+    requireNotNull(FontMgr.default.makeFromData(Data.makeFromBytes(bytes)))
+    return FontFamily(Font(identity = id, data = bytes))
+}

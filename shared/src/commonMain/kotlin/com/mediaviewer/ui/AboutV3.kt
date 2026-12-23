@@ -41,7 +41,7 @@ internal fun AboutV3(tint: Color) {
             )
             com.mediaviewer.ui.theme.PlainText(com.mediaviewer.AppVersion.NAME, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
         }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(v3Bar(tint))) {
             Person("Recho Raccoon", "Created by", Color(0xFF00FF07), Modifier.weight(1f))
             Person("Rose (SomeDudeGT)", "Stellar logo, GitHub builds", Color(0xFFE0245E), Modifier.weight(1f))
         }
@@ -72,7 +72,7 @@ internal fun AboutV3(tint: Color) {
         )
         Part("Open source")
         Names(listOf("Jetpack Compose", "Media3 / ExoPlayer", "CameraX", "Filament", "Coil", "OkHttp", "Retrofit", "Gson", "ZXing"), if (wide) 5 else 3, tint)
-        Credits(listOf("Audiowide" to "Font, by Astigmatic (SIL OFL)"), wide, tint)
+        Credits(listOf("Audiowide" to "Font, by Astigmatic (SIL OFL)", "Darumadrop One" to "Babyfur's font, by Maniackers Design (SIL OFL)"), wide, tint)
         Row(Modifier.fillMaxWidth().padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             Way(Icons.Default.BugReport, "Bugs & Ideas", tint, Modifier.weight(1f)) { open(STELLAR_ISSUES_URL) }
             Way(Icons.Default.Mail, "Contact", tint, Modifier.weight(1f)) { open("mailto:$STELLAR_CONTACT_EMAIL") }
@@ -108,7 +108,7 @@ private fun Names(names: List<String>, across: Int, tint: Color) = Column(Modifi
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             // (The last line's cells share all of it.)
             row.forEach { name ->
-                Box(Modifier.weight(1f).height(44.dp).background(Color.Black).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).height(44.dp).background(v3Bar(tint)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                     com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
                 }
             }
@@ -124,7 +124,7 @@ private fun Credits(rows: List<Pair<String, String>>, wide: Boolean, tint: Color
     rows.chunked(if (wide) 2 else 1).forEach { line ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             line.forEach { (name, use) ->
-                Column(Modifier.weight(1f).background(Color.Black).padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Column(Modifier.weight(1f).background(v3Bar(tint)).padding(horizontal = 16.dp, vertical = 9.dp)) {
                     com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(use, color = FAINT, fontSize = 13.sp)
                 }

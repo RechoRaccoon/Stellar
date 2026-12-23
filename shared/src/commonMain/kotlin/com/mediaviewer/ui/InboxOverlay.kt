@@ -45,7 +45,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
@@ -405,7 +405,7 @@ private fun InboxCard(
             if (item.preview == null && (item.snippet.isNotBlank() || item.thumbUrl != null)) {
                 Spacer(Modifier.height(6.dp))
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.22f)).padding(8.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(sunken(0.22f)).padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (item.snippet.isNotBlank()) {

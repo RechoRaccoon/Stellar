@@ -821,7 +821,7 @@ private fun EventRow(ev: CalendarEvent, accent: Color) {
     val armKey = "event:" + ev.id
     val armed = ReallyPrompt.isArmed(armKey)
     Row(
-        Modifier.fillMaxWidth().height(31.dp).clip(RoundedCornerShape(11.dp)).background(Color.Black.copy(alpha = 0.26f))
+        Modifier.fillMaxWidth().height(31.dp).clip(RoundedCornerShape(11.dp)).background(sunken(0.26f))
             .padding(start = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

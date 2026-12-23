@@ -63,12 +63,16 @@ fun Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifi
 }
 
 @Composable
-fun Icon(painter: Painter, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
-    androidx.compose.material3.Icon(painter, contentDescription, modifier, tint)
+fun Icon(painter: Painter, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
+    val (color, under) = fieldInk(tint)
+    androidx.compose.material3.Icon(painter, contentDescription, modifier.then(under), color)
+}
 
 @Composable
-fun Icon(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
-    androidx.compose.material3.Icon(bitmap, contentDescription, modifier, tint)
+fun Icon(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) {
+    val (color, under) = fieldInk(tint)
+    androidx.compose.material3.Icon(bitmap, contentDescription, modifier.then(under), color)
+}
 
 @Composable
 private fun ThemePicture(icons: ThemeStore.Icons, at: IntOffset, contentDescription: String?, modifier: Modifier, alpha: Float) {

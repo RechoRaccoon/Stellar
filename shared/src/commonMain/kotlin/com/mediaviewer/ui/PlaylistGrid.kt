@@ -119,7 +119,7 @@ internal fun AddStack(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.fillMaxWidth().aspectRatio(1f)) {
         val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
         // (Outlined in black: that's all that tells one from the next.)
-        for (depth in cards.indices) StackedCard(stack, depth, tint, front, line = Color.Black)
+        for (depth in cards.indices) StackedCard(stack, depth, tint, front, line = v3Dark(tint))
         Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null) { tap(); onClick() })
     }
 }
@@ -265,7 +265,7 @@ internal fun StackPicture(cards: List<StackCard>, tint: Color, modifier: Modifie
                 rotationZ = stack.shape.lean * depth
                 translationX = size.width * stack.shape.right * depth
                 translationY = -size.height * stack.shape.up * depth
-            }.clip(RoundedCornerShape(12.dp)).background(Color.Black).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp))
+            }.clip(RoundedCornerShape(12.dp)).background(v3Bar(tint)).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp))
         ) else for (depth in cards.indices) StackedCard(stack, depth, tint, front)
     }
 }
@@ -286,7 +286,7 @@ private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: 
             }
             // (On its way back here: not even its outline is, yet.)
             .drawWithContent { if (StackFlight.lands(stack.key, card.id)) clipRect(0f, 0f, 0f, 0f) { this@drawWithContent.drawContent() } else drawContent() }
-            .clip(shape).background(Color.Black)
+            .clip(shape).background(v3Bar(tint))
             .border(1.5.dp, line, shape).padding(1.5.dp).clip(shape)
             .flightCard(stack.key, card.id, corner, lie.lean * depth),
         content = card.content

@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
@@ -22,6 +23,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -30,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import com.mediaviewer.util.ThemeShade
 import com.mediaviewer.util.ThemeStore
@@ -57,7 +61,7 @@ import kotlin.math.sin
  * Compose's, with nothing added.
  */
 object ThemeInk {
-    val on: Boolean get() = ThemeStore.current.let { it.fill != null || it.page != null }
+    val on: Boolean get() = ThemeStore.current.let { it.fill != null || it.page != null || it.bar != null }
 
     /** The color of the page on screen (see SpaceSky), for what isn't lying on anything else. */
     internal var page by mutableStateOf<Color?>(null)
@@ -125,7 +129,8 @@ internal data class InkElement(val ink: Ink) : ModifierNodeElement<InkNode>() {
 /** One text's or icon's: its color where it is, asked for as it's drawn. */
 class Ink internal constructor() {
     internal var node: InkNode? = null
-    fun of(color: Color): Color = (node?.under() ?: ThemeInk.page)?.let { ThemeInk.on(it, color) } ?: color
+    internal fun under(): Color? = node?.under() ?: ThemeInk.page
+    fun of(color: Color): Color = under()?.let { ThemeInk.on(it, color) } ?: color
 }
 
 @Composable
@@ -133,6 +138,41 @@ fun rememberInk(): Ink = remember { Ink() }
 
 /** Goes last on what's drawn with [ink]. */
 fun Modifier.ink(ink: Ink): Modifier = this.then(InkElement(ink))
+
+/** The color of what's typed in a field, which can only be given ahead of
+ *  drawing it: found as the field is first drawn, and again when what it lies
+ *  on changes. The modifier goes on the field. */
+@Composable
+internal fun fieldInk(wanted: Color): Pair<Color, Modifier> {
+    if (!ThemeInk.on || wanted == Color.Unspecified) return wanted to Modifier
+    val ink = rememberInk()
+    var now by remember(wanted) { mutableStateOf(wanted) }
+    return now to Modifier.ink(ink).drawBehind { ink.of(wanted).let { if (it != now) now = it } }
+}
+
+/** [text] with the colors of its own parts as they can be read on what it
+ *  lies on, found as it's first drawn (see [fieldInk]). */
+@Composable
+private fun partsInk(text: AnnotatedString, ink: Ink): Pair<AnnotatedString, Modifier> {
+    if (text.spanStyles.none { it.item.color != Color.Unspecified }) return text to Modifier
+    var under by remember { mutableStateOf<Color?>(null) }
+    val now = remember(text, under) {
+        val on = under ?: return@remember text
+        text.mapAnnotations { part ->
+            val style = part.item as? SpanStyle
+            if (style == null || style.color == Color.Unspecified) part
+            else AnnotatedString.Range(style.copy(color = ThemeInk.on(on, style.color)), part.start, part.end, part.tag)
+        }
+    }
+    return now to Modifier.drawBehind { ink.under().let { if (it != under) under = it } }
+}
+
+/** material3's, for something being waited for. */
+@Composable
+fun CircularProgressIndicator(modifier: Modifier = Modifier, color: Color = Color.White, strokeWidth: Dp = 4.dp) {
+    val (now, under) = fieldInk(color)
+    androidx.compose.material3.CircularProgressIndicator(modifier.then(under), now, strokeWidth)
+}
 
 // ── Text ──
 
@@ -178,8 +218,9 @@ fun PlainText(
     }
     val ink = rememberInk()
     val wanted = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
+    val (parts, under) = partsInk(text, ink)
     BasicText(
-        text, modifier.ink(ink),
+        parts, modifier.ink(ink).then(under),
         style.merge(wanted, fontSize, fontWeight, fontStyle, fontFamily = fontFamily, letterSpacing = letterSpacing, textDecoration = textDecoration, textAlign = textAlign ?: TextAlign.Unspecified, lineHeight = lineHeight),
         onTextLayout, overflow, softWrap, maxLines, minLines, inlineContent, ColorProducer { ink.of(wanted) }
     )

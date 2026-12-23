@@ -63,7 +63,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
@@ -374,12 +374,12 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
     fun Cell(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, picked: Boolean, onClick: () -> Unit) {
         Box(
             Modifier.size(size).clip(shape)
-                .then(if (picked) Modifier.background(v3Fill(tint)) else Modifier.background(Color.Black).border(1.dp, v3Fill(tint), shape))
+                .then(if (picked) Modifier.background(v3Fill(tint)) else Modifier.background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape))
                 .clickable { tap(); onClick() },
             contentAlignment = Alignment.Center
         ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
     }
-    Box(Modifier.fillMaxWidth().height(size + 17.dp).background(Color.Black)) {
+    Box(Modifier.fillMaxWidth().height(size + 17.dp).background(v3Bar(tint))) {
         androidx.compose.foundation.lazy.LazyRow(
             Modifier.fillMaxWidth().dragSort(
                 sort, canMove = { key -> c.spaces.any { it.did == key && it.isMember } },
@@ -405,7 +405,7 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
                         model = s.picture, contentDescription = s.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
                     )
                     // (Black inside the color, so it shows on any picture.)
-                    if (picked) Box(Modifier.fillMaxSize().border(4.dp, Color.Black, shape).border(2.5.dp, v3Fill(tint), shape))
+                    if (picked) Box(Modifier.fillMaxSize().border(4.dp, v3Bar(tint), shape).border(2.5.dp, v3Fill(tint), shape))
                 }
             }
             if (!c.needsSignIn && c.loaded) item(key = "join") { Cell(Icons.Default.Add, "Join a space", false) { askForInvite(c, tint) } }

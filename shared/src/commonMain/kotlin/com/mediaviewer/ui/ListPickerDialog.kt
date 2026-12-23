@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
@@ -252,7 +253,7 @@ fun ListPickerDialog(
                                                         PickerTab.MODLISTS -> "You have no moderation lists yet."
                                                     },
                                                     color = Color.White, fontSize = 13.sp,
-                                                    modifier = Modifier.popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp)
+                                                    modifier = Modifier.popupTextShadow(tint = tint).padding(horizontal = 12.dp, vertical = 6.dp)
                                                 )
                                             }
                                         }
@@ -353,7 +354,7 @@ private fun EntryRow(
     ) {
         // Cover (or an icon for its kind), on the same dim backing as the name.
         Box(
-            Modifier.size(RowHeight).clip(RowShape).background(if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.Black.copy(alpha = 0.32f))
+            Modifier.size(RowHeight).clip(RowShape).background(if (com.mediaviewer.util.UiToggles.v3Ui) v3Bar(tint) else Color.Black.copy(alpha = 0.32f))
                 .pointerInput(entry.key, onChangeCover != null) {
                     detectTapGestures(
                         onDoubleTap = if (onChangeCover != null) ({ _ -> onChangeCover() }) else null,
@@ -487,20 +488,20 @@ private fun CreateListForm(
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.34f))
+                Modifier.size(34.dp).clip(CircleShape).background(sunken(0.34f))
                     .clickable { tap(); onBack() },
                 contentAlignment = Alignment.Center
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(18.dp)) }
             Text(
                 kind.createLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.popupTextShadow().padding(horizontal = 12.dp, vertical = 6.dp)
+                modifier = Modifier.popupTextShadow(tint = tint).padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (supportsCover) {
                 Box(
                     Modifier.size(72.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black.copy(alpha = 0.32f))
+                        .background(sunken(0.32f))
                         .border(1.dp, shade(tint, Color.White, 0.4f, 0.6f), RoundedCornerShape(16.dp))
                         .clickable { tap(); picker.launch("image/*") },
                     contentAlignment = Alignment.Center

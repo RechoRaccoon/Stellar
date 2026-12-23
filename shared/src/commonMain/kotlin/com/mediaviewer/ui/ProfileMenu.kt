@@ -152,7 +152,7 @@ fun ProfileMenu(
             Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 480.dp).fillMaxWidth(0.85f)
                 .onSizeChanged { menuWidth = it.width }
                 .graphicsLayer { translationX = (1f - slide.value) * size.width }
-                .background(Color.Black)
+                .background(v3Bar(tint))
                 .drawBehind { drawRect(v3Fill(tint), size = Size(1.dp.toPx(), size.height)) }
                 // (Taps between the rows stop here.)
                 .clickable(interactionSource = null, indication = null) {}

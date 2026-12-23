@@ -261,15 +261,24 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
 ### Themes (v3 only)
 
 Settings → Appearance → **Themes** (`util/Themes.kt`, `ui/ThemeMaker.kt`). A
-theme changes three things: the shade the profile color has on buttons and on
-pages, the icons, and the background behind every page. "Stellar" changes
-none of them and has to stay exactly as it is.
+theme changes the shade the profile color has on buttons, on bars and on
+pages, the icons, the font, and the background behind every page. "Stellar"
+changes none of them and has to stay exactly as it is.
 
-- **Import `Icon` and `background` from `ui.theme`**, never Compose's own, and
+- **What's black in v3 is `v3Bar(tint)`**, never `Color.Black`: the dock, bars,
+  menus, popups, rows, posts of only words, whatever isn't picked. A theme can
+  have a light shade there. What's black on something white is `v3Dark(tint)`,
+  the picked one among black cells `v3Picked(tint)`, and a field sunk into a
+  popup `sunken(alpha)`. Only what's behind a picture or video stays black.
+- **Import `Icon`, `CircularProgressIndicator` and `background` from
+  `ui.theme`**, never Compose's own, and
   `Text` from `i18n` (`PlainText` for words that aren't translated). That's
   all it takes: an icon becomes the theme's picture, and white words turn dark
-  by themselves on a light color (`ThemeInk`). Compose's own `Icon` only
+  by themselves on a light color (`ThemeInk`). What's drawn by hand in white
+  asks `rememberInk()`. Compose's own `Icon` (imported `as PlainIcon`) only
   where a theme's picture mustn't show (a label for NSFW, say).
+- A `TextStyle` made from nothing has no font: merge it into
+  `LocalTextStyle.current`, or a theme's font isn't used there.
 - **A color that's kept or worked with is the plain one** (`ownSelfTint`,
   `ProfileColors.own`); what's drawn goes through `v3Fill` / `v3SpaceColor`.
 - An icon that gets a picture is a slot in `ThemeStore.SLOTS`, by its Material

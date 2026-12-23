@@ -88,7 +88,7 @@ fun PopupDeleteBubble(key: Any, onDelete: () -> Unit, modifier: Modifier = Modif
     val shape = RoundedCornerShape(17.dp)
     Box(
         modifier.height(34.dp).widthIn(min = 34.dp).reallyTarget(key).clip(shape)
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(sunken(0.34f))
             .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
             .clickable { tap(); ReallyPrompt.tap(key, onDelete) }
             .padding(horizontal = if (armed) 12.dp else 0.dp),

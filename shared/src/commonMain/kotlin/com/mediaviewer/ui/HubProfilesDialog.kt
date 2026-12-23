@@ -32,7 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
@@ -136,7 +136,7 @@ fun HubProfilesDialog(
                 // ── Search ──
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().height(44.dp)
-                        .clip(RoundedCornerShape(22.dp)).background(Color.Black.copy(alpha = 0.28f))
+                        .clip(RoundedCornerShape(22.dp)).background(sunken(0.28f))
                         .border(1.dp, wash(tint, 0.55f), RoundedCornerShape(22.dp))
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -260,7 +260,7 @@ fun HubProfilesDialog(
                 fun submit() { if (canAdd) { tap(); onAdd(name.trim(), selected.toList()) } }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(Color.Black.copy(alpha = 0.28f))
+                        Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(sunken(0.28f))
                             .border(1.dp, wash(tint, 0.7f), RoundedCornerShape(21.dp)).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

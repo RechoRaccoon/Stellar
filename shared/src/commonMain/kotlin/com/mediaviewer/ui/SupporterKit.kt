@@ -261,7 +261,7 @@ fun LocalChip(
             .then(
                 if (filled && !selected) Modifier.popupButtonFill(tint, shape)
                 else Modifier
-                    .background(if (selected) shade(tint, Color.White, 0.15f, 0.55f) else Color.Black.copy(alpha = 0.28f))
+                    .background(if (selected) shade(tint, Color.White, 0.15f, 0.55f) else sunken(0.28f))
                     .border(1.dp, shade(tint, Color.White, 0.3f, if (selected) 0.9f else 0.35f), shape)
             )
             .combinedClickable(

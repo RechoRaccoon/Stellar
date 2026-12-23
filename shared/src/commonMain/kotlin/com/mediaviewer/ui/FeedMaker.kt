@@ -213,7 +213,7 @@ internal fun FeedMaker(
     ) {
         // ── Its name (and delete) ──
         @Composable
-        fun Name() = Row(Modifier.fillMaxWidth().height(48.dp).background(Color.Black).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
+        fun Name() = Row(Modifier.fillMaxWidth().height(48.dp).background(v3Bar(tint)).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
             Field(
                 feed.name, { feed = feed.copy(name = it.take(40)) }, "Name", Modifier.weight(1f).padding(horizontal = 14.dp),
                 bold = true, capitals = KeyboardCapitalization.Words
@@ -234,7 +234,7 @@ internal fun FeedMaker(
         // it out. Typing swaps them for what's found, right there. ──
         @Composable
         fun Search() = Row(
-            Modifier.fillMaxWidth().offset(y = (-1).dp).height(44.dp).background(Color.Black).border(1.dp, fill)
+            Modifier.fillMaxWidth().offset(y = (-1).dp).height(44.dp).background(v3Bar(tint)).border(1.dp, fill)
                 .clickable(interactionSource = null, indication = null) { search.requestFocus() }.padding(start = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -316,7 +316,7 @@ internal fun FeedMaker(
         // included. (Only a line at its top: the screen's own round corners
         // would cut an outline.) ──
         val ready = feed.sources.isNotEmpty() && (feed.textPosts || feed.images || feed.verticalVideos || feed.horizontalVideos || feed.reposts || feed.quotes || feed.blogs || feed.reviews || feed.livestreams)
-        val bar by animateColorAsState(if (ready) fill else Color.Black, motion(), label = "makerSave")
+        val bar by animateColorAsState(if (ready) fill else v3Bar(tint), motion(), label = "makerSave")
         val phoneBar = with(androidx.compose.ui.platform.LocalDensity.current) { WindowInsets.platformNavBarSpace.getBottom(this).toDp() }
         Box(
             Modifier.fillMaxWidth().height(Dock.HEIGHT + phoneBar).background(bar)
@@ -349,7 +349,7 @@ private class Kind(val name: String, val icon: ImageVector, val on: Boolean, val
 /** Filled when it's picked, black when not. */
 @Composable
 private fun Modifier.cell(on: Boolean, tint: Color): Modifier {
-    val color by animateColorAsState(if (on) v3Fill(tint) else Color.Black, motion(), label = "makerCell")
+    val color by animateColorAsState(if (on) v3Fill(tint) else v3Bar(tint), motion(), label = "makerCell")
     return this.background(color).border(1.dp, v3Fill(tint))
 }
 

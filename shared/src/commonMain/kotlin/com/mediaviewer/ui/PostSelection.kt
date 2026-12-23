@@ -246,7 +246,7 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
                 val c = Offset(size.width - r - 7.dp.toPx(), r + 7.dp.toPx())
                 if (v3) drawRoundRect(ink, Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Size(2 * r, 2 * r), androidx.compose.ui.geometry.CornerRadius(2 * r / 3))
                 else drawCircle(tint, radius = r, center = c)
-                val label = measurer.measure(order.toString(), TextStyle(color = if (v3) Color.White else Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                val label = measurer.measure(order.toString(), TextStyle(color = if (v3) com.mediaviewer.ui.theme.ThemeInk.on(ink, Color.White) else Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold))
                 drawText(label, topLeft = Offset(c.x - label.size.width / 2f, c.y - label.size.height / 2f))
             }
         }

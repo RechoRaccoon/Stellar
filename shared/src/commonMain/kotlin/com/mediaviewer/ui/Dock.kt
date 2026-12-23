@@ -259,9 +259,10 @@ fun BottomDock(
     // as it changes, not the whole dock.)
     val accentNow = animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
     val accent by accentNow
+    val bar by animateColorAsState(v3Bar(tint), tween(Motion.STANDARD), label = "dockBar")
     val barRoom = if (edge == DockEdge.BOTTOM) Modifier.windowInsetsPadding(WindowInsets.platformNavBarSpace)
         else Modifier.padding(bottom = dockSideWidth() - Dock.HEIGHT)
-    Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(Color.Black).then(barRoom)) {
+    Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(bar).then(barRoom)) {
         // (Picking posts, it's what to do with them.)
         Crossfade(
             Dock.editing ?: PostSelection.takeIf { it.active }, Modifier.fillMaxWidth().height(Dock.HEIGHT)

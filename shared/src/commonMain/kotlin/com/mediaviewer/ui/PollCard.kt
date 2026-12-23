@@ -106,7 +106,7 @@ fun PollCard(item: MediaItem, dominantColor: Color, liquidGlass: Boolean, modifi
                     val accent = shade(dominantColor, Color.White, 0.25f)
                     Box(
                         Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(rowShape)
-                            .background(Color.Black.copy(alpha = 0.26f))
+                            .background(sunken(0.26f))
                             .border(if (mine) 1.5.dp else 1.dp, wash(accent, if (mine) 0.95f else 0.4f), rowShape)
                             .clickable(enabled = myVote == null && !voting) {
                                 tap()

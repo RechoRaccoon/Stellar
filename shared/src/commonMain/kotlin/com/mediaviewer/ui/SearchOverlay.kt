@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
@@ -1001,7 +1002,7 @@ fun SearchOverlay(
                     .offset { androidx.compose.ui.unit.IntOffset((barBottomLeft.x - overlayOrigin.x).toInt(), (barBottomLeft.y - overlayOrigin.y).toInt()) }
                     .width(with(density) { barWidthPx.toDp() })
                     .then(
-                        if (v3) Modifier.offset(y = (-1).dp).background(Color.Black).border(1.dp, v3Fill(profileTint))
+                        if (v3) Modifier.offset(y = (-1).dp).background(v3Bar(profileTint)).border(1.dp, v3Fill(profileTint))
                         else Modifier.opaqueMaskPanel(backdrop = searchBackdrop, tint = profileTint, shape = suggestionsShape)
                     )
             ) {
@@ -1372,7 +1373,7 @@ private fun AccountResultRow(
             }
             if (onRemove != null) {
                 Box(
-                    Modifier.size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f))
+                    Modifier.size(28.dp).clip(CircleShape).background(sunken(0.3f))
                         .clickable { tap(); onRemove() },
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.Close, contentDescription = "Remove from recent searches", tint = Color.White, modifier = Modifier.size(15.dp)) }

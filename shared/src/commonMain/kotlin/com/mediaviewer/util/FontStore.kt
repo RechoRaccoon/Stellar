@@ -125,6 +125,10 @@ object FontStore {
         if (FontFiles.exists(id)) runCatching { FontFiles.family(id) }.getOrNull() else null
     }
 
+    /** What the app is written in: the theme's own font, or the one picked here. */
+    @Composable
+    fun appFamily(): FontFamily? = ThemeStore.font ?: familyFor(selected)
+
     /** The FontFamily for a list entry — null means the system font. */
     @Composable
     fun familyFor(id: String): FontFamily? = when (id) {
@@ -133,7 +137,7 @@ object FontStore {
         else -> remember(id) { importedFamily(id) }
     }
 
-    private fun prettyName(fileName: String): String =
+    internal fun prettyName(fileName: String): String =
         fileName.substringBeforeLast('.').replace('_', ' ').replace('-', ' ').trim().ifBlank { "Imported Font" }
 }
 

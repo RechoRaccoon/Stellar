@@ -27,7 +27,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
+import com.mediaviewer.ui.theme.ThemeInk
+import androidx.compose.material3.Icon as PlainIcon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -143,6 +146,8 @@ data class SettingsExtras(
 private fun settingsAccent(tint: Color): Color =
     if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else headerColorFor(tint)
 private val LocalSettingsAccent = androidx.compose.runtime.compositionLocalOf { VoteGreen }
+/** The color the rows are filled with, for what lies on them (see [v3Bar]). */
+private val LocalSettingsTint = androidx.compose.runtime.compositionLocalOf { Color.Black }
 
 private val BubbleShape get() = RoundedCornerShape(14.dp)
 private val DangerRed = Color(0xFFEF5350)
@@ -465,7 +470,7 @@ private fun SettingsBubble(
 }
 
 @Composable
-private fun BubbleDivider() = HorizontalDivider(color = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White.copy(alpha = 0.1f))
+private fun BubbleDivider() = HorizontalDivider(color = if (com.mediaviewer.util.UiToggles.v3Ui) v3Bar(LocalSettingsTint.current) else Color.White.copy(alpha = 0.1f))
 
 @Composable
 private fun BubbleRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -487,8 +492,8 @@ private fun RowLabel(text: String, modifier: Modifier = Modifier, sub: String? =
         Row(modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = if (dim) DimGray else Color.White
             val size = Modifier.padding(end = 14.dp).size(22.dp)
-            // (Never a theme's picture on this one.)
-            if (text == "NSFW Posts") com.mediaviewer.ui.theme.Icon(icon, contentDescription = null, tint = ink, modifier = size)
+            // (Never a theme's picture on this one: Compose's own Icon.)
+            if (text == "NSFW Posts") PlainIcon(icon, contentDescription = null, tint = if (ThemeInk.on) ThemeInk.on(v3Fill(LocalSettingsTint.current), ink) else ink, modifier = size)
             else Icon(icon, contentDescription = null, tint = ink, modifier = size)
             Column {
                 Text(text, color = if (dim) DimGray else Color.White, fontSize = 15.sp)
@@ -528,11 +533,11 @@ private fun CompactSwitch(checked: Boolean, enabled: Boolean, onCheckedChange: (
             enabled = enabled,
             modifier = Modifier.scale(0.7f).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
             colors = SwitchDefaults.colors(
-                checkedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White, checkedTrackColor = LocalSettingsAccent.current,
-                uncheckedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else DimGray,
-                uncheckedTrackColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White.copy(0.1f),
+                checkedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) v3Dark(LocalSettingsTint.current) else Color.White, checkedTrackColor = LocalSettingsAccent.current,
+                uncheckedThumbColor = if (com.mediaviewer.util.UiToggles.v3Ui) com.mediaviewer.ui.theme.ThemeInk.on(v3Bar(LocalSettingsTint.current), Color.White) else DimGray,
+                uncheckedTrackColor = if (com.mediaviewer.util.UiToggles.v3Ui) v3Bar(LocalSettingsTint.current) else Color.White.copy(0.1f),
                 // (Lighter than what it's on, it'd be a second shade of it.)
-                uncheckedBorderColor = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else androidx.compose.material3.MaterialTheme.colorScheme.outline
+                uncheckedBorderColor = if (com.mediaviewer.util.UiToggles.v3Ui) v3Bar(LocalSettingsTint.current) else androidx.compose.material3.MaterialTheme.colorScheme.outline
             )
         )
     }
@@ -562,7 +567,8 @@ private fun CompactSlider(value: Float, onValueChange: (Float) -> Unit, modifier
 
 /** A button or box on a settings row: black in v3 (lighter, it'd be a second
  *  shade of the row's color), [v2] of white over it otherwise. */
-private fun onRow(v2: Float): Color = if (com.mediaviewer.util.UiToggles.v3Ui) Color.Black else Color.White.copy(alpha = v2)
+@Composable
+private fun onRow(v2: Float): Color = if (com.mediaviewer.util.UiToggles.v3Ui) v3Bar(LocalSettingsTint.current) else Color.White.copy(alpha = v2)
 
 /** The small pill button used on the right of a row ("Download", "Log out",
  *  "Add", ...). */
@@ -783,7 +789,7 @@ internal fun SettingsPageContent(
     if (v3Page) BackHandler { SettingsPages.go(null) }
 
     val sectionStagger = remember { SectionStagger() }
-    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSectionStagger provides sectionStagger, LocalSettingsGroup provides if (v3Page) group else null) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSettingsTint provides tint, LocalSectionStagger provides sectionStagger, LocalSettingsGroup provides if (v3Page) group else null) {
     Column(Modifier.fillMaxSize()) {
     if (v3Page) SettingsHeader(group!!.title, liquidGlass, tint, backdrop) { SettingsPages.go(null) }
     SettingsColumns(
@@ -1225,7 +1231,8 @@ internal fun SettingsPageContent(
                     if (error != null) com.mediaviewer.ui.compat.Toast.makeText(fontContext, error, com.mediaviewer.ui.compat.Toast.LENGTH_LONG).show()
                 }
             }
-            On(SettingsGroup.APPEARANCE) {
+            // (A theme with a font of its own is written in that one.)
+            if (com.mediaviewer.util.ThemeStore.current.font.isBlank()) On(SettingsGroup.APPEARANCE) {
             if (com.mediaviewer.util.UiToggles.v3Ui) {
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     val fonts = com.mediaviewer.util.FontStore
@@ -2887,7 +2894,7 @@ internal fun HeaderStyleSettings(
     liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?,
     extra: (@Composable ColumnScope.() -> Unit)? = null
 ) {
-    CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint)) {
+    CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSettingsTint provides tint) {
         SettingsBubble(liquidGlass, tint, backdrop) {
             BubbleRow {
                 RowLabel("Header Alignment", Modifier.weight(1f))
