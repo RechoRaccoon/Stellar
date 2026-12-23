@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -25,7 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +108,7 @@ internal fun SearchHeaderV3(title: String, sub: String?, tint: Color, onAll: (()
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        androidx.compose.material3.Text(
+        com.mediaviewer.ui.theme.PlainText(
             sub.orEmpty(), color = v3Fill(tint), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
@@ -128,10 +128,10 @@ internal fun SearchRowV3(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.padding(end = 10.dp).size(20.dp))
-        if (number != null) androidx.compose.material3.Text(number, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
+        if (number != null) com.mediaviewer.ui.theme.PlainText(number, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            androidx.compose.material3.Text(title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotBlank()) androidx.compose.material3.Text(detail, color = DETAIL, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            com.mediaviewer.ui.theme.PlainText(title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) com.mediaviewer.ui.theme.PlainText(detail, color = DETAIL, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onRemove != null) RemoveCell(onRemove)
     }
@@ -159,11 +159,11 @@ internal fun SearchAccountV3(author: AuthorInfo, bio: String?, following: Boolea
         PersonPicture(author, Modifier.size(44.dp))
         Column(Modifier.weight(1f)) {
             NameAndHandle {
-                androidx.compose.material3.Text(author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                androidx.compose.material3.Text("@${author.handle}", color = DETAIL, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.mediaviewer.ui.theme.PlainText(author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.mediaviewer.ui.theme.PlainText("@${author.handle}", color = DETAIL, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val line = bio?.replace('\n', ' ')?.trim().orEmpty()
-            if (line.isNotEmpty()) androidx.compose.material3.Text(line, color = DETAIL, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line.isNotEmpty()) com.mediaviewer.ui.theme.PlainText(line, color = DETAIL, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (following) Text("Following", color = v3Fill(color), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (onRemove != null) RemoveCell(onRemove) else Spacer(Modifier.width(2.dp))

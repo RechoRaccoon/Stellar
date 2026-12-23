@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,6 +26,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import com.mediaviewer.ui.theme.ThemeInk
+import com.mediaviewer.ui.theme.themeShade
+import com.mediaviewer.util.ThemeStore
 import com.mediaviewer.util.UiToggles
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -73,7 +77,11 @@ private fun dimmed(c: Color, dim: Float) = Color(red = c.red * dim, green = c.gr
 
 /** v3: every page's background, its color so dark that nothing filled with
  *  the color itself blends into it. (Where there's no color, it's black.) */
-fun v3SpaceColor(c: Color): Color = if (c == Color.Black) c else dimmed(v3Fill(c), 0.30f)
+fun v3SpaceColor(c: Color): Color {
+    if (c == Color.Black) return c
+    ThemeStore.current.page?.let { return themeShade(c, it) }
+    return dimmed(v3Fill(c), 0.30f)
+}
 
 // Fixed seed: the same sky everywhere, so moving between pages feels like
 // looking at one continuous night sky rather than a new random one.
@@ -139,8 +147,21 @@ fun Modifier.skyOccluder(): Modifier = composed {
 
 @Composable
 fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null) {
-    val base = remember(color, dim, UiToggles.v3Ui) { dimSpaceColor(color, dim) }
-    val baseBottom = remember(bottomColor, dim, UiToggles.v3Ui) { bottomColor?.let { dimSpaceColor(it, dim) } }
+    val theme = ThemeStore.current
+    val base = remember(color, dim, UiToggles.v3Ui, theme.fill, theme.page) { dimSpaceColor(color, dim) }
+    val baseBottom = remember(bottomColor, dim, UiToggles.v3Ui, theme.fill, theme.page) { bottomColor?.let { dimSpaceColor(it, dim) } }
+    if (ThemeInk.on) androidx.compose.runtime.SideEffect { ThemeInk.page = base }
+    if (ThemeBackground.replacesStars(theme)) {
+        LaunchedEffect(theme.id, theme.background) { ThemeBackground.play(theme) }
+        val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+        // (Its own layer, like the stars: a new frame draws only this again.
+        // As tall as the window whatever the keyboard leaves of the page.)
+        Box(modifier.clipToBounds().graphicsLayer { }.drawBehind {
+            if (baseBottom != null) drawRect(Brush.verticalGradient(listOf(base, baseBottom))) else drawRect(base)
+            ThemeBackground.frame?.let { with(ThemeBackground) { draw(it, theme.tiled, theme.strength, Size(size.width, maxOf(size.height, window.height.toFloat()))) } }
+        })
+        return
+    }
     if (!UiToggles.starryBackground || com.mediaviewer.util.LocalData.batterySaverActive) {
         Box(if (baseBottom != null) modifier.background(Brush.verticalGradient(listOf(base, baseBottom))) else modifier.background(base))
         return

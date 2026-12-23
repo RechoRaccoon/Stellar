@@ -83,6 +83,14 @@ object GifDecoder {
     /** [background]: what's under the first frame and what a "clear
      *  this frame" disposal leaves (black for video; see-through for emoji). */
     fun decode(b: ByteArray, background: Int = 0xFF000000.toInt(), onFrame: (canvas: IntArray, width: Int, height: Int, delayMs: Long) -> Unit) {
+        for (f in frames(b, background)) onFrame(f.canvas, f.width, f.height, f.delayMs)
+    }
+
+    /** One frame. [canvas] is the decoder's own: the next frame is drawn over it. */
+    class Frame(val canvas: IntArray, val width: Int, val height: Int, val delayMs: Long)
+
+    /** The same, each frame decoded only when it's asked for. */
+    fun frames(b: ByteArray, background: Int = 0xFF000000.toInt()): Sequence<Frame> = sequence {
         if (!GifInfo.isGif(b) || b.size < 13) error("Not a GIF")
         var p = 6
         fun u8(): Int = if (p < b.size) (b[p++].toInt() and 0xFF) else { p++; 0 }
@@ -169,7 +177,7 @@ object GifDecoder {
                             canvas[cy * width + cx] = if (idx < table.size) table[idx] else black
                         }
                     }
-                    onFrame(canvas, width, height, (delay * 10L).let { if (it < 20L) 100L else it })
+                    yield(Frame(canvas, width, height, (delay * 10L).let { if (it < 20L) 100L else it }))
                     // What happens to this frame before the next one.
                     when (disposal) {
                         2 -> for (y in iy until minOf(iy + ih, height)) for (x in ix until minOf(ix + iw, width)) {
@@ -180,7 +188,7 @@ object GifDecoder {
                     saved = null
                     disposal = 0; transparent = -1; delay = 0
                 }
-                else -> return // 0x3B: the end (or a broken file: what's been read is kept)
+                else -> return@sequence // 0x3B: the end (or a broken file: what's been read is kept)
             }
         }
     }

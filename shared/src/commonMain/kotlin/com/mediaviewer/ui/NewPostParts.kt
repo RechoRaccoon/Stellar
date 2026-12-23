@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -308,7 +308,7 @@ internal fun CreateKey(
 internal fun LettersLeft(tint: Color, used: Int, limit: Int) {
     val part = (used.toFloat() / limit).coerceIn(0f, 1f)
     Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        androidx.compose.material3.Text("${limit - used}", color = Color.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        com.mediaviewer.ui.theme.PlainText("${limit - used}", color = Color.White, fontSize = 12.sp, maxLines = 1, softWrap = false)
         Canvas(Modifier.size(20.dp)) {
             val thick = 2.5.dp.toPx()
             val at = Offset(thick / 2, thick / 2)

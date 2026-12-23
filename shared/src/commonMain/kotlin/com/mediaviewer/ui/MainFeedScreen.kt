@@ -15,7 +15,7 @@ import androidx.compose.animation.core.*
 import com.mediaviewer.ui.theme.spring
 import com.mediaviewer.ui.theme.tween
 import com.mediaviewer.ui.theme.Motion
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
@@ -47,6 +47,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -3607,7 +3608,7 @@ private fun TimelineTopBar(
                 if (!item.isBlocked) {
                     if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.size(28.dp).clip(iconShape(author.did))) else Box(Modifier.size(28.dp).clip(iconShape(author.did)).background(Color.Black), contentAlignment = Alignment.Center) {
                         // (An artist on e621 has no picture.)
-                        androidx.compose.material3.Text(author.handle.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        com.mediaviewer.ui.theme.PlainText(author.handle.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                     NameAndHandle {
                         Text(

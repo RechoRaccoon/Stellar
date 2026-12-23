@@ -5,7 +5,7 @@ import com.mediaviewer.ui.compat.navBarSpace
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +59,7 @@ object SharedAppStartup {
         started = true
         com.mediaviewer.util.UiToggles.init(context)
         com.mediaviewer.util.FontStore.init(context)
+        com.mediaviewer.util.ThemeStore.init(context)
         com.mediaviewer.util.ListRecency.init(context)
         com.mediaviewer.util.HubLayout.init(context)
         com.mediaviewer.util.BskyServices.init(context)

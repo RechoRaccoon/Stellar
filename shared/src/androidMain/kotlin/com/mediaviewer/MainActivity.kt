@@ -215,6 +215,7 @@ class MainActivity : ComponentActivity() {
         // A music-history import that was interrupted carries on.
         try { com.mediaviewer.scrobble.ScrobbleImporter.resume(applicationContext) } catch (_: Exception) {}
         com.mediaviewer.util.FontStore.init(applicationContext)
+        com.mediaviewer.util.ThemeStore.init(applicationContext)
         com.mediaviewer.util.ListRecency.init(applicationContext)
         com.mediaviewer.util.HubLayout.init(applicationContext)
         com.mediaviewer.util.LocalData.init(applicationContext)

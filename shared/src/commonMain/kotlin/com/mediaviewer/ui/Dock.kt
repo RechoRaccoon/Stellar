@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
+import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.ui.theme.hasThemeIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +35,7 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -286,9 +288,11 @@ fun BottomDock(
                     if (tab == DockTab.PROFILE) Crossfade(fan.switchingTo, animationSpec = motion(), label = "dockAccount") { to ->
                         DockProfileIcon(to?.did ?: selfDid, if (to != null) to.avatarUrl else selfAvatarUrl, if (lit || fanned) accent else null)
                     }
+                    // (A theme's own picture is in its own colors: the open tab's has the color behind it.)
                     else Icon(
                         tab.icon, contentDescription = tr(tab.label),
-                        tint = if (lit) accent else Color.White, modifier = Modifier.size(26.dp)
+                        tint = if (lit) accent else Color.White,
+                        modifier = (if (lit && hasThemeIcon(tab.icon)) Modifier.background(accent, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp) else Modifier).size(26.dp)
                     )
                     }
                     val unread = when (tab) { DockTab.INBOX -> inboxUnread; DockTab.DMS -> dmUnread; else -> 0 }

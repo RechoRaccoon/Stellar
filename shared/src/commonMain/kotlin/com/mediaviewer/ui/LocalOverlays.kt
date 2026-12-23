@@ -82,6 +82,8 @@ object LocalOverlays {
     /** Hub → the "+" after the feeds: the Feed Builder (null = closed;
      *  blank id = a new feed). */
     var feedBuilder by mutableStateOf<com.mediaviewer.util.LocalFeed?>(null)
+    /** Settings → Appearance → Themes: one is being made (see ThemeStore.draft). */
+    var themeMaker by mutableStateOf<String?>(null)
     /** The Feed Builder was opened from the Hub (Customize Hub → Add →
      *  Create Feed, or a feed row's edit button): what it saves is a Hub row. */
     var feedBuilderForHub by mutableStateOf(false)

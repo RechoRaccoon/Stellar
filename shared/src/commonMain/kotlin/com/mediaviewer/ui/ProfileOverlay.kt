@@ -39,7 +39,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloat
 import com.mediaviewer.ui.theme.tween
 import com.mediaviewer.ui.theme.motion
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -111,6 +111,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -6766,7 +6767,7 @@ fun TitleDetailOverlay(
                             )
                         } else {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                if (v3) androidx.compose.material3.Text(title.title, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
+                                if (v3) com.mediaviewer.ui.theme.PlainText(title.title, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
                                 else Text("Placeholder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, textAlign = TextAlign.Center)
                             }
                         }

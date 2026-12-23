@@ -14,7 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.StarHalf
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -107,7 +107,7 @@ private fun BlogCard(blog: com.mediaviewer.model.LeafletBlog, author: com.mediav
 @Composable
 private fun CardTitle(text: String, align: TextAlign) =
     // (Someone's own words: never translated.)
-    androidx.compose.material3.Text(
+    com.mediaviewer.ui.theme.PlainText(
         text, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold,
         textAlign = align, maxLines = 4, overflow = TextOverflow.Ellipsis
     )

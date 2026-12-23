@@ -5,7 +5,7 @@ import com.mediaviewer.ui.theme.AvatarShape
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import com.mediaviewer.ui.theme.CircleShape

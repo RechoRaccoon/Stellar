@@ -257,6 +257,27 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
     - Things leave the way they came. Loops, progress and the big scenes
       (loading, shatter, message effects) keep their own time.
 
+### Themes (v3 only)
+
+Settings → Appearance → **Themes** (`util/Themes.kt`, `ui/ThemeMaker.kt`). A
+theme changes three things: the shade the profile color has on buttons and on
+pages, the icons, and the background behind every page. "Stellar" changes
+none of them and has to stay exactly as it is.
+
+- **Import `Icon` and `background` from `ui.theme`**, never Compose's own, and
+  `Text` from `i18n` (`PlainText` for words that aren't translated). That's
+  all it takes: an icon becomes the theme's picture, and white words turn dark
+  by themselves on a light color (`ThemeInk`). Compose's own `Icon` only
+  where a theme's picture mustn't show (a label for NSFW, say).
+- **A color that's kept or worked with is the plain one** (`ownSelfTint`,
+  `ProfileColors.own`); what's drawn goes through `v3Fill` / `v3SpaceColor`.
+- An icon that gets a picture is a slot in `ThemeStore.SLOTS`, by its Material
+  name. A new one needs a picture in the babyfur sheet
+  (`files/themes/babyfur/icons.webp`, 8 across, 144px each).
+- One `ThemeBackground` plays for every page at once. Nothing else animates it.
+- Making a theme is one page that never scrolls, and the app wears the theme
+  while it's made (`ThemeDraft`).
+
 ### Both looks
 
 11. **Existing words stay.** Redesigning something never rewords it (a field's

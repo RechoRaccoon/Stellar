@@ -2,7 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +47,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -397,7 +397,7 @@ private fun SourceRow(pick: Pick, on: Boolean, tint: Color, modifier: Modifier, 
         SourcePicture(pick.source, pick.picture, pick.icon, Modifier.size(30.dp))
         // The name first, whole; whose or what it is has whatever room is left.
         androidx.compose.ui.layout.Layout({
-            androidx.compose.material3.Text(pick.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            com.mediaviewer.ui.theme.PlainText(pick.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (pick.detail.isNotBlank()) Text(pick.detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }, Modifier.weight(1f)) { parts, room ->
             val loose = room.copy(minWidth = 0, minHeight = 0)
@@ -420,7 +420,7 @@ private fun SourcePicture(source: LocalFeedSource, picture: String?, icon: Image
     if (source.kind == "account" && !picture.isNullOrBlank()) IconPicture(source.value, picture, modifier.clip(shape))
     else if (!picture.isNullOrBlank()) AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
     else if (source.kind == "e621") Box(modifier, contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Text("e621", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        com.mediaviewer.ui.theme.PlainText("e621", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
     else Box(modifier, contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }

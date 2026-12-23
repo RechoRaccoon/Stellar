@@ -3,7 +3,7 @@ package com.mediaviewer.ui
 import com.mediaviewer.ui.compat.navBarSpace
 
 import com.mediaviewer.ui.compat.BackHandler
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*

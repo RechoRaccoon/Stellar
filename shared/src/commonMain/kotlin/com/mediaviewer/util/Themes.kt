@@ -1,0 +1,346 @@
+package com.mediaviewer.util
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.mediaviewer.json.JSONArray
+import com.mediaviewer.json.JSONObject
+import com.mediaviewer.platform.MediaBridge
+import com.mediaviewer.platform.PlatformContext
+import com.mediaviewer.platform.PlatformUri
+import com.mediaviewer.platform.PrivateFiles
+import com.mediaviewer.platform.SharedPreferences
+import com.mediaviewer.platform.ioDispatcher
+import com.mediaviewer.platform.sharedPreferences
+import com.mediaviewer.ui.theme.encodePng
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/*
+ * Settings → Appearance → Themes (v3 only).
+ *
+ * A theme is what anyone can make on the one page ThemeMaker is: a picture
+ * for the background (moving or not), pictures for the icons, and how strong
+ * and how light everyone's color is on it. Babyfur, the one that comes with
+ * the app, is made of the very same things and has nothing a theme of your
+ * own can't have.
+ */
+
+/** What a theme does to a profile's color: its hue stays, [vivid] and [light]
+ *  (0 to 1) are the theme's. See v3Fill. */
+data class ThemeShade(val vivid: Float, val light: Float)
+
+data class AppTheme(
+    val id: String,
+    val name: String,
+    /** Everything filled with the color; null: as v3 has it. */
+    val fill: ThemeShade? = null,
+    /** The pages behind it. */
+    val page: ThemeShade? = null,
+    /** The background's file, "" for the stars. */
+    val background: String = "",
+    /** The background is a pattern, repeated; or else one picture filling the screen. */
+    val tiled: Boolean = false,
+    /** How much of it shows over the page's color: words lie right on it. */
+    val strength: Float = 1f,
+    /** The icons it has, in the order they're in its sheet ([ThemeStore.SHEET]). */
+    val icons: List<String> = emptyList(),
+    /** The sheet's file: a new name each time, so a change is never missed. */
+    val sheet: String = ""
+) {
+    val builtIn: Boolean get() = id == ThemeStore.PLAIN || id == ThemeStore.BABYFUR
+}
+
+/** An icon a theme can swap: [names] are the pictures of Material's it takes the place of. */
+class ThemeSlot(val id: String, vararg val names: String)
+
+object ThemeStore {
+    const val PLAIN = "stellar"
+    const val BABYFUR = "babyfur"
+    /** Icons are kept as one picture, this many across, each this big. One
+     *  picture is one thing to load and one for the graphics chip to hold,
+     *  however many of them a page shows. */
+    const val ACROSS = 8
+    const val CELL = 144
+    /** A background is never kept bigger than this. */
+    private const val BACKGROUND_SIDE = 1600
+    private const val VIDEO_SIDE = 800
+    private const val VIDEO_FPS = 10
+    private const val VIDEO_SECONDS = 5.0
+
+    val SLOTS = listOf(
+        ThemeSlot("home", "Home"), ThemeSlot("chat", "Chat", "ChatBubble"), ThemeSlot("add", "Add", "Upload", "AddPhotoAlternate"),
+        ThemeSlot("mail", "Email", "Mail", "MarkEmailRead"), ThemeSlot("person", "Person", "Group", "Groups"),
+        ThemeSlot("like", "Favorite", "FavoriteBorder"), ThemeSlot("repeat", "Repeat"), ThemeSlot("save", "Bookmark", "BookmarkBorder"),
+        ThemeSlot("send", "Send", "Share", "Forward"), ThemeSlot("reply", "Reply"), ThemeSlot("more", "MoreVert", "MoreHoriz"), ThemeSlot("menu", "Menu"),
+        ThemeSlot("delete", "Delete", "DeleteForever"), ThemeSlot("download", "Download", "FileDownload"), ThemeSlot("block", "Block"),
+        ThemeSlot("edit", "Edit"), ThemeSlot("search", "Search"), ThemeSlot("close", "Close"), ThemeSlot("check", "Check"), ThemeSlot("back", "ArrowBack"),
+        ThemeSlot("settings", "Settings", "Tune"), ThemeSlot("star", "Star", "AutoAwesome"), ThemeSlot("image", "Image", "Photo", "PhotoLibrary"),
+        ThemeSlot("video", "Videocam", "Tv", "OndemandVideo"), ThemeSlot("play", "PlayArrow"), ThemeSlot("pause", "Pause"), ThemeSlot("music", "MusicNote"),
+        ThemeSlot("bell", "Notifications", "NotificationsActive"), ThemeSlot("pin", "PushPin"), ThemeSlot("tag", "LocalOffer", "Label", "Tag"),
+        ThemeSlot("link", "Link"), ThemeSlot("lock", "Lock"), ThemeSlot("hide", "VisibilityOff"), ThemeSlot("show", "Visibility"),
+        ThemeSlot("time", "Schedule", "History", "WatchLater"), ThemeSlot("book", "MenuBook", "AutoStories", "Article"),
+        ThemeSlot("list", "List", "FormatListBulleted"), ThemeSlot("folder", "Folder", "Inventory"), ThemeSlot("palette", "Palette", "FormatPaint"),
+        ThemeSlot("world", "Public", "Language"), ThemeSlot("pets", "Pets"), ThemeSlot("cloud", "Cloud"), ThemeSlot("grid", "GridView", "Apps", "GridOn"),
+        ThemeSlot("refresh", "Refresh", "Autorenew", "Sync", "Replay")
+    )
+    private val slotOf: Map<String, String> = HashMap<String, String>().also { map -> SLOTS.forEach { s -> s.names.forEach { map[it] = s.id } } }
+
+    private val plain = AppTheme(PLAIN, "Stellar")
+    private val babyfur = AppTheme(
+        BABYFUR, "Babyfur", fill = ThemeShade(0.36f, 0.86f), page = ThemeShade(0.24f, 0.36f),
+        background = "background.gif", tiled = true, strength = 0.5f, icons = SLOTS.map { it.id }, sheet = "icons.webp"
+    )
+
+    private const val PREFS = "app_themes"
+    private const val KEY_SELECTED = "selected"
+    private const val KEY_MADE = "made"
+    private var prefs: SharedPreferences? = null
+    private var context: PlatformContext? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    var made by mutableStateOf<List<AppTheme>>(emptyList())
+        private set
+    val all: List<AppTheme> get() = listOf(plain, babyfur) + made
+    private var selected by mutableStateOf(PLAIN)
+
+    /** The one being made: the whole app wears it meanwhile, so the page
+     *  it's made on is its own preview. */
+    var draft by mutableStateOf<ThemeDraft?>(null)
+
+    /** The theme the app is wearing. (v2 has none.) */
+    val current: AppTheme get() = wearing.value
+    // (Asked for by every color there is: only worked out when it changes.)
+    private val wearing = derivedStateOf { if (!UiToggles.v3Ui) plain else draft?.theme ?: all.firstOrNull { it.id == selected } ?: plain }
+    val selectedId: String get() = all.firstOrNull { it.id == selected }?.id ?: PLAIN
+
+    /** The icons on screen, and where each is in them. */
+    class Icons(val theme: String, val sheet: ImageBitmap, order: List<String>) {
+        private val at = HashMap<String, Int>().also { m -> order.forEachIndexed { i, id -> m[id] = i } }
+        fun find(slot: String): IntOffset? = at[slot]?.let { IntOffset(it % ACROSS * CELL, it / ACROSS * CELL) }
+    }
+    private var loaded by mutableStateOf<Icons?>(null)
+    val icons: Icons?
+        get() {
+            if (!UiToggles.v3Ui) return null
+            draft?.let { return it.icons }
+            return loaded?.takeIf { it.theme == key(current) }
+        }
+
+    /** Which icon a theme can draw instead of Material's [vector] name ("Filled.Home"). */
+    fun slot(vector: String): String? = slotOf[vector.substringAfterLast('.')]
+
+    fun init(context: PlatformContext) {
+        if (prefs != null) return
+        this.context = context
+        val p = context.sharedPreferences(PREFS)
+        prefs = p
+        made = runCatching {
+            val list = JSONArray(p.getString(KEY_MADE, "[]") ?: "[]")
+            (0 until list.length()).map { read(list.getJSONObject(it)) }
+        }.getOrDefault(emptyList())
+        selected = p.getString(KEY_SELECTED, PLAIN) ?: PLAIN
+        loadIcons()
+    }
+
+    fun select(id: String) {
+        selected = id
+        prefs?.edit()?.putString(KEY_SELECTED, id)?.apply()
+        loadIcons()
+    }
+
+    private fun key(t: AppTheme) = t.id + "/" + t.sheet
+
+    private fun loadIcons() {
+        val t = all.firstOrNull { it.id == selected } ?: return
+        if (t.icons.isEmpty()) { loaded = null; return }
+        scope.launch {
+            val sheet = iconsOf(t) ?: return@launch
+            withContext(Dispatchers.Main) { if (selected == t.id) loaded = sheet }
+        }
+    }
+
+    /** [t]'s icons, read from its file. */
+    suspend fun iconsOf(t: AppTheme): Icons? {
+        if (t.icons.isEmpty()) return null
+        loaded?.let { if (it.theme == key(t)) return it }
+        return runCatching { fileOf(t, t.sheet)?.decodeToImageBitmap()?.let { Icons(key(t), it, t.icons) } }.getOrNull()
+    }
+
+    suspend fun backgroundOf(t: AppTheme): ByteArray? =
+        draft?.takeIf { it.theme.background == t.background }?.background ?: if (t.background.isBlank()) null else fileOf(t, t.background)
+
+    private suspend fun fileOf(t: AppTheme, name: String): ByteArray? = withContext(ioDispatcher) {
+        runCatching {
+            if (t.builtIn) com.mediaviewer.resources.Res.readBytes("files/themes/${t.id}/$name")
+            else context?.let { PrivateFiles.read(it, uri(it, t.id, name)) }
+        }.getOrNull()
+    }
+
+    // (Built each time: on some phones the app's folder moves with an update.)
+    private fun uri(context: PlatformContext, id: String, name: String) = PrivateFiles.rootUri(context) + "/" + folder(id) + "/" + name
+    private fun folder(id: String) = "theme-$id"
+
+    private fun save() {
+        val list = JSONArray()
+        made.forEach { list.put(write(it)) }
+        prefs?.edit()?.putString(KEY_MADE, list.toString())?.apply()
+    }
+
+    private fun write(t: AppTheme) = JSONObject().put("id", t.id).put("name", t.name).put("background", t.background).put("tiled", t.tiled).put("strength", t.strength.toString())
+        .put("sheet", t.sheet).put("icons", t.icons.joinToString(",")).put("fill", shade(t.fill)).put("page", shade(t.page))
+    private fun read(o: JSONObject) = AppTheme(
+        o.optString("id"), o.optString("name"), shade(o.optString("fill")), shade(o.optString("page")), o.optString("background"),
+        o.optBoolean("tiled"), o.optString("strength").toFloatOrNull() ?: 1f, o.optString("icons").split(',').filter { it.isNotBlank() }, o.optString("sheet")
+    )
+    private fun shade(s: ThemeShade?): String = if (s == null) "" else "${s.vivid},${s.light}"
+    private fun shade(s: String): ThemeShade? = s.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 2 }?.let { ThemeShade(it[0], it[1]) }
+
+    /** Starts making one, or changing [t]. */
+    suspend fun edit(t: AppTheme?) {
+        val theme = t ?: AppTheme("", "")
+        val draft = ThemeDraft(theme, iconsOf(theme), backgroundOf(theme))
+        withContext(Dispatchers.Main) { this@ThemeStore.draft = draft }
+    }
+
+    /** Keeps the one being made, and wears it. False if its files couldn't be written. */
+    suspend fun keep(name: String): Boolean {
+        val d = draft ?: return false
+        val context = context ?: return false
+        val now = com.mediaviewer.platform.currentTimeMillis().toString(36)
+        val id = d.theme.id.ifBlank { now }
+        val before = made.firstOrNull { it.id == id }
+        var theme = d.theme.copy(id = id, name = name)
+        val ok = withContext(ioDispatcher) {
+            runCatching {
+                val icons = d.icons
+                if (d.iconsChanged) {
+                    theme = theme.copy(sheet = if (icons == null || theme.icons.isEmpty()) "" else "icons-$now.png")
+                    if (icons != null && theme.sheet.isNotBlank()) PrivateFiles.write(context, folder(id), theme.sheet, encodePng(icons.sheet)) ?: return@runCatching false
+                }
+                val picture = d.background
+                if (d.backgroundChanged) {
+                    theme = theme.copy(background = if (picture == null) "" else "background-$now")
+                    if (picture != null) PrivateFiles.write(context, folder(id), theme.background, picture) ?: return@runCatching false
+                }
+                true
+            }.getOrDefault(false)
+        }
+        if (!ok) return false
+        made = if (before == null) made + theme else made.map { if (it.id == id) theme else it }
+        save()
+        selected = id
+        prefs?.edit()?.putString(KEY_SELECTED, id)?.apply()
+        loaded = d.icons?.let { Icons(key(theme), it.sheet, theme.icons) }
+        draft = null
+        // (What it had before, once nothing points to it.)
+        if (before != null) listOf(before.sheet to theme.sheet, before.background to theme.background).forEach { (old, new) ->
+            if (old.isNotBlank() && old != new) scope.launch { runCatching { PrivateFiles.delete(context, uri(context, id, old)) } }
+        }
+        return true
+    }
+
+    fun delete(id: String) {
+        made = made.filterNot { it.id == id }
+        save()
+        if (selected == id) select(PLAIN)
+        draft = null
+        scope.launch { runCatching { context?.let { PrivateFiles.deleteFolder(it, folder(id)) } } }
+    }
+
+    // ── Pictures being picked ──
+
+    /** The icon [slot] of the one being made is this picture now (null: Stellar's own again). */
+    suspend fun setIcon(slot: String, uri: PlatformUri?): Boolean {
+        val context = context ?: return false
+        val picture = if (uri == null) null else withContext(ioDispatcher) { runCatching { MediaBridge.readBytes(context, uri)?.decodeToImageBitmap() }.getOrNull() } ?: return false
+        val d = draft ?: return false
+        val order = if (picture == null) d.theme.icons - slot else if (slot in d.theme.icons) d.theme.icons else d.theme.icons + slot
+        val icons = withContext(Dispatchers.Default) {
+            if (order.isEmpty()) return@withContext null
+            val sheet = ImageBitmap(ACROSS * CELL, (order.size + ACROSS - 1) / ACROSS * CELL)
+            val canvas = Canvas(sheet)
+            val paint = Paint().apply { filterQuality = FilterQuality.High }
+            order.forEachIndexed { i, id ->
+                val cell = IntOffset(i % ACROSS * CELL, i / ACROSS * CELL)
+                if (id == slot && picture != null) {
+                    // All of it, as big as fits, in the middle.
+                    val small = shrunk(picture, CELL)
+                    val s = CELL.toFloat() / max(small.width, small.height)
+                    val w = (small.width * s).roundToInt().coerceAtLeast(1); val h = (small.height * s).roundToInt().coerceAtLeast(1)
+                    canvas.drawImageRect(small, dstOffset = IntOffset(cell.x + (CELL - w) / 2, cell.y + (CELL - h) / 2), dstSize = IntSize(w, h), paint = paint)
+                } else d.icons?.let { old -> old.find(id)?.let { from -> canvas.drawImageRect(old.sheet, from, IntSize(CELL, CELL), cell, IntSize(CELL, CELL), paint) } }
+            }
+            Icons("draft", sheet, order)
+        }
+        draft = d.copy(theme = d.theme.copy(icons = order), icons = icons, iconsChanged = true)
+        return true
+    }
+
+    /** Halved until it's near [side]: scaled down all at once, a big picture's thin lines fall out. */
+    private fun shrunk(picture: ImageBitmap, side: Int): ImageBitmap {
+        var p = picture
+        while (max(p.width, p.height) >= side * 2) p = scaled(p, (p.width / 2).coerceAtLeast(1), (p.height / 2).coerceAtLeast(1))
+        return p
+    }
+
+    private fun scaled(p: ImageBitmap, w: Int, h: Int): ImageBitmap = ImageBitmap(w, h).also {
+        Canvas(it).drawImageRect(p, dstSize = IntSize(w, h), paint = Paint().apply { filterQuality = FilterQuality.High })
+    }
+
+    /** The background of the one being made: a picture, a GIF or a video
+     *  (its first few seconds, which are kept as a GIF). */
+    suspend fun setBackground(uri: PlatformUri?): Boolean {
+        val context = context ?: return false
+        val bytes = if (uri == null) null else withContext(ioDispatcher) { runCatching { backgroundFrom(context, uri) }.getOrNull() } ?: return false
+        val d = draft ?: return false
+        draft = d.copy(theme = d.theme.copy(background = if (bytes == null) "" else "draft-" + com.mediaviewer.platform.nanoTime()), background = bytes, backgroundChanged = true)
+        return true
+    }
+
+    private suspend fun backgroundFrom(context: PlatformContext, uri: PlatformUri): ByteArray? {
+        val video = MediaBridge.mimeTypeOf(context, uri)?.startsWith("video/") == true ||
+            EmojiMedia.isVideoName(PrivateFiles.displayName(context, uri).orEmpty())
+        if (video) {
+            val v = MediaBridge.videoFrames(context, uri, VIDEO_SIDE, VIDEO_FPS, VIDEO_SECONDS)
+            if (v.frames.isEmpty()) return null
+            val gif = GifWriter(v.width, v.height)
+            v.frames.forEach { gif.addFrame(it, v.frameMs) }
+            return gif.finish()
+        }
+        val bytes = MediaBridge.readBytes(context, uri) ?: return null
+        if (GifInfo.isAnimated(bytes)) {
+            val (w, h) = GifInfo.size(bytes)
+            if (max(w, h) <= VIDEO_SIDE) return bytes
+            // (It's decoded again and again while it plays: never bigger than it needs to be.)
+            val (sw, sh) = EmojiMedia.fit(w, h, VIDEO_SIDE)
+            val gif = GifWriter(sw, sh)
+            GifDecoder.decode(bytes, background = 0) { canvas, cw, ch, delay -> gif.addFrame(EmojiMedia.scale(canvas, cw, ch, sw, sh), delay.toInt()) }
+            return gif.finish()
+        }
+        val picture = bytes.decodeToImageBitmap()
+        val longest = max(picture.width, picture.height)
+        if (longest <= BACKGROUND_SIDE) return bytes
+        val s = BACKGROUND_SIDE.toFloat() / longest
+        return encodePng(scaled(shrunk(picture, BACKGROUND_SIDE), (picture.width * s).roundToInt().coerceAtLeast(1), (picture.height * s).roundToInt().coerceAtLeast(1)))
+    }
+}
+
+/** A theme while it's being made: its pictures aren't files yet. */
+data class ThemeDraft(
+    val theme: AppTheme, val icons: ThemeStore.Icons?, val background: ByteArray?,
+    val iconsChanged: Boolean = false, val backgroundChanged: Boolean = false
+)

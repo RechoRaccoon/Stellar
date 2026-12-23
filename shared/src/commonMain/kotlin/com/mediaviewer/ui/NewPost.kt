@@ -21,7 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +48,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatAlignCenter
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -725,8 +725,8 @@ private fun WriterIcon(self: AuthorInfo?) = IconPicture(self?.did, self?.avatarU
 
 @Composable
 private fun WriterName(self: AuthorInfo?) = NameAndHandle(Modifier.fillMaxWidth()) {
-    androidx.compose.material3.Text(self?.displayName?.ifBlank { self.handle }.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    androidx.compose.material3.Text(self?.let { "@${it.handle}" }.orEmpty(), color = DimGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    com.mediaviewer.ui.theme.PlainText(self?.displayName?.ifBlank { self.handle }.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    com.mediaviewer.ui.theme.PlainText(self?.let { "@${it.handle}" }.orEmpty(), color = DimGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** One post, as it will look, written right there. [onRemove]: it's one of a
