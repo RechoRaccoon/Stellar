@@ -1016,11 +1016,7 @@ fun SearchOverlay(
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                coil3.compose.AsyncImage(
-                                    model = account.avatarUrl, contentDescription = null,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                    modifier = Modifier.size(28.dp).clip(com.mediaviewer.ui.theme.AvatarShape).background(Color.White.copy(alpha = 0.08f))
-                                )
+                                IconPicture(account.did, account.avatarUrl, Modifier.size(28.dp).clip(iconShape(account.did)).background(Color.White.copy(alpha = 0.08f)))
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     if (account.displayName.isNotBlank()) Text(
@@ -1346,12 +1342,12 @@ private fun AccountResultRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                Modifier.size(44.dp).clip(AvatarShape)
-                    .border(1.5.dp, wash(accent, 0.85f), AvatarShape)
-                    .padding(2.dp).clip(AvatarShape).background(Color.White.copy(0.1f))
+                Modifier.size(44.dp).clip(iconShape(author.did))
+                    .border(1.5.dp, wash(accent, 0.85f), iconShape(author.did))
+                    .padding(2.dp).clip(insideFrame(iconShape(author.did), 2.dp)).background(Color.White.copy(0.1f))
             ) {
                 if (author.avatarUrl != null) {
-                    AsyncImage(model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    IconPicture(author.did, author.avatarUrl, Modifier.fillMaxSize())
                 } else {
                     Icon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(22.dp))
                 }
@@ -1464,13 +1460,11 @@ private fun SearchPeopleRow(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
-                    Modifier.size(RECENT_AVATAR_SIZE).clip(AvatarShape)
-                        .border(2.dp, ring.copy(alpha = 0.9f), AvatarShape)
-                        .padding(3.dp).clip(AvatarShape).background(Color.White.copy(0.1f))
+                    Modifier.size(RECENT_AVATAR_SIZE).clip(iconShape(author.did))
+                        .border(2.dp, ring.copy(alpha = 0.9f), iconShape(author.did))
+                        .padding(3.dp).clip(insideFrame(iconShape(author.did), 3.dp)).background(Color.White.copy(0.1f))
                 ) {
-                    if (!author.avatarUrl.isNullOrBlank()) AsyncImage(
-                        model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(30.dp))
+                    if (!author.avatarUrl.isNullOrBlank()) IconPicture(author.did, author.avatarUrl, Modifier.fillMaxSize()) else Icon(Icons.Default.Person, contentDescription = null, tint = DimGray, modifier = Modifier.align(Alignment.Center).size(30.dp))
                 }
                 Spacer(Modifier.height(5.dp))
                 // (People's own words: shrunk to fit, never translated.)

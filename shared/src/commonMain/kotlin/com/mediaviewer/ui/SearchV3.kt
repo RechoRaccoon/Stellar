@@ -172,8 +172,8 @@ internal fun SearchAccountV3(author: AuthorInfo, bio: String?, following: Boolea
 
 @Composable
 private fun PersonPicture(author: AuthorInfo, modifier: Modifier) {
-    Box(modifier.clip(AvatarShape).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
-        if (!author.avatarUrl.isNullOrBlank()) AsyncImage(model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    Box(modifier.clip(iconShape(author.did)).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+        if (!author.avatarUrl.isNullOrBlank()) IconPicture(author.did, author.avatarUrl, Modifier.fillMaxSize())
         else Icon(Icons.Default.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
     }
 }

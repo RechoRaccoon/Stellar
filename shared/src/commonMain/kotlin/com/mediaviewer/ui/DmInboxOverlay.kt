@@ -260,8 +260,7 @@ fun DmInboxOverlay(
                     }
                 } else if (t != null) {
                     if (t.convo.member.avatarUrl != null) {
-                        AsyncImage(model = t.convo.member.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(28.dp).clip(AvatarShape).clickable { tap(); onTapAuthor(t.convo.member) })
+                        IconPicture(t.convo.member.did, t.convo.member.avatarUrl, Modifier.size(28.dp).clip(iconShape(t.convo.member.did)).clickable { tap(); onTapAuthor(t.convo.member) })
                     }
                     Column(Modifier.weight(1f).clickable { tap(); onTapAuthor(t.convo.member) }) {
                         Text(t.convo.member.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -957,14 +956,11 @@ private fun DmThreadView(
                                 // Group chats: the sender's avatar beside each of their messages.
                                 val ring = tintOf(msg)
                                 Box(
-                                    Modifier.padding(end = 6.dp, bottom = 2.dp).size(30.dp).clip(AvatarShape)
-                                        .background(ring.copy(alpha = 0.35f)).border(1.dp, ring.copy(alpha = 0.8f), AvatarShape),
+                                    Modifier.padding(end = 6.dp, bottom = 2.dp).size(30.dp).clip(iconShape(sender.did))
+                                        .background(ring.copy(alpha = 0.35f)).border(1.dp, ring.copy(alpha = 0.8f), iconShape(sender.did)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (sender.avatarUrl != null) AsyncImage(
-                                        model = sender.avatarUrl, contentDescription = displayNameOf(sender),
-                                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                                    ) else Text(displayNameOf(sender).take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    if (sender.avatarUrl != null) IconPicture(sender.did, sender.avatarUrl, Modifier.fillMaxSize().clip(iconShape(sender.did)), contentDescription = displayNameOf(sender)) else Text(displayNameOf(sender).take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             DmBubble(
@@ -1551,10 +1547,7 @@ private fun DmBubble(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (embedded.author.avatarUrl != null) {
-                            AsyncImage(
-                                model = embedded.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(16.dp).clip(AvatarShape)
-                            )
+                            IconPicture(embedded.author.did, embedded.author.avatarUrl, Modifier.size(16.dp).clip(iconShape(embedded.author.did)))
                         }
                         Text(
                             embedded.author.displayName, color = Color.White.copy(0.9f), fontSize = 12.sp,
@@ -1822,10 +1815,9 @@ private val VoteGreenTint = Color(0xFF3E9B57)
 internal fun DmConvoAvatar(convo: DmConversation, size: androidx.compose.ui.unit.Dp) {
     if (!convo.isGroup) {
         if (convo.member.avatarUrl != null) {
-            AsyncImage(model = convo.member.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size).clip(AvatarShape))
+            IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.size(size).clip(iconShape(convo.member.did)))
         } else {
-            Box(Modifier.size(size).clip(AvatarShape).background(Color.White.copy(0.15f)))
+            Box(Modifier.size(size).clip(iconShape(convo.member.did)).background(Color.White.copy(0.15f)))
         }
         return
     }
@@ -1843,9 +1835,10 @@ internal fun DmConvoAvatar(convo: DmConversation, size: androidx.compose.ui.unit
     Box(Modifier.size(size)) {
         slots.forEachIndexed { i, (fx, fy, fd) ->
             val d = size * fd
+            val shape = if (com.mediaviewer.util.UiToggles.v3Ui && i < shown) iconShape(members.getOrNull(i)?.did) else CircleShape
             val m = Modifier.offset(x = size * fx, y = size * fy).size(d)
-                .clip(CircleShape).background(Color(0xFF1C1C22))
-                .border(maxOf(1.dp, size * 0.03f), Color(0xFF0E0E12), CircleShape)
+                .clip(shape).background(Color(0xFF1C1C22))
+                .border(maxOf(1.dp, size * 0.03f), Color(0xFF0E0E12), shape)
             if (i >= shown) {
                 // "+N": everyone who doesn't fit.
                 Box(m.background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -1857,10 +1850,7 @@ internal fun DmConvoAvatar(convo: DmConversation, size: androidx.compose.ui.unit
             } else {
                 val a = members.getOrNull(i)
                 Box(m, contentAlignment = Alignment.Center) {
-                    if (a?.avatarUrl != null) AsyncImage(
-                        model = a.avatarUrl, contentDescription = a.displayName, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                    ) else Text(
+                    if (a?.avatarUrl != null) IconPicture(a.did, a.avatarUrl, Modifier.fillMaxSize().clip(iconShape(a.did)), contentDescription = a.displayName) else Text(
                         (a?.displayName ?: "?").take(1).uppercase(), color = Color.White,
                         fontSize = (size.value * fd * 0.4f).sp, fontWeight = FontWeight.Bold
                     )
@@ -1950,13 +1940,14 @@ private fun SharedProfileCard(actor: String, onLongPress: () -> Unit = {}) {
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val outer = if (com.mediaviewer.util.UiToggles.v3Ui) iconShape(a?.did) else CircleShape
         Box(
-            Modifier.size(58.dp).clip(CircleShape).border(2.dp, ring, CircleShape).padding(3.dp)
-                .clip(AvatarShape).background(Color.White.copy(0.1f)),
+            Modifier.size(58.dp).clip(outer).border(2.dp, ring, outer).padding(3.dp)
+                .clip(insideFrame(iconShape(a?.did), 3.dp)).background(Color.White.copy(0.1f)),
             contentAlignment = Alignment.Center
         ) {
             if (a?.avatarUrl != null) {
-                AsyncImage(model = a.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                IconPicture(a.did, a.avatarUrl, Modifier.fillMaxSize())
             } else {
                 Text((a?.displayName ?: actor).take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }

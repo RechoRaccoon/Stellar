@@ -78,6 +78,11 @@ data class ProfileStatus(
     }
 }
 
+/** What a profile icon looks like besides its picture: square, and the id of
+ *  the video that plays in its place. */
+@Serializable
+data class IconLook(val square: Boolean = false, val video: String? = null)
+
 /**
  * Everyone's profile customizations, as far as they've been needed.
  *
@@ -134,6 +139,27 @@ object ProfileStyles {
      *  the saved one, everywhere, until it's saved or left. Never stored. */
     var preview by mutableStateOf<Pair<String, ProfileStyle>?>(null)
     private fun shown(did: String): ProfileStyle? = preview?.takeIf { it.first == did }?.second ?: styles[did]
+    /** v3: how everyone's icon looks who changed theirs, by the AppView (null:
+     *  not known yet). Kept on the device for the next start. */
+    private var iconLooks by mutableStateOf<Map<String, IconLook>?>(null)
+    private val lookSerializer = kotlinx.serialization.builtins.MapSerializer(String.serializer(), IconLook.serializer())
+
+    fun keepIconLooks(looks: Map<String, IconLook>) {
+        iconLooks = looks
+        prefs?.edit()?.putString("icon_looks", StellarJson.default.encodeToString(lookSerializer, looks))?.apply()
+    }
+
+    /** [did]'s icon, wherever it's shown. Never asks anyone. A record that
+     *  was read since the start is newer than the list. */
+    fun iconOf(did: String?): IconLook? {
+        if (did.isNullOrBlank()) return null
+        val own = did == Supporter.selfDid || preview?.first == did
+        val read = own || com.mediaviewer.platform.synchronizedCompat(asked) { did in asked }
+        val looks = iconLooks.takeIf { com.mediaviewer.util.UiToggles.v3Ui }
+        if (looks != null && !read) return looks[did]
+        return of(did)?.let { IconLook(it.squareIcon, it.iconVideo?.cid) }
+    }
+
     /** When each account was last looked up (whatever the answer was). */
     private val asked = HashMap<String, Long>()
     /** A record is read again after this long, so a status someone just
@@ -153,6 +179,7 @@ object ProfileStyles {
         prefs = p
         StatusHistory.init(context)
         runCatching { loadOthers(context) }
+        runCatching { p.getString("icon_looks", null)?.let { iconLooks = StellarJson.default.decodeFromString(lookSerializer, it) } }
         val did = p.getString("did", null)?.takeIf { it.isNotBlank() } ?: return
         var saved = p.getString("style", null)?.let {
             runCatching { StellarJson.default.decodeFromString(ProfileStyle.serializer(), it) }.getOrNull()

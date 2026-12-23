@@ -320,10 +320,8 @@ private fun BuiltFeedPosts(
             items(members.size, key = { members[it].did }) { i ->
                 val m = members[i]
                 Column(Modifier.width(60.dp).clickable { tap(); onOpenProfile(m) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(52.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.1f))) {
-                        if (m.avatarUrl != null) AsyncImage(
-                            model = m.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
-                        )
+                    Box(Modifier.size(52.dp).clip(iconShape(m.did)).background(Color.White.copy(alpha = 0.1f))) {
+                        if (m.avatarUrl != null) IconPicture(m.did, m.avatarUrl, Modifier.fillMaxSize())
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(m.displayName.ifBlank { m.handle }, color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

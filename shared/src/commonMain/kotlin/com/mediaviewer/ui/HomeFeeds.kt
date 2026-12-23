@@ -107,9 +107,8 @@ internal fun HomeFeeds(
                 SearchBar(tint, Modifier.reachEdges(PROFILE_EDGE).onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
             }
             items(order, key = ::keyOf) { uri -> FeedStackButton(uri, stacks[uri], names[uri].orEmpty(), liquidGlass, tint, sort) }
-            val alone = order.size % (if (wide) 4 else 2) == 0
-            item(key = "add", span = { GridItemSpan(if (alone) maxLineSpan else 1) }) {
-                AddStack(tint, alone, Modifier.animateItem(placementSpec = motion())) {
+            item(key = "add") {
+                AddStack(tint, Modifier.animateItem(placementSpec = motion())) {
                     LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                 }
             }

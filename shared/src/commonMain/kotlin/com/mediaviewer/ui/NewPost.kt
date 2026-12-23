@@ -721,10 +721,7 @@ private const val CAPTION = -1L
 private val POST_TEXT = TextStyle(color = Color.White, fontSize = 17.sp, lineHeight = 24.sp)
 
 @Composable
-private fun WriterIcon(self: AuthorInfo?) = AsyncImage(
-    model = self?.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-    modifier = Modifier.size(WRITER_ICON).clip(AvatarShape).background(Color.Black)
-)
+private fun WriterIcon(self: AuthorInfo?) = IconPicture(self?.did, self?.avatarUrl, Modifier.size(WRITER_ICON).clip(iconShape(self?.did)).background(Color.Black))
 
 @Composable
 private fun WriterName(self: AuthorInfo?) = NameAndHandle(Modifier.fillMaxWidth()) {

@@ -248,6 +248,10 @@ object LocalOverlays {
      *  staying until then (see MainViewModel.refreshShown). */
     var refreshShown: (() -> Unit)? = null
     var shownRefreshing by mutableStateOf(false)
+    /** v3: Saved Posts is showing its stacks (Bookmarks and the folders), not
+     *  the posts of one of them (see SavedStacksPage). */
+    var savedStacks by mutableStateOf(false)
+    var openSavedStack: ((String?) -> Unit)? = null
     var moveSavedPost: ((MediaItem, MediaItem) -> Unit)? = null
     var onShowBookmarkFolder: ((String?) -> Unit)? = null
     /** The tagging status pill tapped: Search › Tagged, over the timeline. */

@@ -4,6 +4,7 @@
 export const REVIEW = "social.popfeed.feed.review";
 export const STELLAR = "com.rechoraccoon.stellar.";
 export const POST = STELLAR + "post";
+export const PROFILE = STELLAR + "profile";
 
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const ABC = "234567abcdefghijklmnopqrstuvwxyz";
@@ -54,6 +55,14 @@ export function reviewRow(did, rkey, v, now = Date.now()) {
     text: text(v.text, 3000) || null,
     at: Math.floor(Math.min(Number.isFinite(made) ? made : now, now) / 1000),
   };
+}
+
+/** What a profile's icon looks like. null: like everyone's. */
+export function iconRow(did, v) {
+  const square = v?.iconShape === "square" ? 1 : 0;
+  const cid = v?.iconVideo?.ref?.$link;
+  const video = /^video\//.test(v?.iconVideo?.mimeType) && /^bafkrei[a-z2-7]{52}$/.test(cid) ? cid : null;
+  return square || video ? { did, square, video } : null;
 }
 
 /** A post made in Stellar and its tags. null: not a true one. */

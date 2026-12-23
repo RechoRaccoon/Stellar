@@ -44,12 +44,18 @@ export const dropReviews = (db, gone) => (gone.length ? run(db, ["reviews", "cov
 export const dropPosts = (db, gone) =>
   gone.length ? run(db, ["posts", "tags"].map((t) => db.prepare(`DELETE FROM ${t} WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone)))) : 0;
 
+export const saveIcons = (db, rows) =>
+  rows.length ? run(db, [db.prepare(`INSERT INTO icons (did, square, video) SELECT ${f("did")}, ${f("square")}, ${f("video")} ${each} WHERE true
+    ON CONFLICT (did) DO UPDATE SET square = excluded.square, video = excluded.video WHERE square IS NOT excluded.square OR video IS NOT excluded.video`).bind(JSON.stringify(rows))]) : 0;
+
+export const dropIcons = (db, dids) => (dids.length ? run(db, [db.prepare("DELETE FROM icons WHERE did IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(dids))]) : 0);
+
 export const saveUsers = (db, dids, now) =>
   dids.length ? run(db, [db.prepare("INSERT OR IGNORE INTO users (did, since) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), Math.floor(now / 1000))]) : 0;
 
 /** Accounts that were deleted: everything of theirs goes too. */
 export const dropAccounts = (db, dids) =>
-  dids.length ? run(db, ["reviews", "covers", "posts", "tags", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
+  dids.length ? run(db, ["reviews", "covers", "posts", "tags", "icons", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
 
 export async function getState(db, k) {
   return (await db.prepare("SELECT v FROM state WHERE k = ?").bind(k).first())?.v ?? null;

@@ -190,22 +190,39 @@ class RockskyRepository {
         }
     }
 
-    /** Every year [did] could have Music History in, newest first: from the
-     *  year of their very first scrobble up to this year. The first scrobble
-     *  is found cheaply — the all-time scrobble count from getStats, used as
-     *  an offset into the (newest-first) scrobble list. If that doesn't work
-     *  out, falls back to the last five years, as Rocksky's own Wrapped page
-     *  does. Years are calendar years in UTC, matching getWrapped. */
-    suspend fun getCandidateYears(did: String): List<Int> = withContext(ioDispatcher) {
-        val thisYear = com.mediaviewer.platform.utcYearOf(com.mediaviewer.platform.currentTimeMillis())
-        val firstYear = runCatching {
+    /** Every year [did] has scrobbles in, newest first, or null if that can't
+     *  be told right now (it's never guessed: a year that's shown is one with
+     *  something in it). Found by looking at a few single plays in the
+     *  (newest-first) list instead of reading all of it: two plays from the
+     *  same year, or from two years in a row, have no other year between them,
+     *  so only a gap is looked into further. Years are calendar years in UTC,
+     *  matching getWrapped. */
+    suspend fun getYears(did: String): List<Int>? = withContext(ioDispatcher) {
+        runCatching {
             val total = api.getStats(did).body()?.scrobbles ?: return@runCatching null
-            if (total <= 0L) return@runCatching thisYear
-            val oldest = api.getScrobbles(did, 1, (total - 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-                .body()?.scrobbles?.firstOrNull() ?: return@runCatching null
-            val ms = parseTimeMs(oldest.date ?: oldest.createdAt) ?: return@runCatching null
-            com.mediaviewer.platform.utcYearOf(ms)
-        }.getOrNull()?.coerceIn(2000, thisYear) ?: (thisYear - 4)
-        (thisYear downTo firstYear).toList()
+            if (total <= 0L) return@runCatching emptyList()
+            suspend fun yearAt(offset: Int): Int {
+                val play = api.getScrobbles(did, 1, offset).body()?.scrobbles?.firstOrNull() ?: error("no play at $offset")
+                return com.mediaviewer.platform.utcYearOf(parseTimeMs(play.date ?: play.createdAt) ?: error("no date at $offset"))
+            }
+            val years = mutableSetOf<Int>()
+            suspend fun look(newer: Int, newerYear: Int, older: Int, olderYear: Int) {
+                years += newerYear; years += olderYear
+                if (newerYear - olderYear < 2 || older - newer < 2) return
+                val middle = newer + (older - newer) / 2
+                val year = yearAt(middle)
+                look(newer, newerYear, middle, year)
+                look(middle, year, older, olderYear)
+            }
+            val last = (total - 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val newest = yearAt(0)
+            look(0, newest, last, if (last == 0) newest else yearAt(last))
+            years.sortedDescending()
+        }.getOrNull()
+    }
+
+    /** Whether [did] has any scrobbles at all, or null if that can't be told. */
+    suspend fun hasScrobbles(did: String): Boolean? = withContext(ioDispatcher) {
+        runCatching { api.getStats(did).body()?.scrobbles }.getOrNull()?.let { it > 0L }
     }
 }

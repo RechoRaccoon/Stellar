@@ -6,6 +6,7 @@
 //   POST /reviews/by {"dids": […]}         the newest reviews by these people
 //   GET  /tags?q=start                     tags in use, most used first
 //   GET  /posts?tag=a[&tag=b][&cursor=]    posts with all of these tags
+//   GET  /icons                            whose profile icon is square or moves
 //   GET  /stats
 export { Reader } from "./reader.js";
 import { cleanTag, reviewRow } from "./records.js";
@@ -115,6 +116,11 @@ const ROUTES = {
        ORDER BY a.at DESC LIMIT 100`,
     ).bind(tags[0], Number(q.get("cursor")) || 1e12, ...tags.slice(1)).all();
     return answer({ posts: results.map((r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`), cursor: results.length === 100 ? results.at(-1).at : undefined });
+  },
+
+  "GET /icons": async (_, { DB }) => {
+    const { results } = await DB.prepare("SELECT did, square, video FROM icons LIMIT 20000").all();
+    return answer({ icons: results.map((r) => ({ did: r.did, square: !!r.square, video: r.video ?? undefined })) }, 300);
   },
 
   "GET /stats": async (_, { DB }) => {

@@ -130,6 +130,7 @@ fun LocalOverlayHost(
         LocalOverlays.onShowBookmarkFolder = viewModel::showBookmarkFolder
         LocalOverlays.setSavedSort = viewModel::setSavedSort
         LocalOverlays.refreshShown = viewModel::refreshShown
+        LocalOverlays.openSavedStack = viewModel::openSavedStack
         LocalOverlays.moveSavedPost = viewModel::moveSavedPost
         LocalOverlays.openPublicFolder = viewModel::openPublicFolder
         LocalOverlays.loadFeedRow = { key, feed, more -> viewModel.loadFeedRow(key, feed, more) }

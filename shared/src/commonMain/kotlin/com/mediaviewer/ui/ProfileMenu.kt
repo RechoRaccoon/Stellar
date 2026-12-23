@@ -100,6 +100,12 @@ internal suspend fun closeProfileMenuAtOnce() {
     slide.snapTo(0f)
 }
 
+/** …and has been left again: the menu is there as it was. */
+internal suspend fun openProfileMenuAtOnce() {
+    LocalOverlays.profileMenuOpen = true
+    slide.snapTo(1f)
+}
+
 /** The app itself, dock and all, moving over for the menu. Read only while
  *  drawing, so nothing is composed or measured again for each frame. */
 fun Modifier.pushedByProfileMenu(): Modifier = graphicsLayer { translationX = -slide.value * menuWidth }

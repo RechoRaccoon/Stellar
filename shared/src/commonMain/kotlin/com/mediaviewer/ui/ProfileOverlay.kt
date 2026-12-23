@@ -641,7 +641,7 @@ fun ProfileOverlay(
     val stackOpen = v3 && state.stackOpen
     // (v3: hidden behind one of its posts, Back is the post's, which comes
     // back here. v2 leaves the profile too.)
-    com.mediaviewer.ui.compat.BackHandler(enabled = !v3 || !state.hidden) { if (stackOpen) onOpenStack(null) else onClose() }
+    com.mediaviewer.ui.compat.BackHandler(enabled = !v3 || (!state.hidden && !LocalOverlays.profileMenuOpen)) { if (stackOpen) onOpenStack(null) else onClose() }
     // (At once, beside the profile itself, not after it.)
     if (v3 && !stackOpen) LaunchedEffect(author.did) { onLoadStack(MainViewModel.ProfileTab.REPOSTS); onLoadStack(MainViewModel.ProfileTab.LIKES) }
     val stacksState = if (v3 && selfDid.isNotBlank() && author.did == selfDid) Dock.listState("profile:$selfDid") else rememberLazyListState()
@@ -4680,11 +4680,8 @@ private fun VideoCard(item: MediaItem, tint: Color, liquidGlass: Boolean, modifi
             playIconSize = 22.dp, onClick = onClick)
         val textInset = if (com.mediaviewer.util.UiToggles.v3Ui) 8.dp else 2.dp
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = textInset, end = textInset, bottom = if (com.mediaviewer.util.UiToggles.v3Ui) 10.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(0.1f))) {
-                if (item.author.avatarUrl != null) AsyncImage(
-                    model = item.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+            Box(Modifier.size(32.dp).clip(iconShape(item.author.did)).background(Color.White.copy(0.1f))) {
+                if (item.author.avatarUrl != null) IconPicture(item.author.did, item.author.avatarUrl, Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -5943,8 +5940,7 @@ private fun ByAndDateRow(author: AuthorInfo, createdAt: String, liquidGlass: Boo
         ) {
             Text("By", color = DimGray, fontSize = 11.sp)
             if (author.avatarUrl != null) {
-                AsyncImage(model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(16.dp).clip(AvatarShape))
+                IconPicture(author.did, author.avatarUrl, Modifier.size(16.dp).clip(iconShape(author.did)))
             }
             Text("@${author.handle}", color = Color.White.copy(0.85f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -7072,10 +7068,7 @@ private fun TabBubbleRow(
                 selected = selectedIndex == tabIndex, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                 onClick = { onSelect(tabIndex) }, onPositioned = { if (selectedIndex == tabIndex) onSelectorMoved(it - rowLeft) }
             ) {
-                AsyncImage(
-                    model = fr.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(20.dp).clip(AvatarShape).background(Color.White.copy(0.15f))
-                )
+                IconPicture(fr.author.did, fr.author.avatarUrl, Modifier.size(20.dp).clip(iconShape(fr.author.did)).background(Color.White.copy(0.15f)))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     fr.author.displayName.ifBlank { fr.author.handle }, color = Color.White, fontSize = 13.sp,
@@ -7279,10 +7272,7 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
     fun Content() {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    model = fr.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(34.dp).clip(AvatarShape).background(Color.White.copy(0.15f))
-                )
+                IconPicture(fr.author.did, fr.author.avatarUrl, Modifier.size(34.dp).clip(iconShape(fr.author.did)).background(Color.White.copy(0.15f)))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     fr.author.displayName.ifBlank { fr.author.handle }, color = Color.White, fontSize = 14.sp,
@@ -7314,10 +7304,7 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Color.White.copy(0.12f))
                 comments.forEach { comment ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-                        AsyncImage(
-                            model = comment.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(22.dp).clip(AvatarShape).background(Color.White.copy(0.15f))
-                        )
+                        IconPicture(comment.author.did, comment.author.avatarUrl, Modifier.size(22.dp).clip(iconShape(comment.author.did)).background(Color.White.copy(0.15f)))
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

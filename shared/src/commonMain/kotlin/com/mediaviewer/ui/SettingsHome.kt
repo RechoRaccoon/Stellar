@@ -107,7 +107,7 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
             Modifier.fillMaxWidth().background(v3Fill(tint)).clickable { tap(); SettingsPages.go(SettingsGroup.ACCOUNTS) }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AsyncImage(model = avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(AvatarShape).background(Color.Black))
+            IconPicture(com.mediaviewer.util.Supporter.selfDid, avatarUrl, Modifier.size(52.dp).clip(iconShape(com.mediaviewer.util.Supporter.selfDid)).background(Color.Black))
             Column(Modifier.weight(1f)) {
                 com.mediaviewer.ui.theme.PlainText(name.ifBlank { handle }, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 com.mediaviewer.ui.theme.PlainText("@$handle", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

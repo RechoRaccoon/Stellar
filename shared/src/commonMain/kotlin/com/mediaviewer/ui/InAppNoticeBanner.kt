@@ -100,11 +100,8 @@ fun InAppNoticeBanner(tint: Color, modifier: Modifier = Modifier) {
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(38.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                    if (notice.avatarUrl != null) AsyncImage(
-                        model = notice.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Box(Modifier.size(38.dp).clip(iconShape(notice.did)).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                    if (notice.avatarUrl != null) IconPicture(notice.did, notice.avatarUrl, Modifier.fillMaxSize()) else Icon(Icons.Default.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {

@@ -488,7 +488,7 @@ private fun RowLabel(text: String, modifier: Modifier = Modifier, sub: String? =
             val ink = if (dim) DimGray else Color.White
             val size = Modifier.padding(end = 14.dp).size(22.dp)
             // (Never a theme's picture on this one.)
-            if (text == "NSFW Posts") androidx.compose.material3.Icon(icon, contentDescription = null, tint = ink, modifier = size)
+            if (text == "NSFW Posts") com.mediaviewer.ui.theme.Icon(icon, contentDescription = null, tint = ink, modifier = size)
             else Icon(icon, contentDescription = null, tint = ink, modifier = size)
             Column {
                 Text(text, color = if (dim) DimGray else Color.White, fontSize = 15.sp)

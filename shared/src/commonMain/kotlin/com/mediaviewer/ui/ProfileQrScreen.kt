@@ -132,16 +132,13 @@ fun ProfileQrScreen(
                     // The profile picture in the middle.
                     val avatarSize = qrSize * 0.2f
                     Box(
-                        Modifier.size(avatarSize).clip(AvatarShape)
+                        Modifier.size(avatarSize).clip(iconShape(author.did))
                             .background(Color.Black)
-                            .border(2.dp, Brush.linearGradient(listOf(start, end)), AvatarShape),
+                            .border(2.dp, Brush.linearGradient(listOf(start, end)), iconShape(author.did)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!author.avatarUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().padding(3.dp).clip(AvatarShape)
-                            )
+                            IconPicture(author.did, author.avatarUrl, Modifier.fillMaxSize().padding(3.dp).clip(insideFrame(iconShape(author.did), 3.dp)))
                         }
                     }
                 } else {

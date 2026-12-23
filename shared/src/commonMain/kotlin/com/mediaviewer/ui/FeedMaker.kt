@@ -112,7 +112,8 @@ private class Pick(val source: LocalFeedSource, val name: String, val detail: St
  * v3's Feed Builder, a page of its own that never scrolls. At the top the
  * feed as the stack it will be; under it, all together at the bottom: its
  * name, one search for everything posts can come from (people, hashtags,
- * tags, lists) with a line of tiles, what it shows and in what order.
+ * tags, lists) with two rows of them in sight, what it shows and in what
+ * order. How it's laid out follows what it shows (LocalFeed.videoLayout).
  *
  * What only v2 has (how a row looks, polls, blogs, reviews, livestreams) isn't here,
  * and stays as it was in a feed made there.
@@ -229,7 +230,7 @@ internal fun FeedMaker(
                 }
             }
         }
-        // ── What it's made of: one line of tiles, a tap puts one in or takes
+        // ── What it's made of: rows with their whole names, a tap puts one in or takes
         // it out. Typing swaps them for what's found, right there. ──
         @Composable
         fun Search() = Row(
@@ -251,13 +252,15 @@ internal fun FeedMaker(
         @Composable
         fun Tiles() {
             val row = androidx.compose.foundation.lazy.rememberLazyListState()
-            LaunchedEffect(typed, found) { if (typed.isNotBlank()) row.scrollToItem(0) }
-            com.mediaviewer.ui.compat.LazyRow(
-                Modifier.fillMaxWidth().height(TILE).offset(y = (-1).dp), state = row,
-                contentPadding = PaddingValues(0.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)
+            // (What was just found, or picked, is at the top.)
+            LaunchedEffect(typed, found, feed.sources.size) { row.scrollToItem(0) }
+            // (Two of them at a time; the rest scroll in the same place.)
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.fillMaxWidth().height(SOURCE_ROW * 2 - 1.dp).offset(y = (-1).dp), state = row,
+                verticalArrangement = Arrangement.spacedBy((-1).dp)
             ) {
                 items(tiles, key = { it.source.kind + it.source.value }) { pick ->
-                    SourceTile(pick, has(pick.source), tint, Modifier.animateItem(placementSpec = motion())) { toggle(pick) }
+                    SourceRow(pick, has(pick.source), tint, Modifier.animateItem(placementSpec = motion())) { toggle(pick) }
                 }
             }
         }
@@ -332,8 +335,8 @@ internal fun FeedMaker(
     }
 }
 
-/** A source's tile, as wide as it's tall. */
-private val TILE = 84.dp
+/** How tall a source's row is. */
+private val SOURCE_ROW = 43.dp
 
 private val ORDERS = listOf(
     Triple("recent", "Newest", Icons.Default.Schedule), Triple("oldest", "Oldest", Icons.Default.History),
@@ -385,31 +388,41 @@ private fun iconOf(source: LocalFeedSource): ImageVector = when (source.kind) {
 
 /** Something posts can come from: filled once it's in the feed. */
 @Composable
-private fun SourceTile(pick: Pick, on: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun SourceRow(pick: Pick, on: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
-    Box(modifier.size(TILE).cell(on, tint).clickable { tap(); onClick() }) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
-        ) {
-            SourcePicture(pick.source, pick.picture, pick.icon, Modifier.size(40.dp))
-            com.mediaviewer.ui.theme.PlainText(
-                pick.name, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+    Row(
+        modifier.fillMaxWidth().height(SOURCE_ROW).cell(on, tint).clickable { tap(); onClick() }.padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SourcePicture(pick.source, pick.picture, pick.icon, Modifier.size(30.dp))
+        // The name first, whole; whose or what it is has whatever room is left.
+        androidx.compose.ui.layout.Layout({
+            com.mediaviewer.ui.theme.PlainText(pick.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (pick.detail.isNotBlank()) Text(pick.detail, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }, Modifier.weight(1f)) { parts, room ->
+            val loose = room.copy(minWidth = 0, minHeight = 0)
+            val name = parts[0].measure(loose)
+            val left = room.maxWidth - name.width - 10.dp.roundToPx()
+            val detail = parts.getOrNull(1)?.takeIf { left >= 32.dp.roundToPx() }?.measure(loose.copy(maxWidth = left))
+            val height = maxOf(name.height, detail?.height ?: 0)
+            layout(room.maxWidth, height) {
+                name.placeRelative(0, (height - name.height) / 2)
+                detail?.placeRelative(room.maxWidth - detail.width, (height - detail.height) / 2)
+            }
         }
-        if (on) Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(13.dp))
+        if (on) Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
 
 @Composable
 private fun SourcePicture(source: LocalFeedSource, picture: String?, icon: ImageVector, modifier: Modifier) {
-    val shape = if (source.kind == "account") com.mediaviewer.ui.theme.AvatarShape else RoundedCornerShape(12.dp)
-    if (!picture.isNullOrBlank()) AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
+    val shape = if (source.kind == "account") iconShape(source.value) else RoundedCornerShape(12.dp)
+    if (source.kind == "account" && !picture.isNullOrBlank()) IconPicture(source.value, picture, modifier.clip(shape))
+    else if (!picture.isNullOrBlank()) AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
     else if (source.kind == "e621") Box(modifier, contentAlignment = Alignment.Center) {
-        com.mediaviewer.ui.theme.PlainText("e621", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        com.mediaviewer.ui.theme.PlainText("e621", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
-    else Box(modifier, contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+    else Box(modifier, contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
 
 @Composable

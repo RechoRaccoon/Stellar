@@ -516,7 +516,7 @@ internal fun EmojiPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AccountBubble(selfAvatarUrl, "You", selected = others == null, tint = tint) {
+                    AccountBubble(com.mediaviewer.util.Supporter.selfDid, selfAvatarUrl, "You", selected = others == null, tint = tint) {
                         finishEditing(); viewing = null
                     }
                     saved.forEach { a ->
@@ -524,7 +524,7 @@ internal fun EmojiPanel(
                             val latest by rememberUpdatedState(a)
                             val isHeld = (held as? EmojiHeld.Account)?.account?.did == a.did
                             AccountBubble(
-                                a.avatarUrl, a.displayName.ifBlank { a.handle }, selected = others?.did == a.did, tint = tint,
+                                a.did, a.avatarUrl, a.displayName.ifBlank { a.handle }, selected = others?.did == a.did, tint = tint,
                                 modifier = Modifier
                                     .graphicsLayer { alpha = if (isHeld) 0.3f else 1f }
                                     .onGloballyPositioned { accountBounds[a.did] = it.boundsInRoot() },
@@ -535,7 +535,7 @@ internal fun EmojiPanel(
                     // The person you're messaging, last, until they're saved.
                     if (partnerAccount != null && saved.none { it.did == partnerAccount.did }) {
                         AccountBubble(
-                            partnerAccount.avatarUrl, partnerAccount.displayName.ifBlank { partnerAccount.handle },
+                            partnerAccount.did, partnerAccount.avatarUrl, partnerAccount.displayName.ifBlank { partnerAccount.handle },
                             selected = others?.did == partnerAccount.did, tint = tint, dashed = true
                         ) { finishEditing(); viewing = partnerAccount; viewingFolder = null }
                     }
@@ -744,7 +744,7 @@ internal fun EmojiPanel(
                 when (h) {
                     is EmojiHeld.Emoji -> EmojiPicture(store, h.entry, Modifier.fillMaxSize().padding(1.dp))
                     is EmojiHeld.Folder -> PanelPill(liquidGlass = liquidGlass, tint = tint, shape = tabShape, onClick = null) { PillLabel(h.folder.name, selected = true) }
-                    is EmojiHeld.Account -> AccountBubble(h.account.avatarUrl, h.account.displayName, selected = true, tint = tint) {}
+                    is EmojiHeld.Account -> AccountBubble(h.account.did, h.account.avatarUrl, h.account.displayName, selected = true, tint = tint) {}
                 }
             }
         }
@@ -830,23 +830,23 @@ internal fun RemoteEmojiPicture(did: String, cid: String, animated: Boolean, nam
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun AccountBubble(
-    avatarUrl: String?, name: String, selected: Boolean, tint: Color,
+    did: String, avatarUrl: String?, name: String, selected: Boolean, tint: Color,
     modifier: Modifier = Modifier, dashed: Boolean = false, drag: Modifier? = null, onClick: () -> Unit
 ) {
     val tap = rememberHapticTap()
+    val shape = iconShape(did)
     val ring = if (selected) Color.White else Color.White.copy(alpha = if (dashed) 0.22f else 0.35f)
     Box(
-        modifier.size(34.dp).clip(AvatarShape)
+        modifier.size(34.dp).clip(shape)
             .background(wash(tint, 0.35f))
-            .border(if (selected) 2.dp else 1.dp, ring, AvatarShape)
+            .border(if (selected) 2.dp else 1.dp, ring, shape)
             .combinedClickable(onClick = { tap(); onClick() }, onLongClick = if (drag != null) ({}) else null)
             .then(drag ?: Modifier),
         contentAlignment = Alignment.Center
     ) {
-        if (avatarUrl != null) AsyncImage(
-            model = avatarUrl, contentDescription = name, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().padding(if (selected) 2.dp else 1.dp).clip(AvatarShape)
-                .graphicsLayer { alpha = if (selected || !dashed) 1f else 0.7f }
+        if (avatarUrl != null) IconPicture(
+            did, avatarUrl, Modifier.fillMaxSize().padding(if (selected) 2.dp else 1.dp).clip(insideFrame(shape, if (selected) 2.dp else 1.dp))
+                .graphicsLayer { alpha = if (selected || !dashed) 1f else 0.7f }, contentDescription = name
         ) else Text(name.take(1).uppercase(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

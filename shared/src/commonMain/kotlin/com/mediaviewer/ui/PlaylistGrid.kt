@@ -94,20 +94,33 @@ internal class ProfileStack(
     val hidden: Boolean = false,
     /** Its cards aren't posts: opening it only says something. */
     val notice: Boolean = false,
+    /** Opens with nothing in it too. */
+    val opensEmpty: Boolean = false,
+    /** After its name. */
+    val mark: androidx.compose.ui.graphics.vector.ImageVector? = null,
     val onOpen: () -> Unit
 )
 
-/** Makes a new feed: as big as the dock's own buttons are tall, in the middle
- *  of the place the next stack will have ([alone]: of the line). */
+/** Makes a new feed: a stack like the others, but its cards are filled with
+ *  the color, and the front one has a plus. */
 @Composable
-internal fun AddStack(tint: Color, alone: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun AddStack(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
-    val shape = RoundedCornerShape(12.dp)
-    Box(modifier.then(if (alone) Modifier.fillMaxWidth() else Modifier.aspectRatio(1f)), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(Dock.HEIGHT).clip(shape).background(v3Fill(tint)).clickable { tap(); onClick() },
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(28.dp)) }
+    val cards = androidx.compose.runtime.remember(tint) {
+        List(STACKED) { i ->
+            StackCard("add:$i") {
+                Box(Modifier.fillMaxSize().background(v3Fill(tint)), contentAlignment = Alignment.Center) {
+                    if (i == 0) Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(56.dp))
+                }
+            }
+        }
+    }
+    val stack = ProfileStack("add", "", StackShape.SQUARE, cards, loading = false, failed = false) {}
+    Box(modifier.fillMaxWidth().aspectRatio(1f)) {
+        val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
+        // (Outlined in black: that's all that tells one from the next.)
+        for (depth in cards.indices) StackedCard(stack, depth, tint, front, line = Color.Black)
+        Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null) { tap(); onClick() })
     }
 }
 
@@ -181,10 +194,10 @@ internal fun StackButton(
     val off = edited && edit == null
     val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named && !edited) 0f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
     // (Let go of after being held: that wasn't a tap.)
-    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
+    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty && !(stack.opensEmpty && !stack.failed)) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && (edit != null || !stack.loading && (!empty || stack.failed))) { tapped() }
+        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && (edit != null || !stack.loading && (!empty || stack.failed || stack.opensEmpty))) { tapped() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
@@ -217,12 +230,17 @@ internal fun StackButton(
                 stack.onRemove?.let { remove -> StackMark(Icons.Default.Close, "Delete", false, tint, Modifier.align(Alignment.TopEnd), remove) }
             }
         }
-        Text(
-            stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
+            )
+            stack.mark?.let { Icon(it, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 6.dp).size(14.dp)) }
+        }
     }
 }
 
@@ -253,7 +271,7 @@ internal fun StackPicture(cards: List<StackCard>, tint: Color, modifier: Modifie
 }
 
 @Composable
-private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier) {
+private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier, line: Color = v3Fill(tint)) {
     val lie = stack.shape
     val card = stack.cards[depth]
     val shape = RoundedCornerShape(12.dp)
@@ -269,7 +287,7 @@ private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: 
             // (On its way back here: not even its outline is, yet.)
             .drawWithContent { if (StackFlight.lands(stack.key, card.id)) clipRect(0f, 0f, 0f, 0f) { this@drawWithContent.drawContent() } else drawContent() }
             .clip(shape).background(Color.Black)
-            .border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
+            .border(1.5.dp, line, shape).padding(1.5.dp).clip(shape)
             .flightCard(stack.key, card.id, corner, lie.lean * depth),
         content = card.content
     )

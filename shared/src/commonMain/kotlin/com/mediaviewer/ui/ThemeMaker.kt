@@ -228,7 +228,7 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
                             Modifier.align(Alignment.TopEnd).size(18.dp).background(Color.Black, RoundedCornerShape(12.dp))
                                 .clickable { tap(); scope.launch { ThemeStore.setIcon(s.id, null) } },
                             contentAlignment = Alignment.Center
-                        ) { androidx.compose.material3.Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(12.dp)) }
+                        ) { com.mediaviewer.ui.theme.Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(12.dp)) }
                     }
                 }
                 repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
@@ -368,7 +368,7 @@ private fun CardIcon(icons: ThemeStore.Icons?, slot: String, under: Color, small
     val at: IntOffset? = icons?.find(slot)
     val side = if (small) 14.dp else 18.dp
     if (icons == null || at == null) {
-        androidx.compose.material3.Icon(SLOT_ICONS.getValue(slot).second, contentDescription = null, tint = ThemeInk.on(under, Color.White), modifier = Modifier.size(side))
+        com.mediaviewer.ui.theme.Icon(SLOT_ICONS.getValue(slot).second, contentDescription = null, tint = ThemeInk.on(under, Color.White), modifier = Modifier.size(side))
         return
     }
     Box(Modifier.size(side).drawBehind {

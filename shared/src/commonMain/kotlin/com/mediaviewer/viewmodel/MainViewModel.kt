@@ -449,8 +449,10 @@ class MainViewModel(
         // subtab strip render instantly from memory on the next open,
         // instead of waiting for fresh data to decide which pills exist.
         val subtabs: Map<String, Set<String>> = emptyMap(),
-        /** The years of their Music History. */
-        val musicYears: List<Int> = emptyList(),
+        /** The years of their Music History, and the newest of it. (Its own
+         *  name: what `musicYears` kept had years with nothing in them.) */
+        val yearsWithMusic: List<Int> = emptyList(),
+        val music: List<com.mediaviewer.model.RockskyTrack> = emptyList(),
         val savedAt: Long = 0L
     )
     // How many items of each per-tab list get persisted to disk — just
@@ -554,7 +556,8 @@ class MainViewModel(
                                 .map { it.name }.toSet())
                         }
                     },
-                    musicYears = state.musicYears.ifEmpty { profileTabCache[state.author.did]?.musicYears.orEmpty() },
+                    yearsWithMusic = state.musicYears.ifEmpty { profileTabCache[state.author.did]?.yearsWithMusic.orEmpty() },
+                    music = state.tabStates[ProfileTab.MUSIC_HISTORY]?.musicHistory?.take(PROFILE_TAB_CACHE_ITEM_LIMIT) ?: emptyList(),
                     savedAt = com.mediaviewer.platform.currentTimeMillis()
                 )
                 profileTabCache[state.author.did] = entry
@@ -791,11 +794,11 @@ class MainViewModel(
     /** An account's banner URL (null = it has none), for working out its
      *  profile color where only its DID and avatar are known — see
      *  ProfileColorStore. A failed lookup is a failure, not "no banner". */
-    suspend fun fetchBannerUrl(did: String): Result<String?> {
+    suspend fun fetchBannerUrls(dids: List<String>): Result<Map<String, String?>> {
         if (bskyToken.isBlank()) return Result.failure(IllegalStateException("not signed in"))
-        var result = bskyRepo.getFullProfile(bskyToken, did)
-        if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.getFullProfile(bskyToken, did)
-        return result.map { it.bannerUrl }
+        var result = bskyRepo.getBanners(bskyToken, dids)
+        if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.getBanners(bskyToken, dids)
+        return result
     }
 
     /** (One read at a time: launching asks for it from two places at once.) */
@@ -957,6 +960,15 @@ class MainViewModel(
         val shown = com.mediaviewer.ui.LocalOverlays
         if (shown.shownRefreshing || activeFeedMode != ActiveFeedMode.HISTORY && activeFeedMode != ActiveFeedMode.SAVES) return
         shown.shownRefreshing = true
+        if (shown.savedStacks) {
+            val stacks = listOf(SAVED_STACK) + com.mediaviewer.util.LocalData.bookmarkFolders.map { SAVED_STACK + it.id }
+            stacks.forEach { loadFeedStack(it, again = true) }
+            viewModelScope.launch {
+                _feedStacks.first { now -> stacks.none { now[it]?.loading == true } }
+                shown.shownRefreshing = false
+            }
+            return
+        }
         val folder = _bookmarkFolderId.value
         if (activeFeedMode == ActiveFeedMode.HISTORY) showHistory(quiet = true)
         else if (folder != null) showBookmarkFolder(folder, quiet = true)
@@ -1069,6 +1081,41 @@ class MainViewModel(
             com.mediaviewer.ui.LocalOverlays.shownRefreshing = false
         }
     }
+
+    /** v3: Saved Posts, as a stack for Bluesky's own bookmarks and one for
+     *  each folder. */
+    fun showSavedStacks() {
+        clearHomeRowExplore()
+        if (!_bskyLoggedIn.value) return
+        com.mediaviewer.ui.LocalOverlays.savedStacks = true
+        _currentIndex.value = 0
+        _bookmarkFolderId.value = null
+        startShown()
+        enterSpecialFeed("Saved Posts")
+        feedLoadGeneration++
+        feedCursor = null
+        activeFeedMode = ActiveFeedMode.SAVES
+        activeFeedActorDid = null
+        _mediaItems.value = emptyList()
+        _isLoading.value = false
+        _screenState.value = ScreenState.GRID
+    }
+
+    /** One of them opened (null: the bookmarks), starting with the very posts
+     *  its stack has. */
+    fun openSavedStack(id: String?) {
+        val posts = _feedStacks.value[SAVED_STACK + id.orEmpty()]?.posts.orEmpty()
+        com.mediaviewer.ui.LocalOverlays.savedStacks = false
+        com.mediaviewer.ui.GridScrollMemory.forget()
+        startShown()
+        _mediaItems.value = posts
+        if (id == null) showSaves(quiet = true) else showBookmarkFolder(id, quiet = true)
+        if (posts.isEmpty()) _isLoading.value = true
+    }
+
+    /** Whether Back from the grid goes to those stacks. */
+    private val overSavedStacks: Boolean get() = com.mediaviewer.util.UiToggles.v3Ui && activeFeedMode == ActiveFeedMode.SAVES &&
+        com.mediaviewer.ui.Dock.menuPage == com.mediaviewer.ui.ProfileMenuItem.SAVED && !com.mediaviewer.ui.LocalOverlays.savedStacks
 
     // ── Likes / Reposts (the Launchpad's list button) ─────────────────────
     // Opened like Saved Posts: the grid straight away, the posts as they
@@ -1410,7 +1457,7 @@ class MainViewModel(
             title = if (added > 1) "$added new notifications" else who,
             text = if (added > 1) "$who $what, and ${added - 1} more" else what.replaceFirstChar { it.uppercase() },
             avatarUrl = newest.author.avatar,
-            link = "inbox"
+            link = "inbox", did = newest.author.did
         )
     }
 
@@ -1848,6 +1895,7 @@ class MainViewModel(
         private val searchBehindPost = _searchHiddenBehindPost.value
         private val searchBehindFeed = _searchHiddenBehindFeed.value
         private val dmsBehindFeed = _dmHiddenBehindFeed.value
+        private val savedStacks = com.mediaviewer.ui.LocalOverlays.savedStacks
         private val menuPage = com.mediaviewer.ui.Dock.menuPage
         private val grid = com.mediaviewer.ui.GridScrollMemory.keep()
 
@@ -1859,7 +1907,7 @@ class MainViewModel(
          *  left before its first posts were in is opened again instead.) */
         val worthKeeping = when {
             did != _bskyDid.value -> false
-            screen != ScreenState.SETTINGS && items.isEmpty() -> false
+            screen != ScreenState.SETTINGS && items.isEmpty() && !savedStacks -> false
             overlay?.loadingProfile == true -> false
             screen != ScreenState.SETTINGS || searchOpen || menuPage != null || thread != null || space -> true
             overlay == null -> false
@@ -1897,6 +1945,7 @@ class MainViewModel(
             _searchHiddenBehindPost.value = searchBehindPost
             _searchHiddenBehindFeed.value = searchBehindFeed
             _dmHiddenBehindFeed.value = dmsBehindFeed
+            com.mediaviewer.ui.LocalOverlays.savedStacks = savedStacks
             com.mediaviewer.ui.Dock.menuPage = menuPage
             grid()
             // (What was still being read then never arrived: it's asked for again.)
@@ -1950,7 +1999,7 @@ class MainViewModel(
                 com.mediaviewer.ui.ProfileMenuItem.SETTINGS -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.SETTINGS)
                 com.mediaviewer.ui.ProfileMenuItem.SUPPORT -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.SUPPORT)
                 com.mediaviewer.ui.ProfileMenuItem.ABOUT -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.CREDITS)
-                com.mediaviewer.ui.ProfileMenuItem.SAVED -> { dockToHub(); showSaves() }
+                com.mediaviewer.ui.ProfileMenuItem.SAVED -> { dockToHub(); showSavedStacks() }
                 com.mediaviewer.ui.ProfileMenuItem.HISTORY -> { dockToHub(); showHistory() }
                 com.mediaviewer.ui.ProfileMenuItem.ARCHIVED ->
                     if (com.mediaviewer.util.Supporter.active) openArchive() else settingsFromMenu(com.mediaviewer.ui.SettingsTab.SUPPORT)
@@ -1968,11 +2017,11 @@ class MainViewModel(
     /** Whether there's a History to open (says so if there isn't). */
     fun hasHistory(): Boolean = _history.value.isNotEmpty().also { if (!it) showToast("No history yet") }
 
-    /** Leaving a page of the profile's menu: back to the profile. False when
+    /** Leaving a page of the profile's menu: back to the menu. False when
      *  none is open. */
     fun leaveMenuPage(): Boolean {
         if (com.mediaviewer.ui.Dock.menuPage == null) return false
-        com.mediaviewer.ui.PageSlide.go(forward = false) {
+        com.mediaviewer.ui.PageSlide.go(forward = false, toMenu = true) {
             com.mediaviewer.ui.Dock.menuPage = null
             // (Settings closes too, or it stays open under the profile.)
             com.mediaviewer.ui.Dock.homeRequest++
@@ -5591,6 +5640,7 @@ class MainViewModel(
                 if (cached.reviews.isNotEmpty()) put(ProfileTab.REVIEWS, ProfileTabState(reviews = cached.reviews, loaded = true))
                 if (cached.backlog.isNotEmpty()) put(ProfileTab.BACKLOG, ProfileTabState(backlog = cached.backlog, loaded = true))
                 if (cached.vods.isNotEmpty()) put(ProfileTab.VODS, ProfileTabState(vods = cached.vods, loaded = true))
+                if (cached.music.isNotEmpty()) put(ProfileTab.MUSIC_HISTORY, ProfileTabState(musicHistory = cached.music, loaded = true))
             }
         }
         _profileOverlay.value = ProfileOverlayState(
@@ -5598,7 +5648,7 @@ class MainViewModel(
             openTitle = title, openTitlePreselectedReview = preselectedReview,
             availableTabs = seededAvailableTabs, tabStates = seededTabStates,
             // Lists/Feeds from the cache too (refreshed by its probe).
-            musicYears = musicYearsCache[author.did]?.years ?: cached?.musicYears.orEmpty(),
+            musicYears = musicYearsCache[author.did]?.years ?: cached?.yearsWithMusic.orEmpty(),
             lists = if (cached != null && cached.lists.isNotEmpty()) ProfileListsState(loaded = true, entries = cached.lists) else ProfileListsState(),
             // Fix (per feedback): seed the sub-filter memory from the
             // on-disk cache so subtab strips render instantly.
@@ -5741,7 +5791,22 @@ class MainViewModel(
         // way Posts/Reposts/Likes are — this seeds just the first chunk;
         // see loadMoreMusicHistory for how scrolling pages in the rest.
         viewModelScope.launch(ioDispatcher) {
-            val tracks = rockskyRepo.getScrobbles(author.did, limit = MUSIC_HISTORY_PAGE_SIZE, offset = 0).getOrNull() ?: emptyList()
+            // Rocksky is slow or down now and then. That isn't the same as
+            // having no music: it's asked again, and what's known stays.
+            var tracks: List<com.mediaviewer.model.RockskyTrack>? = null
+            for (attempt in 0..2) {
+                if (attempt > 0) delay(attempt * 3_000L)
+                tracks = rockskyRepo.getScrobbles(author.did, limit = MUSIC_HISTORY_PAGE_SIZE, offset = 0).getOrNull()
+                    // (Nothing, from an account that did have some: only if its count says so too.)
+                    ?.takeIf { found -> found.isNotEmpty() || !hadMusic(author.did) || rockskyRepo.hasScrobbles(author.did) == false }
+                if (tracks != null) break
+            }
+            if (tracks == null) {
+                // Nothing to show of it either: no empty place where it'd be.
+                _profileOverlay.value?.takeIf { it.author.did == author.did && it.tabStates[ProfileTab.MUSIC_HISTORY] == null && !(it.stackOpen && it.selectedTab == ProfileTab.MUSIC_HISTORY) }
+                    ?.let { _profileOverlay.value = it.copy(availableTabs = it.availableTabs - ProfileTab.MUSIC_HISTORY) }
+                return@launch
+            }
             val cur = _profileOverlay.value?.takeIf { it.author.did == author.did } ?: return@launch
             if (tracks.isEmpty()) {
                 if (ProfileTab.MUSIC_HISTORY in cur.availableTabs) {
@@ -5768,6 +5833,7 @@ class MainViewModel(
                 tabStates = cur.tabStates + (ProfileTab.MUSIC_HISTORY to ProfileTabState(musicHistory = tracks, cursor = nextCursor, loaded = true))
             )
             _profileOverlay.value = updated
+            persistProfileTabCache(updated)
             // Which years there are, before the page is opened.
             loadMusicYearNames(author.did)
         }
@@ -6016,22 +6082,26 @@ class MainViewModel(
         _profileOverlay.value = transform(cur)
     }
 
+    /** Whether [did]'s open profile has a Music History already. */
+    private fun hadMusic(did: String): Boolean =
+        _profileOverlay.value?.takeIf { it.author.did == did }?.let { ProfileTab.MUSIC_HISTORY in it.availableTabs } == true
+
     /** Which years [did] has Music History in, one "Top <year>" sub-tab each.
-     *  The tabs come straight from the first and last year there are plays in:
+     *  The tabs come straight from the years there are plays in:
      *  Rocksky takes seconds to put each year's Wrapped together, too long to
      *  wait for before showing that the year is there. The Wrappeds load
      *  behind them, a few at a time, newest first, and are kept, so opening a
      *  tab afterwards is instant; one that turns out empty loses its tab. */
     private val musicYearNames = com.mediaviewer.platform.ConcurrentHashMap<String, List<Int>>()
-    private suspend fun loadMusicYearNames(did: String): List<Int> {
+    private suspend fun loadMusicYearNames(did: String): List<Int>? {
         musicYearNames[did]?.let { known ->
-            withContext(Dispatchers.Main) { applyMusicYears(did) { st -> st.copy(musicYears = (st.musicYears + known).distinct().sortedDescending()) } }
+            withContext(Dispatchers.Main) { applyMusicYears(did) { st -> st.copy(musicYears = known) } }
             return known
         }
-        val years = rockskyRepo.getCandidateYears(did)
+        val years = rockskyRepo.getYears(did) ?: return null
         musicYearNames[did] = years
         withContext(Dispatchers.Main) {
-            applyMusicYears(did) { st -> st.copy(musicYears = (st.musicYears + years).distinct().sortedDescending()) }
+            applyMusicYears(did) { st -> st.copy(musicYears = years) }
             _profileOverlay.value?.takeIf { it.author.did == did }?.let(::persistProfileTabCache)
         }
         return years
@@ -6048,7 +6118,9 @@ class MainViewModel(
         if (!musicYearsLoading.add(did)) return
         viewModelScope.launch(ioDispatcher) {
             try {
-                val candidates = loadMusicYearNames(did)
+                // (Not known: the last five are tried, and shown once there's something in them.)
+                val thisYear = com.mediaviewer.platform.utcYearOf(com.mediaviewer.platform.currentTimeMillis())
+                val candidates = loadMusicYearNames(did) ?: (thisYear downTo thisYear - 4).toList()
                 val gate = Semaphore(3)
                 val found = com.mediaviewer.platform.ConcurrentHashMap<Int, com.mediaviewer.model.RockskyWrapped>()
                 coroutineScope {
@@ -7138,6 +7210,9 @@ class MainViewModel(
     val feedStacks: StateFlow<Map<String, FeedStack>> = _feedStacks
     /** The posts a built feed's stack has read (see loadFeedSpecPage). */
     private val feedStackSeen = com.mediaviewer.platform.ConcurrentHashMap<String, MutableSet<String>>()
+    /** Saved Posts' stacks are kept with them: the bookmarks by this name, a
+     *  folder by this and its id. */
+    private val SAVED_STACK = com.mediaviewer.ui.SAVED_STACK
     /** The grid is a feed opened from its stack. */
     private var feedStackOpen = false
 
@@ -7163,6 +7238,14 @@ class MainViewModel(
                 for (page in 0 until 4) {
                     suspend fun read(): Result<Pair<List<MediaItem>, String?>> = when {
                         uri == BlueskyRepository.FOLLOWING_FEED_URI -> bskyRepo.getTimeline(bskyToken, cursor, 10)
+                        uri == SAVED_STACK -> bskyRepo.getBookmarkedPosts(bskyToken, cursor)
+                        uri.startsWith(SAVED_STACK) -> {
+                            // (A few more than it shows: some may be gone.)
+                            val uris = com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == uri.removePrefix(SAVED_STACK) }?.posts.orEmpty().take(9)
+                            val place = uris.withIndex().associate { (i, u) -> u to i }
+                            if (uris.isEmpty()) Result.success(emptyList<MediaItem>() to null)
+                            else bskyRepo.getPostsByUris(bskyToken, uris).map { all -> all.distinctBy { it.postUri }.sortedBy { place[it.postUri] }.map { it.copy(isBookmarked = true) } to null }
+                        }
                         com.mediaviewer.util.LocalData.isLocalFeedUri(uri) -> com.mediaviewer.util.LocalData.localFeed(uri)
                             ?.let { loadFeedSpecPage(it, cursor, seen, want = com.mediaviewer.ui.STACKED, small = true) }
                             ?: Result.failure(IllegalStateException("That feed was removed"))
@@ -7173,7 +7256,7 @@ class MainViewModel(
                     var result = read()
                     if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) result = read()
                     // (A feed's own server often fails the first time.)
-                    if (page == 0 && (result.isFailure || result.getOrNull()?.first?.isEmpty() == true)) { delay(400); result = read() }
+                    if (page == 0 && !uri.startsWith(SAVED_STACK) && (result.isFailure || result.getOrNull()?.first?.isEmpty() == true)) { delay(400); result = read() }
                     val (items, next) = result.getOrElse { failed = it; null } ?: break
                     posts += filterHidden(items)
                     cursor = next
@@ -7264,6 +7347,7 @@ class MainViewModel(
         _authorFeedState.value = null
         activeFeedMode = ActiveFeedMode.NORMAL
         activeFeedActorDid = null
+        _exploreFeedStyle.value = com.mediaviewer.util.LocalData.localFeed(uri)?.videoLayout
         if (_profileOverlay.value?.hidden == true) _profileOverlay.value = null
         // (Whatever feed was still being read isn't wanted anymore.)
         feedLoadGeneration++
@@ -7884,6 +7968,7 @@ class MainViewModel(
             }
         }
         com.mediaviewer.util.ProfileStyles.resumeOwnStatusClear()
+        loadIconLooks()
         // Custom emoji live on your own PDS too (one record per emoji).
         com.mediaviewer.util.EmojiCloud.init(platform.context)
         com.mediaviewer.util.EmojiAccounts.init(platform.context)
@@ -8555,12 +8640,29 @@ class MainViewModel(
      *  everything v3 never loaded. (The other way there's nothing to do:
      *  each of v2's loads and polls checks for itself.) */
     fun onUiVersionChanged() {
+        loadIconLooks()
         if (com.mediaviewer.util.UiToggles.v3Ui || !_bskyLoggedIn.value) return
         if (_mediaItems.value.isEmpty()) loadFeed()
         startLiveWarmup()
         startHubRowsWarmup()
         preloadFriendsFeed()
     }
+
+    /** Whose profile icon is square or moves: v3 shows them that way
+     *  everywhere. One small list from the AppView, once a start, so no
+     *  account's own server is asked for it. */
+    private fun loadIconLooks() {
+        if (!com.mediaviewer.util.UiToggles.v3Ui || iconLooksRead) return
+        iconLooksRead = true
+        viewModelScope.launch(ioDispatcher) {
+            val list = runCatching { appView.icons().body()?.icons }.getOrNull()
+            if (list == null) { iconLooksRead = false; return@launch }
+            withContext(Dispatchers.Main) {
+                com.mediaviewer.util.ProfileStyles.keepIconLooks(list.associate { it.did to com.mediaviewer.util.IconLook(it.square, it.video) })
+            }
+        }
+    }
+    private var iconLooksRead = false
 
     // ── Real-time DMs ─────────────────────────────────────────────────────────
     // Per the architecture note's §2 (Direct Messages): there's no public
@@ -8649,7 +8751,7 @@ class MainViewModel(
                         title = name,
                         text = msg.text.ifBlank { if (msg.embed != null) "Shared a post" else "Sent you a message" },
                         avatarUrl = (sender ?: convo.member).avatarUrl,
-                        link = "dm:" + convo.convoId
+                        link = "dm:" + convo.convoId, did = (sender ?: convo.member).did
                     )
                 }
                 convo.copy(
@@ -8958,6 +9060,10 @@ class MainViewModel(
                 return
             }
         }
+        if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.GRID && overSavedStacks) {
+            com.mediaviewer.ui.StackFlight.back(com.mediaviewer.ui.StackFlight.GRID) { showSavedStacks() }
+            return
+        }
         if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.GRID && leaveMenuPage()) return
         if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.GRID && activeFeedMode == ActiveFeedMode.FRIENDS) friendsFrom?.let {
             friendsFrom = null
@@ -9006,6 +9112,7 @@ class MainViewModel(
         // reached through their own buttons, never by swiping into the
         // Timeline).
         if (screen == ScreenState.SETTINGS && activeFeedMode.ownList) {
+            com.mediaviewer.ui.LocalOverlays.savedStacks = false
             feedLoadGeneration++
             _bookmarkFolderId.value = null
             val saved = _authorFeedState.value
@@ -11526,7 +11633,7 @@ class MainViewModel(
         }
         homeRowExploreKey = key
         if (isStackRow(key, feed)) com.mediaviewer.ui.GridScrollMemory.forget()
-        _exploreFeedStyle.value = feed.style.takeIf { it == "tiktok" || it == "youtube" || it == "square" || it == "natural" }
+        _exploreFeedStyle.value = if (com.mediaviewer.util.UiToggles.v3Ui) feed.videoLayout else feed.style.takeIf { it == "tiktok" || it == "youtube" || it == "square" || it == "natural" }
         _mediaItems.value = row.posts
         _currentIndex.value = 0
         _navDirection.value = 0

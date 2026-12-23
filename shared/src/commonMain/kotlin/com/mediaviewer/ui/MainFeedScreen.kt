@@ -873,7 +873,9 @@ fun MainFeedScreen(
                     onRemoveFeed              = onRemoveFeed,
                     onTogglePinFeed           = onTogglePinFeed
                 )
-                ScreenState.GRID -> GridScreen(
+                ScreenState.GRID -> if (com.mediaviewer.util.UiToggles.v3Ui && LocalOverlays.savedStacks) SavedStacksPage(
+                    liquidGlass, rememberSelfTint(selfAvatarUrl, NeutralGlassTint), onBack = { LocalOverlays.backFromFeed?.invoke() }
+                ) else GridScreen(
                     items           = mediaItems,
                     currentIndex    = currentIndex,
                     appMode         = appMode,
@@ -1211,7 +1213,18 @@ private fun FeedView(
         if (!com.mediaviewer.util.UiToggles.v3Ui) return@LaunchedEffect
         val from = tinied[0].takeIf { it < mediaItems.size } ?: 0
         tinied[0] = mediaItems.size
-        fetchTiny(context.coilContext, mediaItems.drop(from).take(60))
+        val new = mediaItems.drop(from).take(60)
+        ProfileColorStore.learnBanners(new.map { it.author.did to it.author.avatarUrl })
+        fetchTiny(context.coilContext, new)
+    }
+    // v3: every post wears its author's color, so the next few people's are
+    // worked out at once (it's two pictures each), not once the slide is over.
+    LaunchedEffect(currentIndex, mediaItems.size) {
+        if (!com.mediaviewer.util.UiToggles.v3Ui) return@LaunchedEffect
+        listOf(0, 1, 2, 3, 4, -1).mapNotNull { mediaItems.getOrNull(currentIndex + it)?.author }
+            .filter { it.did.isNotBlank() && ProfileColorStore.fresh(it.did, it.avatarUrl) == null }
+            .distinctBy { it.did }
+            .forEach { launch { runCatching { fetchProfileColors(context, it.did, it.avatarUrl, null, bannerKnown = false) } } }
     }
 
     LaunchedEffect(currentIndex, mediaItems.size) {
@@ -1256,7 +1269,7 @@ private fun FeedView(
         // the outlines are already there the moment a post is swiped to
         // instead of popping in a second later.
         (-2..6).mapNotNull { mediaItems.getOrNull(currentIndex + it) }
-            .filter { it.mediaGroup.size > 1 && it.author.did.isNotBlank() }
+            .filter { !com.mediaviewer.util.UiToggles.v3Ui && it.mediaGroup.size > 1 && it.author.did.isNotBlank() }
             .distinctBy { it.author.did }
             .filter { ProfileColorStore.get(it.author.did) == null }
             .forEach { item ->
@@ -1269,7 +1282,9 @@ private fun FeedView(
         // Each post's own color (its glass, accents and buttons) worked out
         // ahead for the next few posts, so it's there from the first frame
         // a post is swiped to — never a placeholder that then changes.
+        // (v3's are in their author's color instead, see above.)
         (-1..4).mapNotNull { mediaItems.getOrNull(currentIndex + it) }
+            .filter { !com.mediaviewer.util.UiToggles.v3Ui || it.author.did.isBlank() }
             .map { it.thumbUrl.ifBlank { it.mediaUrl } }
             .filter { it.isNotBlank() && knownDominantColor(it) == null }
             .distinct()
@@ -2932,8 +2947,7 @@ private fun SentByHeader(
             avatarContentId to InlineTextContent(
                 Placeholder(width = 16.sp, height = 16.sp, placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter)
             ) {
-                AsyncImage(model = sender.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(AvatarShape))
+                IconPicture(sender.did, sender.avatarUrl, Modifier.fillMaxSize().clip(iconShape(sender.did)))
             }
         )
     }
@@ -3266,7 +3280,7 @@ private fun TextOnlyPostCard(
             modifier = Modifier.then(if (sideways) Modifier.widthIn(max = 520.dp) else Modifier)
                 .fillMaxWidth(0.94f).aspectRatio((emojiAspectRatio ?: 1f).coerceIn(0.66f, 2f)).then(card),
             shape = RoundedCornerShape(28.dp),
-            tint = postCardTint(dominantColor)
+            tint = dominantColor
         ) {
             TextshotEmojiImage(emojiImageUrl, cornerRadius = 28.dp, modifier = Modifier.fillMaxSize())
         }
@@ -3342,7 +3356,7 @@ private fun TextOnlyPostCard(
                 .heightIn(min = 160.dp, max = maxCardHeight)
                 .wrapContentHeight(),
             shape = RoundedCornerShape(28.dp),
-            tint = postCardTint(dominantColor)
+            tint = dominantColor
         ) {
             Box(
                 // Scrolls only when even the smallest size can't fit it all,
@@ -3445,13 +3459,10 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, ca
                 // Whose post it is.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (quoted.author.avatarUrl != null) {
-                        AsyncImage(
-                            model = quoted.author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(32.dp).clip(AvatarShape)
-                        )
+                        IconPicture(quoted.author.did, quoted.author.avatarUrl, Modifier.size(32.dp).clip(iconShape(quoted.author.did)))
                     } else {
                         Box(
-                            Modifier.size(32.dp).clip(AvatarShape).background(Color.White.copy(0.14f)),
+                            Modifier.size(32.dp).clip(iconShape(quoted.author.did)).background(Color.White.copy(0.14f)),
                             contentAlignment = Alignment.Center
                         ) { Text(quoted.author.displayName.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     }
@@ -3533,12 +3544,11 @@ private fun AuthorRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // (Always round here: the square icon from Edit Profile is only
-            // shown on profile pages.)
-            val iconShape = AvatarShape
+            // (v2: always round here, the square icon from Edit Profile is
+            // only shown on profile pages.)
+            val iconShape = iconShape(author.did)
             if (author.avatarUrl != null) {
-                AsyncImage(model = author.avatarUrl, contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.size(22.dp).clip(iconShape))
+                IconPicture(author.did, author.avatarUrl, Modifier.size(22.dp).clip(iconShape))
             } else {
                 Box(Modifier.size(22.dp).clip(iconShape).background(Color.White.copy(0.12f)))
             }
@@ -3620,10 +3630,7 @@ private fun TimelineTopBar(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!item.isBlocked) {
-                    if (author.avatarUrl != null) AsyncImage(
-                        model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(28.dp).clip(AvatarShape)
-                    ) else Box(Modifier.size(28.dp).clip(AvatarShape).background(Color.Black), contentAlignment = Alignment.Center) {
+                    if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.size(28.dp).clip(iconShape(author.did))) else Box(Modifier.size(28.dp).clip(iconShape(author.did)).background(Color.Black), contentAlignment = Alignment.Center) {
                         // (An artist on e621 has no picture.)
                         com.mediaviewer.ui.theme.PlainText(author.handle.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
@@ -3649,10 +3656,7 @@ private fun TimelineTopBar(
                         Icons.Default.Repeat, contentDescription = com.mediaviewer.i18n.tr("Reposted by") + " " + reposter.displayName.ifBlank { reposter.handle },
                         tint = Color.White, modifier = Modifier.size(18.dp)
                     )
-                    AsyncImage(
-                        model = reposter.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(24.dp).clip(AvatarShape).background(Color.Black)
-                    )
+                    IconPicture(reposter.did, reposter.avatarUrl, Modifier.size(24.dp).clip(iconShape(reposter.did)).background(Color.Black))
                 }
             }
             if (onToggleFollow != null) Box(

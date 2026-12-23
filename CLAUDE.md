@@ -26,6 +26,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    theirs, far from the shade buttons have. A DM fades from their color at the
    top to yours at the bottom (`bottomColor`), the only gradient there is. What
    lies on a page (the dock, bars, rows, cells, popups) is plain black.
+   A color has to be there at once: whoever a list of posts is by is asked for
+   together (`ProfileColorStore.learnBanners`), never one request each.
 2. **A profile color has one shade**, `v3Fill(tint)`: never a lighter,
    darker or see-through version of it (but for `v3Glass`, rule 4), and no
    gradient, blur or rim.
@@ -50,6 +52,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    picked a square one has this corner too (`profileIconShape`; inside a
    frame `insideFrame`, for a video `cornerPercentOf`). The other choice is
    fully square, for anything that touches the screen's edges.
+   **Every profile picture** is an `IconPicture` in its `iconShape` (or
+   `profileIconShape`), so a moving or square one is that everywhere. Who has
+   one comes from one list the AppView keeps (`/icons`), read once a start:
+   never look an author up for it.
 4. **Compact, edge to edge.** Bars fill the width and touch the edge or the
    bar next to them, with square corners. They don't float with a gap
    around them. Neighbouring cells are 1dp apart.
@@ -72,8 +78,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    In the Timeline a post's images each have the one corner and a 1dp outline
    in its author's color, `PROFILE_EDGE` apart (`MultiImageGrid`).
    A text post is black, with a hairline in its author's color between it
-   and the next (`v3PostFill`); a card of its own (Timeline, polls, quotes)
-   is black with a 1dp outline in the color (`postCardTint`).
+   and the next (`v3PostFill`). In the Timeline it's a card filled with the
+   color; polls and quotes there are black with a 1dp outline in it
+   (`postCardTint`).
    A profile is the exception: it has no tabs, just a grid of stacks two
    across (`ui/PlaylistGrid.kt`, `ProfileStacks.kt`), one for each kind of
    thing (Posts, Reposts, Reviews…), then its playlists. A stack is the
@@ -133,12 +140,16 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **Dragging works one way everywhere** (`ui/DragSort.kt`): hold until it
    lifts, the rest make room, and what can be removed is dropped on the trash
    that comes up above the dock's Create, shrinking into its icon.
-   **Making a feed**: a small + as tall as the dock (`AddStack`), where the
-   next stack would be, always on Home, on your profile while it's being
+   **Making a feed**: a stack like the others, filled with the color, with a
+   plus on its front card (`AddStack`), where the next stack would be, always on Home, on your profile while it's being
    edited (a tap on a playlist edits it then). It opens `FeedMaker`: one
    page that never scrolls. The stack it will be at the top, and all the rest
-   together at the bottom: a name, a search, one strip of tiles with what's
-   picked or found, its kinds, its order, and Create in the dock's place. Searching never opens another page.
+   together at the bottom: a name, a search, a small list of rows with what's
+   picked or found (whole names; it scrolls by itself), its kinds, its order,
+   and Create in the dock's place. Searching never opens another page.
+   **How a feed is laid out follows what it shows** (`LocalFeed.videoLayout`):
+   only tall videos looks like TikTok, only wide ones like YouTube, nothing
+   else has a layout of its own, and the square grid setting wins over both.
    **Create** (`NewPost.kt`) starts as two squares, Post and Blog, each filled,
    with one big icon and its name. Either opens a page of what will be posted, as it
    will look, written right there: every post and
@@ -199,7 +210,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    They follow the finger; a tap beside them, a pull to the right or Back
    closes them.
    Every page opened from one comes in from the right over it and leaves to
-   the right, back to where the menu was (`PageSlide.go`).
+   the right, back to the open menu (`PageSlide.go`, `toMenu`); Back again
+   closes that.
+   **Saved Posts** opens on a stack for each folder (`SavedStacks.kt`),
+   Bookmarks first; Back goes from a folder to the stacks, then to the menu.
    **Editing happens where the thing is**, not in a popup: your profile's
    Edit (`ProfileEditMode.kt`) turns the page itself into fields. What can
    be tapped to change a picture has `UploadTint` over it, what can be typed
@@ -353,7 +367,8 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
 - e621 answers posts in the format asked for by name (`E621Api.format`).
 - The AppView (`appview/`, a Cloudflare Worker, `network/AppView.kt`) knows
   every Popfeed review and every post made in Stellar with its tags: Search's
-  Titles and Tagged tabs and a title's reviews ask it (v3 only). It never
+  Titles and Tagged tabs and a title's reviews ask it (v3 only), and whose
+  icon moves or is square. It never
   holds pictures or links to them, only the id of a cover a review keeps on
   Bluesky (Wikipedia's is for titles without one). Its workflow deploys it.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.

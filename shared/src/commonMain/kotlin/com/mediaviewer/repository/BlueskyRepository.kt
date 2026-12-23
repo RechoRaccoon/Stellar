@@ -1419,6 +1419,13 @@ class BlueskyRepository {
         }.awaitAll().flatten().sortedByDescending { it.blog.createdAt }
     }
 
+    /** The banners of up to 25 accounts (null = it has none), in one request. */
+    suspend fun getBanners(token: String, dids: List<String>): Result<Map<String, String?>> = runCatching {
+        val resp = api.getProfiles("Bearer $token", dids)
+        if (!resp.isSuccessful) error("getProfiles ${resp.code()}: ${resp.message()}")
+        resp.body()?.profiles.orEmpty().associate { it.did to it.banner }
+    }
+
     /** One batched app.bsky.actor.getProfiles call (groups of 25, same as
      *  [getLiveNowStreams]) for display info (avatar/name) on a set of
      *  DIDs — this part genuinely does have a real bulk AppView endpoint,
