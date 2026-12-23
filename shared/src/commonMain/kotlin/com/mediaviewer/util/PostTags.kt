@@ -54,6 +54,11 @@ object PostTags {
         LocalData.savePostTagCategories(list.ifEmpty { listOf(Category(MINE)) })
     }
 
+    /** What's typed for a tag, as it's typed: small letters, and _ for spaces.
+     *  (Letter for letter, so the cursor stays where it is.) */
+    fun asTyped(text: String): String =
+        text.map { if (it.isWhitespace()) '_' else it.lowercaseChar() }.joinToString("")
+
     /** One way of writing a tag, so the same one is always the same text:
      *  small letters, no #, and _ for spaces. */
     fun clean(typed: String): String =

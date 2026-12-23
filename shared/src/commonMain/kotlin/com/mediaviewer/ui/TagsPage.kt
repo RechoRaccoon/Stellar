@@ -319,7 +319,7 @@ private fun TagInput(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, b
     val wide = with(LocalDensity.current) { remember(value.text, style) { measurer.measure(value.text, style, maxLines = 1, softWrap = false).size.width }.toDp() }
     BasicTextField(
         value, onValueChange = { v ->
-            val line = v.text.replace('\n', ' ')
+            val line = PostTags.asTyped(v.text)
             if (line.length <= PostTags.MAX_LENGTH) onValue(v.copy(text = line))
         },
         singleLine = true, cursorBrush = SolidColor(Color.White), textStyle = style, onTextLayout = { laidOut = it },
