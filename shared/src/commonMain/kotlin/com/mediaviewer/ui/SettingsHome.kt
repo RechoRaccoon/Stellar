@@ -157,10 +157,10 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
 private fun WideTile(title: String, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Row(
-        modifier.height(76.dp).background(v3Fill(tint)).clickable { tap(); onClick() }.padding(horizontal = 16.dp),
+        modifier.height(76.dp).background(v3Fill(tint)).clickable { tap(); onClick() }.padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
         Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

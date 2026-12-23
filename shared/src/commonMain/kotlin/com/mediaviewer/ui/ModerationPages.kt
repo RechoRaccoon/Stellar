@@ -28,11 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -222,7 +224,9 @@ private fun PersonLine(who: AuthorInfo, at: Long?, end: (@Composable () -> Unit)
 private fun PostOf(uri: String?, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) {
     if (uri == null) return
     val post by produceState<MediaItem?>(null, uri) { value = viewModel.postForModeration(uri) }
-    post?.let { HubPostTile(it, tint, liquidGlass, 120.dp) { ModPages.leave(); viewModel.openInboxPost(uri) } }
+    post?.let {
+        Box(if (UiToggles.v3Ui) Modifier.border(1.dp, v3Fill(tint)).padding(1.dp) else Modifier) { HubPostTile(it, tint, liquidGlass, 120.dp) { ModPages.leave(); viewModel.openInboxPost(uri) } }
+    }
 }
 
 private fun day(seconds: Long) = DateText.format(seconds * 1000, "MMM d, yyyy")
@@ -267,13 +271,27 @@ private fun ByLine(label: String, did: String) {
     }
 }
 
+/** Something to write in: the rows it lies on are as black as it is, so it has
+ *  their outline. */
+@Composable
+private fun ModField(value: String, onChange: (String) -> Unit, placeholder: String, tint: Color, singleLine: Boolean = false) {
+    val focus = remember { FocusRequester() }
+    LocalTextField(
+        value, onChange, placeholder, tint,
+        // (All of it can be tapped to write, not only the line there is so far.)
+        (if (UiToggles.v3Ui) Modifier.border(1.dp, v3Fill(tint), RoundedCornerShape(12.dp)) else Modifier)
+            .clickable(interactionSource = null, indication = null) { focus.requestFocus() },
+        singleLine = singleLine, minHeight = if (singleLine) 44.dp else 72.dp, maxHeight = if (singleLine) Dp.Unspecified else 200.dp, focusRequester = focus
+    )
+}
+
 /** Words to write, and what can be done with them. */
 @Composable
 private fun WriteAndSend(placeholder: String, labels: List<String>, liquidGlass: Boolean, tint: Color, max: Int = 1000, send: suspend (Int, String) -> Unit) {
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LocalTextField(text, { text = it.take(max) }, placeholder, tint, singleLine = false, minHeight = 64.dp, maxHeight = 200.dp)
+    ModField(text, { text = it.take(max) }, placeholder, tint)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         labels.forEachIndexed { i, label ->
             LocalPillButton(label, liquidGlass, tint, { scope.tryTo({ busy = it }) { send(i, text.trim()) } }, Modifier.weight(1f), enabled = text.isNotBlank() && !busy)
@@ -538,9 +556,12 @@ private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
     }
     ModList {
         if (owner) item(key = "add") {
-            if (!adding) LocalPillButton("Add People", liquidGlass, tint, { adding = true }, Modifier.fillMaxWidth(), height = 44.dp)
+            if (!adding) {
+                if (UiToggles.v3Ui) ModCells(listOf("Add People"), { true }, tint, 1) { adding = true }
+                else LocalPillButton("Add People", liquidGlass, tint, { adding = true }, Modifier.fillMaxWidth(), height = 44.dp)
+            }
             else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).padding(horizontal = if (UiToggles.v3Ui) 12.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LocalTextField(query, { query = it }, "Search", tint, Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { ModField(query, { query = it }, "Search", tint, singleLine = true) }
                 ProfileBackBubble(liquidGlass, tint, null, Icons.Default.Close, "Close") { adding = false; query = "" }
             }
         }
@@ -578,10 +599,10 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
                 else -> limits - ModLimit.APP + limit
             }
         }
-        ModCells(LENGTHS.map { it.first }, { it == length }, tint, 4) { length = it }
+        ModCells(LENGTHS.map { it.first }, { it == length }, tint, 2) { length = it }
         Column(Modifier.padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LocalTextField(reason, { reason = it.take(1000) }, "Reason", tint, singleLine = false, minHeight = 96.dp)
-            LocalTextField(link, { link = it.trim() }, "Link to the post (optional)", tint)
+            ModField(reason, { reason = it.take(1000) }, "Reason", tint)
+            ModField(link, { link = it.trim() }, "Link to the post (optional)", tint, singleLine = true)
             if (link.isNotBlank() && post == null) Line("That isn't a post of theirs")
             PostOf(post, viewModel, liquidGlass, tint)
         }
