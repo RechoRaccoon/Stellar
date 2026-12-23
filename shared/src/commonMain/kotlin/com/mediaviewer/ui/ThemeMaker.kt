@@ -408,13 +408,27 @@ internal fun ThemeCard(theme: AppTheme, shown: Color) {
 
 /** What a theme looks like: its page, [background] on it if there is one here,
  *  with a few of its [icons] on it and on its bar. [size]: how much bigger
- *  than in Settings those are. */
+ *  than in Settings those are. [every]: with all of its icons under it, or
+ *  [beside] it: [icons] is the one picture of them then. */
 @Composable
-internal fun ThemeLook(theme: AppTheme, shown: Color, icons: ThemeStore.Icons?, background: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, size: Float) {
+internal fun ThemeLook(theme: AppTheme, shown: Color, icons: ThemeStore.Icons?, background: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, size: Float, every: Boolean = false, beside: Boolean = false) {
     val tint = ownSelfTint(shown)
     val fill = theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint)
     val page = theme.page?.let { themeShade(tint, it) } ?: Color(fill.red * 0.3f, fill.green * 0.3f, fill.blue * 0.3f)
     val bar = theme.bar?.let { themeShade(tint, it) } ?: Color.Black
+    if (every && icons != null) {
+        val all = Modifier.drawBehind { drawImage(icons.sheet, dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium) }
+        val shape = icons.sheet.width.toFloat() / icons.sheet.height
+        if (beside) Row(modifier) {
+            ThemeLook(theme, shown, icons, background, Modifier.weight(1f).fillMaxHeight(), size)
+            // (As tall as the rest; a theme with only a few has them in the middle.)
+            Box(Modifier.weight(1f).fillMaxHeight().background(fill), contentAlignment = Alignment.Center) { Box(Modifier.aspectRatio(shape).then(all)) }
+        } else Column(modifier) {
+            ThemeLook(theme, shown, icons, background, Modifier.fillMaxWidth().weight(1f), size)
+            Box(Modifier.fillMaxWidth().aspectRatio(shape).background(fill).then(all))
+        }
+        return
+    }
     Column(
         modifier.clipToBounds().background(page).drawBehind { if (background != null) with(ThemeBackground) { draw(background, false, theme.strength, this@drawBehind.size) } },
         verticalArrangement = Arrangement.SpaceBetween
@@ -442,7 +456,7 @@ private fun CardIcon(icons: ThemeStore.Icons?, slot: String, under: Color, side:
     Box(Modifier.size(side).drawBehind {
         val big = (size.width * 1.35f).roundToInt()
         drawImage(
-            icons.sheet, srcOffset = at, srcSize = IntSize(ThemeStore.CELL, ThemeStore.CELL),
+            icons.sheet, srcOffset = at, srcSize = IntSize(icons.cell, icons.cell),
             dstOffset = IntOffset(((size.width - big) / 2).roundToInt(), ((size.height - big) / 2).roundToInt()), dstSize = IntSize(big, big)
         )
     })

@@ -58,8 +58,9 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     @Serializable data class Theme(
         val uri: String = "", val did: String = "", val name: String = "", val at: Long = 0,
         val fill: List<Int>? = null, val page: List<Int>? = null, val bar: List<Int>? = null, val strength: Int? = null,
-        /** Its small pictures' ids, in its owner's own repo; [has]: whose icons those are. */
-        val background: String? = null, val icons: String? = null, val has: List<String> = emptyList()
+        /** Its small pictures' ids, in its owner's own repo; [count]: how many icons
+         *  there are, and [has]: which of a card's own, at the start. */
+        val background: String? = null, val icons: String? = null, val has: List<String> = emptyList(), val count: Int = 0
     )
     @Serializable data class ThemesAnswer(val themes: List<Theme> = emptyList(), val cursor: String? = null)
     @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())

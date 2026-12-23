@@ -131,7 +131,7 @@ object ThemeCloud {
             catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         }
         val icons = async { picture(t.icons) }; val background = async { picture(t.background) }
-        Look(icons.await()?.let { ThemeStore.Icons(key(t), it, t.has) }, background.await()).also { if ((it.icons != null || t.icons == null) && (it.background != null || t.background == null)) looks[key(t)] = it }
+        Look(icons.await()?.let { ThemeStore.Icons(key(t), it, t.has, ThemeStore.previewAcross(t.count), ThemeStore.PREVIEW_CELL) }, background.await()).also { if ((it.icons != null || t.icons == null) && (it.background != null || t.background == null)) looks[key(t)] = it }
     }
     fun forgetLooks() = looks.clear()
     private fun key(t: AppView.Theme) = "${t.uri} ${t.icons} ${t.background}"

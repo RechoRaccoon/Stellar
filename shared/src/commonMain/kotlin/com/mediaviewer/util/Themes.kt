@@ -158,10 +158,10 @@ object ThemeStore {
     val selectedId: String get() = all.firstOrNull { it.id == selected }?.id ?: PLAIN
 
     /** The icons on screen, and where each is in them. */
-    class Icons(val theme: String, val sheet: ImageBitmap, order: List<String>) {
+    class Icons(val theme: String, val sheet: ImageBitmap, order: List<String>, val across: Int = ACROSS, val cell: Int = CELL) {
         private val at = HashMap<String, Int>().also { m -> order.forEachIndexed { i, id -> m[id] = i } }
         // (Somebody else's can say it has more than there are.)
-        fun find(slot: String): IntOffset? = at[slot]?.let { IntOffset(it % ACROSS * CELL, it / ACROSS * CELL) }?.takeIf { it.x + CELL <= sheet.width && it.y + CELL <= sheet.height }
+        fun find(slot: String): IntOffset? = at[slot]?.let { IntOffset(it % across * cell, it / across * cell) }?.takeIf { it.x + cell <= sheet.width && it.y + cell <= sheet.height }
     }
     private var loaded by mutableStateOf<Icons?>(null)
     val icons: Icons?
@@ -335,16 +335,21 @@ object ThemeStore {
         save()
     }
 
-    /** What its card in Browse shows, small: the icons on it ([CARD], those it
-     *  has) and the background, standing still. */
+    /** What its card in Browse shows, small: every icon it has as one picture
+     *  that's drawn in one go ([previewAcross]; those of [CARD] come first), and
+     *  the background, standing still. The colors aren't in it: they're
+     *  whoever's who looks at it. */
     suspend fun previewOf(t: AppTheme, files: Files): Pair<ByteArray?, ByteArray?> = withContext(Dispatchers.Default) {
         val icons = files.sheet?.let { Icons("", it.decodeToImageBitmap(), t.icons) }?.let { all ->
-            val has = CARD.filter { it in t.icons }
-            if (has.isEmpty()) return@let null
-            val sheet = ImageBitmap(ACROSS * CELL, CELL)
+            val order = CARD.filter { it in t.icons } + t.icons.filter { it !in CARD }
+            if (order.isEmpty()) return@let null
+            val across = previewAcross(order.size)
+            val rows = (order.size + across - 1) / across
+            val sheet = ImageBitmap(across * CELL, rows * CELL)
             val canvas = Canvas(sheet)
-            has.forEachIndexed { i, id -> all.find(id)?.let { canvas.drawImageRect(all.sheet, it, IntSize(CELL, CELL), IntOffset(i * CELL, 0), IntSize(CELL, CELL), Paint()) } }
-            encodePng(sheet)
+            order.forEachIndexed { i, id -> all.find(id)?.let { canvas.drawImageRect(all.sheet, it, IntSize(CELL, CELL), IntOffset(i % across * CELL, i / across * CELL), IntSize(CELL, CELL), Paint()) } }
+            // (Halved on the way, or thin lines fall out.)
+            encodePng(scaled(scaled(sheet, sheet.width / 2, sheet.height / 2), across * PREVIEW_CELL, rows * PREVIEW_CELL))
         }
         val background = files.background?.let { bytes ->
             val picture = if (!GifInfo.isAnimated(bytes)) bytes.decodeToImageBitmap()
@@ -386,6 +391,9 @@ object ThemeStore {
     /** The icons a theme's card shows. */
     val CARD = listOf("like", "save", "edit", "home", "chat", "mail")
     private const val PREVIEW_SIDE = 320
+    const val PREVIEW_CELL = 48
+    /** How many of [count] icons are next to each other in a preview. */
+    fun previewAcross(count: Int) = if (count > 48) 12 else if (count > 12) 8 else 6
 
     // ── Pictures being picked ──
 

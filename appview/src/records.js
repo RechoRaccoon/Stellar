@@ -82,7 +82,7 @@ const picture = (b) => (/^image\/(png|jpeg|gif|webp)$/.test(b?.mimeType) && CID.
 const thousandth = (x) => (Number.isSafeInteger(x) ? Math.min(1000, Math.max(0, x)) : null);
 const shade = (s) => (thousandth(s?.vivid) === null || thousandth(s?.light) === null ? undefined : [thousandth(s.vivid), thousandth(s.light)]);
 
-// The icons on a theme's card, which preview.icons has in this order.
+// The icons on a theme's card, which come first in preview.icons, in this order.
 const CARD = ["like", "save", "edit", "home", "chat", "mail"];
 
 /** A theme somebody published (LEXICON.md section 7): only what its card in
@@ -91,7 +91,7 @@ export function themeRow(did, rkey, v, now = Date.now()) {
   const at = timeOf(rkey, now);
   const name = typeof v?.name === "string" ? [...v.name.trim()].slice(0, 30).join("") : "";
   if (at === null || !name) return null;
-  const look = { fill: shade(v.fill), page: shade(v.page), bar: shade(v.bar), background: picture(v.preview?.background), strength: thousandth(v.strength) ?? undefined, icons: picture(v.preview?.icons), has: Array.isArray(v.icons) ? CARD.filter((i) => v.icons.includes(i)) : undefined };
+  const look = { fill: shade(v.fill), page: shade(v.page), bar: shade(v.bar), background: picture(v.preview?.background), strength: thousandth(v.strength) ?? undefined, icons: picture(v.preview?.icons), has: Array.isArray(v.icons) ? CARD.filter((i) => v.icons.includes(i)) : undefined, count: Array.isArray(v.icons) ? v.icons.length : undefined };
   return { did, rkey, at, name, look: JSON.stringify(look) };
 }
 
