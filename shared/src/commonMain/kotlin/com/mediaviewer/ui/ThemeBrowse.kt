@@ -167,7 +167,7 @@ private fun PickedTheme(theme: AppView.Theme, viewModel: MainViewModel, tint: Co
             .padding(top = rememberTopCutoutClearance()).windowInsetsPadding(WindowInsets.navBarSpace).padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
-        PopupSheetSurface(liquidGlass = true, tint = tint, backdrop = null, modifier = Modifier.fillMaxWidth().widthIn(max = if (rememberLandscape()) 300.dp else 380.dp)) {
+        PopupSheetSurface(liquidGlass = true, tint = tint, backdrop = null, modifier = Modifier.widthIn(max = if (rememberLandscape()) 300.dp else 380.dp).fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().padding(10.dp)) {
                     PopupCloseBubble(true, tint, null, ::close, Modifier.align(Alignment.CenterStart))
