@@ -460,7 +460,7 @@ object EmojiCloud {
 
     /** A record key in the TID form createRecord would pick (packs and pack
      *  items are keyed by time, as Colibri makes them). */
-    private fun newTid(): String {
+    internal fun newTid(): String {
         val chars = "234567abcdefghijklmnopqrstuvwxyz"
         val micros = com.mediaviewer.platform.currentTimeMillis() * 1000 + (com.mediaviewer.platform.nanoTime() / 1000) % 1000
         var v = (micros shl 10) or kotlin.random.Random.nextLong(0, 1024)

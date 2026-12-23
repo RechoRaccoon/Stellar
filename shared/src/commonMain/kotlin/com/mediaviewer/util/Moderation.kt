@@ -34,7 +34,10 @@ enum class ModLimit(val id: String, val label: String, val done: String) {
     COMMENTING("commenting", "Commenting", "Can't comment"),
     TAGGING("tagging", "Tagging", "Can't tag"),
     VOTING("voting", "Voting", "Can't vote"),
-    REPORTING("reporting", "Reporting", "Can't report");
+    REPORTING("reporting", "Reporting", "Can't report"),
+    PUBLISHING("publishing", "Publishing Themes", "Can't publish themes"),
+    /** Only the theme the action is about: it's gone from Browse Themes. */
+    THEME("theme", "Remove Theme", "Theme removed");
 
     companion object { fun of(id: String) = entries.firstOrNull { it.id == id } }
 }

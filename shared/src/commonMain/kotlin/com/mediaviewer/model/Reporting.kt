@@ -22,5 +22,6 @@ data class ReportTarget(
     /** Opened from a profile page (its colors), not the feed. */
     val fromProfile: Boolean = false,
 ) {
-    val isPost: Boolean get() = postUri != null
+    val isTheme: Boolean get() = postUri != null && "/${com.mediaviewer.util.ThemeCloud.COLLECTION}/" in postUri
+    val isPost: Boolean get() = postUri != null && !isTheme
 }

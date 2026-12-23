@@ -286,6 +286,13 @@ changes none of them and has to stay exactly as it is.
   name. A new one needs a picture in the babyfur sheet
   (`files/themes/babyfur/icons.webp`, 8 across, 144px each).
 - One `ThemeBackground` plays for every page at once. Nothing else animates it.
+- **Published themes** (`util/ThemeCloud.kt`, `ui/ThemeBrowse.kt`, `appview/src/themes.js`,
+  LEXICON.md section 7) are public records of their maker's, with their files;
+  the AppView lists them and has only what a card shows. An installed one is a
+  copy in `ThemeStore.made`, which stays whatever happens to the published one.
+  They're listed at once, and moderated after (`ModLimit.THEME` takes one down).
+  Something new that a theme can have goes in the record too, and what's read
+  from someone else's is never trusted (`ThemeStore.install` opens it first).
 - Making a theme is one page that never scrolls, and the app wears the theme
   while it's made (`ThemeDraft`).
 

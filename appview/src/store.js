@@ -40,6 +40,13 @@ export const dropReviews = (db, gone) => (gone.length ? run(db, ["reviews", "cov
 export const dropPosts = (db, gone) =>
   gone.length ? run(db, [db.prepare(`DELETE FROM posts WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone))]) : 0;
 
+export const saveThemes = (db, rows) =>
+  rows.length ? run(db, [db.prepare(`INSERT INTO themes (did, rkey, at, name, look) SELECT ${f("did")}, ${f("rkey")}, ${f("at")}, ${f("name")}, ${f("look")} ${each} WHERE true
+    ON CONFLICT (did, rkey) DO UPDATE SET name = excluded.name, look = excluded.look WHERE name IS NOT excluded.name OR look IS NOT excluded.look`).bind(JSON.stringify(rows))]) : 0;
+
+export const dropThemes = (db, gone) =>
+  gone.length ? run(db, [db.prepare(`DELETE FROM themes WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone))]) : 0;
+
 export const saveIcons = (db, rows) =>
   rows.length ? run(db, [db.prepare(`INSERT INTO icons (did, square, video) SELECT ${f("did")}, ${f("square")}, ${f("video")} ${each} WHERE true
     ON CONFLICT (did) DO UPDATE SET square = excluded.square, video = excluded.video WHERE square IS NOT excluded.square OR video IS NOT excluded.video`).bind(JSON.stringify(rows))]) : 0;
@@ -52,7 +59,7 @@ export const saveUsers = (db, dids, now) =>
 /** Accounts that were deleted: everything of theirs goes too. (What they said
  *  of others' posts is only a number's from then on.) */
 export const dropAccounts = (db, dids) =>
-  dids.length ? run(db, ["reviews", "covers", "posts", "tagged", "inbox", "taggers", "icons", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
+  dids.length ? run(db, ["reviews", "covers", "posts", "tagged", "inbox", "taggers", "icons", "themes", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
 
 export async function getState(db, k) {
   return (await db.prepare("SELECT v FROM state WHERE k = ?").bind(k).first())?.v ?? null;

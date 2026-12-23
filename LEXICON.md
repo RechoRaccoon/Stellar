@@ -44,6 +44,7 @@ it through the account's PDS.
 | `com.rechoraccoon.stellar.emoji` | Custom emoji from before 2.14: still read and shown, converted to Bluemoji on request | Emoji |
 | `com.rechoraccoon.stellar.emojiLayout` | Emoji library arrangement: All order, folder order, per-folder order | Account (single record, key `self`) |
 | `com.rechoraccoon.stellar.post` | Marks a post as made in Stellar, with the tags its author put on it | Post (key: the post's own record key) |
+| `com.rechoraccoon.stellar.theme` | A theme somebody published, with its pictures and font | Theme |
 
 ---
 
@@ -582,7 +583,33 @@ Stellar's AppView does it once a day (`appview/src/tags.js`):
 
 ---
 
-## 7. Integrating into your app
+## 7. Themes — `com.rechoraccoon.stellar.theme`
+
+A theme for Stellar that its maker published, with all its files. The key is a
+timestamp: publishing it again changes the same record. Whoever installs one
+has a copy of their own.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `$type` | string | Always `"com.rechoraccoon.stellar.theme"`. |
+| `name` | string | Up to 30 characters. |
+| `fill`, `page`, `bar` | `{ "vivid", "light" }` | Optional. The shade a profile's color gets on buttons, pages and bars: in OKLCH its hue stays, and these are its chroma (1000: the most Stellar uses) and lightness, 0 to 1000. Left out: as Stellar has it. |
+| `background` | blob | Optional. A picture or GIF behind every page. |
+| `tiled` | boolean | Optional. The background is a pattern that repeats. |
+| `strength` | integer | How much of the background shows over the page's color, 0 to 1000. |
+| `icons` | array of strings | Optional. Which icons it has (the ids in `ThemeStore.SLOTS`), in the order they're in `iconSheet`. |
+| `iconSheet` | blob | Optional. Those as one picture, 8 across, 144 by 144 pixels each. |
+| `font` | blob | Optional. A .ttf or .otf file. |
+| `fontName` | string | Optional. |
+| `preview` | `{ "background", "icons" }` | Optional. Small PNGs for its card in Browse Themes: the background, standing still, at most 320 pixels, and those of `like`, `save`, `edit`, `home`, `chat` and `mail` it has, in that order, as in `iconSheet`. |
+| `updatedAt` | string | ISO 8601. |
+
+Stellar's AppView lists them (`GET /themes`, newest first), without the ones
+its moderators took down. It has no files, only the ids of the previews.
+
+---
+
+## 8. Integrating into your app
 
 To render Stellar customization for an account:
 
@@ -612,7 +639,7 @@ To render Stellar customization for an account:
    layout value as default. Never fail a whole profile, row, or
    folder over one field you don't recognize.
 
-## 8. Writing these records (for agents)
+## 9. Writing these records (for agents)
 
 1. Authenticate as the account (an OAuth session with `transition:generic`, or any full session) and
    use its PDS's XRPC endpoints.

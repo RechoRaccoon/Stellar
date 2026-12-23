@@ -66,7 +66,9 @@ data class AppTheme(
     val sheet: String = "",
     /** Its font's file, in place of the one picked in Settings; "" for that one. */
     val font: String = "",
-    val fontName: String = ""
+    val fontName: String = "",
+    /** Where it's published (at://…): by you, or by whoever it was installed from. */
+    val uri: String = ""
 ) {
     val builtIn: Boolean get() = id == ThemeStore.PLAIN || id == ThemeStore.BABYFUR
 }
@@ -158,7 +160,8 @@ object ThemeStore {
     /** The icons on screen, and where each is in them. */
     class Icons(val theme: String, val sheet: ImageBitmap, order: List<String>) {
         private val at = HashMap<String, Int>().also { m -> order.forEachIndexed { i, id -> m[id] = i } }
-        fun find(slot: String): IntOffset? = at[slot]?.let { IntOffset(it % ACROSS * CELL, it / ACROSS * CELL) }
+        // (Somebody else's can say it has more than there are.)
+        fun find(slot: String): IntOffset? = at[slot]?.let { IntOffset(it % ACROSS * CELL, it / ACROSS * CELL) }?.takeIf { it.x + CELL <= sheet.width && it.y + CELL <= sheet.height }
     }
     private var loaded by mutableStateOf<Icons?>(null)
     val icons: Icons?
@@ -248,11 +251,11 @@ object ThemeStore {
 
     private fun write(t: AppTheme) = JSONObject().put("id", t.id).put("name", t.name).put("background", t.background).put("tiled", t.tiled).put("strength", t.strength.toString())
         .put("sheet", t.sheet).put("icons", t.icons.joinToString(",")).put("fill", shade(t.fill)).put("page", shade(t.page))
-        .put("bar", shade(t.bar)).put("font", t.font).put("fontName", t.fontName)
+        .put("bar", shade(t.bar)).put("font", t.font).put("fontName", t.fontName).put("uri", t.uri)
     private fun read(o: JSONObject) = AppTheme(
         o.optString("id"), o.optString("name"), shade(o.optString("fill")), shade(o.optString("page")), shade(o.optString("bar")), o.optString("background"),
         o.optBoolean("tiled"), o.optString("strength").toFloatOrNull() ?: 1f, o.optString("icons").split(',').filter { it.isNotBlank() }, o.optString("sheet"),
-        font = o.optString("font"), fontName = o.optString("fontName")
+        font = o.optString("font"), fontName = o.optString("fontName"), uri = o.optString("uri")
     )
     private fun shade(s: ThemeShade?): String = if (s == null) "" else "${s.vivid},${s.light}"
     private fun shade(s: String): ThemeShade? = s.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 2 }?.let { ThemeShade(it[0], it[1]) }
@@ -315,6 +318,74 @@ object ThemeStore {
         draft = null
         scope.launch { runCatching { context?.let { PrivateFiles.deleteFolder(it, folder(id)) } } }
     }
+
+    // ── Publishing and installing (ThemeCloud) ──
+
+    /** What a theme is made of besides its numbers. */
+    class Files(val sheet: ByteArray?, val background: ByteArray?, val font: ByteArray?)
+
+    suspend fun filesOf(t: AppTheme): Files {
+        suspend fun file(name: String) = if (name.isBlank()) null else fileOf(t, name) ?: error("Couldn't read that file")
+        return Files(file(t.sheet), file(t.background), file(t.font))
+    }
+
+    /** [id] is at [uri] now ("": nowhere). */
+    fun published(id: String, uri: String) {
+        made = made.map { if (it.id == id) it.copy(uri = uri) else it }
+        save()
+    }
+
+    /** What its card in Browse shows, small: the icons on it ([CARD], those it
+     *  has) and the background, standing still. */
+    suspend fun previewOf(t: AppTheme, files: Files): Pair<ByteArray?, ByteArray?> = withContext(Dispatchers.Default) {
+        val icons = files.sheet?.let { Icons("", it.decodeToImageBitmap(), t.icons) }?.let { all ->
+            val has = CARD.filter { it in t.icons }
+            if (has.isEmpty()) return@let null
+            val sheet = ImageBitmap(ACROSS * CELL, CELL)
+            val canvas = Canvas(sheet)
+            has.forEachIndexed { i, id -> all.find(id)?.let { canvas.drawImageRect(all.sheet, it, IntSize(CELL, CELL), IntOffset(i * CELL, 0), IntSize(CELL, CELL), Paint()) } }
+            encodePng(sheet)
+        }
+        val background = files.background?.let { bytes ->
+            val picture = if (!GifInfo.isAnimated(bytes)) bytes.decodeToImageBitmap()
+                else GifDecoder.frames(bytes, background = 0).first().let { com.mediaviewer.ui.theme.imageBitmapOf(it.canvas, it.width, it.height) }
+            val s = PREVIEW_SIDE.toFloat() / max(picture.width, picture.height)
+            encodePng(if (s >= 1f) picture else scaled(shrunk(picture, PREVIEW_SIDE), (picture.width * s).roundToInt().coerceAtLeast(1), (picture.height * s).roundToInt().coerceAtLeast(1)))
+        }
+        icons to background
+    }
+
+    /** Keeps somebody's theme as one of yours, and wears it. It stays whatever
+     *  becomes of theirs. Each file is opened first: one that can't be would
+     *  only be found out when it's worn. */
+    suspend fun install(theme: AppTheme, files: Files): Boolean {
+        val context = context ?: return false
+        val now = com.mediaviewer.platform.currentTimeMillis().toString(36)
+        val t = theme.copy(
+            id = now, sheet = if (files.sheet == null) "" else "icons-$now.png", icons = if (files.sheet == null) emptyList() else theme.icons,
+            background = if (files.background == null) "" else "background-$now", font = if (files.font == null) "" else "font-$now"
+        )
+        val ok = withContext(ioDispatcher) {
+            runCatching {
+                files.sheet?.let { it.decodeToImageBitmap(); PrivateFiles.write(context, folder(now), t.sheet, it) ?: return@runCatching false }
+                files.background?.let { PrivateFiles.write(context, folder(now), t.background, backgroundFrom(it)) ?: return@runCatching false }
+                files.font?.let { bytes ->
+                    withContext(Dispatchers.Main) { fontFamilyOf(now + "/" + t.font, bytes) }
+                    PrivateFiles.write(context, folder(now), t.font, bytes) ?: return@runCatching false
+                }
+                true
+            }.getOrDefault(false)
+        }
+        if (!ok) { withContext(ioDispatcher) { runCatching { PrivateFiles.deleteFolder(context, folder(now)) } }; return false }
+        made = made + t
+        save()
+        select(now)
+        return true
+    }
+
+    /** The icons a theme's card shows. */
+    val CARD = listOf("like", "save", "edit", "home", "chat", "mail")
+    private const val PREVIEW_SIDE = 320
 
     // ── Pictures being picked ──
 
@@ -389,7 +460,10 @@ object ThemeStore {
             v.frames.forEach { gif.addFrame(it, v.frameMs) }
             return gif.finish()
         }
-        val bytes = MediaBridge.readBytes(context, uri) ?: return null
+        return MediaBridge.readBytes(context, uri)?.let(::backgroundFrom)
+    }
+
+    private fun backgroundFrom(bytes: ByteArray): ByteArray {
         if (GifInfo.isAnimated(bytes)) {
             val (w, h) = GifInfo.size(bytes)
             if (max(w, h) <= VIDEO_SIDE) return bytes

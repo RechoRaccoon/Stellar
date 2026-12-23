@@ -191,7 +191,7 @@ private fun LazyListScope.nothing(text: String) = item {
 
 /** Whoever [did] is, as far as that's known by now. */
 @Composable
-private fun rememberPerson(did: String): AuthorInfo {
+internal fun rememberPerson(did: String): AuthorInfo {
     LaunchedEffect(did) { Moderation.learn(listOf(did)) }
     return Moderation.accounts[did] ?: AuthorInfo(did = did, handle = "", displayName = "", avatarUrl = null)
 }
@@ -223,6 +223,7 @@ private fun PersonLine(who: AuthorInfo, at: Long?, end: (@Composable () -> Unit)
 @Composable
 private fun PostOf(uri: String?, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) {
     if (uri == null) return
+    if (isTheme(uri)) { ThemeOf(uri, tint); return }
     val post by produceState<MediaItem?>(null, uri) { value = viewModel.postForModeration(uri) }
     post?.let {
         Box(if (UiToggles.v3Ui) Modifier.border(1.dp, v3Fill(tint)).padding(1.dp) else Modifier) { HubPostTile(it, tint, liquidGlass, 120.dp) { ModPages.leave(); viewModel.openInboxPost(uri) } }
@@ -610,8 +611,9 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ModCard(tint, liquidGlass) { PersonLine(who, null) }
         // (A ban is all of the others.)
-        ModCells(ModLimit.entries.map { it.label }, { ModLimit.entries[it] in limits }, tint, 2) { i ->
-            val limit = ModLimit.entries[i]
+        val choices = if (isTheme(post)) listOf(ModLimit.THEME) + (ModLimit.entries - ModLimit.THEME) else ModLimit.entries - ModLimit.THEME
+        ModCells(choices.map { it.label }, { choices[it] in limits }, tint, 2) { i ->
+            val limit = choices[i]
             limits = when {
                 limit in limits -> limits - limit
                 limit == ModLimit.APP -> setOf(limit)
@@ -626,12 +628,15 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
             PostOf(post, viewModel, liquidGlass, tint)
         }
     }
+    // (The link isn't to one any more.)
+    LaunchedEffect(post) { if (!isTheme(post)) limits = limits - ModLimit.THEME }
+    val onlyTheme = limits == setOf(ModLimit.THEME)
     val ready = limits.isNotEmpty() && reason.isNotBlank() && (link.isBlank() || post != null) && !busy
-    LocalPillButton(if (ModLimit.APP in limits) "Ban Account" else "Restrict Account", liquidGlass, tint, {
+    LocalPillButton(if (ModLimit.APP in limits) "Ban Account" else if (onlyTheme) "Remove Theme" else "Restrict Account", liquidGlass, tint, {
         // Everyone will see it, so it's asked once more.
         LocalOverlays.confirm = ConfirmRequest(
-            if (ModLimit.APP in limits) "Ban @${who.handle}?" else "Restrict @${who.handle}?",
-            "This is shown on the Transparency page.", if (ModLimit.APP in limits) "Ban" else "Restrict", tint, destructive = false
+            if (ModLimit.APP in limits) "Ban @${who.handle}?" else if (onlyTheme) "Remove this theme?" else "Restrict @${who.handle}?",
+            "This is shown on the Transparency page.", if (ModLimit.APP in limits) "Ban" else if (onlyTheme) "Remove" else "Restrict", tint, destructive = false
         ) {
             scope.tryTo({ busy = it }) {
                 Moderation.act(who.did, limits, reason.trim(), post, LENGTHS[length].second?.let { currentTimeMillis() / 1000 + it }, page.report)
@@ -645,6 +650,8 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
 /** The post of [who] that [link] is (Bluesky's own links, or the post's
  *  address), as its address. */
 internal fun postOf(link: String, who: AuthorInfo): String? {
+    // (Or a theme's address: that's how a report of one comes.)
+    if (isTheme(link) && link.startsWith("at://${who.did}/")) return link
     val (whose, key) = Regex("^(?:at://([^/]+)/app\\.bsky\\.feed\\.post/|https?://bsky\\.app/profile/([^/]+)/post/)([A-Za-z0-9._:~-]+)/?(?:[?#].*)?$").find(link.trim())
         ?.let { (it.groupValues[1] + it.groupValues[2]) to it.groupValues[3] } ?: return null
     return if (whose == who.did || whose.equals(who.handle, ignoreCase = true)) "at://${who.did}/app.bsky.feed.post/$key" else null

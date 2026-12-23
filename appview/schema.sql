@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS users (did TEXT PRIMARY KEY, since INTEGER NOT NULL) 
 -- video: the id of the moving one, which stays in its owner's own repo.
 CREATE TABLE IF NOT EXISTS icons (did TEXT PRIMARY KEY, square INTEGER NOT NULL, video TEXT) WITHOUT ROWID;
 
+-- Themes people published. look: what its card shows (records.js, themeRow);
+-- the pictures stay in their owner's own repo.
+CREATE TABLE IF NOT EXISTS themes (
+  did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL, name TEXT NOT NULL, look TEXT NOT NULL,
+  PRIMARY KEY (did, rkey)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS themes_new ON themes (at);
+
 -- Posts made in Stellar.
 CREATE TABLE IF NOT EXISTS posts (
   did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL,

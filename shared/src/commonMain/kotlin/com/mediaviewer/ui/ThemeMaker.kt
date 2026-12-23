@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -294,20 +295,33 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
         if (typing) return@Column
         val ready = name.isNotBlank() && !saving
         val phoneBar = with(density) { WindowInsets.platformNavBarSpace.getBottom(this).toDp() }
-        Box(
-            Modifier.fillMaxWidth().padding(top = 1.dp).height(Dock.HEIGHT + phoneBar).background(if (ready) fill else v3Bar(tint))
-                .drawBehind { drawRect(fill, size = Size(size.width, 1.dp.toPx())) }
-                .clickable(enabled = ready) {
-                    tap()
-                    saving = true
-                    scope.launch {
-                        if (ThemeStore.keep(name.trim())) onClose()
-                        else { saving = false; Toast.makeText(null, tr("Couldn't save"), Toast.LENGTH_LONG).show() }
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(if (theme.id.isBlank()) "Create" else "Save", color = Color.White.copy(alpha = if (ready) 1f else 0.4f), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        // (Whether it was published is kept with the saved one, which changes meanwhile.)
+        val uri = ThemeStore.made.firstOrNull { it.id == theme.id }?.uri.orEmpty()
+        val published = com.mediaviewer.util.ThemeCloud.mine(uri)
+        fun save(then: (String) -> Unit) {
+            saving = true
+            scope.launch {
+                if (ThemeStore.keep(name.trim())) { then(ThemeStore.selectedId); onClose() }
+                else { saving = false; Toast.makeText(null, tr("Couldn't save"), Toast.LENGTH_LONG).show() }
+            }
+        }
+        val really = remember { Any() }
+        Row(Modifier.fillMaxWidth().padding(top = 1.dp).height(Dock.HEIGHT + phoneBar), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            @Composable
+            fun Choice(label: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
+                modifier.weight(1f).fillMaxHeight().background(if (on) fill else v3Bar(tint)).drawBehind { drawRect(fill, size = Size(size.width, 1.dp.toPx())) }
+                    .clickable(enabled = on) { tap(); onClick() },
+                contentAlignment = Alignment.Center
+            ) { Text(label, color = Color.White.copy(alpha = if (on) 1f else 0.4f), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            if (published) Choice(if (ReallyPrompt.isArmed(really)) "Really?" else "Unpublish", !saving, Modifier.reallyTarget(really)) {
+                ReallyPrompt.tap(really) { scope.launch { saving = true; com.mediaviewer.util.ThemeCloud.unpublish(uri); saving = false } }
+            }
+            if (com.mediaviewer.util.ThemeCloud.canPublish) Choice("Publish", ready) {
+                LocalOverlays.confirm = ConfirmRequest(
+                    "Publish this theme?", "Anyone can install it and download its pictures and font.", "Publish", tint, destructive = false
+                ) { save { com.mediaviewer.util.ThemeCloud.publish(it) } }
+            }
+            Choice(if (theme.id.isBlank()) "Create" else "Save", ready) { save { } }
         }
     }
     Box(Modifier.padding(top = rememberTopCutoutClearance(), start = 12.dp)) {
@@ -383,31 +397,44 @@ private fun ShadeBar(label: String, value: Float, color: (Float) -> Color, modif
     )
 }
 
-/** A theme in Settings: its page, with a button and a few of its icons on it. */
+/** A theme in Settings. */
 @Composable
 internal fun ThemeCard(theme: AppTheme, shown: Color) {
+    val icons by produceState<ThemeStore.Icons?>(null, theme.id, theme.sheet) { value = ThemeStore.iconsOf(theme) }
+    val shape = RoundedCornerShape(12.dp)
+    val tint = ownSelfTint(shown)
+    ThemeLook(theme, shown, icons, null, Modifier.fillMaxWidth().aspectRatio(1.25f).clip(shape).border(1.dp, theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint), shape), 1f)
+}
+
+/** What a theme looks like: its page, [background] on it if there is one here,
+ *  with a few of its [icons] on it and on its bar. [size]: how much bigger
+ *  than in Settings those are. */
+@Composable
+internal fun ThemeLook(theme: AppTheme, shown: Color, icons: ThemeStore.Icons?, background: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, size: Float) {
     val tint = ownSelfTint(shown)
     val fill = theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint)
     val page = theme.page?.let { themeShade(tint, it) } ?: Color(fill.red * 0.3f, fill.green * 0.3f, fill.blue * 0.3f)
     val bar = theme.bar?.let { themeShade(tint, it) } ?: Color.Black
-    val icons by produceState<ThemeStore.Icons?>(null, theme.id, theme.sheet) { value = ThemeStore.iconsOf(theme) }
     Column(
-        Modifier.fillMaxWidth().aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(page).border(1.dp, fill, RoundedCornerShape(12.dp)),
+        modifier.clipToBounds().background(page).drawBehind { if (background != null) with(ThemeBackground) { draw(background, false, theme.strength, this@drawBehind.size) } },
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("like", "save", "edit").forEach { CardIcon(icons, it, page) }
+            // (Over a picture they're on what the theme fills with its color, as they'd be in the app.)
+            ThemeStore.CARD.take(3).forEach {
+                if (background == null) CardIcon(icons, it, page, 18.dp * size)
+                else Box(Modifier.size(30.dp * size).background(fill, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { CardIcon(icons, it, fill, 18.dp * size) }
+            }
         }
-        Row(Modifier.fillMaxWidth().height(26.dp).background(bar), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("home", "chat", "mail").forEach { CardIcon(icons, it, bar, small = true) }
+        Row(Modifier.fillMaxWidth().height(26.dp * size).background(bar), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+            ThemeStore.CARD.drop(3).forEach { CardIcon(icons, it, bar, 14.dp * size) }
         }
     }
 }
 
 @Composable
-private fun CardIcon(icons: ThemeStore.Icons?, slot: String, under: Color, small: Boolean = false) {
+private fun CardIcon(icons: ThemeStore.Icons?, slot: String, under: Color, side: androidx.compose.ui.unit.Dp) {
     val at: IntOffset? = icons?.find(slot)
-    val side = if (small) 14.dp else 18.dp
     if (icons == null || at == null) {
         PlainIcon(SLOT_ICONS.getValue(slot).second, contentDescription = null, tint = if (under.luminance() > 0.4f) Color.Black else Color.White, modifier = Modifier.size(side))
         return

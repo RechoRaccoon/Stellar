@@ -33,6 +33,9 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     /** Everyone whose profile icon is square or moves. */
     suspend fun icons(): Response<IconsAnswer> = call("GET", "icons")
 
+    /** Themes people published, newest first; or the one at [uri]. */
+    suspend fun themes(cursor: String? = null, uri: String? = null): Response<ThemesAnswer> = call("GET", "themes", query = listOf("cursor" to cursor, "uri" to uri))
+
     // ── Moderation ──
 
     /** What was done, newest first, as everyone may see it. */
@@ -51,6 +54,14 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         /** The moving one's id, in its owner's own repo. */
         val video: String? = null
     )
+    /** What a theme's card shows. Shades are [vivid, light] of a thousand. */
+    @Serializable data class Theme(
+        val uri: String = "", val did: String = "", val name: String = "", val at: Long = 0,
+        val fill: List<Int>? = null, val page: List<Int>? = null, val bar: List<Int>? = null, val strength: Int? = null,
+        /** Its small pictures' ids, in its owner's own repo; [has]: whose icons those are. */
+        val background: String? = null, val icons: String? = null, val has: List<String> = emptyList()
+    )
+    @Serializable data class ThemesAnswer(val themes: List<Theme> = emptyList(), val cursor: String? = null)
     @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())
     @Serializable data class Title(
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,

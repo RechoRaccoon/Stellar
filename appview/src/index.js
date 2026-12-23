@@ -9,6 +9,8 @@
 //                                          posts with a, and b or c, without d
 //   GET  /tagged?uri=at://…                what a post is tagged with
 //   GET  /icons                            whose profile icon is square or moves
+//   GET  /themes[?cursor=]                 themes people published, newest first
+//   GET  /themes?uri=at://…                one of them, removed or not
 //   GET  /stats
 //   …and moderation: see mod.js
 export { Reader } from "./reader.js";
@@ -18,6 +20,7 @@ import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagsFor } from "./tags.js";
 import { getState } from "./store.js";
+import { browse, themeAt } from "./themes.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
 const answer = (body, seconds = 60) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": `public, max-age=${seconds}` } });
@@ -158,6 +161,13 @@ const ROUTES = {
   "GET /icons": async (_, { DB }) => {
     const { results } = await DB.prepare("SELECT did, square, video FROM icons LIMIT 20000").all();
     return answer({ icons: results.map((r) => ({ did: r.did, square: !!r.square, video: r.video ?? undefined })) }, 300);
+  },
+
+  "GET /themes": async (q, { DB }) => {
+    if (!q.get("uri")) return answer(await browse(DB, q.get("cursor"), Math.floor(Date.now() / 1000)));
+    const themes = await themeAt(DB, q.get("uri"));
+    if (!themes) throw new Bad("uri: a theme's");
+    return answer({ themes });
   },
 
   "GET /stats": async (_, env) => {

@@ -5,6 +5,7 @@ import test from "node:test";
 import { p256 } from "@noble/curves/p256";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { forget, signingKey } from "../src/auth.js";
+import { browse, themeAt } from "../src/themes.js";
 import { ALWAYS, METHOD, OPEN, SIGNED, signed } from "../src/mod.js";
 
 const ABC = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -239,9 +240,32 @@ test("no question reads a whole table", async () => {
   await w.as("bob", "appeal", { action: 1, text: "x" });
   for (const n of ["history", "reports", "appeals", "people"]) await w.as("ann", n);
   await w.as("dan", "voted", { actions: [1] });
+  await browse(w.env.DB, null, NOW); await themeAt(w.env.DB, `at://${w.people.bob.did}/com.rechoraccoon.stellar.theme/x`);
   await w.list(); await w.limits(w.people.bob.did); await w.as("bob", "me");
   await w.as("owner", "decide", { appeal: 1, accept: true, answer: "x" });
   // (The list of admins is one, and short: it's what's asked for.)
   const whole = plans.filter(([sql, d]) => d.some((l) => /^SCAN (?!CONSTANT|j |j$|c VIRTUAL)/.test(l) && !/USING (INDEX|COVERING INDEX) (appeals|reports)_waiting/.test(l)) && !/FROM roles ORDER/.test(sql));
   assert.deepEqual(whole.map(([s, d]) => [s.slice(0, 80), d]), []);
+});
+
+test("a removed theme isn't in Browse until that's undone, and the others of its owner are", async () => {
+  const w = world(), { bob, cat } = w.people;
+  const add = w.db.prepare("INSERT INTO themes VALUES (?, ?, ?, ?, '{}')");
+  add.run(bob.did, "one", 1, "One"); add.run(bob.did, "two", 2, "Two"); add.run(cat.did, "three", 2, "Three");
+  const names = async (cursor) => (await browse(w.env.DB, cursor, w.env.now)).themes.map((t) => t.name).sort().join();
+  const uri = `at://${bob.did}/com.rechoraccoon.stellar.theme/one`;
+  assert.equal(await names(), "One,Three,Two");
+  assert.equal(await names(`2/${cat.did}/three`), "One,Two", "the same second, further on");
+  await assert.rejects(w.as("owner", "act", { did: bob.did, limits: ["theme"], reason: "x" }), refused(400));
+  await assert.rejects(w.as("owner", "act", { did: cat.did, limits: ["theme"], reason: "x", post: uri }), refused(400));
+  await w.as("dan", "report", { did: bob.did, post: uri, text: "x" });
+  const { id } = await w.as("owner", "act", { did: bob.did, limits: ["theme"], reason: "x", post: uri, report: 1 });
+  assert.equal(await names(), "Three,Two");
+  assert.equal((await themeAt(w.env.DB, uri))[0].name, "One");
+  await w.as("owner", "undo", { action: id, why: "x" });
+  assert.equal(await names(), "One,Three,Two");
+  await w.as("owner", "act", { did: bob.did, limits: ["publishing"], reason: "x", until: NOW + 10 });
+  assert.equal(await names(), "Three");
+  w.env.now = NOW + 10;
+  assert.equal(await names(), "One,Three,Two");
 });

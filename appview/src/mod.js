@@ -27,11 +27,13 @@
 // The owner alone:
 //   POST /mod/invite              { did, role: "admin"|"trusted"|null }
 import { Refused, isDid, whoAsks } from "./auth.js";
+import { THEME } from "./records.js";
 import { readAgain, takeIn } from "./tags.js";
 
 export const METHOD = "com.rechoraccoon.stellar.mod.";
-/** What an account can be kept from. app: Stellar as a whole. */
-export const LIMITS = ["app", "tagging", "voting", "posting", "commenting", "reporting"];
+/** What an account can be kept from. app: Stellar as a whole; publishing: all of
+ *  their themes. theme is only the one theme that the action is about. */
+export const LIMITS = ["app", "tagging", "voting", "posting", "commenting", "reporting", "publishing", "theme"];
 const PAGE = 50;
 
 const wrong = (message) => new Refused(message, 400);
@@ -49,7 +51,8 @@ const number = (x, name) => {
 };
 const postUri = (x) => {
   if (x === undefined || x === null || x === "") return null;
-  const m = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/[A-Za-z0-9._:~-]{1,100}$/.exec(x);
+  // (Or a theme.)
+  const m = /^at:\/\/([^/]+)\/(?:app\.bsky\.feed\.post|com\.rechoraccoon\.stellar\.theme)\/[A-Za-z0-9._:~-]{1,100}$/.exec(x);
   if (!m || !isDid(m[1])) throw wrong("That isn't a post");
   return x;
 };
@@ -222,6 +225,7 @@ export const SIGNED = {
     if (!limits.length || limits.length !== new Set(b.limits).size) throw wrong("limits is missing");
     const reason = text(b.reason, 1000, "The reason"), post = postUri(b.post);
     const until = b.until === undefined || b.until === null ? null : number(b.until, "until");
+    if (limits.includes("theme") && !post?.startsWith(`at://${b.did}/${THEME}/`)) throw wrong("Which theme is missing");
     if (until !== null && until <= now) throw wrong("until has passed already");
     await mayActOn(env, me, role, b.did);
     const { id } = await DB.prepare("INSERT INTO actions (did, limits, reason, post, by, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id").bind(b.did, JSON.stringify(limits), reason, post, me, now, until).first();

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { cleanTag, iconRow, postRow, reviewRow, timeOf } from "../src/records.js";
-import { dropAccounts, dropIcons, dropPosts, dropReviews, saveIcons, savePosts, saveReviews } from "../src/store.js";
+import { cleanTag, iconRow, postRow, reviewRow, themeRow, timeOf } from "../src/records.js";
+import { dropAccounts, dropIcons, dropPosts, dropReviews, dropThemes, saveIcons, savePosts, saveReviews, saveThemes } from "../src/store.js";
 
 /** As much of D1 as store.js uses, on Node's own SQLite. */
 function database() {
@@ -79,4 +79,26 @@ test("icons: only those that aren't round and still", async () => {
   assert.deepEqual(db.all("SELECT * FROM icons"), [{ did: "did:plc:a", square: 1, video: null }]);
   await dropAccounts(db, ["did:plc:a"]);
   assert.equal(db.all("SELECT * FROM icons").length, 0);
+});
+
+test("a theme keeps what its card shows, however its record is written", () => {
+  const cid = "bafkrei" + "a".repeat(52), blob = (mimeType) => ({ $type: "blob", ref: { $link: cid }, mimeType, size: 1 });
+  const row = themeRow("did:plc:a", RKEY, { name: "  Mossy ", fill: { vivid: 420, light: 5000 }, page: { vivid: 0.4 }, strength: 500, icons: ["mail", "cup", "like"], preview: { background: blob("image/png"), icons: blob("text/html") } });
+  assert.equal(row.name, "Mossy");
+  assert.deepEqual(JSON.parse(row.look), { fill: [420, 1000], background: cid, strength: 500, has: ["like", "mail"] });
+  assert.equal(themeRow("did:plc:a", RKEY, { name: " " }), null);
+  assert.equal(themeRow("did:plc:a", "mine", { name: "Mossy" }), null);
+});
+
+test("a theme is changed in place, and goes with its account", async () => {
+  const db = database(), row = (name) => themeRow("did:plc:a", RKEY, { name });
+  await saveThemes(db, [row("Mossy")]);
+  assert.equal(await saveThemes(db, [row("Mossy")]), 0, "unchanged: nothing written");
+  await saveThemes(db, [row("Fern")]);
+  assert.deepEqual(db.all("SELECT name FROM themes"), [{ name: "Fern" }]);
+  await dropThemes(db, [{ did: "did:plc:a", rkey: RKEY }]);
+  assert.equal(db.all("SELECT * FROM themes").length, 0);
+  await saveThemes(db, [row("Fern")]);
+  await dropAccounts(db, ["did:plc:a"]);
+  assert.equal(db.all("SELECT * FROM themes").length, 0);
 });

@@ -8019,6 +8019,18 @@ class MainViewModel(
         }
         com.mediaviewer.util.Moderation.init(platform.context)
         com.mediaviewer.util.Moderation.remote = moderationRemote()
+        // Themes people publish.
+        com.mediaviewer.util.ThemeCloud.remote = object : com.mediaviewer.util.ThemeCloud.Remote {
+            override val did: String get() = if (_bskyLoggedIn.value) _bskyDid.value else ""
+            private suspend fun <T> signedIn(call: suspend (String) -> T): T = withBskySession { token -> runCatching { call(token) } }.getOrThrow()
+            override suspend fun put(rkey: String, record: Map<String, Any>) { signedIn { bskyRepo.syncPutRecord(it, did, com.mediaviewer.util.ThemeCloud.COLLECTION, rkey, record, swap = null) } }
+            override suspend fun delete(rkey: String) { signedIn { bskyRepo.syncDeleteRecord(it, did, com.mediaviewer.util.ThemeCloud.COLLECTION, rkey) } }
+            override suspend fun upload(bytes: ByteArray, mime: String) = signedIn { bskyRepo.syncUploadBlob(it, bytes, mime) }
+            override suspend fun record(did: String, rkey: String) = bskyRepo.publicRecord(did, com.mediaviewer.util.ThemeCloud.COLLECTION, rkey)
+            override suspend fun blob(did: String, cid: String) = bskyRepo.fetchBlob(did, cid)
+            override suspend fun browse(cursor: String?, uri: String?) = withContext(ioDispatcher) { appView.themes(cursor, uri).let { it.body() ?: error("Couldn't reach Stellar (${it.code()})") } }
+        }
+        com.mediaviewer.util.ThemeCloud.say = { showToast(it) }
         // Everyone's tags, and this account's part of them.
         com.mediaviewer.util.TagCloud.init(platform.context)
         com.mediaviewer.util.TagCloud.remote = object : com.mediaviewer.util.TagCloud.Remote {
@@ -8474,6 +8486,11 @@ class MainViewModel(
         _reportTarget.value = com.mediaviewer.model.ReportTarget(author = author, fromProfile = true)
     }
 
+    /** A theme in Browse Themes. (Only Stellar's admins can do something about one.) */
+    fun openReportForTheme(author: AuthorInfo, uri: String) {
+        _reportTarget.value = com.mediaviewer.model.ReportTarget(author = author, postUri = uri, fromProfile = true)
+    }
+
     fun dismissReport() {
         if (_reportSubmitting.value) return
         _reportTarget.value = null
@@ -8486,7 +8503,7 @@ class MainViewModel(
         _reportSubmitting.value = true
         if (toStellar) {
             viewModelScope.launch {
-                val sent = runCatching { com.mediaviewer.util.Moderation.report(target.author.did, target.postUri?.takeIf { "/app.bsky.feed.post/" in it }, listOf(reason.title, details).filter { it.isNotBlank() }.joinToString(": ").take(1000)) }
+                val sent = runCatching { com.mediaviewer.util.Moderation.report(target.author.did, target.postUri?.takeIf { "/app.bsky.feed.post/" in it || target.isTheme }, listOf(reason.title, details).filter { it.isNotBlank() }.joinToString(": ").take(1000)) }
                 _reportSubmitting.value = false
                 if (sent.isSuccess) { _reportTarget.value = null; tapHaptic(); showToast(com.mediaviewer.i18n.tr("Report sent to Stellar's admins")) }
                 else showToast("Couldn't send the report: ${sent.exceptionOrNull()?.message}")

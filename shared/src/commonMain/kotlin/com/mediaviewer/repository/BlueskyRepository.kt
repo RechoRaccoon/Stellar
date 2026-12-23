@@ -5266,8 +5266,7 @@ class BlueskyRepository {
     }
 
     /** Uploads already-encrypted bytes; the blob, as a record holds it. */
-    suspend fun syncUploadBlob(token: String, bytes: ByteArray): Map<String, Any> = withContext(ioDispatcher) {
-        val mime = "application/octet-stream"
+    suspend fun syncUploadBlob(token: String, bytes: ByteArray, mime: String = "application/octet-stream"): Map<String, Any> = withContext(ioDispatcher) {
         // Too many uploads too fast (429): wait as long as the PDS asks (or
         // a growing while) and try again, a few times, before giving up.
         var up = api.uploadBlob("Bearer $token", mime, bytes.toRequestBody(mime.toMediaType()))
@@ -5358,6 +5357,13 @@ class BlueskyRepository {
     }
 
     /** An account's blob (an emoji's picture), from its PDS. */
+    /** Anyone's public record, read from their own server. */
+    suspend fun publicRecord(did: String, collection: String, rkey: String): kotlinx.serialization.json.JsonObject = withContext(ioDispatcher) {
+        val resp = PlainHttp.get("${BlueskyBlobResolver.pdsEndpoint(did)}/xrpc/com.atproto.repo.getRecord", query = listOf("repo" to did, "collection" to collection, "rkey" to rkey))
+        if (!resp.isSuccessful) error("Record ${resp.code}")
+        (com.mediaviewer.json.StellarJson.default.parseToJsonElement(resp.bodyString()) as kotlinx.serialization.json.JsonObject)["value"] as kotlinx.serialization.json.JsonObject
+    }
+
     suspend fun fetchBlob(did: String, cid: String): ByteArray = withContext(ioDispatcher) {
         val resp = PlainHttp.get(BlueskyBlobResolver.resolveBlobUrl(did, cid))
         if (!resp.isSuccessful || resp.body.isEmpty()) error("Blob ${resp.code}")

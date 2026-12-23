@@ -2,8 +2,8 @@
 // it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
 import { ADDING_UP, ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
-import { POST, PROFILE, REVIEW, STELLAR, TAGS, iconRow, postRow, reviewRow } from "./records.js";
-import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
+import { POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, iconRow, postRow, reviewRow, themeRow } from "./records.js";
+import { dropAccounts, dropIcons, dropPosts, dropReviews, dropThemes, getState, putState, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
 import { readAgain, update, wait } from "./tags.js";
 
 const JETSTREAM = "https://jetstream2.us-east.bsky.network/subscribe";
@@ -18,7 +18,7 @@ const AT_ONCE = 4;
  *  between them. */
 const CHUNK = 200;
 /** Whose accounts are listed at the start, and what of theirs is read. */
-const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post", "tags"].map((c) => STELLAR + c)];
+const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post", "tags", "theme"].map((c) => STELLAR + c)];
 
 export class Reader extends DurableObject {
   /** Users that are already written down. */
@@ -97,7 +97,7 @@ export class Reader extends DurableObject {
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
   async keep(db, events) {
     const last = new Map(events.map((e) => [`${e.did}/${e.coll}/${e.rkey}`, e]));
-    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], said = [], users = new Set();
+    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], themes = [], noTheme = [], said = [], users = new Set();
     for (const { did, coll, rkey, record } of last.values()) {
       if (coll === REVIEW) {
         const row = record && reviewRow(did, rkey, record);
@@ -111,12 +111,15 @@ export class Reader extends DurableObject {
         said.push({ did, kind: "post", rkey, v: row?.tags?.length ? row.tags : null });
       } else if (coll === TAGS) {
         said.push({ did, kind: "said", rkey, v: record });
+      } else if (coll === THEME) {
+        const row = record && themeRow(did, rkey, record);
+        row ? themes.push(row) : noTheme.push({ did, rkey });
       } else if (coll === PROFILE && rkey === "self") {
         const row = record && iconRow(did, record);
         row ? icons.push(row) : noIcon.push(did);
       }
     }
-    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
+    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveThemes(db, themes)) + (await dropThemes(db, noTheme)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
     for (const did of users) this.known.add(did);
     return writes;
   }
@@ -195,7 +198,7 @@ export class Reader extends DurableObject {
         accounts += dids.length;
         cursor = dids.length ? (list.cursor ?? "") : "";
         if (coll !== REVIEW) await saveUsers(db, dids, Date.now());
-        if ([REVIEW, POST, TAGS].includes(coll)) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
+        if ([REVIEW, POST, TAGS, THEME].includes(coll)) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
       } while (cursor);
     }
     await putState(db, "listed", new Date().toISOString());

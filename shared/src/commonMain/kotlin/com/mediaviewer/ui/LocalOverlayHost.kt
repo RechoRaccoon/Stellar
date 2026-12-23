@@ -228,6 +228,7 @@ fun LocalOverlayHost(
         }
     }
 
+    if (com.mediaviewer.util.UiToggles.v3Ui) ThemeBrowseHost(viewModel, tint, dockShown)
     ModPagesHost(viewModel, liquidGlass, tint, dockShown)
 
     // ── Selection mode's bar (over the page whose posts are picked) ──

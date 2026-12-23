@@ -79,7 +79,7 @@ fun ReportDialog(
 ) {
     var reason by remember(target) { mutableStateOf<ReportReason?>(null) }
     var details by remember(target) { mutableStateOf("") }
-    var toStellar by remember(target) { mutableStateOf(false) }
+    var toStellar by remember(target) { mutableStateOf(target.isTheme) }
     val tap = rememberHapticTap()
     val handle = target.author.handle.ifBlank { target.author.did }
 
@@ -100,13 +100,13 @@ fun ReportDialog(
         ) {
             Column(Modifier.fillMaxWidth()) {
                 PopupSheetHeader(
-                    title = if (target.isPost) "Report post" else "Report account",
+                    title = if (target.isTheme) "Report theme" else if (target.isPost) "Report post" else "Report account",
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                     onClose = onDismiss
                 )
                 // Who / what is being reported.
                 Text(
-                    if (target.isPost) "Post by @$handle" else "@$handle",
+                    if (target.isTheme) "Theme by @$handle" else if (target.isPost) "Post by @$handle" else "@$handle",
                     color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp)
@@ -114,7 +114,7 @@ fun ReportDialog(
                 )
 
                 Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Bluesky", "Stellar").forEachIndexed { i, to ->
+                    if (!target.isTheme) listOf("Bluesky", "Stellar").forEachIndexed { i, to ->
                         LocalChip(to, toStellar == (i == 1), tint, { toStellar = i == 1 }, Modifier.weight(1f))
                     }
                     if (com.mediaviewer.util.Moderation.staff) LocalChip("Moderate", false, tint, onModerate, Modifier.weight(1f), filled = true)

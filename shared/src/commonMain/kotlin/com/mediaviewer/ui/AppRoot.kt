@@ -848,7 +848,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             shortcutsEnabled          = (profileOverlay == null || profileOverlay?.hidden == true) && !searchOpen &&
                 !dmInboxOpen && !inboxOpen && !composePostOpen && sendPopupTarget == null && quoteRepostTarget == null &&
                 reviewComposeTarget == null && !vrmModeOpen && !cameraModeOpen && !taggingOverlayOpen && !tutorialOpen &&
-                LocalOverlays.launchApp == null && com.mediaviewer.ui.ModPages.open == null && LocalOverlays.feedBuilder == null && LocalOverlays.editHistoryFor == null &&
+                LocalOverlays.launchApp == null && com.mediaviewer.ui.ModPages.open == null && !com.mediaviewer.ui.ThemeBrowse.open && LocalOverlays.feedBuilder == null && LocalOverlays.editHistoryFor == null &&
                 com.mediaviewer.ui.Tips.tour == null,
             availableFeeds            = availableFeeds,
             selectedFeedUri           = selectedFeed,
@@ -1559,7 +1559,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         // Report (post or account) — the same centered glass popup as Add
         // To, in the reported post's (or profile's) own color.
-        com.mediaviewer.ui.FadingPopupHost(reportTarget, Modifier.zIndex(10f)) { target ->
+        com.mediaviewer.ui.FadingPopupHost(reportTarget?.takeIf { !it.isTheme }, Modifier.zIndex(10f)) { target ->
             val overProfile = target.fromProfile
             com.mediaviewer.ui.ReportDialog(
                 target      = target,

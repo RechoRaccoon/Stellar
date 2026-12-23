@@ -1085,6 +1085,8 @@ internal fun SettingsPageContent(
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
                         RowLabel("Themes", Modifier.weight(1f))
+                        PillButton("Browse", { ThemeBrowse.go() })
+                        Spacer(Modifier.width(6.dp))
                         PillButton("Create", { make(null) })
                     }
                     SettingChoice(

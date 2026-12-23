@@ -6,6 +6,7 @@ export const STELLAR = "com.rechoraccoon.stellar.";
 export const POST = STELLAR + "post";
 export const PROFILE = STELLAR + "profile";
 export const TAGS = STELLAR + "tags";
+export const THEME = STELLAR + "theme";
 
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const ABC = "234567abcdefghijklmnopqrstuvwxyz";
@@ -74,6 +75,24 @@ export function iconRow(did, v) {
   const cid = v?.iconVideo?.ref?.$link;
   const video = /^video\//.test(v?.iconVideo?.mimeType) && /^bafkrei[a-z2-7]{52}$/.test(cid) ? cid : null;
   return square || video ? { did, square, video } : null;
+}
+
+const CID = /^baf[a-z2-7]{50,70}$/;
+const picture = (b) => (/^image\/(png|jpeg|gif|webp)$/.test(b?.mimeType) && CID.test(b?.ref?.$link) ? b.ref.$link : undefined);
+const thousandth = (x) => (Number.isSafeInteger(x) ? Math.min(1000, Math.max(0, x)) : null);
+const shade = (s) => (thousandth(s?.vivid) === null || thousandth(s?.light) === null ? undefined : [thousandth(s.vivid), thousandth(s.light)]);
+
+// The icons on a theme's card, which preview.icons has in this order.
+const CARD = ["like", "save", "edit", "home", "chat", "mail"];
+
+/** A theme somebody published (LEXICON.md section 7): only what its card in
+ *  Browse Themes shows. Whoever installs it reads the record itself. null: not one. */
+export function themeRow(did, rkey, v, now = Date.now()) {
+  const at = timeOf(rkey, now);
+  const name = typeof v?.name === "string" ? [...v.name.trim()].slice(0, 30).join("") : "";
+  if (at === null || !name) return null;
+  const look = { fill: shade(v.fill), page: shade(v.page), bar: shade(v.bar), background: picture(v.preview?.background), strength: thousandth(v.strength) ?? undefined, icons: picture(v.preview?.icons), has: Array.isArray(v.icons) ? CARD.filter((i) => v.icons.includes(i)) : undefined };
+  return { did, rkey, at, name, look: JSON.stringify(look) };
 }
 
 /** A post made in Stellar and its tags. null: not a true one. */
