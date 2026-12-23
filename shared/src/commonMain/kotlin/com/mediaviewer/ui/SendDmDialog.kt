@@ -267,10 +267,9 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
         Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
             if (convo.isGroup) {
                 DmConvoAvatar(convo, 66.dp)
-            } else Box(Modifier.size(66.dp).clip(AvatarShape).background(Color.White.copy(0.12f))) {
+            } else Box(Modifier.size(66.dp).clip(iconShape(convo.member.did)).background(Color.White.copy(0.12f))) {
                 if (convo.member.avatarUrl != null) {
-                    AsyncImage(model = convo.member.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(AvatarShape))
+                    IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.fillMaxSize().clip(iconShape(convo.member.did)))
                 }
             }
             // (v3: picked, their whole cell is filled.)

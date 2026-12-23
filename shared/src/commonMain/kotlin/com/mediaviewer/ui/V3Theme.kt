@@ -166,8 +166,8 @@ fun Modifier.popupCell(tint: Color, shape: Shape, on: Boolean = false, v2: Modif
 /** The gap between two such rows. */
 val LIST_ROW_GAP = 1.dp
 
-/** The tint for a [LiquidGlassSurface] that is a post itself (the Timeline's
- *  cards): in v3 black, outlined in the color. */
+/** The tint for a [LiquidGlassSurface] that is a post itself (a poll, a post
+ *  that's quoted; the Timeline's text posts are filled): in v3 black, outlined in the color. */
 fun postCardTint(tint: Color): Color = if (UiToggles.v3Ui) tint.copy(alpha = 0f) else tint
 
 /** Room at the end of a page for the bar standing at its bottom. v3 has none. */

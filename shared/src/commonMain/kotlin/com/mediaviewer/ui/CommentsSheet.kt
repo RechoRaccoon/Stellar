@@ -1068,10 +1068,9 @@ private fun CommentRow(
         // Their picture and name open their profile.
         val toProfile = Modifier.clickable(enabled = comment.authorDid.isNotBlank()) { tap(); onOpenProfile(comment) }
         if (comment.authorAvatarUrl != null) {
-            AsyncImage(model = comment.authorAvatarUrl, contentDescription = "${comment.authorDisplayName}'s profile", contentScale = ContentScale.Crop,
-                modifier = Modifier.size(30.dp).clip(AvatarShape).then(toProfile))
+            IconPicture(comment.authorDid, comment.authorAvatarUrl, Modifier.size(30.dp).clip(iconShape(comment.authorDid)).then(toProfile), contentDescription = "${comment.authorDisplayName}'s profile")
         } else {
-            Box(modifier = Modifier.size(30.dp).clip(AvatarShape).background(Color.White.copy(0.1f)).then(toProfile))
+            Box(modifier = Modifier.size(30.dp).clip(iconShape(comment.authorDid)).background(Color.White.copy(0.1f)).then(toProfile))
         }
 
         Column(modifier = Modifier.weight(1f)) {
@@ -1190,10 +1189,9 @@ private fun ThreadParentHeader(
                 // Item 21: the opened (top) comment in a thread was missing its
                 // author's avatar, unlike every regular CommentRow below it.
                 if (parent.authorAvatarUrl != null) {
-                    AsyncImage(model = parent.authorAvatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(30.dp).clip(AvatarShape).then(toProfile))
+                    IconPicture(parent.authorDid, parent.authorAvatarUrl, Modifier.size(30.dp).clip(iconShape(parent.authorDid)).then(toProfile))
                 } else {
-                    Box(Modifier.size(30.dp).clip(AvatarShape).background(Color.White.copy(0.1f)).then(toProfile))
+                    Box(Modifier.size(30.dp).clip(iconShape(parent.authorDid)).background(Color.White.copy(0.1f)).then(toProfile))
                 }
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = toProfile) {

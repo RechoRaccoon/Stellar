@@ -102,15 +102,15 @@ internal fun StackBoardGrid(board: StackBoard, stacks: List<ProfileStack>, colum
             }
             if (onAdd != null) key("add") {
                 spots["add"] = animateValueAsState(board.spot(order.size), Offset.VectorConverter, motion(), label = "stackSpot")
-                Box { AddStack(tint, alone, Modifier.fillMaxWidth(), onAdd) }
+                Box { AddStack(tint, Modifier, onAdd) }
             }
         }
     ) { children, constraints ->
         val across = 12.dp.roundToPx()
         val down = 14.dp.roundToPx()
         val width = (constraints.maxWidth - across * (columns - 1)) / columns
-        val placed = children.mapIndexed { i, child ->
-            child.measure(Constraints.fixedWidth(if (i == order.size && alone) constraints.maxWidth else width))
+        val placed = children.map { child ->
+            child.measure(Constraints.fixedWidth(width))
         }
         val height = placed.take(order.size).maxOfOrNull { it.height } ?: 0
         val step = Offset((width + across).toFloat(), (height + down).toFloat())

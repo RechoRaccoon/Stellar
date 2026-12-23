@@ -226,11 +226,11 @@ object ProfileColorStore {
     private var prefs: com.mediaviewer.platform.SharedPreferences? = null
     private val mem = HashMap<String, ProfileColors>()
     private val banners = HashMap<String, String?>()
-    private val inFlight = HashMap<String, kotlinx.coroutines.Deferred<String?>>()
+    private val inFlight = HashMap<String, kotlinx.coroutines.CompletableDeferred<String?>>()
 
-    /** Looks up an account's banner URL (null = it has none); a failure
-     *  means "unknown". Set once from AppRoot. */
-    @kotlin.concurrent.Volatile var bannerResolver: (suspend (did: String) -> Result<String?>)? = null
+    /** Looks up accounts' banner URLs (null = it has none); one that's
+     *  missing, or a failure, means "unknown". Set once from AppRoot. */
+    @kotlin.concurrent.Volatile var bannerResolver: (suspend (dids: List<String>) -> Result<Map<String, String?>>)? = null
 
     fun init(context: com.mediaviewer.platform.PlatformContext) {
         if (prefs == null) prefs = context.sharedPreferences("profile_colors")
@@ -286,18 +286,45 @@ object ProfileColorStore {
      *  every card asking at the same time). Throws if it can't be found. */
     suspend fun banner(did: String): String? {
         com.mediaviewer.platform.synchronizedCompat(banners) { if (banners.containsKey(did)) return banners[did] }
-        val resolver = bannerResolver ?: error("no resolver")
-        val job = com.mediaviewer.platform.synchronizedCompat(inFlight) {
-            inFlight.getOrPut(did) {
-                kotlinx.coroutines.CoroutineScope(com.mediaviewer.platform.ioDispatcher).async {
-                    resolver(did).getOrThrow()
-                }
-            }
+        return ask(did).await()
+    }
+
+    /** The authors of a feed's posts (and their pictures), just loaded: their
+     *  banners are asked for together, so a post's color never waits for a
+     *  request of its own. Skips everyone whose color is known. */
+    fun learnBanners(authors: List<Pair<String, String?>>) {
+        authors.distinctBy { it.first }.forEach { (did, avatarUrl) ->
+            if (did.isBlank() || com.mediaviewer.platform.synchronizedCompat(banners) { banners.containsKey(did) }) return@forEach
+            if (fresh(did, avatarUrl) == null) ask(did)
         }
-        return try {
-            job.await().also { noteBanner(did, it) }
-        } finally {
-            com.mediaviewer.platform.synchronizedCompat(inFlight) { if (inFlight[did] === job) inFlight.remove(did) }
+    }
+
+    // Whoever is asked for within the same moment goes in one request (25 at
+    // most, Bluesky's limit). It used to be one request for each.
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + com.mediaviewer.platform.ioDispatcher)
+    private val waiting = LinkedHashSet<String>()
+
+    private fun ask(did: String): kotlinx.coroutines.Deferred<String?> = com.mediaviewer.platform.synchronizedCompat(inFlight) {
+        inFlight[did]?.let { return@synchronizedCompat it }
+        val answer = kotlinx.coroutines.CompletableDeferred<String?>()
+        inFlight[did] = answer
+        waiting += did
+        if (waiting.size == 1) scope.launch {
+            kotlinx.coroutines.delay(8)
+            val all = com.mediaviewer.platform.synchronizedCompat(inFlight) { waiting.toList().also { waiting.clear() } }
+            all.chunked(25).forEach { some -> launch { lookUp(some) } }
+        }
+        answer
+    }
+
+    private suspend fun lookUp(dids: List<String>) {
+        val found = runCatching { (bannerResolver ?: error("no resolver"))(dids).getOrThrow() }
+        found.getOrNull()?.forEach { (did, banner) -> noteBanner(did, banner) }
+        dids.forEach { did ->
+            val answer = com.mediaviewer.platform.synchronizedCompat(inFlight) { inFlight.remove(did) } ?: return@forEach
+            val all = found.getOrNull()
+            if (all != null && did in all) answer.complete(all[did])
+            else answer.completeExceptionally(found.exceptionOrNull() ?: IllegalStateException("no such account"))
         }
     }
 }
@@ -349,10 +376,30 @@ fun knownProfileColor(avatarUrl: String?, bannerUrl: String?): Color? =
  */
 suspend fun fetchProfileColor(context: com.mediaviewer.platform.PlatformContext, avatarUrl: String?, bannerUrl: String?): Color {
     knownProfileColor(avatarUrl, bannerUrl)?.let { return it }
-    val pixels = ArrayList<IntArray>(2)
-    for (url in listOf(avatarUrl, bannerUrl)) {
-        if (url.isNullOrBlank()) continue
-        runCatching { com.mediaviewer.ui.compat.samplePixels(context, url, 24) }.getOrNull()?.let { pixels += it }
+    // Shared by everything asking for it, and finished even if the post that
+    // asked is swiped away: swiping back to it then has it.
+    val key = profileColorKey(avatarUrl, bannerUrl)
+    val job = com.mediaviewer.platform.synchronizedCompat(profileColorCache) {
+        profileColorJobs.getOrPut(key) {
+            profileColorScope.async {
+                try { workOutProfileColor(context, avatarUrl, bannerUrl) }
+                finally { com.mediaviewer.platform.synchronizedCompat(profileColorCache) { profileColorJobs.remove(key) } }
+            }
+        }
+    }
+    return job.await()
+}
+
+private val profileColorScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+private val profileColorJobs = HashMap<String, kotlinx.coroutines.Deferred<Color>>()
+
+private suspend fun workOutProfileColor(context: com.mediaviewer.platform.PlatformContext, avatarUrl: String?, bannerUrl: String?): Color {
+    // (Both at once, and the picture as Bluesky's own tiny one: 4 KB instead of
+    // 60, and the same color. The banner has no small one that's any faster.)
+    val pixels = kotlinx.coroutines.coroutineScope {
+        listOf(avatarUrl?.replace("/img/avatar/", "/img/avatar_thumbnail/"), bannerUrl).filterNot { it.isNullOrBlank() }.map { url ->
+            async { runCatching { com.mediaviewer.ui.compat.samplePixels(context, url!!, 24) }.getOrNull() }
+        }.mapNotNull { it.await() }
     }
     if (pixels.isEmpty()) return PlaceholderGrey
     val c = profileColorOf(pixels) ?: PlaceholderGrey
@@ -454,7 +501,7 @@ fun styledProfileColors(did: String?): ProfileColors? {
  *  supporter who switched it in Edit Profile — square (see SquareIconShape). */
 @Composable
 fun profileIconShape(did: String?): Shape =
-    if (com.mediaviewer.util.ProfileStyles.of(did)?.squareIcon == true) com.mediaviewer.ui.theme.SquareIconShape else com.mediaviewer.ui.theme.AvatarShape
+    if (com.mediaviewer.util.ProfileStyles.iconOf(did)?.square == true) com.mediaviewer.ui.theme.SquareIconShape else com.mediaviewer.ui.theme.AvatarShape
 
 /** [shape]'s corner on something [side] wide, as a part of its size: videos
  *  are rounded by the phone's own player and only take that. */

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { cleanTag, postRow, reviewRow, timeOf } from "../src/records.js";
-import { dropAccounts, dropPosts, dropReviews, savePosts, saveReviews } from "../src/store.js";
+import { cleanTag, iconRow, postRow, reviewRow, timeOf } from "../src/records.js";
+import { dropAccounts, dropIcons, dropPosts, dropReviews, saveIcons, savePosts, saveReviews } from "../src/store.js";
 
 /** As much of D1 as store.js uses, on Node's own SQLite. */
 function database() {
@@ -78,4 +78,17 @@ test("tags are written one way", () => {
   assert.equal(cleanTag(" Virtual Reality "), "virtual_reality");
   assert.equal(cleanTag("a".repeat(65)), null);
   assert.equal(cleanTag(3), null);
+});
+
+test("icons: only those that aren't round and still", async () => {
+  const db = database(), cid = "bafkrei" + "b".repeat(52), video = { ref: { $link: cid }, mimeType: "video/mp4" };
+  assert.equal(iconRow("did:plc:a", { iconShape: "circle" }), null);
+  assert.equal(iconRow("did:plc:a", { iconVideo: { ...video, mimeType: "image/png" } }), null);
+  await saveIcons(db, [iconRow("did:plc:a", { iconShape: "square", iconVideo: video }), iconRow("did:plc:b", { iconVideo: video })]);
+  assert.equal(await saveIcons(db, [iconRow("did:plc:b", { iconVideo: video })]), 0);
+  await saveIcons(db, [iconRow("did:plc:a", { iconShape: "square" })]);
+  await dropIcons(db, ["did:plc:b"]);
+  assert.deepEqual(db.all("SELECT * FROM icons"), [{ did: "did:plc:a", square: 1, video: null }]);
+  await dropAccounts(db, ["did:plc:a"]);
+  assert.equal(db.all("SELECT * FROM icons").length, 0);
 });

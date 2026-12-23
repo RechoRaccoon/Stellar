@@ -205,7 +205,9 @@ fun GridScreen(
     // A Home row opened in Explore lays out by the feed creator's picked
     // style, the way a folder lays out by its own layout above; anything
     // else keeps the grid's own layout.
-    val exploreLayout = when (exploreFeedStyle) {
+    // (v3: Square Grid, picked in Settings, wins over it.)
+    val squares = com.mediaviewer.util.UiToggles.v3Ui && resultsGridMode(gridScreen, PostKindFilter.ALL) == 2
+    val exploreLayout = if (squares) null else when (exploreFeedStyle) {
         "tiktok" -> PostKindFilter.VERTICAL_VIDEOS to null
         "youtube" -> PostKindFilter.HORIZONTAL_VIDEOS to null
         "square" -> PostKindFilter.ALL to 2
@@ -403,7 +405,10 @@ fun GridScreen(
         fun HeaderRows() {
             // ── Feeds (profile-style main tabs) / e621 tag search ─────────────
             val specialFeed = authorFeedState?.author?.takeIf { appMode == AppMode.BLUESKY && it.isSpecialFeed() }
-            val pageName = feedName ?: specialFeed?.displayName
+            // (v3: Saved Posts was one of its stacks, by that one's name.)
+            val savedStack = com.mediaviewer.util.UiToggles.v3Ui && specialFeed?.displayName == "Saved Posts"
+            val pageName = if (savedStack) com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == LocalOverlays.bookmarkFolderId }?.name ?: "Bookmarks"
+                else feedName ?: specialFeed?.displayName
             if (pageName != null) {
                 // Saved Posts / From Friends: their name, big and
                 // centered, in place of the feed selector.
@@ -431,7 +436,7 @@ fun GridScreen(
                 // always first) and a bubble per bookmark folder, like the
                 // feed row — tap one to see just that folder.
                 val folders = com.mediaviewer.util.LocalData.bookmarkFolders
-                if (specialFeed?.displayName == "Saved Posts" && com.mediaviewer.util.Supporter.active && folders.isNotEmpty()) {
+                if (!savedStack && specialFeed?.displayName == "Saved Posts" && com.mediaviewer.util.Supporter.active && folders.isNotEmpty()) {
                     val openFolder = LocalOverlays.bookmarkFolderId
                     if (!LocalSideList.current) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                     ProfileStyleTabRow(
@@ -871,11 +876,7 @@ internal fun SentByTileOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                coil3.compose.AsyncImage(
-                    model = sender.avatarUrl, contentDescription = sender.displayName,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(18.dp).clip(AvatarShape).background(Color.White.copy(0.12f))
-                )
+                IconPicture(sender.did, sender.avatarUrl, Modifier.size(18.dp).clip(iconShape(sender.did)).background(Color.White.copy(0.12f)), contentDescription = sender.displayName)
                 Text(
                     label, color = Color.White, fontSize = 10.sp, lineHeight = 12.sp,
                     fontWeight = FontWeight.Medium, maxLines = 2,

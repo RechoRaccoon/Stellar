@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * one slides over the other.
  */
 object PageSlide {
-    internal class Request(val forward: Boolean, val change: () -> Unit)
+    internal class Request(val forward: Boolean, val toMenu: Boolean, val change: () -> Unit)
 
     internal var request by mutableStateOf<Request?>(null)
     /** The screen as it was before the change. */
@@ -45,11 +45,12 @@ object PageSlide {
     var running by mutableStateOf(false)
         internal set
 
-    /** [change] opens the page (or, not [forward], leaves it). */
-    fun go(forward: Boolean, change: () -> Unit) {
+    /** [change] opens the page (or, not [forward], leaves it). [toMenu]: what
+     *  it leaves to has the profile menu open, as it was left. */
+    fun go(forward: Boolean, toMenu: Boolean = false, change: () -> Unit) {
         // (A second tap while one is on its way: just go there.)
         if (running || request != null) { change(); return }
-        request = Request(forward, change)
+        request = Request(forward, toMenu, change)
     }
 }
 
@@ -82,6 +83,7 @@ fun PageSlideHost() {
             closeProfileMenuAtOnce()
             changed = true
             request.change()
+            if (request.toMenu) openProfileMenuAtOnce()
             // (The new page is composed and drawn once before it moves, so
             // the slide starts smoothly.)
             repeat(3) { withFrameNanos { } }

@@ -26,6 +26,15 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
 
     suspend fun tags(start: String): Response<TagsAnswer> = call("GET", "tags", query = listOf("q" to start))
 
+    /** Everyone whose profile icon is square or moves. */
+    suspend fun icons(): Response<IconsAnswer> = call("GET", "icons")
+
+    @Serializable data class Icon(
+        val did: String = "", val square: Boolean = false,
+        /** The moving one's id, in its owner's own repo. */
+        val video: String? = null
+    )
+    @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())
     @Serializable data class Title(
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,
         val ids: Map<String, String> = emptyMap(), val reviews: Int = 0,

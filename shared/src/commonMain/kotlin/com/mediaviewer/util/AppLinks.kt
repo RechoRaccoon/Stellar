@@ -68,7 +68,9 @@ data class InAppNotice(
     val text: String,
     val avatarUrl: String?,
     /** Where a tap goes (see [AppLinks]). */
-    val link: String
+    val link: String,
+    /** Whose picture that is. */
+    val did: String? = null
 )
 
 /**
@@ -81,8 +83,8 @@ object InAppNotices {
         private set
     private var nextId = 1L
 
-    fun show(title: String, text: String, avatarUrl: String?, link: String) {
-        current = InAppNotice(nextId++, title, text, avatarUrl, link)
+    fun show(title: String, text: String, avatarUrl: String?, link: String, did: String? = null) {
+        current = InAppNotice(nextId++, title, text, avatarUrl, link, did)
     }
 
     fun dismiss(id: Long) { if (current?.id == id) current = null }

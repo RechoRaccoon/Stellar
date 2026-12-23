@@ -815,8 +815,10 @@ private fun MessageRow(
             if (head) {
                 // Their Stellar style (video icon, square icon), read once
                 // when their message first comes on screen (see glance).
-                LaunchedEffect(m.author.did) { com.mediaviewer.util.ProfileStyles.glance(m.author.did) }
-                val style = com.mediaviewer.util.ProfileStyles.of(m.author.did)
+                // (v3 knows everyone's already.)
+                val v3 = com.mediaviewer.util.UiToggles.v3Ui
+                LaunchedEffect(m.author.did) { if (!v3) com.mediaviewer.util.ProfileStyles.glance(m.author.did) }
+                val style = if (v3) null else com.mediaviewer.util.ProfileStyles.of(m.author.did)
                 val shape = profileIconShape(m.author.did)
                 Box(
                     Modifier.size(38.dp).clip(shape).background(shade(nameTint, Color.Black, 0.3f))
@@ -824,8 +826,7 @@ private fun MessageRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(name.take(1).uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    if (!avatar.isNullOrBlank()) AsyncImage(model = avatar, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(shape))
+                    if (!avatar.isNullOrBlank()) IconPicture(m.author.did, avatar, Modifier.fillMaxSize().clip(shape))
                     // (Over the picture, which shows until the video starts.
                     // Only rows on screen are composed, so only they play.)
                     style?.iconVideo?.cid?.let { cid ->

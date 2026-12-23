@@ -310,13 +310,10 @@ fun ListMembersDialog(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Box(
-                                        Modifier.size(34.dp).clip(AvatarShape).background(Color.White.copy(alpha = 0.12f)),
+                                        Modifier.size(34.dp).clip(iconShape(author.did)).background(Color.White.copy(alpha = 0.12f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (author.avatarUrl != null) AsyncImage(
-                                            model = author.avatarUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                                        ) else Text(author.displayName.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.fillMaxSize().clip(iconShape(author.did))) else Text(author.displayName.take(1).uppercase(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(Modifier.weight(1f)) {
                                         Text(author.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

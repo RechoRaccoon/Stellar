@@ -56,6 +56,10 @@ END;
 -- Accounts with any com.rechoraccoon.stellar.* record.
 CREATE TABLE IF NOT EXISTS users (did TEXT PRIMARY KEY, since INTEGER NOT NULL) WITHOUT ROWID;
 
+-- Whose profile icon isn't just round and still: only those who changed it.
+-- video: the id of the moving one, which stays in its owner's own repo.
+CREATE TABLE IF NOT EXISTS icons (did TEXT PRIMARY KEY, square INTEGER NOT NULL, video TEXT) WITHOUT ROWID;
+
 -- Posts made in Stellar.
 CREATE TABLE IF NOT EXISTS posts (
   did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL,

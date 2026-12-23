@@ -124,9 +124,8 @@ internal fun HomeFeeds(
                     tint, Modifier.dragSorted(sort, keyOf(uri), Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
                 )
             }
-            val alone = order.size % (if (wide) 4 else 2) == 0
-            item(key = "add", span = { GridItemSpan(if (alone) maxLineSpan else 1) }) {
-                AddStack(tint, alone, Modifier.animateItem(placementSpec = motion())) {
+            item(key = "add") {
+                AddStack(tint, Modifier.animateItem(placementSpec = motion())) {
                     LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                 }
             }

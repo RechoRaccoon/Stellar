@@ -297,14 +297,11 @@ private fun InboxRow(
             Box(Modifier.height(picture.dp).width((picture + (shown.size - 1) * step).dp)) {
                 shown.forEachIndexed { i, a ->
                     Box(
-                        Modifier.zIndex(-i.toFloat()).offset(x = (i * step).dp).size(picture.dp).clip(AvatarShape)
-                            .background(Color.Black).border(1.5.dp, Color.Black, AvatarShape).clickable { onOpenProfile(a) },
+                        Modifier.zIndex(-i.toFloat()).offset(x = (i * step).dp).size(picture.dp).clip(iconShape(a.did))
+                            .background(Color.Black).border(1.5.dp, Color.Black, iconShape(a.did)).clickable { onOpenProfile(a) },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (a.avatarUrl != null) AsyncImage(
-                            model = a.avatarUrl, contentDescription = a.displayName, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().padding(1.dp).clip(AvatarShape)
-                        ) else Text(a.displayName.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (a.avatarUrl != null) IconPicture(a.did, a.avatarUrl, Modifier.fillMaxSize().padding(1.dp).clip(insideFrame(iconShape(a.did), 1.dp)), contentDescription = a.displayName) else Text(a.displayName.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -384,15 +381,12 @@ private fun InboxCard(
                 Box(Modifier.height(30.dp).width((30 + (shown.size - 1) * 20).dp)) {
                     shown.forEachIndexed { i, a ->
                         Box(
-                            Modifier.offset(x = (i * 20).dp).size(30.dp).clip(AvatarShape)
-                                .background(Color(0xFF1C1C22)).border(1.5.dp, Color(0xFF0E0E12), AvatarShape)
+                            Modifier.offset(x = (i * 20).dp).size(30.dp).clip(iconShape(a.did))
+                                .background(Color(0xFF1C1C22)).border(1.5.dp, Color(0xFF0E0E12), iconShape(a.did))
                                 .clickable { onOpenProfile(a) },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (a.avatarUrl != null) AsyncImage(
-                                model = a.avatarUrl, contentDescription = a.displayName, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(AvatarShape)
-                            ) else Text(a.displayName.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            if (a.avatarUrl != null) IconPicture(a.did, a.avatarUrl, Modifier.fillMaxSize().clip(iconShape(a.did)), contentDescription = a.displayName) else Text(a.displayName.take(1).uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

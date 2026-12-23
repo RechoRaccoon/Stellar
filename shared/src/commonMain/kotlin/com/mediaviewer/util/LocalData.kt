@@ -180,6 +180,15 @@ data class LocalFeed(
 ) {
     val uri: String get() = LocalData.LOCAL_FEED_PREFIX + id
 
+    /** v3 has no [style] to pick: a feed of only tall videos is laid out for
+     *  those, one of only wide videos for those, and any other like every
+     *  grid (null). */
+    val videoLayout: String? get() = when {
+        textPosts || images || quotes || horizontalVideos == verticalVideos -> null
+        verticalVideos -> "tiktok"
+        else -> "youtube"
+    }
+
     /** Any kind of post at all (a feed can be just blogs and reviews). */
     val showsPosts: Boolean get() = textPosts || images || horizontalVideos || verticalVideos || polls || reposts || quotes
 

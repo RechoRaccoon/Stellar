@@ -409,7 +409,7 @@ fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: Gla
             LocalData.deleteBookmarkFolder(id)
             // Showing it now: back to Bookmarks (or off the folder's page).
             if (LocalOverlays.bookmarkFolderId == id) {
-                if (LocalOverlays.savedPostsShowing) LocalOverlays.onShowBookmarkFolder?.invoke(null)
+                if (LocalOverlays.savedPostsShowing && !com.mediaviewer.util.UiToggles.v3Ui) LocalOverlays.onShowBookmarkFolder?.invoke(null)
                 else LocalOverlays.backFromFeed?.invoke()
             }
             onClose()

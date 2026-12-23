@@ -1,8 +1,8 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
 // it was left a minute ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
-import { POST, REVIEW, STELLAR, postRow, reviewRow } from "./records.js";
-import { dropAccounts, dropPosts, dropReviews, getState, putState, savePosts, saveReviews, saveUsers } from "./store.js";
+import { POST, PROFILE, REVIEW, STELLAR, iconRow, postRow, reviewRow } from "./records.js";
+import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
 
 const JETSTREAM = "https://jetstream2.us-east.bsky.network/subscribe";
 const RELAY = "https://relay1.us-west.bsky.network";
@@ -55,7 +55,7 @@ export class Reader extends DurableObject {
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
   async keep(db, events) {
     const last = new Map(events.map((e) => [`${e.did}/${e.coll}/${e.rkey}`, e]));
-    const reviews = [], posts = [], noReview = [], noPost = [], users = new Set();
+    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], users = new Set();
     for (const { did, coll, rkey, record } of last.values()) {
       if (coll === REVIEW) {
         const row = record && reviewRow(did, rkey, record);
@@ -66,9 +66,12 @@ export class Reader extends DurableObject {
       if (coll === POST) {
         const row = record && postRow(did, rkey, record);
         row ? posts.push(row) : noPost.push({ did, rkey });
+      } else if (coll === PROFILE && rkey === "self") {
+        const row = record && iconRow(did, record);
+        row ? icons.push(row) : noIcon.push(did);
       }
     }
-    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveUsers(db, [...users], Date.now()));
+    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveUsers(db, [...users], Date.now()));
     for (const did of users) this.known.add(did);
     return writes;
   }
@@ -86,7 +89,12 @@ export class Reader extends DurableObject {
       await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT DISTINCT did, ? FROM reviews").bind(REVIEW).run();
       await putState(db, "covers", today);
     }
-    const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries LIMIT ?").bind(AT_ONCE).all()).results;
+    // Listed before their icons were kept.
+    if (!(await getState(db, "icons"))) {
+      await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT did, ? FROM users").bind(PROFILE).run();
+      await putState(db, "icons", today);
+    }
+    const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries, coll = ? DESC LIMIT ?").bind(PROFILE, AT_ONCE).all()).results;
     if (!todo.length) return { done: true };
     const pages = await Promise.all(todo.map((t) => page(t).catch((e) => ({ t, error: String(e) }))));
     let writes = await this.keep(db, pages.flatMap((p) => p.events ?? []));

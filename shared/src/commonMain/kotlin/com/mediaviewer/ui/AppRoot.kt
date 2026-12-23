@@ -288,7 +288,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     // Lets profile colors look up an account's banner when only its DID
     // and avatar are known (blog/review cards) — see ProfileColorStore.
     LaunchedEffect(Unit) {
-        com.mediaviewer.ui.ProfileColorStore.bannerResolver = { did -> viewModel.fetchBannerUrl(did) }
+        com.mediaviewer.ui.ProfileColorStore.bannerResolver = { dids -> viewModel.fetchBannerUrls(dids) }
     }
     // Back from Timeline/Explore returns to the Hub. Registered early, so
     // anything opened on top (a profile, DMs, search, comments…) handles
@@ -1334,7 +1334,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         // A profile's QR code page (profile interaction bar → QR button).
         qrTarget?.let { (qrAuthor, qrBanner) ->
-            com.mediaviewer.ui.ProfileQrScreen(author = qrAuthor, bannerUrl = qrBanner, onClose = { if (qrFromMenu) com.mediaviewer.ui.PageSlide.go(forward = false) { qrTarget = null } else qrTarget = null })
+            com.mediaviewer.ui.ProfileQrScreen(author = qrAuthor, bannerUrl = qrBanner, onClose = { if (qrFromMenu) com.mediaviewer.ui.PageSlide.go(forward = false, toMenu = true) { qrTarget = null } else qrTarget = null })
         }
 
         // Item 3: this used to render *before* ProfileOverlay below, so a
@@ -1779,7 +1779,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     else -> viewModel.openFromProfileMenu(item)
                 }
             } },
-            modifier = Modifier.zIndex(9f)
+            // (Coming back to it, it moves along with the page it pushed.)
+            modifier = Modifier.zIndex(9f).movedByPageSlide()
         )
         // Popups are glass only over the Timeline (a post on screen and
         // nothing else open); everywhere else they're filled (PopupStyle).
