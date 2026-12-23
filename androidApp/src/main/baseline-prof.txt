@@ -1,0 +1,11 @@
+# Stellar's own code (and the libraries every page leans on that don't bring a
+# list like this of their own) is made into machine code when the app is
+# installed. Without this the phone interprets it, many times slower, until it
+# has seen each page opened often enough, and starts over with every update.
+HSPLcom/mediaviewer/**->**(**)**
+Lcom/mediaviewer/**;
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
+HSPLokhttp3/**->**(**)**
+HSPLokio/**->**(**)**
+HSPLkotlinx/serialization/json/**->**(**)**
