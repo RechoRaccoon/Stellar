@@ -242,6 +242,6 @@ test("no question reads a whole table", async () => {
   await w.list(); await w.limits(w.people.bob.did); await w.as("bob", "me");
   await w.as("owner", "decide", { appeal: 1, accept: true, answer: "x" });
   // (The list of admins is one, and short: it's what's asked for.)
-  const whole = plans.filter(([sql, d]) => d.some((l) => /^SCAN (?!CONSTANT|j |j$)/.test(l) && !/USING (INDEX|COVERING INDEX) (appeals|reports)_waiting/.test(l)) && !/FROM roles ORDER/.test(sql));
+  const whole = plans.filter(([sql, d]) => d.some((l) => /^SCAN (?!CONSTANT|j |j$|c VIRTUAL)/.test(l) && !/USING (INDEX|COVERING INDEX) (appeals|reports)_waiting/.test(l)) && !/FROM roles ORDER/.test(sql));
   assert.deepEqual(whole.map(([s, d]) => [s.slice(0, 80), d]), []);
 });

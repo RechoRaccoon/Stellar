@@ -26,6 +26,7 @@
 // The owner alone:
 //   POST /mod/invite              { did, role: "admin"|"trusted"|null }
 import { Refused, isDid, whoAsks } from "./auth.js";
+import { readAgain } from "./tags.js";
 
 export const METHOD = "com.rechoraccoon.stellar.mod.";
 /** What an account can be kept from. app: Stellar as a whole. */
@@ -217,6 +218,7 @@ export const SIGNED = {
     const { id } = await DB.prepare("INSERT INTO actions (did, limits, reason, post, by, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id").bind(b.did, JSON.stringify(limits), reason, post, me, now, until).first();
     if (b.report !== undefined && b.report !== null)
       await DB.prepare("UPDATE reports SET done_at = ?1, done_by = ?2, action = ?3 WHERE id = ?4 AND did = ?5 AND done_at IS NULL").bind(now, me, id, number(b.report, "report"), b.did).run();
+    await readAgain(DB, [b.did]);
     return { id };
   },
 
@@ -226,6 +228,7 @@ export const SIGNED = {
     await mayUndo(env, me, role, action);
     if (action.undone_at) throw wrong("It was undone already");
     await env.DB.batch(undoing(env, me, action.id, text(b.why, 1000, "The reason"), true));
+    await readAgain(env.DB, [action.did]);
     return {};
   },
 
@@ -242,6 +245,7 @@ export const SIGNED = {
       DB.prepare("UPDATE appeals SET decided_at = ?1, decided_by = ?2, accepted = ?3, answer = ?4 WHERE id = ?5 AND decided_at IS NULL").bind(now, me, b.accept ? 1 : 0, answer, appeal.id),
       ...(b.accept ? undoing(env, me, action.id, answer, false) : []),
     ]);
+    if (b.accept) await readAgain(DB, [action.did]);
     return {};
   },
 

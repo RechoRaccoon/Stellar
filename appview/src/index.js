@@ -6,6 +6,7 @@
 //   POST /reviews/by {"dids": […]}         the newest reviews by these people
 //   GET  /tags?q=start                     tags in use, most used first
 //   GET  /posts?tag=a[&tag=b][&cursor=]    posts with all of these tags
+//   GET  /tagged?uri=at://…                what a post is tagged with
 //   GET  /icons                            whose profile icon is square or moves
 //   GET  /stats
 //   …and moderation: see mod.js
@@ -14,6 +15,7 @@ import { metered } from "./budget.js";
 import { Refused } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { cleanTag, reviewRow } from "./records.js";
+import { named, search, tagsFor } from "./tags.js";
 import { getState } from "./store.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
@@ -136,19 +138,19 @@ const ROUTES = {
 
   "GET /tags": async (q, { DB }) => {
     const start = cleanTag(q.get("q") ?? "") ?? "";
-    const { results } = await DB.prepare("SELECT tag, count(*) AS posts FROM tags WHERE by_us >= 0 AND tag >= ?1 AND tag < ?1 || char(1114111) GROUP BY tag ORDER BY posts DESC LIMIT 20").bind(start).all();
-    return answer({ tags: results });
+    return answer({ tags: await named(DB, start) }, 300);
   },
 
   "GET /posts": async (q, { DB }) => {
     const tags = [...new Set(q.getAll("tag").map(cleanTag))];
     if (!tags.length || tags.length > 5 || tags.includes(null)) throw new Bad("tag: one to five of them");
-    const { results } = await DB.prepare(
-      `SELECT a.did, a.rkey, a.at FROM tags a WHERE a.tag = ?1 AND a.at < ?2 AND a.by_us >= 0
-       ${tags.slice(1).map((_, i) => `AND EXISTS (SELECT 1 FROM tags WHERE tag = ?${i + 3} AND at = a.at AND did = a.did AND rkey = a.rkey AND by_us >= 0)`).join(" ")}
-       ORDER BY a.at DESC LIMIT 100`,
-    ).bind(tags[0], Number(q.get("cursor")) || 1e12, ...tags.slice(1)).all();
-    return answer({ posts: results.map((r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`), cursor: results.length === 100 ? results.at(-1).at : undefined });
+    return answer(await search(DB, tags, q.get("cursor")), 300);
+  },
+
+  "GET /tagged": async (q, { DB }) => {
+    const tags = await tagsFor(DB, q.get("uri"));
+    if (!tags) throw new Bad("uri: a post's");
+    return answer({ tags }, 300);
   },
 
   "GET /icons": async (_, { DB }) => {

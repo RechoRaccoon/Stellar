@@ -50,18 +50,6 @@ test("a title's numbers follow its reviews", async () => {
   assert.equal(db.all("SELECT rowid FROM titles_fts WHERE titles_fts MATCH 'arr*'").length, 1);
 });
 
-test("a post's tags follow its record, and ours stay", async () => {
-  const db = database(), tags = () => db.all("SELECT tag FROM tags WHERE by_us >= 0 ORDER BY tag").map((t) => t.tag);
-  const post = (...t) => postRow("did:plc:a", RKEY, { post: AT, tags: t });
-  await savePosts(db, [post("furry", "#Red Panda", "furry", "no!")]);
-  assert.deepEqual(tags(), ["furry", "red_panda"]);
-  await db.batch([db.prepare("INSERT INTO tags VALUES ('art', ?, 'did:plc:a', ?, 1)").bind(timeOf(RKEY), RKEY), db.prepare("UPDATE tags SET by_us = -1 WHERE tag = 'furry'").bind()]);
-  await savePosts(db, [post("furry", "fursuit")]);
-  assert.deepEqual(tags(), ["art", "fursuit"]);
-  await dropPosts(db, [{ did: "did:plc:a", rkey: RKEY }]);
-  assert.deepEqual(tags(), []);
-});
-
 test("someone else's post, or one from the future, isn't kept", () => {
   assert.equal(postRow("did:plc:b", RKEY, { post: AT }), null);
   assert.equal(postRow("did:plc:a", RKEY, { post: AT }, 0), null);

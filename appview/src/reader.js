@@ -1,9 +1,10 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
 // it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
-import { ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
-import { POST, PROFILE, REVIEW, STELLAR, iconRow, postRow, reviewRow } from "./records.js";
+import { ADDING_UP, ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
+import { AI_TAGS, POST, PROFILE, REVIEW, STELLAR, TAGS, iconRow, postRow, reviewRow } from "./records.js";
 import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
+import { readAgain, update, wait } from "./tags.js";
 
 const JETSTREAM = "https://jetstream2.us-east.bsky.network/subscribe";
 const RELAY = "https://relay1.us-west.bsky.network";
@@ -17,7 +18,7 @@ const AT_ONCE = 4;
  *  between them. */
 const CHUNK = 200;
 /** Whose accounts are listed at the start, and what of theirs is read. */
-const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post"].map((c) => STELLAR + c)];
+const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post", "tags", "aiTags"].map((c) => STELLAR + c)];
 
 export class Reader extends DurableObject {
   /** Users that are already written down. */
@@ -55,6 +56,7 @@ export class Reader extends DurableObject {
     if (!this.budget.allows(LIVE)) return { waiting: "tomorrow" };
     try {
       const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
+      report.tags = await this.addUpTags(db).catch((e) => ({ error: String(e) }));
       report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
       await this.countAll(db).catch(() => {});
       // (Shown by /stats, to see how it's doing.)
@@ -95,7 +97,7 @@ export class Reader extends DurableObject {
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
   async keep(db, events) {
     const last = new Map(events.map((e) => [`${e.did}/${e.coll}/${e.rkey}`, e]));
-    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], users = new Set();
+    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], said = [], users = new Set();
     for (const { did, coll, rkey, record } of last.values()) {
       if (coll === REVIEW) {
         const row = record && reviewRow(did, rkey, record);
@@ -106,14 +108,45 @@ export class Reader extends DurableObject {
       if (coll === POST) {
         const row = record && postRow(did, rkey, record);
         row ? posts.push(row) : noPost.push({ did, rkey });
+        said.push({ did, kind: "post", rkey, v: row?.tags?.length ? row.tags : null });
+      } else if (coll === TAGS || coll === AI_TAGS) {
+        said.push({ did, kind: coll === TAGS ? "said" : "ai", rkey, v: record });
       } else if (coll === PROFILE && rkey === "self") {
         const row = record && iconRow(did, record);
         row ? icons.push(row) : noIcon.push(did);
       }
     }
-    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveUsers(db, [...users], Date.now()));
+    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
     for (const did of users) this.known.add(did);
     return writes;
+  }
+
+  // ── Tags ──
+
+  /** Once a day, a part of it at a time. */
+  async addUpTags(db) {
+    const { day } = this.budget.today();
+    if ((await getState(db, "tags_day")) === day) return { done: day };
+    if (!this.budget.allows(ADDING_UP)) return { waiting: "tomorrow" };
+    const now = Math.floor(Date.now() / 1000);
+    // The table authors' own tags were in before they were added up with the rest.
+    if (!(await getState(db, "tags_moved"))) {
+      if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tags'").bind().first()) {
+        await db.batch([
+          db.prepare("INSERT OR IGNORE INTO inbox (did, kind, rkey, v) SELECT did, 'post', rkey, json_group_array(tag) FROM tags GROUP BY did, rkey"),
+          db.prepare("DROP TABLE tags"),
+        ]);
+      }
+      await putState(db, "tags_moved", day);
+    }
+    // Whose time was up since the last one.
+    const last = Number((await getState(db, "limits_until")) ?? now);
+    const { results } = await db.prepare("SELECT DISTINCT did FROM actions WHERE until > ?1 AND until <= ?2").bind(last, now).all();
+    if (results.length) await readAgain(db, results.map((r) => r.did));
+    if (last < now - 3600 || !(await getState(db, "limits_until"))) await putState(db, "limits_until", now);
+    const did = await update(db, now, this.env.OWNER_DID);
+    if (did.done) await putState(db, "tags_day", day);
+    return did;
   }
 
   // ── What was there before ──
@@ -133,7 +166,7 @@ export class Reader extends DurableObject {
       await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT did, ? FROM users").bind(PROFILE).run();
       await putState(db, "icons", today);
     }
-    const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries, coll = ? DESC LIMIT ?").bind(PROFILE, AT_ONCE).all()).results;
+    const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries, coll IN (?1, ?2) DESC, coll = ?3 DESC LIMIT ?4").bind(TAGS, AI_TAGS, PROFILE, AT_ONCE).all()).results;
     if (!todo.length) return { done: true };
     const pages = await Promise.all(todo.map((t) => page(t).catch((e) => ({ t, error: String(e) }))));
     let writes = await this.keep(db, pages.flatMap((p) => p.events ?? []));
@@ -162,7 +195,7 @@ export class Reader extends DurableObject {
         accounts += dids.length;
         cursor = dids.length ? (list.cursor ?? "") : "";
         if (coll !== REVIEW) await saveUsers(db, dids, Date.now());
-        if (coll === REVIEW || coll === POST) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
+        if ([REVIEW, POST, TAGS, AI_TAGS].includes(coll)) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
       } while (cursor);
     }
     await putState(db, "listed", new Date().toISOString());

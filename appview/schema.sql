@@ -69,13 +69,29 @@ CREATE TABLE IF NOT EXISTS posts (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS posts_new ON posts (at);
 
--- The tags people put on their posts. by_us: 1 added, -1 taken away with the
--- tag tool, 0 the author's own. An author's edit never undoes ours.
-CREATE TABLE IF NOT EXISTS tags (
-  tag TEXT NOT NULL, at INTEGER NOT NULL, did TEXT NOT NULL, rkey TEXT NOT NULL, by_us INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (tag, at, did, rkey)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS tags_of ON tags (did, rkey);
+-- ── Tags (tags.js), added up once a day. ──
+
+-- What people said that isn't added up yet: a record, or that it's gone (no v).
+CREATE TABLE IF NOT EXISTS inbox (did TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, v TEXT, PRIMARY KEY (did, kind, rkey)) WITHOUT ROWID;
+
+-- Everyone who said something, and how their own tags did.
+CREATE TABLE IF NOT EXISTS taggers (id INTEGER PRIMARY KEY, did TEXT NOT NULL UNIQUE, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0);
+
+-- Each post that was tagged, by anyone. said: who said what; tags: what that makes.
+CREATE TABLE IF NOT EXISTS tagged (id INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL, said TEXT NOT NULL, tags TEXT NOT NULL, UNIQUE (did, rkey));
+
+-- What was said of a post the one rule leaves out (tags.js), without which post
+-- that is: h can only be worked out from its address.
+CREATE TABLE IF NOT EXISTS apart (h TEXT PRIMARY KEY, said TEXT NOT NULL, tags TEXT NOT NULL) WITHOUT ROWID;
+
+-- Which posts an AI's record is about, for when it changes or goes.
+CREATE TABLE IF NOT EXISTS batches (did TEXT NOT NULL, rkey TEXT NOT NULL, posts TEXT NOT NULL, PRIMARY KEY (did, rkey)) WITHOUT ROWID;
+
+-- A tag's posts of one month (years * 12 + month), newest first: [[id, at],…].
+CREATE TABLE IF NOT EXISTS packed (tag TEXT NOT NULL, month INTEGER NOT NULL, posts TEXT NOT NULL, PRIMARY KEY (tag, month)) WITHOUT ROWID;
+
+-- Tags by their first two letters, most used first: [[tag, posts],…].
+CREATE TABLE IF NOT EXISTS names (start TEXT PRIMARY KEY, tags TEXT NOT NULL) WITHOUT ROWID;
 
 -- Where the firehose was left, and other single values.
 CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
@@ -107,6 +123,7 @@ CREATE TABLE IF NOT EXISTS actions (
   agree INTEGER NOT NULL DEFAULT 0, disagree INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS actions_on ON actions (did);
+CREATE INDEX IF NOT EXISTS actions_until ON actions (until) WHERE until IS NOT NULL;
 
 -- "Do you agree with this moderation action?" Who voted how is never sent to
 -- anyone but themselves.

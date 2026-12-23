@@ -31,10 +31,6 @@ export async function savePosts(db, rows) {
   const posts = JSON.stringify(rows);
   return run(db, [
     db.prepare(`INSERT OR IGNORE INTO posts (did, rkey, at) SELECT ${f("did")}, ${f("rkey")}, ${f("at")} ${each}`).bind(posts),
-    // Tags its author took off again. (Ours stay as we put them.)
-    db.prepare(`DELETE FROM tags WHERE by_us = 0 AND (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})
-      AND NOT EXISTS (SELECT 1 ${each}, json_each(j.value, '$.tags') g WHERE ${f("did")} = tags.did AND ${f("rkey")} = tags.rkey AND g.value = tags.tag)`).bind(posts),
-    db.prepare(`INSERT OR IGNORE INTO tags (tag, at, did, rkey) SELECT g.value, ${f("at")}, ${f("did")}, ${f("rkey")} ${each}, json_each(j.value, '$.tags') g`).bind(posts),
   ]);
 }
 
@@ -42,7 +38,7 @@ export async function savePosts(db, rows) {
 export const dropReviews = (db, gone) => (gone.length ? run(db, ["reviews", "covers"].map((t) => db.prepare(`DELETE FROM ${t} WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone)))) : 0);
 
 export const dropPosts = (db, gone) =>
-  gone.length ? run(db, ["posts", "tags"].map((t) => db.prepare(`DELETE FROM ${t} WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone)))) : 0;
+  gone.length ? run(db, [db.prepare(`DELETE FROM posts WHERE (did, rkey) IN (SELECT ${f("did")}, ${f("rkey")} ${each})`).bind(JSON.stringify(gone))]) : 0;
 
 export const saveIcons = (db, rows) =>
   rows.length ? run(db, [db.prepare(`INSERT INTO icons (did, square, video) SELECT ${f("did")}, ${f("square")}, ${f("video")} ${each} WHERE true
@@ -53,9 +49,10 @@ export const dropIcons = (db, dids) => (dids.length ? run(db, [db.prepare("DELET
 export const saveUsers = (db, dids, now) =>
   dids.length ? run(db, [db.prepare("INSERT OR IGNORE INTO users (did, since) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), Math.floor(now / 1000))]) : 0;
 
-/** Accounts that were deleted: everything of theirs goes too. */
+/** Accounts that were deleted: everything of theirs goes too. (What they said
+ *  of others' posts is only a number's from then on.) */
 export const dropAccounts = (db, dids) =>
-  dids.length ? run(db, ["reviews", "covers", "posts", "tags", "icons", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
+  dids.length ? run(db, ["reviews", "covers", "posts", "tagged", "inbox", "batches", "taggers", "icons", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
 
 export async function getState(db, k) {
   return (await db.prepare("SELECT v FROM state WHERE k = ?").bind(k).first())?.v ?? null;
