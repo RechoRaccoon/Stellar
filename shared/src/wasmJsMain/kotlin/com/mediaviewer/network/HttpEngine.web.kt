@@ -127,7 +127,7 @@ private class FetchHttpEngine(private val profile: HttpProfile) : HttpEngine {
 
     companion object {
         /** Who's asking, for e621's API (it asks browser apps for this). */
-        const val E621_CLIENT = "Stellar/1.0 (by RechoRaccoon on e621)"
+        const val E621_CLIENT = "Stellar/3.0"
 
         /** Headers a page isn't allowed to set (the browser sets them). */
         private val FORBIDDEN = setOf(

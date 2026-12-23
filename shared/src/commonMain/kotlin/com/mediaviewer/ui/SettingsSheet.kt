@@ -370,8 +370,13 @@ fun SettingsSheet(
     com.mediaviewer.ui.compat.BackHandler(enabled = hubPage == HubPage.SETTINGS) { leaveSettings() }
     // (v3's Settings have no dock.)
     androidx.compose.runtime.DisposableEffect(hubPage) {
-        SettingsPages.showing = hubPage == HubPage.SETTINGS
-        onDispose { SettingsPages.showing = false; SettingsPages.open = null }
+        val here = hubPage == HubPage.SETTINGS
+        SettingsPages.showing = here
+        // (Only on leaving it: coming in may have asked for one of its pages.)
+        onDispose { if (here) SettingsPages.leave() }
+    }
+    fun showSupport() {
+        if (com.mediaviewer.util.UiToggles.v3Ui) SettingsPages.open = SettingsGroup.SUPPORT else settingsTab = SettingsTab.SUPPORT
     }
     // A profile's "Supporter" label (and anything else that asks): jump
     // straight to Settings → Support Stellar.
@@ -379,14 +384,14 @@ fun SettingsSheet(
     LaunchedEffect(supportPageRequest) {
         if (supportPageRequest > 0) {
             goToHubPage(HubPage.SETTINGS)
-            settingsTab = SettingsTab.SUPPORT
+            showSupport()
             com.mediaviewer.util.UiToggles.supportPageRequest = 0
         }
     }
-    // (v3: Settings, Support and About are in your profile's menu.)
+    // (v3: Settings is in your profile's menu.)
     val settingsRequest = Dock.settingsRequest
     LaunchedEffect(settingsRequest) {
-        if (settingsRequest != null) { goToHubPage(HubPage.SETTINGS); settingsTab = settingsRequest; Dock.settingsRequest = null }
+        if (settingsRequest != null) { goToHubPage(HubPage.SETTINGS); if (settingsRequest == SettingsTab.SUPPORT) showSupport() else settingsTab = settingsRequest; Dock.settingsRequest = null }
     }
     // The dock's Home button: the Hub's main page.
     val homeRequest = Dock.homeRequest
@@ -541,14 +546,8 @@ fun SettingsSheet(
                             label = "settingsTab"
                         ) { tab ->
                             when (tab) {
-                                SettingsTab.CREDITS -> if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxSize()) {
-                                    SettingsHeader("About", liquidGlass, dominantColor, hubBackgroundBackdrop) { leaveSettings() }
-                                    AboutV3(dominantColor)
-                                } else AboutPageContent()
-                                SettingsTab.SUPPORT -> if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxSize()) {
-                                    SettingsHeader("Support Recho", liquidGlass, dominantColor, hubBackgroundBackdrop) { leaveSettings() }
-                                    SupportPageContent(liquidGlass = liquidGlass, tint = dominantColor)
-                                } else SupportPageContent(liquidGlass = liquidGlass, tint = dominantColor)
+                                SettingsTab.CREDITS -> AboutPageContent()
+                                SettingsTab.SUPPORT -> SupportPageContent(liquidGlass = liquidGlass, tint = dominantColor)
                                 SettingsTab.SETTINGS -> SettingsPageContent(
                                     selfAvatarUrl = selfAvatarUrl, onBack = { leaveSettings() },
                                     reducedAnimations = reducedAnimations, onToggleReducedAnimations = onToggleReducedAnimations,

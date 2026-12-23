@@ -6,7 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -50,6 +50,8 @@ internal enum class SettingsGroup(val title: String, val icon: ImageVector) {
     DOWNLOADS("Downloads", Icons.Default.Download),
     DATA("Data", Icons.Default.Cloud),
     GENERAL("General", Icons.Default.Tune),
+    ABOUT("About", Icons.Default.Info),
+    SUPPORT("Support Recho", Icons.Default.Favorite),
     DEV("Dev Tools", Icons.Default.Code)
 }
 
@@ -59,7 +61,13 @@ internal object SettingsPages {
     /** Settings is on screen, which has no dock. */
     var showing by mutableStateOf(false)
 
+    /** How far down that one is, to come back to. */
+    var scroll = ScrollState(0)
+        private set
+
     fun go(group: SettingsGroup?) = PageSlide.go(forward = group != null) { open = group }
+
+    fun leave() { showing = false; open = null; scroll = ScrollState(0) }
 }
 
 /** The page that's being drawn; null in v2, which draws all of them. */
@@ -102,7 +110,7 @@ internal fun SettingsHeader(title: String, liquidGlass: Boolean, tint: Color, ba
 internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint: Color) {
     val tap = rememberHapticTap()
     val wide = rememberLandscape()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(SettingsPages.scroll), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         if (handle.isNotBlank()) Row(
             Modifier.fillMaxWidth().background(v3Fill(tint)).clickable { tap(); SettingsPages.go(SettingsGroup.ACCOUNTS) }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -114,7 +122,11 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
             }
         }
         val across = if (wide) 5 else 2
-        SettingsGroup.entries.filter { it != SettingsGroup.DEV || UiToggles.devToolsUnlocked }.chunked(across).forEach { row ->
+        // About and Support have the row at the bottom, and Dev Tools goes below it.
+        val last = listOf(SettingsGroup.ABOUT, SettingsGroup.SUPPORT)
+        val rows = (SettingsGroup.entries - last - SettingsGroup.DEV).chunked(across) + listOf(last) +
+            (if (UiToggles.devToolsUnlocked) listOf(listOf(SettingsGroup.DEV)) else emptyList())
+        rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 row.forEach { group ->
                     Column(
@@ -125,7 +137,6 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
                         Text(group.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

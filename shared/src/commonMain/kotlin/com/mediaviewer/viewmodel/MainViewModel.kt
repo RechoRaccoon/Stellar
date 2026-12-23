@@ -1998,8 +1998,6 @@ class MainViewModel(
         com.mediaviewer.ui.PageSlide.go(forward = true) {
             when (item) {
                 com.mediaviewer.ui.ProfileMenuItem.SETTINGS -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.SETTINGS)
-                com.mediaviewer.ui.ProfileMenuItem.SUPPORT -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.SUPPORT)
-                com.mediaviewer.ui.ProfileMenuItem.ABOUT -> settingsFromMenu(com.mediaviewer.ui.SettingsTab.CREDITS)
                 com.mediaviewer.ui.ProfileMenuItem.SAVED -> { dockToHub(); showSavedStacks() }
                 com.mediaviewer.ui.ProfileMenuItem.HISTORY -> { dockToHub(); showHistory() }
                 com.mediaviewer.ui.ProfileMenuItem.ARCHIVED ->
