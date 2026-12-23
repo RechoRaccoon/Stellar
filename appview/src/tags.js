@@ -5,7 +5,7 @@
 // which tags each post has, and for each tag which posts have it. That's packed
 // (one row for a tag and a month, however many posts), so a search reads a few
 // rows and the update writes few.
-import { AI_TAGS, POST, TAGS, cleanTag, timeOf } from "./records.js";
+import { AI_TAGS, POST, TAGS, anyTag, timeOf } from "./records.js";
 import { getState } from "./store.js";
 
 // ── What counts for how much ──
@@ -57,19 +57,21 @@ export function tagsOf(said, who = {}) {
 
 const CHILD = /^(?:(?:cub|loli|shota|toddler|preteen|underage)(?:_.*|con)?|young(?:_(?!adults?$).*)?|(?:.*_)?(?:loli|shota)|child|children|kids?|baby|babies|infants?|toddlers|cubs|lolis|shotas|minors?|tweens?|teens?|teenagers?|little_(?:girl|boy)s?|(?:[0-9]|1[0-7])_?(?:yo|y_o|years?_old))$/;
 const SEXUAL = new RegExp(
-  "(?:^|[_-])(?:sex|sexual|nsfw|explicit|porn|pornography|yiff|hentai|lewd|nude|nudity|naked|bottomless|topless|genitals?|genitalia|penis|penises|cock|dick|pussy|vagina|vaginal|vulva|clitoris|" +
+  "(?:^|[_():-])(?:sex|sexual|nsfw|explicit|porn|pornography|yiff|hentai|lewd|nude|nudity|naked|bottomless|topless|genitals?|genitalia|penis|penises|cock|dick|pussy|vagina|vaginal|vulva|clitoris|" +
   "anus|anal|testicles|scrotum|nipples?|areola|erection|arousal|aroused|horny|masturbation|masturbating|orgasm|cum|cumshot|creampie|ejaculation|precum|semen|" +
   "oral|fellatio|blowjob|cunnilingus|rimming|handjob|footjob|fingering|fucked|fucking|penetration|penetrating|penetrated|intercourse|threesome|gangbang|rape|molestation|" +
-  "dildo|vibrator|buttplug|condom|bdsm|bondage|fetish|kink|incest)(?:$|[_-])|^(?:knotting|bulge|presenting|spread_legs)$");
+  "dildo|vibrator|buttplug|condom|bdsm|bondage|fetish|kink|incest)(?:$|[_():-])|^(?:knotting|bulge|presenting|spread_legs)$");
 
-export const leftOut = (tags) => tags.some((t) => CHILD.test(t)) && tags.some((t) => SEXUAL.test(t));
+/** (e621 puts two in one, cub/adult, and says which with a word after it.) */
+const parts = (tag) => tag.split("/").map((t) => t.replace(/_\([^()]*\)$/, ""));
+export const leftOut = (tags) => { const all = tags.flatMap(parts); return all.some((t) => CHILD.test(t)) && all.some((t) => SEXUAL.test(t)); };
 
 // ── What comes in ──
 
 /** The most tags one person, or an AI, can say one post has. (A record can be
  *  up to a megabyte.) */
 const MOST = 200;
-const clean = (list) => (Array.isArray(list) ? [...new Set(list.slice(0, MOST).map(cleanTag).filter(Boolean))] : []);
+const clean = (list) => (Array.isArray(list) ? [...new Set(list.slice(0, MOST).map(anyTag).filter(Boolean))] : []);
 const POST_URI = /^at:\/\/(did:(?:plc:[a-z2-7]{24}|web:[a-zA-Z0-9.-]{1,200}))\/app\.bsky\.feed\.post\/([A-Za-z0-9.~-]{1,100})$/;
 /** A post's address, as "did/rkey"; null if it isn't one. */
 export const postKey = (uri) => { const m = typeof uri === "string" ? POST_URI.exec(uri) : null; return m && `${m[1]}/${m[2]}`; };
@@ -290,21 +292,34 @@ export async function named(db, q) {
 const PAGE = 100, MONTHS = 24, LOOKS = 8;
 const startOf = (month) => Date.UTC(Math.floor(month / 12), month % 12) / 1000;
 
-/** Posts that have all of [tags], newest first, from before [cursor] (seconds). */
-export async function search(db, tags, cursor) {
+/** Posts newest first, from before [cursor] (seconds). [groups]: a post has
+ *  one tag of each; [not]: it has none of these; [by]: it's this account's. */
+export async function search(db, { groups = [], not = [], by, cursor }) {
   const until = Number(cursor) || 1e12;
-  const found = [];
+  if (by) return byAccount(db, groups, not, by, until);
+  const all = [...new Set([...groups.flat(), ...not])], found = [];
   let from = until >= 1e12 ? 1e6 : month(until), more = true;
   for (let look = 0; more && found.length < PAGE && look < LOOKS; look++) {
-    // A few months at a time, of the first tag; then the others' of those.
-    const mine = (await db.prepare("SELECT month, posts FROM packed WHERE tag = ?1 AND month <= ?2 ORDER BY month DESC LIMIT ?3").bind(tags[0], from, tags.length > 1 ? MONTHS : 3).all()).results;
-    if (!mine.length) { more = false; break; }
-    const others = tags.length > 1 ? (await db.prepare(`SELECT p.tag, p.month, p.posts FROM json_each(?1) t JOIN json_each(?2) m JOIN packed p ON p.tag = t.value AND p.month = m.value`)
-      .bind(JSON.stringify(tags.slice(1)), JSON.stringify(mine.map((r) => r.month))).all()).results : [];
-    const has = new Map(others.map((r) => [`${r.tag}/${r.month}`, new Set(JSON.parse(r.posts).map(([id]) => id))]));
-    for (const r of mine) for (const [id, at] of JSON.parse(r.posts)) if (at < until && tags.slice(1).every((t) => has.get(`${t}/${r.month}`)?.has(id))) found.push([id, at]);
-    from = mine.at(-1).month - 1;
-    more = mine.length === (tags.length > 1 ? MONTHS : 3);
+    // A few months at a time, of the first group's tags; then the others' of those.
+    const many = all.length > 1 ? MONTHS : 3;
+    const first = (await db.batch(groups[0].map((t) => db.prepare("SELECT tag, month, posts FROM packed WHERE tag = ?1 AND month <= ?2 ORDER BY month DESC LIMIT ?3").bind(t, from, many)))).map((r) => r.results);
+    // (One with more months than that: the others go no further back either.)
+    const back = Math.max(-1, ...first.filter((r) => r.length === many).map((r) => r.at(-1).month));
+    const has = new Map(), keep = (r) => has.set(`${r.tag}/${r.month}`, new Map(JSON.parse(r.posts)));
+    first.flat().filter((r) => r.month >= back).forEach(keep);
+    const months = [...new Set([...has.keys()].map((k) => Number(k.slice(k.lastIndexOf("/") + 1))))].sort((a, b) => b - a);
+    const rest = all.filter((t) => !groups[0].includes(t));
+    if (rest.length && months.length) {
+      const { results } = await db.prepare("SELECT p.tag, p.month, p.posts FROM json_each(?1) t JOIN json_each(?2) m JOIN packed p ON p.tag = t.value AND p.month = m.value").bind(JSON.stringify(rest), JSON.stringify(months)).all();
+      results.forEach(keep);
+    }
+    for (const m of months) {
+      const on = (t, id) => has.get(`${t}/${m}`)?.has(id);
+      const posts = new Map(groups[0].flatMap((t) => [...(has.get(`${t}/${m}`) ?? [])]));
+      found.push(...[...posts].filter(([id, at]) => at < until && groups.slice(1).every((g) => g.some((t) => on(t, id))) && !not.some((t) => on(t, id))).sort((a, b) => b[1] - a[1] || b[0] - a[0]));
+    }
+    more = back >= 0;
+    from = back - 1;
   }
   // (Those made in the same second go together, or the next page would miss some.)
   let end = Math.min(PAGE, found.length);
@@ -312,10 +327,27 @@ export async function search(db, tags, cursor) {
   const shown = found.slice(0, end);
   const rows = new Map((await db.prepare(`SELECT t.id, t.did, t.rkey ${each} JOIN tagged t ON t.id = j.value`).bind(JSON.stringify(shown.map(([id]) => id))).all()).results.map((r) => [r.id, r]));
   return {
-    posts: shown.map(([id]) => rows.get(id)).filter(Boolean).map((r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`),
+    posts: shown.map(([id]) => rows.get(id)).filter(Boolean).map(uriOf),
     // (Two tags that are hardly ever together: it goes on from where it got to.)
     cursor: found.length > end ? shown.at(-1)[1] : more ? startOf(from + 1) : undefined,
   };
+}
+
+const uriOf = (r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`;
+
+/** One account's posts: there are few enough to look through them. (Their
+ *  keys are in the order they were made.) */
+async function byAccount(db, groups, not, did, until) {
+  const rows = (await db.prepare("SELECT did, rkey, at, tags FROM tagged WHERE did = ?1 AND rkey < ?2 ORDER BY rkey DESC LIMIT 500").bind(did, until >= 1e12 ? "~" : keyAt(until)).all()).results;
+  const fits = (r) => { const has = new Set(JSON.parse(r.tags)); return groups.every((g) => g.some((t) => has.has(t))) && !not.some((t) => has.has(t)); };
+  return { posts: rows.filter(fits).map(uriOf), cursor: rows.length === 500 ? rows.at(-1).at : undefined };
+}
+
+/** The first key a post made at [at] (seconds) could have (timeOf's other way). */
+function keyAt(at) {
+  let n = BigInt(at) * 1_000_000n << 10n, s = "";
+  for (let i = 0; i < 13; i++) { s = "234567abcdefghijklmnopqrstuvwxyz"[Number(n & 31n)] + s; n >>= 5n; }
+  return s;
 }
 
 /** What a post is tagged with, most agreed on first. */

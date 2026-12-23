@@ -17,9 +17,9 @@ function world() {
   const prepare = (q) => {
     plans.push(q);
     const s = sql.prepare(q);
-    return { bind: (...a) => ({ run: () => ({ meta: { rows_written: Number(s.run(...a).changes) } }), all: () => ({ results: s.all(...a).map((r) => ({ ...r })) }), first: () => s.get(...a) ?? null }) };
+    return { bind: (...a) => ({ reads: /^SELECT/.test(q), run: () => ({ meta: { rows_written: Number(s.run(...a).changes) } }), all: () => ({ results: s.all(...a).map((r) => ({ ...r })) }), first: () => s.get(...a) ?? null }) };
   };
-  const db = { prepare, batch: async (list) => { sql.exec("BEGIN"); try { const r = list.map((s) => s.run()); sql.exec("COMMIT"); return r; } catch (e) { sql.exec("ROLLBACK"); throw e; } } };
+  const db = { prepare, batch: async (list) => { sql.exec("BEGIN"); try { const r = list.map((s) => (s.reads ? s.all() : s.run())); sql.exec("COMMIT"); return r; } catch (e) { sql.exec("ROLLBACK"); throw e; } } };
   const said = (who, n, v, by = ANN) => wait(db, [{ did: who, kind: "said", rkey: `${by}_${KEYS[n]}`, v: v && { post: uri(n, by), ...v } }]);
   const w = {
     sql, db, plans, said,
@@ -27,7 +27,7 @@ function world() {
     ai: (who, rkey, posts) => wait(db, [{ did: who, kind: "ai", rkey, v: posts && { posts } }]),
     day: async (now = NOW) => { while (!(await update(db, now, OWNER)).done); },
     tags: (n) => tagsFor(db, uri(n)),
-    find: async (...tags) => (await search(db, tags)).posts,
+    find: async (...tags) => (await search(db, { groups: tags.map((t) => t.split("|")) })).posts,
   };
   return w;
 }
@@ -45,6 +45,31 @@ test("a tag is there right away, whoever's post it is, and searchable", async ()
   assert.deepEqual(await named(w.db, "su"), [{ tag: "sunset", posts: 2 }]);
   assert.deepEqual((await named(w.db, "")).map((t) => t.tag)[0], "sunset");
   assert.equal(w.sql.prepare("SELECT count(*) n FROM inbox").get().n, 0);
+});
+
+test("a search can say either, not, and whose", async () => {
+  const w = world(), ask = async (o) => (await search(w.db, o)).posts;
+  await w.author(0, ["cat"]); await w.author(1, ["dog", "wet"]); await w.said(CAT, 2, { add: ["dog", "male/male"] }, BOB);
+  await w.day();
+  assert.deepEqual(await ask({ groups: [["cat", "dog"]] }), [uri(2, BOB), uri(1), uri(0)]);
+  assert.deepEqual(await ask({ groups: [["cat", "dog"]], not: ["wet"] }), [uri(2, BOB), uri(0)]);
+  assert.deepEqual(await ask({ by: ANN }), [uri(1), uri(0)]);
+  assert.deepEqual(await ask({ by: ANN, groups: [["dog"]] }), [uri(1)]);
+  assert.deepEqual(await w.find("male/male"), [uri(2, BOB)]);
+});
+
+test("every post is on one page or the next", async () => {
+  const w = world(), key = (i) => { let n = BigInt(1_700_000_000 + i * 40_000) * 1_000_000n << 10n, s = ""; for (let j = 0; j < 13; j++) { s = "234567abcdefghijklmnopqrstuvwxyz"[Number(n & 31n)] + s; n >>= 5n; } return s; };
+  await wait(w.db, Array.from({ length: 350 }, (_, i) => ({ did: ANN, kind: "post", rkey: key(i), v: i % 3 ? ["x", "y"] : ["x"] })));
+  await w.day();
+  for (const [ask, n] of [[{ groups: [["x"]] }, 350], [{ groups: [["x"], ["y"]] }, 233], [{ groups: [["x"]], not: ["y"] }, 117], [{ by: ANN }, 350]]) {
+    const all = [];
+    let cursor, pages = 0;
+    do { const r = await search(w.db, { ...ask, cursor }); all.push(...r.posts); cursor = r.cursor; } while (cursor && ++pages < 30);
+    assert.equal(all.length, n);
+    assert.equal(new Set(all).size, n);
+    assert.deepEqual(all, [...all].sort().reverse());
+  }
 });
 
 test("votes hide a tag, and taking them back shows it again", async () => {
@@ -84,6 +109,7 @@ test("an AI's tags count, change and go with their record", async () => {
 test("the one rule takes both, keeps no address, and ends with the wrong tag", async () => {
   assert.ok(!leftOut(["cub", "forest"]) && !leftOut(["nude", "fox"]) && leftOut(["cub", "nude"]));
   assert.ok(!leftOut(["young_adult", "sex"]) && !leftOut(["babyfur", "nude"]) && !leftOut(["club", "nude"]) && !leftOut(["cub", "essex", "analog"]));
+  assert.ok(leftOut(["adult/cub", "nude"]) && !leftOut(["male/male", "nude"]));
   const w = world();
   await w.author(0, ["cub", "forest"]);
   await w.day();

@@ -5,16 +5,17 @@
 //   GET  /reviews/new[?cursor=]            everyone's newest reviews
 //   POST /reviews/by {"dids": […]}         the newest reviews by these people
 //   GET  /tags?q=start                     tags in use, most used first
-//   GET  /posts?tag=a[&tag=b][&cursor=]    posts with all of these tags
+//   GET  /posts?tag=a[&tag=b|c][&not=d][&by=did][&cursor=]
+//                                          posts with a, and b or c, without d
 //   GET  /tagged?uri=at://…                what a post is tagged with
 //   GET  /icons                            whose profile icon is square or moves
 //   GET  /stats
 //   …and moderation: see mod.js
 export { Reader } from "./reader.js";
 import { metered } from "./budget.js";
-import { Refused } from "./auth.js";
+import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
-import { cleanTag, reviewRow } from "./records.js";
+import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagsFor } from "./tags.js";
 import { getState } from "./store.js";
 
@@ -137,14 +138,15 @@ const ROUTES = {
   },
 
   "GET /tags": async (q, { DB }) => {
-    const start = cleanTag(q.get("q") ?? "") ?? "";
+    const start = anyTag(q.get("q") ?? "") ?? "";
     return answer({ tags: await named(DB, start) }, 300);
   },
 
   "GET /posts": async (q, { DB }) => {
-    const tags = [...new Set(q.getAll("tag").map(cleanTag))];
-    if (!tags.length || tags.length > 5 || tags.includes(null)) throw new Bad("tag: one to five of them");
-    return answer(await search(DB, tags, q.get("cursor")), 300);
+    // (a|b: either of them.)
+    const groups = q.getAll("tag").map((g) => [...new Set(g.split("|").map(anyTag))]), not = q.getAll("not").map(anyTag), by = q.get("by");
+    if ((!groups.length && !by) || (by && !isDid(by)) || [...groups.flat(), ...not].includes(null) || groups.length > 10 || groups.flat().length + not.length > 40) throw new Bad("tag, or by: what to look for");
+    return answer(await search(DB, { groups, not, by, cursor: q.get("cursor") }), 300);
   },
 
   "GET /tagged": async (q, { DB }) => {

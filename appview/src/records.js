@@ -28,6 +28,16 @@ export function cleanTag(tag) {
   return /^[\p{L}\p{M}\p{N}_-]{1,64}$/u.test(t) ? t : null;
 }
 
+/** The same for a tag anyone can put on a post: those are often e621's, with
+ *  more signs in them (male/male, name_(artist)). What a search reads as
+ *  something else isn't one: -not, ~either, @who, and what's kept with a : by
+ *  the app itself. */
+export function anyTag(tag) {
+  if (typeof tag !== "string") return null;
+  const t = tag.trim().replace(/^#/, "").toLowerCase().replace(/\s+/g, "_");
+  return /^(?![-~@]|(?:ai|user):)[^\s\p{C}|"\\]{1,64}$/u.test(t) ? t : null;
+}
+
 // Which id says best what a work is. Not everyone's review has all of them.
 const BEST = ["tmdbId", "igdbId", "mbReleaseGroupId", "mbId", "isbn13", "isbn10", "imdbId"];
 
