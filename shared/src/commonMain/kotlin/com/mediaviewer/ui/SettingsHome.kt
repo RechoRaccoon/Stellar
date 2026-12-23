@@ -122,11 +122,10 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
             }
         }
         val across = if (wide) 5 else 2
-        // About and Support have the row at the bottom, and Dev Tools goes below it.
+        // About and Support have the row at the bottom, and Dev Tools goes below it,
+        // as tall as your account at the top.
         val last = listOf(SettingsGroup.ABOUT, SettingsGroup.SUPPORT)
-        val rows = (SettingsGroup.entries - last - SettingsGroup.DEV).chunked(across) + listOf(last) +
-            (if (UiToggles.devToolsUnlocked) listOf(listOf(SettingsGroup.DEV)) else emptyList())
-        rows.forEach { row ->
+        ((SettingsGroup.entries - last - SettingsGroup.DEV).chunked(across) + listOf(last)).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 row.forEach { group ->
                     Column(
@@ -138,6 +137,13 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
                     }
                 }
             }
+        }
+        if (UiToggles.devToolsUnlocked) Row(
+            Modifier.fillMaxWidth().height(76.dp).background(v3Fill(tint)).clickable { tap(); SettingsPages.go(SettingsGroup.DEV) }.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(SettingsGroup.DEV.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+            Text(SettingsGroup.DEV.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
