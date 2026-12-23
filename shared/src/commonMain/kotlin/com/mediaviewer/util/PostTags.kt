@@ -19,6 +19,8 @@ import kotlinx.serialization.json.Json
 object PostTags {
     const val COLLECTION = "com.rechoraccoon.stellar.post"
     const val MAX_TAGS = 32
+    /** A new post with media isn't posted with fewer (the owner's rule). */
+    const val MIN_TAGS = 5
     const val MAX_LENGTH = 64
 
     /**

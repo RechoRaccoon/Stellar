@@ -566,6 +566,8 @@ fun NewPostScreen(
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },
+                    // (One that's already posted can still be changed with fewer.)
+                    least = if (editPost == null) PostTags.MIN_TAGS else 0,
                     postLabel = if (editPost != null) "Save" else "Post", posting = submitting,
                     onBack = { tagging = false }, onPost = ::post
                 )

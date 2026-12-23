@@ -90,7 +90,7 @@ private const val LABELS = "labels"
 
 /**
  * After Next, on a post with media: the tags it gets (PostTags), all of them
- * there to be tapped, and Bluesky's own labels. None is fine too. Edit, at
+ * there to be tapped, and Bluesky's own labels. Edit, at
  * the bottom right, turns the tags and their categories into fields.
  */
 @Composable
@@ -99,6 +99,8 @@ internal fun TagsPage(
     /** The post's own tags couldn't be read, so they can't be changed. */
     locked: Boolean,
     adult: AdultContentLabel?, graphic: Boolean, onAdult: (AdultContentLabel) -> Unit, onGraphic: () -> Unit,
+    /** How many it takes before it can be posted. */
+    least: Int,
     postLabel: String, posting: Boolean, onBack: () -> Unit, onPost: () -> Unit
 ) {
     val myTags = tr("My Tags")
@@ -144,7 +146,9 @@ internal fun TagsPage(
     val rest by animateFloatAsState(if (editing) 0.4f else 1f, motion(), label = "tagsRest")
 
     Column(Modifier.fillMaxSize()) {
-        CreateHeader(tint, ::back, postLabel, ready = !editing, busy = posting, onGo = onPost, title = "Tags")
+        // (Until there are enough, the button says how many there are.)
+        val enough = picked.size >= least
+        CreateHeader(tint, ::back, if (enough) postLabel else "${picked.size}/$least", ready = enough && !editing, busy = posting, onGo = onPost, title = "Tags")
         Box(
             Modifier.weight(1f).fillMaxWidth().imePadding()
                 // A tap beside what's being typed is the end of it.
