@@ -44,6 +44,25 @@ internal fun fetchTiny(context: coil3.PlatformContext, items: List<com.mediaview
         .forEach { loader.enqueue(ImageRequest.Builder(context).data(it).build()) }
 }
 
+/** Reads the picture at [url] ahead for a card or a tile: as big as those get
+ *  (half the width of a phone), not as big as the picture is. Whole, a
+ *  homescreen of stacks filled most of the memory pictures have. */
+internal fun tileRequest(context: coil3.PlatformContext, url: String): ImageRequest =
+    ImageRequest.Builder(context).data(url).size(com.mediaviewer.util.ImageSizeCap.maxSide / 4).scale(coil3.size.Scale.FILL).build()
+
+/** Fetches the picture at [url] onto the device without unpacking it: it's
+ *  there in an instant when it's needed, and takes no memory until then. (A
+ *  full-size picture takes 10 MB or more unpacked, and a few of them pushed
+ *  everything else out, to be read again on the way back.) */
+internal fun fetchOnly(context: coil3.PlatformContext, url: String) {
+    coil3.SingletonImageLoader.get(context).enqueue(
+        ImageRequest.Builder(context).data(url)
+            .memoryCachePolicy(coil3.request.CachePolicy.DISABLED)
+            .decoderFactory { _, _, _ -> coil3.decode.Decoder { coil3.decode.DecodeResult(coil3.ColorImage(), isSampled = false) } }
+            .build()
+    )
+}
+
 /** Reads the first picture of each of [items], so what shows them can swap to
  *  them at once. (Not for long: a slow one comes in where it's shown.) */
 internal suspend fun loadPictures(context: coil3.PlatformContext, items: List<com.mediaviewer.model.MediaItem>) {
@@ -53,7 +72,7 @@ internal suspend fun loadPictures(context: coil3.PlatformContext, items: List<co
         items.mapNotNull { item ->
             val first = item.mediaGroup.firstOrNull()
             (first?.thumbUrl?.ifBlank { first.mediaUrl } ?: item.thumbUrl.ifBlank { item.mediaUrl }).takeIf { it.isNotBlank() }
-        }.map { url -> async { loader.execute(ImageRequest.Builder(context).data(url).build()) } }.awaitAll()
+        }.map { url -> async { loader.execute(tileRequest(context, url)) } }.awaitAll()
     }
 }
 

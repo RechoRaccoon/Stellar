@@ -3997,9 +3997,14 @@ private fun SwipeableThumbBox(
     val preloadContext = com.mediaviewer.ui.compat.LocalContext.current
     LaunchedEffect(item.id) {
         val loader = coil3.SingletonImageLoader.get(preloadContext.coilContext)
-        item.mediaGroup.drop(1).forEach { g ->
+        item.mediaGroup.drop(1).forEachIndexed { i, g ->
             val url = g.thumbUrl.ifBlank { g.mediaUrl }
-            if (url.isNotBlank()) loader.enqueue(coil3.request.ImageRequest.Builder(preloadContext.coilContext).data(url).build())
+            // (v3: the one a swipe shows next is read, the ones after it only
+            // fetched. All of them unpacked, ten to a post, left no memory
+            // for the tiles themselves.)
+            if (com.mediaviewer.util.UiToggles.v3Ui && url.isNotBlank()) {
+                if (i == 0) loader.enqueue(tileRequest(preloadContext.coilContext, url)) else fetchOnly(preloadContext.coilContext, url)
+            } else if (url.isNotBlank()) loader.enqueue(coil3.request.ImageRequest.Builder(preloadContext.coilContext).data(url).build())
         }
     }
     // Fix 9: the shared light tap, via the shared helper.

@@ -798,7 +798,14 @@ class MainViewModel(
         return result.map { it.bannerUrl }
     }
 
+    /** (One read at a time: launching asks for it from two places at once.) */
+    private val selfProfileLock = kotlinx.coroutines.sync.Mutex()
     private suspend fun loadSelfProfileSuspend() {
+        val had = _selfProfile.value
+        selfProfileLock.withLock { if (_selfProfile.value === had) readSelfProfile() }
+    }
+
+    private suspend fun readSelfProfile() {
         if (!_bskyLoggedIn.value) return
         var result = bskyRepo.getFullProfile(bskyToken, _bskyDid.value)
         // An expired sign-in (normal right after launch): renew it and try again.
@@ -4568,6 +4575,8 @@ class MainViewModel(
                 // (An account on its own PDS talks to that server.)
                 bskyRepo.updateServiceUrl(com.mediaviewer.util.BskyServices.urlFor(did))
                 bskyToken = accessJwt; bskyRefreshToken = refreshJwt ?: ""
+                // (What the stacks showed last is on its way before Home asks.)
+                if (com.mediaviewer.util.UiToggles.v3Ui) { feedStacksOf = did; restoreStacks(did) }
                 _bskyDid.value = did; bskyHandle = handle; _bskyLoggedIn.value = true
                 applyAccountSettings(did)
             }

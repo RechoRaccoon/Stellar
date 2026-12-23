@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -105,25 +106,7 @@ internal fun HomeFeeds(
                 var top by remember { mutableStateOf<Float?>(null) }
                 SearchBar(tint, Modifier.reachEdges(PROFILE_EDGE).onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
             }
-            items(order, key = ::keyOf) { uri ->
-                val state = stacks[uri]
-                val posts = state?.posts.orEmpty()
-                val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(LocalData.localFeed(uri)) == true
-                StackButton(
-                    ProfileStack(
-                        key = keyOf(uri), name = names[uri].orEmpty(), shape = StackShape.SQUARE,
-                        // (In the feed's own order: that's what it opens to.)
-                        cards = if (needsE621) e621Cards() else postCards(posts, liquidGlass),
-                        loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, named = true, notice = needsE621,
-                        // (Asked again each time it comes into view; it's only
-                        // read when what's there is old.)
-                        load = { LaunchedEffect(uri) { LocalOverlays.loadFeedStack?.invoke(uri, false) } },
-                        onRetry = { LocalOverlays.loadFeedStack?.invoke(uri, true) },
-                        onOpen = { LocalOverlays.openFeedStack?.invoke(uri) }
-                    ),
-                    tint, Modifier.dragSorted(sort, keyOf(uri), Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
-                )
-            }
+            items(order, key = ::keyOf) { uri -> FeedStackButton(uri, stacks[uri], names[uri].orEmpty(), liquidGlass, tint, sort) }
             val alone = order.size % (if (wide) 4 else 2) == 0
             item(key = "add", span = { GridItemSpan(if (alone) maxLineSpan else 1) }) {
                 AddStack(tint, alone, Modifier.animateItem(placementSpec = motion())) {
@@ -150,6 +133,28 @@ internal fun HomeFeeds(
         }
         DragOverlay(sort, Modifier.fillMaxSize())
     }
+}
+
+/** One feed's stack. (On its own, so that one of them being read isn't every
+ *  one of them, cards and all, put together again.) */
+@Composable
+private fun LazyGridItemScope.FeedStackButton(uri: String, state: com.mediaviewer.viewmodel.MainViewModel.FeedStack?, name: String, liquidGlass: Boolean, tint: Color, sort: DragSort) {
+    val posts = state?.posts.orEmpty()
+    val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(LocalData.localFeed(uri)) == true
+    StackButton(
+        ProfileStack(
+            key = "feed:$uri", name = name, shape = StackShape.SQUARE,
+            // (In the feed's own order: that's what it opens to.)
+            cards = if (needsE621) e621Cards() else remember(posts, liquidGlass) { postCards(posts, liquidGlass) },
+            loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, named = true, notice = needsE621,
+            // (Asked again each time it comes into view; it's only
+            // read when what's there is old.)
+            load = { LaunchedEffect(uri) { LocalOverlays.loadFeedStack?.invoke(uri, false) } },
+            onRetry = { LocalOverlays.loadFeedStack?.invoke(uri, true) },
+            onOpen = { LocalOverlays.openFeedStack?.invoke(uri) }
+        ),
+        tint, Modifier.dragSorted(sort, "feed:$uri", Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
+    )
 }
 
 /** Search, as a bar of the page: black from the very top of the screen,

@@ -1241,7 +1241,12 @@ private fun FeedView(
                 else add(item.mediaUrl)
             }
             urls.filter { it.isNotBlank() }.distinct().forEach { url ->
-                imageLoader.enqueue(ImageRequest.Builder(context.coilContext).data(url).build())
+                // (Only fetched, not unpacked yet: what's further ahead, and
+                // the next post's full-size ones that only its viewer shows.)
+                val later = com.mediaviewer.util.UiToggles.v3Ui &&
+                    (ahead > 2 && item.mediaGroup.size <= 1 || ahead == 1 && item.mediaGroup.size > 1 && item.mediaGroup.none { it.thumbUrl == url })
+                if (later) fetchOnly(context.coilContext, url)
+                else imageLoader.enqueue(ImageRequest.Builder(context.coilContext).data(url).build())
             }
         }
         // Multi-image posts outline their tiles in the author's profile

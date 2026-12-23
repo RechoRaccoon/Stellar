@@ -81,6 +81,8 @@ data class SettingsExtras(
     val otherBskyAccounts: List<StoredBskyAccount> = emptyList(),
     val showSwitchAccountsRow: Boolean = true,
     val accountSwitching: Boolean = false,
+    /** Signed in the last time, with that login still being read. */
+    val signingBackIn: Boolean = false,
     val taggerModelReady: Boolean = false,
     val taggerModelDownloading: Boolean = false,
     val downloadIsE621: Boolean = false,

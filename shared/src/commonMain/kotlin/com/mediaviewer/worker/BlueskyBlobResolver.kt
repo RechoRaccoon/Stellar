@@ -4,6 +4,7 @@ import com.mediaviewer.network.PlainHttp
 import com.mediaviewer.network.bodyString
 import com.mediaviewer.network.isSuccessful
 import com.mediaviewer.json.JSONObject
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Bug fix: downloading a Bluesky video by saving the bytes at its HLS
@@ -29,7 +30,24 @@ object BlueskyBlobResolver {
 
     /** The PDS [did]'s repository lives on (e.g. "https://x.host.bsky.network"). */
     suspend fun pdsEndpoint(did: String): String =
-        pdsCache[did] ?: resolvePds(did).also { pdsCache[did] = it }
+        pdsCache[did] ?: lock(did).withLock {
+            pdsCache[did] ?: run {
+                // (Couldn't be found a moment ago: everything that wanted it
+                // asking again, one after the other, won't find it either.)
+                val failed = failures[did]
+                if (failed != null && com.mediaviewer.platform.currentTimeMillis() - failed.first < ASK_AGAIN_MS) throw failed.second
+                try { resolvePds(did).also { pdsCache[did] = it; failures.remove(did) } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { failures[did] = com.mediaviewer.platform.currentTimeMillis() to e; throw e }
+            }
+        }
+
+    /** Each account is looked up once, however many ask at the same time. (A
+     *  profile's icon, banner, status and lists all do, as it opens.) */
+    private val locks = Array(32) { kotlinx.coroutines.sync.Mutex() }
+    private fun lock(did: String) = locks[(did.hashCode() and Int.MAX_VALUE) % locks.size]
+    private val failures = com.mediaviewer.platform.ConcurrentHashMap<String, Pair<Long, Exception>>()
+    private const val ASK_AGAIN_MS = 5_000L
 
     private suspend fun resolvePds(did: String): String {
         val docUrl = when {

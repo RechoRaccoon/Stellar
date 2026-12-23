@@ -882,6 +882,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 otherBskyAccounts = otherBskyAccounts,
                 showSwitchAccountsRow = showSwitchAccountsRow,
                 accountSwitching = accountSwitching,
+                signingBackIn = !appInitialized && !com.mediaviewer.ui.SelfProfileColors.savedDid.isNullOrBlank(),
                 taggerModelReady = taggerModelReady,
                 taggerModelDownloading = taggerModelDownloading,
                 downloadIsE621 = downloadIsE621,

@@ -925,7 +925,9 @@ private fun AtProtocolPageContent(
         // The login page: black space, the big Stellar logo, compact
         // rounded fields in Stellar pink (see LoginScreen). The Hub's own
         // background already draws the starry black sky behind it.
-        LoginScreen(isLoading = isLoading, onLogin = onLoginBluesky, drawBackground = false)
+        // (Not while the saved login is still being read: signed in last time,
+        // the whole page was made on every launch only to be thrown away.)
+        if (!settingsExtras.signingBackIn) LoginScreen(isLoading = isLoading, onLogin = onLoginBluesky, drawBackground = false)
         return
     }
 

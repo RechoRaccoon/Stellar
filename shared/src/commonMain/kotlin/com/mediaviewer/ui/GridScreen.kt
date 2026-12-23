@@ -652,7 +652,13 @@ fun GridScreen(
             items(
                 count = matched.size,
                 key = { i -> POST_KEY_PREFIX + matched[i].id },
-                contentType = { gridMode * 10 + layoutKind.ordinal }
+                // (A tile scrolled away is made into the next one that comes in, so
+                // text goes into text and a set of pictures into another set:
+                // anything else is taken apart and built from nothing.)
+                contentType = { i ->
+                    val item = matched[i]
+                    (gridMode * 10 + layoutKind.ordinal) * 10 + when { item.isTextOnly -> 0; item.mediaGroup.size > 1 -> 1; item.isVideo -> 2; else -> 3 }
+                }
             ) { i ->
                 val item = matched[i]
                 val tile: @Composable () -> Unit = {
