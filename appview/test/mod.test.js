@@ -102,11 +102,12 @@ test("nobody but admins can do or see what's theirs", async () => {
   await w.as("owner", "invite", { did: w.people.dan.did, role: "trusted" });
   await w.as("dan", "join", { accept: true });
   assert.equal((await w.as("dan", "me")).role, "trusted");
-  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"];
-  const theirs = Object.keys(SIGNED).filter((n) => !everyones.includes(n));
-  assert.deepEqual([...theirs].sort(), [...ALWAYS].sort());
+  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"], linking = ["link", "unlink"];
+  const theirs = Object.keys(SIGNED).filter((n) => ![...everyones, ...linking].includes(n));
+  assert.deepEqual([...theirs, "unlink"].sort(), [...ALWAYS].sort());
   const body = { did: w.people.bob.did, ...BAN, action: 1, why: "x", appeal: 1, accept: true, answer: "x", report: 1, role: "admin" };
   for (const who of ["bob", "cat", "dan"]) for (const name of theirs) await assert.rejects(w.as(who, name, body), refused(403), `${who} ${name}`);
+  for (const who of ["bob", "cat"]) for (const name of linking) await assert.rejects(w.as(who, name, { kind: "is", tag: "a", other: "b", id: 1 }), refused(403), `${who} ${name}`);
   await assert.rejects(w.as("ann", "invite", { did: w.people.dan.did, role: "admin" }), refused(403));
   await assert.rejects(w.as("ann", "constructor", {}), refused(404));
   assert.equal((await w.list()).length, 1);
@@ -190,7 +191,7 @@ test("becoming an admin is always said yes to", async () => {
   await w.as("owner", "invite", { did: dan.did, role: "trusted" });
   await w.as("dan", "join", { accept: true });
   await w.as("owner", "invite", { did: dan.did, role: "admin" });
-  assert.deepEqual(await w.as("dan", "me"), { role: undefined, invite: "admin", actions: [] });
+  assert.deepEqual(await w.as("dan", "me"), { role: undefined, links: undefined, invite: "admin", actions: [] });
   await w.as("dan", "join", { accept: false });
   assert.equal((await w.as("dan", "me")).invite, undefined);
 });
@@ -241,7 +242,46 @@ test("no question reads a whole table", async () => {
   await w.as("dan", "voted", { actions: [1] });
   await w.list(); await w.limits(w.people.bob.did); await w.as("bob", "me");
   await w.as("owner", "decide", { appeal: 1, accept: true, answer: "x" });
-  // (The list of admins is one, and short: it's what's asked for.)
-  const whole = plans.filter(([sql, d]) => d.some((l) => /^SCAN (?!CONSTANT|j |j$|c VIRTUAL)/.test(l) && !/USING (INDEX|COVERING INDEX) (appeals|reports)_waiting/.test(l)) && !/FROM roles ORDER/.test(sql));
+  // (The list of admins is one, and short, and who could be a trusted tagger is
+  // only looked for by an admin.)
+  const whole = plans.filter(([sql, d]) => d.some((l) => /^SCAN (?!CONSTANT|j |j$|c VIRTUAL)/.test(l) && !/USING (INDEX|COVERING INDEX) (appeals|reports)_waiting/.test(l)) && !/FROM roles r LEFT JOIN taggers t ON t.did = r.did ORDER|^SELECT did FROM taggers t WHERE/.test(sql));
   assert.deepEqual(whole.map(([s, d]) => [s.slice(0, 80), d]), []);
+});
+
+test("trusted taggers link tags; admins say who is one, and can take all of it back", async () => {
+  const w = world(), { ann, bob, cat, dan } = w.people, sql = (q, ...a) => w.db.prepare(q).run(...a);
+  await w.admin("ann");
+  const make = (did, good, bad, since) => sql("INSERT INTO taggers (did, good, bad, posts, since) VALUES (?, ?, ?, 120, ?)", did, good, bad, since);
+  make(bob.did, 600, 10, NOW - 40 * 86400); make(cat.did, 600, 10, NOW - 5 * 86400); make(dan.did, 600, 90, NOW - 90 * 86400);
+  const waiting = async () => (await w.as("ann", "people")).waiting;
+  assert.deepEqual(await waiting(), []);
+  for (const by of [50, 51, 52]) sql("INSERT INTO agreed (tagger, by, n) VALUES (1, ?, 9)", by);
+  assert.deepEqual(await waiting(), [bob.did]);
+  for (const id of [2, 3]) for (const by of [50, 51, 52]) sql("INSERT INTO agreed (tagger, by, n) VALUES (?, ?, 9)", id, by);
+  assert.deepEqual(await waiting(), [bob.did], "too new, or too often wrong");
+  assert.equal((await w.as("ann", "tagger", { did: bob.did })).good, 600);
+  // Not yet: not asked again for a month.
+  await w.as("ann", "trust", { did: bob.did, yes: false });
+  assert.deepEqual(await waiting(), []);
+  sql("UPDATE taggers SET later = 0");
+  await assert.rejects(w.as("ann", "trust", { did: cat.did, yes: true }), refused(403));
+  await assert.rejects(w.as("bob", "link", { kind: "is", tag: "wolfy", other: "wolf" }), refused(403));
+  await w.as("ann", "trust", { did: bob.did, yes: true });
+  assert.equal((await w.as("bob", "me")).links, true);
+  await w.as("bob", "link", { kind: "is", tag: "Wolfy", other: "wolf" });
+  await assert.rejects(w.as("bob", "link", { kind: "is", tag: "wolfy", other: "wolf" }), refused(400));
+  await assert.rejects(w.as("bob", "link", { kind: "all", tag: "a", other: "wolf" }), refused(400));
+  // Tags that go bad stop it, until an admin looks.
+  sql("UPDATE taggers SET bad = 200 WHERE did = ?", bob.did);
+  assert.equal((await w.as("bob", "me")).links, undefined);
+  await assert.rejects(w.as("bob", "link", { kind: "is", tag: "a", other: "wolf" }), refused(403));
+  assert.equal((await w.as("ann", "people")).people.find((p) => p.did === bob.did).paused, true);
+  await w.as("ann", "trust", { did: bob.did, yes: true });
+  assert.equal((await w.as("bob", "me")).links, true);
+  await w.as("ann", "trust", { did: bob.did, yes: false, undo: true });
+  assert.equal((await w.as("bob", "me")).role, undefined);
+  assert.equal(w.db.prepare("SELECT v FROM state WHERE k = 'links'").get().v, '{"is":{},"adds":{},"finds":{}}');
+  assert.equal(w.db.prepare("SELECT undone_by FROM links").get().undone_by, ann.did);
+  assert.equal(w.db.prepare("SELECT void FROM taggers WHERE did = ?").get(bob.did).void, NOW);
+  await assert.rejects(w.as("ann", "trust", { did: w.people.owner.did, yes: false }), refused(403));
 });

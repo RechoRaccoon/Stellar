@@ -3,6 +3,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { ADDING_UP, ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
 import { POST, PROFILE, REVIEW, STELLAR, TAGS, iconRow, postRow, reviewRow } from "./records.js";
+import { slowDown, takeUp } from "./pace.js";
 import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
 import { readAgain, update, wait } from "./tags.js";
 
@@ -79,7 +80,8 @@ export class Reader extends DurableObject {
     // (Whoever is gone goes first, and nothing of theirs comes in after it.)
     let writes = await dropAccounts(db, [...gone]);
     for (const did of gone) this.known.delete(did);
-    const left = events.filter((e) => !gone.has(e.did));
+    const seconds = from && cursor ? (cursor - Number(from)) / 1e6 : 0;
+    const left = await slowDown(db, events.filter((e) => !gone.has(e.did)), seconds, this.env.OWNER_DID);
     let until = cursor;
     while (left.length) {
       const some = left.splice(0, CHUNK);
@@ -166,6 +168,7 @@ export class Reader extends DurableObject {
       await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT did, ? FROM users").bind(PROFILE).run();
       await putState(db, "icons", today);
     }
+    await takeUp(db);
     const todo = (await db.prepare("SELECT did, coll, cursor, tries FROM todo ORDER BY tries, coll = ?1 DESC, coll = ?2 DESC LIMIT ?3").bind(TAGS, PROFILE, AT_ONCE).all()).results;
     if (!todo.length) return { done: true };
     const pages = await Promise.all(todo.map((t) => page(t).catch((e) => ({ t, error: String(e) }))));

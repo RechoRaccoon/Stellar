@@ -52,7 +52,10 @@ export const saveUsers = (db, dids, now) =>
 /** Accounts that were deleted: everything of theirs goes too. (What they said
  *  of others' posts is only a number's from then on.) */
 export const dropAccounts = (db, dids) =>
-  dids.length ? run(db, ["reviews", "covers", "posts", "tagged", "inbox", "taggers", "icons", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
+  dids.length ? run(db, [
+    db.prepare("DELETE FROM agreed WHERE tagger IN (SELECT t.id FROM json_each(?1) j JOIN taggers t ON t.did = j.value)").bind(JSON.stringify(dids)),
+    ...["reviews", "covers", "posts", "tagged", "inbox", "taggers", "icons", "users", "todo", "behind", "ai_pace"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids))),
+  ]) : 0;
 
 export async function getState(db, k) {
   return (await db.prepare("SELECT v FROM state WHERE k = ?").bind(k).first())?.v ?? null;

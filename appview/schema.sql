@@ -74,8 +74,32 @@ CREATE INDEX IF NOT EXISTS posts_new ON posts (at);
 -- What people said that isn't added up yet: a record, or that it's gone (no v).
 CREATE TABLE IF NOT EXISTS inbox (did TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, v TEXT, PRIMARY KEY (did, kind, rkey)) WITHOUT ROWID;
 
--- Everyone who said something, and how their own tags did.
-CREATE TABLE IF NOT EXISTS taggers (id INTEGER PRIMARY KEY, did TEXT NOT NULL UNIQUE, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0);
+-- Everyone who said something, and how their own tags did. good: still there; bad:
+-- voted off; posts: how many they tagged; since: when the first of that came in
+-- (by our clock); void: what they did to many posts at once before then isn't
+-- counted; later: an admin said "not yet", ask again then.
+-- (A number is never given to somebody else: what was said is kept by it.)
+CREATE TABLE IF NOT EXISTS taggers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT NOT NULL UNIQUE, good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0,
+  posts INTEGER NOT NULL DEFAULT 0, since INTEGER, void INTEGER NOT NULL DEFAULT 0, later INTEGER NOT NULL DEFAULT 0
+);
+-- How many of someone's tags somebody else said too, or voted for.
+CREATE TABLE IF NOT EXISTS agreed (tagger INTEGER NOT NULL, by INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (tagger, by)) WITHOUT ROWID;
+
+-- Who tagged faster than anyone can by hand: their records are read bit by bit
+-- instead (reader.js).
+CREATE TABLE IF NOT EXISTS behind (did TEXT PRIMARY KEY) WITHOUT ROWID;
+-- Until when what an AI found for someone would have taken it, at its own speed.
+CREATE TABLE IF NOT EXISTS ai_pace (did TEXT PRIMARY KEY, until INTEGER NOT NULL) WITHOUT ROWID;
+
+-- Tags that belong together (links.js), also those that were taken back. All that
+-- count are in "state" too, in one row.
+CREATE TABLE IF NOT EXISTS links (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, tag TEXT NOT NULL, other TEXT NOT NULL,
+  by TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER, undone_by TEXT
+);
+CREATE INDEX IF NOT EXISTS links_tag ON links (tag);
+CREATE INDEX IF NOT EXISTS links_other ON links (other);
 
 -- Each post that was tagged, by anyone. id: when it was made (tags.js); said: who
 -- said what; tags: what that makes, or nothing when it's just what an AI found.
@@ -104,7 +128,11 @@ CREATE TABLE IF NOT EXISTS todo (
 
 -- Who helps, besides the owner (OWNER_DID, a secret on Cloudflare). joined_at: when
 -- they said yes; until then they're only invited, and can do nothing.
-CREATE TABLE IF NOT EXISTS roles (did TEXT PRIMARY KEY, role TEXT NOT NULL, invited_at INTEGER NOT NULL, joined_at INTEGER) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS roles (
+  did TEXT PRIMARY KEY, role TEXT NOT NULL, invited_at INTEGER NOT NULL, joined_at INTEGER,
+  -- How their tags did when they were last looked at.
+  good INTEGER NOT NULL DEFAULT 0, bad INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
 
 -- What was done to an account. Never deleted: one that was undone says so.
 -- "by" and "undone_by" are for admins' eyes only.

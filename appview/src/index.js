@@ -4,7 +4,8 @@
 //   GET  /reviews?title=id | ?kind=&ids={} everyone's reviews of one title
 //   GET  /reviews/new[?cursor=]            everyone's newest reviews
 //   POST /reviews/by {"dids": […]}         the newest reviews by these people
-//   GET  /tags?q=start                     tags in use, most used first
+//   GET  /tags?q=start                     tags in use, most used first, by any of their names
+//   GET  /tag?tag=                         one tag, and what it's linked to
 //   GET  /posts?tag=a[&tag=b|c][&not=d][&by=did][&cursor=]
 //                                          posts with a, and b or c, without d
 //   GET  /tagged?uri=at://…                what a post is tagged with
@@ -16,7 +17,7 @@ import { metered } from "./budget.js";
 import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
-import { named, search, tagsFor } from "./tags.js";
+import { named, search, tagPage, tagsFor } from "./tags.js";
 import { getState } from "./store.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
@@ -139,7 +140,14 @@ const ROUTES = {
 
   "GET /tags": async (q, { DB }) => {
     const start = anyTag(q.get("q") ?? "") ?? "";
-    return answer({ tags: await named(DB, start) }, 300);
+    return answer(await named(DB, start), 300);
+  },
+
+  "GET /tag": async (q, { DB }) => {
+    const tag = anyTag(q.get("tag") ?? "");
+    if (!tag) throw new Bad("tag: which one");
+    // (Whoever links something sees it at once.)
+    return answer(await tagPage(DB, tag), 5);
   },
 
   "GET /posts": async (q, { DB }) => {
@@ -152,7 +160,7 @@ const ROUTES = {
   "GET /tagged": async (q, { DB }) => {
     const tags = await tagsFor(DB, q.get("uri"));
     if (!tags) throw new Bad("uri: a post's");
-    return answer({ tags }, 300);
+    return answer(tags, 60);
   },
 
   "GET /icons": async (_, { DB }) => {

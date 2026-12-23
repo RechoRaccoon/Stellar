@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { dropAccounts } from "../src/store.js";
-import { leftOut, named, readAgain, search, tagsFor, takeIn, update, wait, weight } from "../src/tags.js";
+import { link, unlink } from "../src/links.js";
+import { aiInPace, inPace, slowDown, takeUp } from "../src/pace.js";
+import { leftOut, named, readAgain, search, slipped, tagPage, tagsFor, takeIn, update, wait, weight } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -26,7 +28,8 @@ function world() {
     author: (n, tags) => wait(db, [{ did: ANN, kind: "post", rkey: KEYS[n], v: tags }]),
     ai: (who, key, posts) => takeIn(db, who, key, { posts }),
     day: async (now = NOW) => { while (!(await update(db, now, OWNER)).done); },
-    tags: (n) => tagsFor(db, uri(n)),
+    tags: async (n) => (await tagsFor(db, uri(n))).tags,
+    names: async (q) => (await named(db, q)).tags,
     find: async (...tags) => (await search(db, { groups: tags.map((t) => t.split("|")) })).posts,
   };
   return w;
@@ -42,8 +45,8 @@ test("a tag is there right away, whoever's post it is, and searchable", async ()
   assert.deepEqual(await w.find("sunset"), [uri(1), uri(0)]);
   assert.deepEqual(await w.find("sunset", "furry"), [uri(0)]);
   assert.deepEqual(await w.find("furry", "nothing"), []);
-  assert.deepEqual(await named(w.db, "su"), [{ tag: "sunset", posts: 2 }]);
-  assert.deepEqual((await named(w.db, "")).map((t) => t.tag)[0], "sunset");
+  assert.deepEqual(await w.names("su"), [{ tag: "sunset", posts: 2 }]);
+  assert.deepEqual((await w.names("")).map((t) => t.tag)[0], "sunset");
   assert.equal(w.sql.prepare("SELECT count(*) n FROM inbox").get().n, 0);
 });
 
@@ -82,7 +85,7 @@ test("votes hide a tag, and taking them back shows it again", async () => {
   await w.day();
   assert.deepEqual(await w.tags(0), []);
   assert.deepEqual(await w.find("dog"), []);
-  assert.deepEqual(await named(w.db, "do"), []);
+  assert.deepEqual(await w.names("do"), []);
   assert.deepEqual({ ...w.sql.prepare("SELECT good, bad FROM taggers WHERE did = ?").get(BOB) }, { good: 0, bad: 1 });
   await w.said(ANN, 0, null);
   await w.day();
@@ -159,10 +162,10 @@ test("a second time changes nothing, and nothing reads a whole table", async () 
     await w.author(0, ["furry"]); await w.said(BOB, 0, { add: ["dog"], up: ["furry"] }); await w.ai(CAT, "1", [{ uri: uri(1), tags: ["fox"] }]);
     await w.day();
   }
-  await w.find("furry", "dog"); await named(w.db, "fu"); await w.tags(0);
+  await w.find("furry", "dog"); await w.names("fu"); await w.tags(0); await tagPage(w.db, "furry");
   assert.deepEqual({ ...w.sql.prepare("SELECT good, bad FROM taggers WHERE did = ?").get(BOB) }, { good: 1, bad: 0 });
   const whole = [...new Set(w.plans)].map((q) => [q.slice(0, 90), w.sql.prepare("EXPLAIN QUERY PLAN " + q).all().map((r) => r.detail)])
-    .filter(([q, d]) => !/FROM inbox LIMIT/.test(q) && d.some((l) => /^SCAN (?!CONSTANT|[a-z] VIRTUAL|v$|\(|t VIRTUAL|m VIRTUAL)/.test(l)));
+    .filter(([q, d]) => !/row_number\(\)/.test(q) && d.some((l) => /^SCAN (?!CONSTANT|[a-z] VIRTUAL|v$|\(|t VIRTUAL|m VIRTUAL)/.test(l)));
   assert.deepEqual(whole, []);
 });
 
@@ -196,4 +199,117 @@ test("a thousand posts cost few rows, whatever's in them and however old they ar
   assert.ok(w.sql.prepare("SELECT count(*) n FROM packed").get().n <= 64 * 13);
   const bytes = w.sql.prepare("SELECT (SELECT sum(length(said) + length(tags) + length(did) * 2 + length(rkey) * 2) FROM tagged) + (SELECT sum(length(posts)) FROM packed) n").get().n;
   assert.ok(bytes / 1000 < 1000, `${bytes / 1000} a post`);
+});
+
+test("another name is the tag itself, everywhere, and undone it never was", async () => {
+  const w = world(), is = (kind, tag, other) => link(w.db, { kind, tag, other, by: OWNER, now: NOW });
+  await w.author(0, ["wolfy", "tree"]); await w.author(1, ["wolf"]); await w.author(2, ["werewolf"]);
+  await w.day();
+  assert.equal(await is("is", "wolfy", "wolf"), undefined);
+  assert.equal(await is("adds", "werewolf", "wolf"), undefined);
+  assert.equal(await is("adds", "wolf", "canine"), undefined);
+  assert.equal(await is("finds", "howling", "wolf"), undefined);
+  assert.deepEqual(await w.find("wolf"), [uri(2), uri(1), uri(0)]);
+  assert.deepEqual(await w.find("wolfy"), [uri(2), uri(1), uri(0)]);
+  assert.deepEqual(await w.find("canine", "tree"), [uri(0)]);
+  assert.deepEqual((await search(w.db, { groups: [["wolf"]], not: ["werewolf"] })).posts, [uri(1), uri(0)]);
+  assert.deepEqual((await search(w.db, { groups: [["canine"]], by: ANN })).posts.length, 3);
+  const { tags, from, words, posts } = await tagsFor(w.db, uri(0));
+  assert.deepEqual([tags, { ...from }, { ...words }, posts.wolf], [["tree", "wolf", "canine"], { canine: "wolf" }, { wolf: ["wolfy"] }, 2]);
+  // Typing any of its words finds it, and says what else comes with it.
+  assert.deepEqual(await w.names("wolfy"), [{ tag: "wolf", posts: 2, is: ["wolfy"], adds: ["canine"] }]);
+  assert.deepEqual((await w.names("how"))[0], { tag: "wolf", posts: 2, finds: ["howling"], adds: ["canine"] });
+  assert.deepEqual((await w.names("wo")).map((t) => t.tag), ["wolf"]);
+  assert.deepEqual((await w.names("can"))[0]?.tag, undefined);
+  const page = await tagPage(w.db, "wolfy");
+  assert.deepEqual([page.tag, page.posts, page.links.map((l) => l.kind)], ["wolf", 2, ["is", "adds", "adds", "finds"]]);
+  assert.ok(await is("adds", "canine", "werewolf"), "around in a circle");
+  assert.ok(await is("is", "wolf", "wolfy")); assert.ok(await is("is", "wolfy", "fox")); assert.ok(await is("adds", "wolf", "wolf"));
+  await unlink(w.db, { id: 1, by: OWNER, now: NOW });
+  assert.deepEqual(await w.find("wolf"), [uri(2), uri(1)]);
+  assert.equal(await unlink(w.db, { did: OWNER, by: ANN, now: NOW }), 3);
+  assert.deepEqual(await w.find("wolf"), [uri(1)]);
+  assert.deepEqual((await tagsFor(w.db, uri(0))).tags, ["tree", "wolfy"]);
+});
+
+test("a word every object has is only a word", async () => {
+  const w = world(), odd = ["constructor", "__proto__", "tostring"];
+  await w.author(0, odd); await w.day();
+  assert.deepEqual((await w.tags(0)).sort(), [...odd].sort());
+  for (const t of odd) { assert.equal(await link(w.db, { kind: "adds", tag: t, other: "x", by: OWNER, now: NOW }), undefined); assert.deepEqual(await w.find(t), [uri(0)]); assert.ok((await w.names(t.slice(0, 3))).length); }
+  assert.deepEqual(await w.find("x"), [uri(0)]);
+});
+
+test("the one rule holds for what links add too, and ends with the link", async () => {
+  const w = world();
+  await w.author(0, ["cubby", "nude"]); await w.author(1, ["cubby", "tree"]);
+  await w.day();
+  await link(w.db, { kind: "is", tag: "cubby", other: "cub", by: OWNER, now: NOW });
+  assert.deepEqual(await w.find("nude"), []);
+  assert.deepEqual(await w.find("cub"), [uri(1)]);
+  assert.deepEqual((await search(w.db, { by: ANN })).posts, [uri(1)]);
+  assert.deepEqual(await w.tags(0), []);
+  await unlink(w.db, { id: 1, by: OWNER, now: NOW });
+  assert.deepEqual(await w.find("nude"), [uri(0)]);
+});
+
+test("who agreed with whom is counted, and since when", async () => {
+  const w = world(), ofBob = () => w.sql.prepare("SELECT t.did, a.n FROM agreed a JOIN taggers t ON t.id = a.by WHERE a.n > 0 AND a.tagger = (SELECT id FROM taggers WHERE did = ?) ORDER BY t.did").all(BOB).map((r) => [r.did, r.n]);
+  await w.said(BOB, 0, { add: ["fox", "tree"] }); await w.said(CAT, 0, { up: ["fox"] }); await w.said(ANN, 0, { add: ["fox", "tree"] });
+  await w.day();
+  assert.deepEqual(ofBob(), [[ANN, 2], [CAT, 1]]);
+  await w.said(CAT, 0, null); await w.said(BOB, 1, { add: ["x"] });
+  await w.day(NOW + 50);
+  assert.deepEqual(ofBob(), [[ANN, 2]]);
+  assert.deepEqual({ ...w.sql.prepare("SELECT good, posts, since FROM taggers WHERE did = ?").get(BOB) }, { good: 3, posts: 2, since: NOW });
+});
+
+test("what was done to many posts at once can be taken back, and the rest stays", async () => {
+  const w = world(), v = { add: ["fox", "spam"], down: ["tree"], many: ["spam", "tree"], createdAt: new Date((NOW - 100) * 1000).toISOString() };
+  await w.author(0, ["tree"]); await w.said(BOB, 0, v);
+  await w.day();
+  assert.deepEqual((await w.tags(0)).sort(), ["fox", "spam", "tree"]);
+  w.sql.prepare("UPDATE taggers SET void = ? WHERE did = ?").run(NOW, BOB);
+  await w.said(BOB, 0, v); await w.day();
+  assert.deepEqual((await w.tags(0)).sort(), ["fox", "tree"]);
+  await w.said(BOB, 0, { ...v, createdAt: new Date((NOW + 9) * 1000).toISOString() }); await w.day();
+  assert.ok((await w.tags(0)).includes("spam"));
+});
+
+test("faster than by hand is counted later, never lost, and not for who's trusted", async () => {
+  const w = world(), ev = (did, n, record = {}) => Array.from({ length: n }, (_, i) => ({ did, coll: "com.rechoraccoon.stellar.tags", rkey: `k${i}`, record }));
+  assert.equal(inPace([...ev(BOB, 100), ...ev(BOB, 100)], 600).late.size, 0);
+  assert.equal(inPace(ev(BOB, 700), 3600).late.size, 100);
+  assert.equal(inPace(ev(BOB, 700, null), 600).late.size, 0);
+  w.sql.prepare("INSERT INTO roles (did, role, invited_at, joined_at) VALUES (?, 'trusted', 1, 1)").run(CAT);
+  const now = await slowDown(w.db, [...ev(BOB, 150), ...ev(CAT, 150), ...ev(OWNER, 150)], 600, OWNER);
+  assert.deepEqual([BOB, CAT, OWNER].map((d) => now.filter((e) => e.did === d).length), [100, 150, 150]);
+  assert.deepEqual(w.sql.prepare("SELECT did FROM behind").all().map((r) => r.did), [BOB]);
+  await takeUp(w.db);
+  assert.deepEqual(w.sql.prepare("SELECT did FROM todo").all().map((r) => r.did), [BOB]);
+  // Again while it's going on: once more after it.
+  await slowDown(w.db, ev(BOB, 150), 600, OWNER); await takeUp(w.db);
+  assert.equal(w.sql.prepare("SELECT count(*) n FROM behind").get().n, 1);
+});
+
+test("an AI's finds come no faster than one can look", async () => {
+  const w = world(), send = (now) => aiInPace(w.db, BOB, 100, now);
+  const sent = [];
+  for (let i = 0; i < 8; i++) sent.push(await send(NOW));
+  assert.deepEqual(sent, [true, true, true, true, true, true, false, false]);
+  assert.ok(!(await send(NOW + 90)) && (await send(NOW + 100)) && !(await send(NOW + 101)));
+});
+
+test("everyone's turn comes, however much somebody else says", async () => {
+  const w = world();
+  await wait(w.db, Array.from({ length: 1500 }, (_, i) => ({ did: ANN, kind: "said", rkey: `${ANN}_x${i}`, v: { post: `at://${ANN}/app.bsky.feed.post/x${i}`, add: ["spam"] } })));
+  await w.said(CAT, 0, { add: ["fox"] });
+  await update(w.db, NOW, OWNER);
+  assert.deepEqual(await w.find("fox"), [uri(0)]);
+});
+
+test("a trusted tagger whose tags go bad has slipped", () => {
+  const is = (o) => slipped({ role: "trusted", ...o });
+  assert.ok(!is({ good: 5, bad: 5 }) && is({ good: 30, bad: 10 }) && !is({ good: 300, bad: 10 }));
+  assert.ok(is({ good: 520, bad: 30, good0: 500, bad0: 10 }) && !is({ good: 520, bad: 30, good0: 520, bad0: 30 }) && !slipped({ role: "admin", good: 1, bad: 99 }));
 });
