@@ -8,7 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -245,7 +245,7 @@ private fun TagCategory(
                     category.name, { category.name = it.take(40) }, style, enabled = true,
                     modifier = Modifier.focusRequester(focus), keys = KeyboardActions(onDone = { focusManager.clearFocus() })
                 )
-                else androidx.compose.material3.Text(category.name, style = LocalTextStyle.current.merge(style), maxLines = 1)
+                else com.mediaviewer.ui.theme.PlainText(category.name, style = LocalTextStyle.current.merge(style), maxLines = 1)
             }
         }
         Tags(cells)
@@ -266,7 +266,7 @@ private fun TagCell(tag: String, on: Boolean, tint: Color, enabled: Boolean = tr
         contentAlignment = Alignment.Center
     ) {
         // (As it's written in the post's record, in every language.)
-        androidx.compose.material3.Text(tag, color = Color.White, fontSize = 15.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        com.mediaviewer.ui.theme.PlainText(tag, color = Color.White, fontSize = 15.sp, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 

@@ -10,7 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import com.mediaviewer.ui.theme.spring
 import com.mediaviewer.ui.theme.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue

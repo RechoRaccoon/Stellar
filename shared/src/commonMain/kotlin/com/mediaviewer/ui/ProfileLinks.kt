@@ -4,7 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import com.mediaviewer.ui.theme.spring
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material3.Text
+import com.mediaviewer.ui.theme.PlainText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -202,7 +202,7 @@ fun ProfileLinkPill(
     ) {
         LinkPillContent(url = link.url, title = link.title, iconUrl = link.icon, tint = tint) {
             androidx.compose.foundation.layout.Spacer(Modifier.size(2.dp))
-            androidx.compose.material3.Icon(
+            com.mediaviewer.ui.theme.Icon(
                 Icons.Default.ArrowOutward, contentDescription = null,
                 tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(10.dp)
             )
@@ -227,7 +227,7 @@ private fun LinkPillContent(
             modifier = Modifier.size(14.dp).clip(RoundedCornerShape(3.dp))
         )
     } else {
-        androidx.compose.material3.Icon(
+        com.mediaviewer.ui.theme.Icon(
             Icons.Default.Public, contentDescription = null,
             tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(14.dp)
         )
@@ -512,7 +512,7 @@ fun LinksEditorRow(
     fun AddLink() {
         if (!v3) HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
         else Box(Modifier.linkCell(tint).clickable { tap(); onEdit(null) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("Add link"), tint = Color.White, modifier = Modifier.size(22.dp))
+            com.mediaviewer.ui.theme.Icon(Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("Add link"), tint = Color.White, modifier = Modifier.size(22.dp))
         }
     }
     val cells: @Composable () -> Unit = {
@@ -629,7 +629,7 @@ private fun LinkEditorPill(
                 url = draft.url, title = draft.title, iconUrl = draft.iconUrl, tint = tint
             ) {
                 androidx.compose.foundation.layout.Spacer(Modifier.size(4.dp))
-                androidx.compose.material3.Icon(
+                com.mediaviewer.ui.theme.Icon(
                     Icons.Default.DragHandle, contentDescription = null,
                     tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(12.dp)
                 )

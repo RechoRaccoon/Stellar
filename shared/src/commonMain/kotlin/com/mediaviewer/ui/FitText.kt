@@ -78,10 +78,10 @@ fun FitText(
         }
         Box(if (singleLine) Modifier else Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             // The person's own words (tags, alt text): never translated.
-            if (styled != null) androidx.compose.material3.Text(
+            if (styled != null) com.mediaviewer.ui.theme.PlainText(
                 styled, style = style(size).copy(shadow = null),
                 maxLines = if (singleLine) 1 else Int.MAX_VALUE, softWrap = !singleLine
-            ) else androidx.compose.material3.Text(
+            ) else com.mediaviewer.ui.theme.PlainText(
                 text, style = style(size),
                 maxLines = if (singleLine) 1 else Int.MAX_VALUE, softWrap = !singleLine
             )

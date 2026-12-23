@@ -12,7 +12,7 @@ import com.mediaviewer.platform.sharedPreferences
 
 
 import com.mediaviewer.ui.compat.Build
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,7 +20,7 @@ import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -203,12 +203,15 @@ data class ProfileColors(val banner: Color, val avatar: Color) {
     constructor(single: Color) : this(single, single)
 
     /** (In v3 already the one shade it's drawn in: see [v3Fill].) */
-    val blended: Color get() = Color(
+    val blended: Color get() = own.let { if (com.mediaviewer.util.UiToggles.v3Ui) v3Fill(it) else it }
+
+    /** The profile's color itself, whatever it's drawn in: the one that's kept. */
+    val own: Color get() = Color(
         red = (banner.red + avatar.red) / 2f,
         green = (banner.green + avatar.green) / 2f,
         blue = (banner.blue + avatar.blue) / 2f,
         alpha = 1f
-    ).let { if (com.mediaviewer.util.UiToggles.v3Ui) v3Fill(it) else it }
+    )
 }
 
 /**
@@ -251,7 +254,7 @@ object ProfileColorStore {
         if (did.isBlank()) return
         val old = com.mediaviewer.platform.synchronizedCompat(mem) { mem.put(did, colors) }
         if (old == colors) return
-        prefs?.edit()?.putInt("c:$did", colors.blended.toArgb())?.apply()
+        prefs?.edit()?.putInt("c:$did", colors.own.toArgb())?.apply()
     }
 
     /** The stored color, when it was worked out from this same [avatarUrl]
@@ -506,6 +509,14 @@ fun selfProfileColorKnown(): Boolean {
 fun rememberSelfTint(selfAvatarUrl: String?, fallback: Color): Color =
     if (!selfAvatarUrl.isNullOrBlank() || selfProfileColorKnown()) rememberSelfProfileTint(selfAvatarUrl ?: "")
     else fallback
+
+/** Your color before a theme's shade: what the shades of another are worked
+ *  out from. ([shown]: what's on screen, until it's known.) */
+fun ownSelfTint(shown: Color): Color {
+    if (com.mediaviewer.util.UiToggles.overrideAppColors) return Color(com.mediaviewer.util.UiToggles.overrideColor)
+    val did = SelfProfileColors.did?.takeIf { it.isNotBlank() } ?: SelfProfileColors.savedDid ?: return shown
+    return (styledProfileColors(did) ?: ProfileColorStore.get(did))?.own ?: shown
+}
 
 /** The signed-in user's own color, matching their profile page exactly. */
 @Composable
@@ -1288,7 +1299,7 @@ fun ScrollToTopGlassBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
     val shape = com.mediaviewer.ui.theme.CircleShape
     val base = Modifier.size(38.dp).clip(shape).clickable { tap(); onClick() }
     val icon: @Composable () -> Unit = {
-        androidx.compose.material3.Icon(
+        com.mediaviewer.ui.theme.Icon(
             Icons.Filled.ArrowUpward,
             contentDescription = "Scroll to top", tint = Color.White, modifier = Modifier.size(18.dp)
         )

@@ -11,7 +11,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
+import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.ui.theme.hasThemeIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,7 +36,7 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -313,10 +315,12 @@ private fun Modifier.turnedOnItsSide(degrees: Float) = layout { measurable, cons
     }
 }
 
-/** Its icon, in the color if it's [lit]. */
+/** Its icon, in the color if it's [lit]. (A theme's own picture is in its own
+ *  colors: the open tab's has the color behind it.) */
 @Composable
 private fun DockIcon(tab: DockTab, lit: State<Color>?) =
-    Icon(tab.icon, contentDescription = tr(tab.label), tint = lit?.value ?: Color.White, modifier = Modifier.size(26.dp))
+    Icon(tab.icon, contentDescription = tr(tab.label), tint = lit?.value ?: Color.White,
+        modifier = (if (lit != null && hasThemeIcon(tab.icon)) Modifier.background(lit.value, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp) else Modifier).size(26.dp))
 
 /** Your profile icon in the dock: its own shape, and playing if it's one of
  *  Stellar's moving ones. [ring] outlines it (the open tab, or pressed). */

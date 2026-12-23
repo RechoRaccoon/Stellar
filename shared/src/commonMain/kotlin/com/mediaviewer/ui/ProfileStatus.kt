@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -34,7 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -169,7 +169,7 @@ fun StatusRichText(
     modifier: Modifier = Modifier
 ) {
     val (annotated, inline, _) = rememberStatusAnnotated(text, emoji)
-    androidx.compose.material3.Text(annotated, color = color, fontSize = fontSize, lineHeight = lineHeight, inlineContent = inline, modifier = modifier)
+    com.mediaviewer.ui.theme.PlainText(annotated, color = color, fontSize = fontSize, lineHeight = lineHeight, inlineContent = inline, modifier = modifier)
 }
 
 /** The size of an emoji in a status, in ems. */
@@ -263,7 +263,7 @@ private fun FittedStatusText(
             // 3. All the room, smaller still.
             (largest(maxW, 5f) ?: 5f) to maxW
         }
-        androidx.compose.material3.Text(
+        com.mediaviewer.ui.theme.PlainText(
             annotated, color = Color.White, fontSize = fit.first.sp, lineHeight = (fit.first * 1.25f).sp,
             inlineContent = inline,
             modifier = Modifier.widthIn(max = with(density) { fit.second.toDp() })
@@ -681,7 +681,7 @@ private fun StatusDurationBar(
                         value = amount, onValueChange = { v -> onAmount(v.filter { it.isDigit() }.take(4)) }, singleLine = true, textStyle = style,
                         cursorBrush = SolidColor(Color.White), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                         modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Min).focusRequester(number)
-                    ) else androidx.compose.material3.Text(saved(u), style = style.copy(fontWeight = FontWeight.Normal), maxLines = 1)
+                    ) else com.mediaviewer.ui.theme.PlainText(saved(u), style = style.copy(fontWeight = FontWeight.Normal), maxLines = 1)
                     Text(u.brief, color = Color.White, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                 }
             }

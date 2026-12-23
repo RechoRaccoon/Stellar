@@ -3,12 +3,12 @@ package com.mediaviewer.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.ui.compat.HapticFeedbackConstants
 import com.mediaviewer.ui.compat.rememberPlatformView
+import com.mediaviewer.ui.theme.LocalIconAlwaysLit
 import com.mediaviewer.ui.theme.Motion
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import kotlinx.coroutines.delay
@@ -95,7 +96,7 @@ internal fun PostButtonIcon(
     val back = !on && move != ButtonMove.FLIP
     val swap by animateFloatAsState(if (open) 1f else 0f, Motion.burst(), label = "buttonOpen")
 
-    Box(
+    CompositionLocalProvider(LocalIconAlwaysLit provides true) { Box(
         Modifier.fillMaxSize().drawBehind { val p = at(); if (p > 0f && p < 1f && !back) fireworks(move, p) }
             .then(if (move == ButtonMove.RISE || move == ButtonMove.DROP) Modifier.clipToBounds() else Modifier),
         contentAlignment = Alignment.Center
@@ -118,7 +119,7 @@ internal fun PostButtonIcon(
             openIcon, contentDescription = null, tint = Color.White,
             modifier = size.graphicsLayer { rotationZ = (swap - 1f) * 90f; alpha = (swap * 1.4f - 0.4f).coerceIn(0f, 1f) }
         )
-    }
+    } }
 }
 
 private const val LASTS = 560

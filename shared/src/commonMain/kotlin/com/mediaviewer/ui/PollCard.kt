@@ -2,7 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import com.mediaviewer.ui.theme.tween
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

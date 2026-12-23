@@ -1,7 +1,7 @@
 package com.mediaviewer.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -65,7 +65,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -939,7 +939,7 @@ private fun MessageRow(
                             Box(Modifier.size(17.dp)) {
                                 androidx.compose.runtime.key(e.cid) { RemoteEmojiPicture(owner, e.cid, e.animated, e.name, Modifier.fillMaxSize()) }
                             }
-                        } else androidx.compose.material3.Text(r.emoji.removeSurrounding(":"), color = Color.White, fontSize = 13.sp, maxLines = 1)
+                        } else com.mediaviewer.ui.theme.PlainText(r.emoji.removeSurrounding(":"), color = Color.White, fontSize = 13.sp, maxLines = 1)
                         Spacer(Modifier.width(4.dp))
                         Text("${r.count}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
                     }
@@ -988,7 +988,7 @@ private fun MessagePictures(
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             )
             if (extra > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.Text("+$extra", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                com.mediaviewer.ui.theme.PlainText("+$extra", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             if (extra == 0 && a.mimeType.equals("image/gif", ignoreCase = true)) {
                 starredOf(a)?.let { starred -> HoverGifStar(starred, hover, Modifier.align(Alignment.TopEnd)) { onStar(a) } }

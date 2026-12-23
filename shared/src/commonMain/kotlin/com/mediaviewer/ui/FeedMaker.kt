@@ -2,7 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +47,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -393,7 +393,7 @@ private fun SourceTile(pick: Pick, on: Boolean, tint: Color, modifier: Modifier,
             verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
         ) {
             SourcePicture(pick.source, pick.picture, pick.icon, Modifier.size(40.dp))
-            androidx.compose.material3.Text(
+            com.mediaviewer.ui.theme.PlainText(
                 pick.name, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
@@ -407,7 +407,7 @@ private fun SourcePicture(source: LocalFeedSource, picture: String?, icon: Image
     val shape = if (source.kind == "account") com.mediaviewer.ui.theme.AvatarShape else RoundedCornerShape(12.dp)
     if (!picture.isNullOrBlank()) AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))
     else if (source.kind == "e621") Box(modifier, contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Text("e621", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        com.mediaviewer.ui.theme.PlainText("e621", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
     else Box(modifier, contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
 }

@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,7 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -109,8 +109,8 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
         ) {
             AsyncImage(model = avatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(AvatarShape).background(Color.Black))
             Column(Modifier.weight(1f)) {
-                androidx.compose.material3.Text(name.ifBlank { handle }, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                androidx.compose.material3.Text("@$handle", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.mediaviewer.ui.theme.PlainText(name.ifBlank { handle }, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                com.mediaviewer.ui.theme.PlainText("@$handle", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         val across = if (wide) 5 else 2
@@ -147,6 +147,7 @@ internal fun settingIcon(name: String): ImageVector? = when (name) {
     "Open Bluesky Links in Stellar" -> Icons.Default.Link
     "Language" -> Icons.Default.Language
     "UI Version" -> Icons.Default.Smartphone
+    "Themes" -> Icons.Default.Palette
     "Override App Colors" -> Icons.Default.FormatPaint
     "Like Animation" -> Icons.Default.Favorite
     "Audio Visualizer" -> Icons.Default.GraphicEq
