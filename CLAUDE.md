@@ -163,7 +163,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    A post can turn into a blog there and back, and a tap on a picture shows it whole.
    With media, Post is Next, to the **Tags** page (`TagsPage.kt`): everything
    to pick is a cell that's there to be tapped, and Post is at the top there
-   too. There are no tags of ours, only the user's own, in My Tags and
+   too, once five are picked (`PostTags.MIN_TAGS`; "3/5" until then). They're
+   typed in small letters with _ for spaces, right as they're typed. There are no tags of ours, only the user's own, in My Tags and
    categories they make (private data, synced; only the tags themselves are
    ever in a post's record). The + after them becomes the one being typed right
    where it is, growing with its words; Enter or a tap elsewhere adds it, there's
