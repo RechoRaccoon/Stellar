@@ -242,7 +242,7 @@ fun Text(
     minLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current
-) = androidx.compose.material3.Text(
+) = com.mediaviewer.ui.theme.PlainText(
     tr(text), modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration,
     textAlign, lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style
 )
@@ -269,7 +269,7 @@ fun Text(
     inlineContent: Map<String, InlineTextContent> = mapOf(),
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current
-) = androidx.compose.material3.Text(
+) = com.mediaviewer.ui.theme.PlainText(
     text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing, textDecoration,
     textAlign, lineHeight, overflow, softWrap, maxLines, minLines, inlineContent, onTextLayout, style
 )

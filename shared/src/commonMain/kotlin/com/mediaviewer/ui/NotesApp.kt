@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import com.mediaviewer.platform.ioDispatcher
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect

@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,7 +173,7 @@ internal fun CommunityGifPanel(
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
-                                androidx.compose.material3.Text(
+                                com.mediaviewer.ui.theme.PlainText(
                                     cat.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp)
                                 )

@@ -26,7 +26,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.clickable
 import com.mediaviewer.ui.compat.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment

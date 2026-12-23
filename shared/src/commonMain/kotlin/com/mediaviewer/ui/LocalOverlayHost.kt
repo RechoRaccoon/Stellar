@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.launch
@@ -401,6 +401,9 @@ fun LocalOverlayHost(
     }
     FadingPopupHost(LocalOverlays.profileNoteFor, Modifier.zIndex(10.6f)) { author ->
         ProfileNotePopup(author, liquidGlass, tint, backdrop, onClose = { LocalOverlays.profileNoteFor = null })
+    }
+    FadingPopupHost(LocalOverlays.themeMaker, Modifier.zIndex(10.6f)) { id ->
+        ThemeMaker(id, tint, backdrop, onClose = { LocalOverlays.themeMaker = null })
     }
     FadingPopupHost(LocalOverlays.feedBuilder, Modifier.zIndex(10.6f)) { feed ->
         if (com.mediaviewer.util.UiToggles.v3Ui) {

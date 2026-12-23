@@ -8,7 +8,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import com.mediaviewer.resources.stellar_logo_vector
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.material3.LocalTextStyle
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
@@ -493,7 +493,7 @@ private fun LoginLanguagePicker() {
             Icon(Icons.Default.Language, contentDescription = "Language", tint = LoginPink, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             // (A language's own name is never translated.)
-            androidx.compose.material3.Text(current.nativeName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            com.mediaviewer.ui.theme.PlainText(current.nativeName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
         }
         DropdownMenu(
@@ -507,7 +507,7 @@ private fun LoginLanguagePicker() {
                 val selected = option == current
                 DropdownMenuItem(
                     text = {
-                        androidx.compose.material3.Text(
+                        com.mediaviewer.ui.theme.PlainText(
                             option.nativeName,
                             color = if (selected) LoginPink else Color.White,
                             fontSize = 14.sp,

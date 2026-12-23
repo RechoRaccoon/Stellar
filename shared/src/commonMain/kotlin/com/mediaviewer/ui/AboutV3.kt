@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,7 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Mail
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +39,7 @@ internal fun AboutV3(tint: Color) {
             androidx.compose.foundation.Image(
                 painterResource(com.mediaviewer.resources.Res.drawable.stellar_logo_vector), contentDescription = "Stellar", modifier = Modifier.width(240.dp)
             )
-            androidx.compose.material3.Text(com.mediaviewer.AppVersion.NAME, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+            com.mediaviewer.ui.theme.PlainText(com.mediaviewer.AppVersion.NAME, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(Color.Black)) {
             Person("Recho Raccoon", "Created by", Color(0xFF00FF07), Modifier.weight(1f))
@@ -79,7 +79,7 @@ internal fun AboutV3(tint: Color) {
         }
         // (Written out too: not every phone has a mail app set up.)
         androidx.compose.foundation.text.selection.SelectionContainer(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-            androidx.compose.material3.Text(STELLAR_CONTACT_EMAIL, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            com.mediaviewer.ui.theme.PlainText(STELLAR_CONTACT_EMAIL, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
         Text(
             "All trademarks, logos and cover art belong to their respective owners. Stellar is independent and not affiliated with or endorsed by the services above.",
@@ -94,7 +94,7 @@ private fun Person(name: String, part: String, color: Color, modifier: Modifier)
     modifier.fillMaxHeight().border(1.dp, color).padding(horizontal = 12.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally
 ) {
     Text(part, color = FAINT, fontSize = 12.sp, textAlign = TextAlign.Center)
-    androidx.compose.material3.Text(name, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+    com.mediaviewer.ui.theme.PlainText(name, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
 }
 
 @Composable
@@ -109,7 +109,7 @@ private fun Names(names: List<String>, across: Int, tint: Color) = Column(Modifi
             // (The last line's cells share all of it.)
             row.forEach { name ->
                 Box(Modifier.weight(1f).height(44.dp).background(Color.Black).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                    com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
                 }
             }
         }
@@ -125,7 +125,7 @@ private fun Credits(rows: List<Pair<String, String>>, wide: Boolean, tint: Color
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             line.forEach { (name, use) ->
                 Column(Modifier.weight(1f).background(Color.Black).padding(horizontal = 16.dp, vertical = 9.dp)) {
-                    androidx.compose.material3.Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(use, color = FAINT, fontSize = 13.sp)
                 }
             }

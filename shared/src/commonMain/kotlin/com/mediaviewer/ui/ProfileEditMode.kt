@@ -10,7 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,7 +35,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -329,7 +329,7 @@ internal fun NameField(
         onTextLayout = { laidOut = it }, keyboardActions = keys,
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         decorationBox = { field ->
-            Row { if (prefix.isNotEmpty()) androidx.compose.material3.Text(prefix, style = LocalTextStyle.current.merge(style)); Box(Modifier.typingMark(laidOut, !focused)) { field() } }
+            Row { if (prefix.isNotEmpty()) com.mediaviewer.ui.theme.PlainText(prefix, style = LocalTextStyle.current.merge(style)); Box(Modifier.typingMark(laidOut, !focused)) { field() } }
         }
     )
 }
@@ -393,7 +393,7 @@ internal fun ProfileEditPopups(
     // (What the profile wears without a color picked: where the wheel starts.)
     val own = rememberProfileTint(profile?.bannerUrl, author.avatarUrl)
     if (edit.colorOpen) ColorWheelDialog(
-        initial = edit.style.colorA?.let { Color(it) } ?: own, title = "Profile Color",
+        initial = edit.style.colorA?.let { Color(it) } ?: ownSelfTint(own), title = "Profile Color",
         onDismiss = { edit.colorOpen = false },
         // (Both of the record's colors, for versions that still read two.)
         onPick = { c -> edit.style = edit.style.copy(colorA = c.toArgb(), colorB = c.toArgb()); edit.colorOpen = false },

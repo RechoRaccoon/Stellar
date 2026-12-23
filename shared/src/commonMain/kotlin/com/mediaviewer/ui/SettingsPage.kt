@@ -9,7 +9,7 @@ import com.mediaviewer.ui.compat.BackHandler
 import com.mediaviewer.ui.compat.rememberLauncherForActivityResult
 import com.mediaviewer.ui.compat.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
+import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
@@ -405,7 +406,7 @@ private fun LanguageBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // (A language's own name is never translated.)
-                    androidx.compose.material3.Text(
+                    com.mediaviewer.ui.theme.PlainText(
                         current.nativeName, color = LocalSettingsAccent.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                     )
                     Icon(
@@ -417,7 +418,7 @@ private fun LanguageBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBac
                     com.mediaviewer.i18n.AppLanguage.entries.forEach { option ->
                         DropdownMenuItem(
                             text = {
-                                androidx.compose.material3.Text(
+                                com.mediaviewer.ui.theme.PlainText(
                                     option.nativeName,
                                     fontWeight = if (option == current) FontWeight.SemiBold else FontWeight.Normal
                                 )
@@ -479,7 +480,11 @@ private fun RowLabel(text: String, modifier: Modifier = Modifier, sub: String? =
     val icon = if (com.mediaviewer.util.UiToggles.v3Ui) settingIcon(text) else null
     if (icon != null) {
         Row(modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = if (dim) DimGray else Color.White, modifier = Modifier.padding(end = 14.dp).size(22.dp))
+            val ink = if (dim) DimGray else Color.White
+            val size = Modifier.padding(end = 14.dp).size(22.dp)
+            // (Never a theme's picture on this one.)
+            if (text == "NSFW Posts") androidx.compose.material3.Icon(icon, contentDescription = null, tint = ink, modifier = size)
+            else Icon(icon, contentDescription = null, tint = ink, modifier = size)
             Column {
                 Text(text, color = if (dim) DimGray else Color.White, fontSize = 15.sp)
                 if (sub != null) Text(sub, color = Color.White, fontSize = 11.sp, lineHeight = 13.sp)
@@ -1049,6 +1054,32 @@ internal fun SettingsPageContent(
                 }
             }
             }
+            if (v3) On(SettingsGroup.APPEARANCE) {
+                val themes = com.mediaviewer.util.ThemeStore
+                val themeScope = androidx.compose.runtime.rememberCoroutineScope()
+                fun make(theme: com.mediaviewer.util.AppTheme?) { themeScope.launch { themes.edit(theme); LocalOverlays.themeMaker = theme?.id.orEmpty() } }
+                SettingsBubble(liquidGlass, tint, backdrop) {
+                    BubbleRow {
+                        RowLabel("Themes", Modifier.weight(1f))
+                        PillButton("Create", { make(null) })
+                    }
+                    SettingChoice(
+                        themes.all, themes.all.firstOrNull { it.id == themes.selectedId }, tint, onPick = { theme -> theme?.let { themes.select(it.id) } }, across = if (rememberLandscape()) 6 else 3,
+                        name = { theme, ink ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f, fill = false)) { ThemeName(theme, ink) }
+                                if (theme?.builtIn == false) {
+                                    val tapEdit = rememberHapticTap()
+                                    Icon(
+                                        Icons.Default.Edit, contentDescription = com.mediaviewer.i18n.tr("Edit"), tint = ink,
+                                        modifier = Modifier.padding(start = 6.dp).size(16.dp).clickable { tapEdit(); make(theme) }
+                                    )
+                                }
+                            }
+                        }
+                    ) { theme, _ -> theme?.let { ThemeCard(it, tint) } }
+                }
+            }
             // How posts are laid out in every grid. (v2 has a button on each.)
             if (v3) On(SettingsGroup.APPEARANCE) {
                 listOf(false, true).forEach { text ->
@@ -1210,7 +1241,7 @@ internal fun SettingsPageContent(
                             }
                         }
                     ) { font, ink ->
-                        androidx.compose.material3.Text(
+                        com.mediaviewer.ui.theme.PlainText(
                             "Aa", color = ink, fontSize = 28.sp,
                             fontFamily = font?.let { fonts.familyFor(it.id) } ?: androidx.compose.ui.text.font.FontFamily.Default
                         )
@@ -1262,8 +1293,8 @@ internal fun SettingsPageContent(
             }
             }
             // Twinkling stars + the odd shooting star behind every page (the
-            // background stays either way).
-            On(SettingsGroup.APPEARANCE) {
+            // background stays either way). (A theme's own background has no stars.)
+            if (!ThemeBackground.replacesStars()) On(SettingsGroup.APPEARANCE) {
             SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
                     RowLabel("Starry Background", Modifier.weight(1f))

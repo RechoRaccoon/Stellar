@@ -89,7 +89,7 @@ internal fun DmMessageText(
     val spans = remember(text, facets) { EmojiCloud.emojiSpans(text, facets) }
     if (spans.isEmpty()) {
         // (Someone's own words: never translated.)
-        androidx.compose.material3.Text(text, color = color, fontSize = fontSize, lineHeight = lineHeight,
+        com.mediaviewer.ui.theme.PlainText(text, color = color, fontSize = fontSize, lineHeight = lineHeight,
             modifier = modifier, maxLines = maxLines, overflow = overflow, textAlign = textAlign, fontWeight = fontWeight)
         return
     }
@@ -119,7 +119,7 @@ internal fun DmMessageText(
             }
         }.toMap()
     }
-    androidx.compose.material3.Text(
+    com.mediaviewer.ui.theme.PlainText(
         annotated, color = color, fontSize = fontSize,
         // Only emoji: the line is exactly as tall as they are (no space
         // above or below), so the bubble's padding is all there is.

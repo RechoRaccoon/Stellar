@@ -1,6 +1,6 @@
 package com.mediaviewer.ui
 
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
@@ -30,6 +30,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.ui.theme.ThemeInk
+import com.mediaviewer.ui.theme.themeShade
+import com.mediaviewer.util.ThemeStore
 import com.mediaviewer.util.UiToggles
 import kotlin.math.pow
 
@@ -52,8 +55,16 @@ private fun toLinear(c: Float): Float = if (c <= 0.04045f) c / 12.92f else ((c +
 private fun toSrgb(c: Float): Float = if (c <= 0.0031308f) c * 12.92f else 1.055f * c.pow(1 / 2.4f) - 0.055f
 
 /** [tint] as a solid fill under white text: the color itself, only darkened
- *  (or lifted) as far as it takes to read. Its hue never changes. */
+ *  (or lifted) as far as it takes to read. Its hue never changes. A theme
+ *  can have a shade of its own for everyone's color (what's written on it
+ *  follows, see ThemeInk). */
 fun v3Fill(tint: Color): Color {
+    ThemeStore.current.fill?.let { return themeShade(tint, it) }
+    return v3PlainFill(tint)
+}
+
+/** The same without a theme. */
+internal fun v3PlainFill(tint: Color): Color {
     val r = toLinear(tint.red); val g = toLinear(tint.green); val b = toLinear(tint.blue)
     val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
     val max = 1.05f / V3_CONTRAST - 0.05f
@@ -103,7 +114,8 @@ fun Modifier.v3Glass(tint: Color, shape: Shape = RectangleShape): Modifier =
 /** The style of words on [v3Glass]. */
 @Composable
 fun v3GlassText(): TextStyle = with(LocalDensity.current) {
-    LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1.dp.toPx()), 3.dp.toPx()))
+    // (Dark words, on a theme's light color, need none.)
+    if (ThemeInk.on) LocalTextStyle.current else LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1.dp.toPx()), 3.dp.toPx()))
 }
 
 /** One cell of joined choices (filters, a page's switcher): v2 lightens the
@@ -140,7 +152,7 @@ val LocalPostDividers = staticCompositionLocalOf { true }
  *  beside it, dividing it from the next one. (Not beside it at the screen's
  *  own edge, where there's nothing to divide.) */
 fun Modifier.v3PostFill(tint: Color): Modifier = composed {
-    val fill = remember(tint) { v3Fill(tint) }
+    val fill = v3Fill(tint)
     if (!LocalPostDividers.current) return@composed this.background(Color.Black)
     var atEdge by remember { mutableStateOf(false) }
     this.onPlaced { atEdge = it.positionInRoot().x + it.size.width >= it.findRootCoordinates().size.width - 1 }

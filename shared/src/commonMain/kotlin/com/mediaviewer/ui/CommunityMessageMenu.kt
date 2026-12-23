@@ -1,7 +1,7 @@
 package com.mediaviewer.ui
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
+import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -145,7 +145,7 @@ internal fun CommunityMessageMenu(
                                     if (selected) Modifier.menuFill(tint, RoundedCornerShape(12.dp), strong = true) else Modifier
                                 ).clickable { onPick(emoji) },
                                 contentAlignment = Alignment.Center
-                            ) { androidx.compose.material3.Text(emoji, fontSize = 22.sp) }
+                            ) { com.mediaviewer.ui.theme.PlainText(emoji, fontSize = 22.sp) }
                         }
                     }
                 } else {
@@ -156,7 +156,7 @@ internal fun CommunityMessageMenu(
                             if (e != null) QuickTile(tint, selected = customSelected(e), onClick = { onPickCustom(e) }) {
                                 EmojiPicture(store, e, Modifier.size(26.dp))
                             } else QuickTile(tint, selected = key in myReactions, onClick = { onPick(key) }) {
-                                androidx.compose.material3.Text(key, fontSize = 22.sp)
+                                com.mediaviewer.ui.theme.PlainText(key, fontSize = 22.sp)
                             }
                         }
                         QuickTile(tint, selected = false, onClick = { allEmoji = true }) {
