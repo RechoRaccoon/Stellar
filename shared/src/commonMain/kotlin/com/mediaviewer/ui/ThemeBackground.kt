@@ -97,9 +97,9 @@ internal object ThemeBackground {
     private suspend fun show(picture: ImageBitmap, key: String, ms: Long) {
         while (SpaceSkyControl.paused) delay(400)
         // (Waits for a frame of the app's own, so it stops with it when the
-        // app isn't on screen.)
-        withFrameNanos { }
-        frame = picture
+        // app isn't on screen. Changed in it, not after it: that would take a
+        // second one.)
+        withFrameNanos { frame = picture }
         shown = key
         delay(ms)
     }

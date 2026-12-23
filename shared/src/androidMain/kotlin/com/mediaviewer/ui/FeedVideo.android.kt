@@ -1,5 +1,6 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -109,7 +110,9 @@ actual fun FeedVideoView(player: FeedVideoPlayer, modifier: Modifier, fill: Bool
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
         },
-        modifier = modifier,
+        // (Its own layer: without one, every frame of the video had the
+        // phone go over everything around it again, a whole post.)
+        modifier = modifier.graphicsLayer { },
         update = { view ->
             view.resizeMode = if (fill) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT

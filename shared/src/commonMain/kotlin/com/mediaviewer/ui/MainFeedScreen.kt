@@ -1405,6 +1405,10 @@ private class PostSlide(val idx: Int, x: Float, alpha: Float) {
  * swipe began held the slide up by a few frames, every time. (Not a video,
  * which would start playing.)
  */
+/** Whether the post around this can be seen: one that's put together ahead of
+ *  time can't yet, so nothing in it has to move. Read where it's drawn. */
+internal val LocalPostSeen = androidx.compose.runtime.staticCompositionLocalOf { { true } }
+
 @Composable
 private fun PostSlides(current: Int, items: List<MediaItem>, animated: Boolean, post: @Composable (Int) -> Unit) {
     val slides = remember { mutableStateListOf<PostSlide>() }
@@ -1442,7 +1446,14 @@ private fun PostSlides(current: Int, items: List<MediaItem>, animated: Boolean, 
         while (StackFlight.running) delay(100)
         if (fits && slides.none { it.idx == next }) slides.add(PostSlide(next, way[0].toFloat(), 0f).also { it.toX = it.x; it.toAlpha = 0f })
     }
-    Layout(content = { slides.forEach { s -> key(s.idx) { Box { post(s.idx) } } } }) { parts, room ->
+    Layout(content = {
+        slides.forEach { s ->
+            key(s.idx) {
+                val seen by remember { derivedStateOf { s.alpha > 0f } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalPostSeen provides { seen }) { Box { post(s.idx) } }
+            }
+        }
+    }) { parts, room ->
         val placed = parts.map { it.measure(room) }
         layout(room.maxWidth, room.maxHeight) {
             placed.forEachIndexed { i, part ->

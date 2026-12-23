@@ -1,5 +1,6 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -12,6 +13,9 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.request.ImageRequest
 
+// (Each has its own layer: a new frame draws only the picture again, not
+// everything around it.)
+
 @Composable
 actual fun AnimatedGifImage(url: String, contentDescription: String?, modifier: Modifier, contentScale: ContentScale) {
     val context = LocalContext.current
@@ -21,7 +25,7 @@ actual fun AnimatedGifImage(url: String, contentDescription: String?, modifier: 
             .decoderFactory(if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
             .build()
     }
-    AsyncImage(model = request, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+    AsyncImage(model = request, contentDescription = contentDescription, modifier = modifier.graphicsLayer { }, contentScale = contentScale)
 }
 
 @Composable
@@ -36,5 +40,5 @@ actual fun AnimatedGifBytes(key: String, load: suspend () -> ByteArray?, content
             .decoderFactory(if (Build.VERSION.SDK_INT >= 28) AnimatedImageDecoder.Factory() else GifDecoder.Factory())
             .build()
     }
-    AsyncImage(model = request, contentDescription = contentDescription, modifier = modifier, contentScale = contentScale)
+    AsyncImage(model = request, contentDescription = contentDescription, modifier = modifier.graphicsLayer { }, contentScale = contentScale)
 }

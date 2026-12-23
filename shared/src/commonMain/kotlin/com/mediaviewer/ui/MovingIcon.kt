@@ -1,5 +1,22 @@
 package com.mediaviewer.ui
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
+import com.mediaviewer.util.GifDecoder
+import com.mediaviewer.ui.theme.imageBitmapOf
+import com.mediaviewer.platform.currentTimeMillis
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +91,64 @@ internal object MovingIcons {
     }
 }
 
+/**
+ * One icon, playing. However many places it's in, it's decoded once, and all
+ * the icons on screen change in the same moment: with a player each, a page
+ * of them had the phone drawing nearly all the time.
+ */
+private class IconPlayer(private val gif: ByteArray) {
+    var frame by mutableStateOf<ImageBitmap?>(null)
+        private set
+    private val playing = Mutex()
+
+    /** Whoever comes first plays it, the rest take over once it's gone. */
+    suspend fun play() = playing.withLock {
+        while (true) {
+            val frames = GifDecoder.frames(gif, background = 0).iterator()
+            var count = 0
+            while (true) {
+                val next = withContext(Dispatchers.Default) {
+                    runCatching { if (frames.hasNext()) frames.next().let { imageBitmapOf(it.canvas, it.width, it.height) to it.delayMs } else null }.getOrNull()
+                } ?: break
+                count++
+                // (Waits for a frame of the app's own, so it stops with it
+                // when the app isn't on screen. Changed in it, not after it:
+                // that would take a second one.)
+                withFrameNanos { frame = next.first }
+                val steps = ((next.second + STEP_MS / 2) / STEP_MS).coerceAtLeast(1)
+                delay(steps * STEP_MS - currentTimeMillis() % STEP_MS)
+            }
+            if (count <= 1) awaitCancellation()
+        }
+    }
+
+    companion object {
+        /** How long a frame of a moving icon is, about (12 a second). */
+        private const val STEP_MS = 80L
+        private val players = HashMap<String, IconPlayer>()
+        fun of(cid: String, gif: ByteArray) = players.getOrPut(cid) { IconPlayer(gif) }
+    }
+}
+
+@Composable
+private fun PlayingIcon(cid: String, gif: ByteArray, modifier: Modifier) {
+    val player = remember(cid) { IconPlayer.of(cid, gif) }
+    LaunchedEffect(player) { player.play() }
+    // (Its own layer, and read where it's drawn: a new frame is only this
+    // small picture again.)
+    Canvas(modifier.graphicsLayer { }) {
+        val picture = player.frame ?: return@Canvas
+        if (size.minDimension <= 0f) return@Canvas
+        val side = minOf(picture.width * size.height, picture.height * size.width)
+        val w = (side / size.height).roundToInt().coerceIn(1, picture.width)
+        val h = (side / size.width).roundToInt().coerceIn(1, picture.height)
+        drawImage(
+            picture, srcOffset = IntOffset((picture.width - w) / 2, (picture.height - h) / 2), srcSize = IntSize(w, h),
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium
+        )
+    }
+}
+
 /** The shape someone's icon has wherever it's shown: v3 has the square ones
  *  square everywhere, v2 only on their profile. */
 @Composable
@@ -92,6 +167,9 @@ fun IconPicture(did: String?, url: Any?, modifier: Modifier, contentDescription:
     // (The picture stays under it: there's something to see from the start.)
     Box(modifier) {
         AsyncImage(model = url, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        if (gif != null) AnimatedGifBytes("icon:$cid", { gif }, null, Modifier.matchParentSize(), ContentScale.Crop)
+        // (Android only: elsewhere the frames are kept, fewer of them, and
+        // already change together.)
+        if (gif != null && com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.ANDROID) PlayingIcon(cid, gif, Modifier.matchParentSize())
+        else if (gif != null) AnimatedGifBytes("icon:$cid", { gif }, null, Modifier.matchParentSize(), ContentScale.Crop)
     }
 }
