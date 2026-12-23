@@ -8697,7 +8697,10 @@ class MainViewModel(
             // replaying recent history as if it just happened.
             bskyRepo.getConvoLog(bskyToken, _bskyDid.value, null).onSuccess { (_, cursor) -> dmLogCursor = cursor }
             while (_bskyLoggedIn.value) {
-                delay(if (com.mediaviewer.util.LocalData.batterySaverActive) 15_000 else 4000)
+                // (v3, with Messages closed: only for a notification, so it
+                // doesn't keep the phone's connection busy every 4 seconds.)
+                val closed = com.mediaviewer.util.UiToggles.v3Ui && !_dmInboxOpen.value && _dmThread.value == null
+                delay(if (com.mediaviewer.util.LocalData.batterySaverActive) 15_000 else if (closed) 10_000 else 4000)
                 // Paused while the app isn't on screen (it catches up from
                 // the same cursor when you come back).
                 if (!appInForeground) { awaitForeground(); continue }

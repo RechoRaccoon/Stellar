@@ -743,9 +743,13 @@ fun ProfileBannerVideo(
     // It keeps playing: one that stopped (a load that failed, the app
     // going to the background and back) is started again.
     LaunchedEffect(player) {
+        // (One that can't be played isn't loaded again every second for as
+        // long as the page is open: each try waits longer, up to a minute.)
+        var wait = 1000L
         while (true) {
-            kotlinx.coroutines.delay(1000)
-            if (!player.isPlaying) player.restart()
+            kotlinx.coroutines.delay(wait)
+            if (player.isPlaying) wait = 1000L
+            else { player.restart(); wait = (wait * 2).coerceAtMost(60_000L) }
         }
     }
     Box(modifier) {

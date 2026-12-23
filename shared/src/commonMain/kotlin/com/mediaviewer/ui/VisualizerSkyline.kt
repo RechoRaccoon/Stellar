@@ -1,5 +1,6 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -59,7 +60,8 @@ fun AudioVisualizerSkyline(screen: String?, color: Color, modifier: Modifier = M
     val bottomInset = androidx.compose.foundation.layout.WindowInsets.navBarSpace
     val density = androidx.compose.ui.platform.LocalDensity.current
     val insetPx = bottomInset.getBottom(density)
-    Canvas(modifier.fillMaxSize()) {
+    // (Its own layer, or every step of the bars draws the whole app again.)
+    Canvas(modifier.fillMaxSize().graphicsLayer { }) {
         val levels = AudioVisualizerEngine.levels
         val n = levels.size
         if (n == 0) return@Canvas

@@ -1,5 +1,6 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,7 +49,11 @@ fun AudioVisualizerBars(
     val barColor = remember(color) { shade(color, Color.White, 0.35f) }
     // The Timeline's bars span the screen minus 20dp on each side.
     val timelineWidthDp = com.mediaviewer.ui.compat.rememberScreenSizeDp().width - 40
-    Canvas(modifier) {
+    val seen = LocalPostSeen.current
+    // (Its own layer: without one, every step of the bars went over the whole
+    // post again, twenty times a second for as long as music plays.)
+    Canvas(modifier.graphicsLayer { }) {
+        if (!seen()) return@Canvas
         // Read here, in the draw phase: each new spectrum (~20 a second)
         // only redraws this canvas instead of recomposing the whole post.
         val levels = AudioVisualizerEngine.levels
