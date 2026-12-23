@@ -209,12 +209,6 @@ fun SearchOverlay(
         if (v3) androidx.compose.runtime.snapshotFlow { split.value }.first { it > 0.98f }
         if (state.query.isBlank() && state.filter != MainViewModel.SearchFilter.WEB) focusRequester.requestFocus()
     }
-    // Opening Tagged, and each search made in it, checks for the shared tag
-    // dataset (at most once a minute); a new one (or the first) is offered
-    // in a popup over the page.
-    LaunchedEffect(state.filter, state.query) {
-        if (state.filter == MainViewModel.SearchFilter.LIKED_TAGS) com.mediaviewer.tagging.SharedTagDataset.onTaggedSearchOpened()
-    }
     // Picked posts don't outlive the search page or the tab they were
     // picked on (see GridScreen): leaving the page, or swapping tabs,
     // drops the picks and ends selection.
@@ -368,7 +362,7 @@ fun SearchOverlay(
             // back button lives up in the camera row instead, see below).
             val tabs = MainViewModel.SearchFilter.entries.filter { filter ->
                 // Item 14: e621 filter only shows once logged into e621.
-                // (Tagged is always there: opening it offers the shared tags.)
+                // (Tagged is always there: it searches everyone's tags.)
                 !(filter == MainViewModel.SearchFilter.E621 && !e621LoggedIn) &&
                     !(filter == MainViewModel.SearchFilter.TITLES && !com.mediaviewer.util.UiToggles.v3Ui) &&
                     // (v3 has no browser of its own.)
@@ -535,7 +529,7 @@ fun SearchOverlay(
             fun KindTabs() {
             if (isPosts && state.posts.isNotEmpty()) {
                 PostKindSubTabRow(state.posts, postsKind, liquidGlass, profileTint, showAll = true) { postsKind = it }
-            } else if (isLiked && hasTaggedDataset && likedTagResults.isNotEmpty()) {
+            } else if (isLiked && likedTagResults.isNotEmpty()) {
                 PostKindSubTabRow(
                     likedTagResults, taggedKind, liquidGlass, profileTint,
                     sort = if (!v3) null else SortChoices(TAGGED_SORTS, com.mediaviewer.util.UiToggles.taggedSort) { onSetTaggedSort(it); TaggedSearchPlace.top() }
@@ -589,7 +583,7 @@ fun SearchOverlay(
                     // Checking the LIKED_TAGS filter before that generic
                     // fallback fixes it.
                     state.filter == MainViewModel.SearchFilter.LIKED_TAGS -> {
-                        if (!hasTaggedDataset) {
+                        if (!hasTaggedDataset && state.query.isBlank()) {
                             EmptyResultsText("Nothing tagged yet")
                         } else if (state.loading) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -849,7 +843,7 @@ fun SearchOverlay(
                         ) {
                             androidx.compose.runtime.CompositionLocalProvider(LocalSideList provides true) {
                                 TabsBlock()
-                                if ((isPosts && state.posts.isNotEmpty()) || (isLiked && hasTaggedDataset && likedTagResults.isNotEmpty())) {
+                                if ((isPosts && state.posts.isNotEmpty()) || (isLiked && likedTagResults.isNotEmpty())) {
                                     SideListDivider(profileTint)
                                     KindTabs()
                                 }
@@ -917,7 +911,7 @@ fun SearchOverlay(
                 modifier = if (rememberLandscape()) Modifier.align(Alignment.BottomEnd).padding(end = SEARCH_EDGE)
                     else Modifier.align(Alignment.BottomCenter)
             )
-        } else if (!isE621Filter && !(isLiked && !hasTaggedDataset)) {
+        } else if (!isE621Filter && !(isLiked && !hasTaggedDataset && state.query.isBlank())) {
             val sortTap = rememberHapticTap()
             val sideways = rememberLandscape()
             ResultsInteractionBar(
@@ -1054,64 +1048,6 @@ fun SearchOverlay(
                 destructive = false
             )
         }
-        // All: any search runs the shared tags' install/update check, the
-        // same one opening Tagged runs. (It used to wait until the search
-        // matched a tag — but matching reads the on-device tag data, so
-        // without the dataset nothing could ever match and a first-time
-        // user was never offered it. The check itself only offers when
-        // the dataset is missing or out of date, and at most once a minute,
-        // so searching never nags.) The popup itself is drawn over the
-        // whole app: see LocalOverlayHost.
-        // (Keyed by the query too, so every search asks — not just the first
-        // one after the page opened.)
-        LaunchedEffect(state.filter, state.hasSearched, state.query) {
-            if (state.filter == MainViewModel.SearchFilter.ALL && state.hasSearched) com.mediaviewer.tagging.SharedTagDataset.onTaggedSearchOpened()
-        }
-    }
-}
-
-/** The shared tag dataset's popup, wherever tags are used (Tagged and All
- *  search, a Hub or Home row built from tags): the offer (first time, or
- *  an update), the download's progress, or what went wrong. */
-@Composable
-internal fun SharedTagDatasetPopup(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?) {
-    val shared = com.mediaviewer.tagging.SharedTagDataset
-    when (val p = shared.prompt) {
-        null -> {}
-        is com.mediaviewer.tagging.SharedTagDataset.Prompt.Offer -> ConfirmPopup(
-            title = if (p.isUpdate) "Update Shared Tags?" else "Download Shared Tags?",
-            message = if (p.isUpdate) "There's a newer version of the shared tags, with ${p.posts} posts. It's a ${shared.mb(p.bytes)} download."
-                else "Search ${p.posts} posts that have already been tagged. It's a ${shared.mb(p.bytes)} download.",
-            confirmLabel = if (p.isUpdate) "Update" else "Download",
-            cancelLabel = "Not Now",
-            liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
-            onConfirm = { shared.download() },
-            onDismiss = { shared.dismiss() },
-            destructive = false
-        )
-        is com.mediaviewer.tagging.SharedTagDataset.Prompt.Downloading -> ConfirmPopup(
-            title = "Downloading Shared Tags",
-            message = "",
-            confirmLabel = "Cancel",
-            liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
-            onConfirm = { shared.dismiss() },
-            onDismiss = { shared.dismiss() },
-            destructive = false,
-            showCancel = false,
-            progress = p.progress,
-            progressLabel = p.label,
-            dismissOnOutsideTap = false
-        )
-        is com.mediaviewer.tagging.SharedTagDataset.Prompt.Failed -> ConfirmPopup(
-            title = "Download Failed",
-            message = p.message,
-            confirmLabel = "Try Again",
-            cancelLabel = "Close",
-            liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
-            onConfirm = { shared.download() },
-            onDismiss = { shared.dismiss() },
-            destructive = false
-        )
     }
 }
 

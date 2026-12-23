@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * Stellar's own AppView (the repo's appview/, on Cloudflare): what Bluesky
  * can't answer. Everyone's Popfeed reviews by title, and the tags people put
- * on posts made in Stellar.
+ * on posts.
  *
  * It's asked without saying who's asking (but for moderation), and has no pictures: only which
  * cover on Bluesky is a title's (one without is found by rememberTitleCover).
@@ -20,9 +20,13 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     /** Everyone's newest reviews, one of each title. */
     suspend fun newReviews(cursor: Long? = null): Response<NewReviewsAnswer> = call("GET", "reviews/new", query = listOf("cursor" to cursor))
 
-    /** Posts with every one of [tags], newest first. */
-    suspend fun posts(tags: List<String>, cursor: Long? = null): Response<PostsAnswer> =
-        call("GET", "posts", query = listOf("tag" to tags, "cursor" to cursor))
+    /** Posts with every one of [tags] ("a|b": either of them), none of [not],
+     *  and by [by], newest first. */
+    suspend fun posts(tags: List<String>, not: List<String> = emptyList(), by: String? = null, cursor: Long? = null): Response<PostsAnswer> =
+        call("GET", "posts", query = listOf("tag" to tags, "not" to not, "by" to by, "cursor" to cursor))
+
+    /** What everyone's tags of a post make, most agreed on first. */
+    suspend fun tagged(uri: String): Response<TaggedAnswer> = call("GET", "tagged", query = listOf("uri" to uri))
 
     suspend fun tags(start: String): Response<TagsAnswer> = call("GET", "tags", query = listOf("q" to start))
 
@@ -70,6 +74,7 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     @Serializable data class ReviewsAnswer(val title: Title? = null, val reviews: List<Review> = emptyList(), val cursor: Long? = null)
     @Serializable data class NewReviewsAnswer(val reviews: List<Review> = emptyList(), val cursor: Long? = null)
     @Serializable data class PostsAnswer(val posts: List<String> = emptyList(), val cursor: Long? = null)
+    @Serializable data class TaggedAnswer(val tags: List<String> = emptyList())
     @Serializable data class TagsAnswer(val tags: List<Tag> = emptyList())
 
     companion object {

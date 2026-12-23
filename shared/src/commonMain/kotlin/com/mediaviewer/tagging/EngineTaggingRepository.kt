@@ -474,6 +474,7 @@ class EngineTaggingRepository(
         // The tagger's own tag goes on every post it could look at.
         val tags = infer(picture)?.let { it + (AiTaggers.CURRENT to AiTaggers.CONFIDENCE) }.orEmpty()
         store.storeTags(item.postUri, item.postCid, recordUrl, tags)
+        AiTaggers.onTagged?.invoke(item, tags.map { it.first })
         return tags
     }
 

@@ -179,8 +179,6 @@ internal fun builtFeedHidden(feed: LocalFeed, state: MainViewModel.HubListState?
 @Composable
 internal fun BuiltFeedLoading(feed: LocalFeed, state: MainViewModel.HubListState?, onLoad: () -> Unit) {
     LaunchedEffect(feed) { onLoad() }
-    // A row built from tags: the shared tags are offered (or updated).
-    LaunchedEffect(feed.id) { if (feed.sources.any { it.kind == "tag" }) com.mediaviewer.tagging.SharedTagDataset.onTaggedSearchOpened() }
     LaunchedEffect(state?.failed, state?.loadedAt) {
         if (state?.failed == true) { kotlinx.coroutines.delay(20_000); onLoad() }
     }

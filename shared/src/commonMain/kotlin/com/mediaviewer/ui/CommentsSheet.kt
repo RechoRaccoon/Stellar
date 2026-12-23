@@ -331,8 +331,9 @@ fun CommentsSheet(
 
     // Item 3 bug fix: Bluesky posts opened from the Liked search tab carry
     // the AI tagger's tags too, so the toggle isn't e621-only.
-    // Bluesky posts' tags (the tagger's, on this device) can be edited by
-    // hand: hold to delete, double-tap to rename, "Add Tag" at the bottom.
+    // Bluesky posts' tags (everyone's, and the tagger's on this device) can be
+    // edited by hand: hold to delete, double-tap to rename, "Add Tag" at the
+    // bottom, and voted on.
     val canEditTags = currentItem != null && appMode == AppMode.BLUESKY &&
         currentItem.postUri.isNotBlank() && LocalOverlays.canEditTags
     val showTagsToggle = currentItem != null && (appMode == AppMode.E621 || currentItem.tags.isNotBlank() || canEditTags)
@@ -341,6 +342,7 @@ fun CommentsSheet(
     var tagToRename by remember(currentItem?.id) { mutableStateOf<String?>(null) }
     var addingTag by remember(currentItem?.id) { mutableStateOf(false) }
     var tagInput by remember { mutableStateOf("") }
+    LaunchedEffect(currentItem?.postUri, showTags) { if (showTags && canEditTags) LocalOverlays.loadPostTags?.invoke() }
 
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     DockGivesWay(v3 && !showTags && !closing && !sideList) { reach ->
@@ -442,10 +444,14 @@ fun CommentsSheet(
                             }
                         } else {
                             items(tags, key = { it }) { tag ->
+                                val said = com.mediaviewer.util.TagCloud.mine[currentItem.postUri]
                                 TagRow(
                                     tag, liquidGlass, dominantColor, backdrop, onTagClick,
                                     onLongPress = if (canEditTags) ({ tagToDelete = tag }) else null,
-                                    onDoubleTap = if (canEditTags) ({ tagInput = tag.replace('_', ' '); tagToRename = tag }) else null
+                                    onDoubleTap = if (canEditTags) ({ tagInput = tag.replace('_', ' '); tagToRename = tag }) else null,
+                                    // (Not on one you added yourself.)
+                                    votes = canEditTags && said != null && tag !in said.add,
+                                    vote = if (said == null) null else if (tag in said.up) true else if (tag in said.down) false else null
                                 )
                             }
                         }
@@ -998,7 +1004,10 @@ private fun TagRow(
     /** Hold: delete (with a confirm popup). */
     onLongPress: (() -> Unit)? = null,
     /** Double-tap: rename. */
-    onDoubleTap: (() -> Unit)? = null
+    onDoubleTap: (() -> Unit)? = null,
+    /** Whether it can be voted on, and your vote. */
+    votes: Boolean = false,
+    vote: Boolean? = null
 ) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(14.dp)
@@ -1020,8 +1029,24 @@ private fun TagRow(
             tag.replace('_', ' '), color = Color.White, fontSize = 13.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 14.dp)
+            modifier = Modifier.padding(horizontal = if (votes) 72.dp else 14.dp)
         )
+        if (votes) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End) {
+            for (good in listOf(true, false)) {
+                val on = vote == good
+                val lit = if (on) dominantColor else Color.White
+                Box(
+                    Modifier.fillMaxHeight().width(34.dp).v3LitCell(lit)
+                        .clickable { tap(); LocalOverlays.votePostTag?.invoke(tag, good.takeIf { !on }) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (good) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, contentDescription = com.mediaviewer.i18n.tr(if (good) "Agree" else "Disagree"),
+                        tint = if (com.mediaviewer.util.UiToggles.v3Ui) v3LitIcon(lit) else Color.White.copy(alpha = if (on) 1f else 0.45f), modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
     }
     if (liquidGlass) {
         LiquidGlassSurface(m, shape = shape, tint = dominantColor.copy(alpha = 0.5f), backdrop = backdrop, contentAlignment = Alignment.Center) { label() }

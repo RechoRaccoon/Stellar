@@ -3113,6 +3113,14 @@ class BlueskyRepository {
         }
     }
 
+    /** One of your own records; null when there's none. */
+    suspend fun stellarRecord(token: String, did: String, collection: String, rkey: String): kotlinx.serialization.json.JsonObject? = withContext(ioDispatcher) {
+        val resp = api.getRecord("Bearer $token", did, collection, rkey)
+        // (The PDS says 400, RecordNotFound, for one that isn't there.)
+        if (!resp.isSuccessful) { val say = errorBodyText(resp); if ("RecordNotFound" in say) null else error("${resp.code()}: ${say.take(120)}") }
+        else resp.body()?.value?.toKx() as? kotlinx.serialization.json.JsonObject
+    }
+
     /** The tags on your post; empty when it has none, null if that couldn't
      *  be read (then they mustn't be written over). */
     suspend fun postTags(token: String, did: String, postUri: String): List<String>? = withContext(ioDispatcher) {

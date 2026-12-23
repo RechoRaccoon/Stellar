@@ -152,7 +152,7 @@ object LocalOverlays {
     /** One of the popups is up: the app behind it blurs. */
     val popupOpen: Boolean
         get() = editWarningOpen || e621Notice || editHistoryFor != null || bookmarkFolderFor != null || bookmarkFolderForMany != null || profileNoteFor != null || editFolder != null || followList != null || feedBuilder != null || pinDmFor != null ||
-            confirm != null || com.mediaviewer.tagging.SharedTagDataset.prompt != null || PrivateDataPopups.open
+            confirm != null || PrivateDataPopups.open
 
     /** Floating web pages, drawn over everything. */
     val popouts = mutableStateListOf<BrowserPopout>()
@@ -199,14 +199,17 @@ object LocalOverlays {
     /** The Tags page's hand edits on the post on screen (see
      *  MainViewModel.editCurrentPostTag): old null = add, new null = delete. */
     var editPostTag: ((oldTag: String?, newTag: String?) -> Unit)? = null
+    /** The Tags page of the post on screen was opened: everyone's tags of it. */
+    var loadPostTags: (() -> Unit)? = null
+    /** Your vote on one of its tags; null takes it back. */
+    var votePostTag: ((tag: String, good: Boolean?) -> Unit)? = null
     /** Loads the current feed again from the top. */
     var reloadFeed: (() -> Unit)? = null
     /** Turns "I Hate Fun" (the NSFW blur) on or off. */
     var setHateFunBlur: ((Boolean) -> Unit)? = null
     /** Opens a web address in Search › Web Browser. */
     var openInBrowser: ((String) -> Unit)? = null
-    /** Whether the post on screen's tags can be edited (Bluesky posts,
-     *  where the tagger's dataset exists). */
+    /** Whether the post on screen's tags can be edited (Bluesky posts). */
     var canEditTags by mutableStateOf(false)
     /** Your own Bluesky DID (which comments are yours, so they can be deleted). */
     var selfDid by mutableStateOf("")

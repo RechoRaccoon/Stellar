@@ -100,9 +100,9 @@ fun LocalOverlayHost(
     // (Read here, in the composition, so a change is always passed on.)
     val archiveBusyNow = archiveBusy
     LaunchedEffect(archiveBusyNow) { LocalOverlays.archiveBusy = archiveBusyNow }
-    // Tags can be added by hand on any Bluesky post — no AI model needed
-    // (they go into this device's own dataset).
-    val tagsEditable = viewModel.taggingSupported
+    // Anyone can tag any Bluesky post by hand — no AI model needed.
+    val signedInNow by viewModel.bskyLoggedIn.collectAsState()
+    val tagsEditable = signedInNow || viewModel.taggingSupported
     LaunchedEffect(tagsEditable) { LocalOverlays.canEditTags = tagsEditable }
     val selfDidNow by viewModel.bskyDid.collectAsState()
     LaunchedEffect(selfDidNow) { LocalOverlays.selfDid = selfDidNow }
@@ -110,6 +110,8 @@ fun LocalOverlayHost(
     SideEffect {
         LocalOverlays.onEditCurrentPost = viewModel::editCurrentPost
         LocalOverlays.editPostTag = viewModel::editCurrentPostTag
+        LocalOverlays.loadPostTags = viewModel::loadCurrentPostTags
+        LocalOverlays.votePostTag = viewModel::voteCurrentPostTag
         LocalOverlays.deleteComment = viewModel::deleteComment
         LocalOverlays.openInBrowser = viewModel::openInAppBrowser
         LocalOverlays.setHateFunBlur = viewModel::setHateFunBlurNsfw
@@ -382,11 +384,6 @@ fun LocalOverlayHost(
     // (Selection mode's Save: every picked post at once.)
     FadingPopupHost(LocalOverlays.bookmarkFolderForMany, Modifier.zIndex(10.6f)) { items ->
         BookmarkFolderPopup(items, liquidGlass, tint, backdrop, onClose = { LocalOverlays.bookmarkFolderForMany = null; PostSelection.clear() })
-    }
-    // The shared tags' offer / download (see SharedTagDataset): asked for
-    // wherever tags are used, shown over everything like the rest.
-    if (com.mediaviewer.tagging.SharedTagDataset.prompt != null) Box(Modifier.fillMaxSize().zIndex(10.65f)) {
-        SharedTagDatasetPopup(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop)
     }
     FadingPopupHost(LocalOverlays.editFolder, Modifier.zIndex(10.6f)) { id ->
         FolderEditPopup(id, liquidGlass, tint, backdrop, onClose = { LocalOverlays.editFolder = null })

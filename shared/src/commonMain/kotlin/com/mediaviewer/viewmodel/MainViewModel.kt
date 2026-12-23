@@ -2891,11 +2891,13 @@ class MainViewModel(
      *  one. "@handle" words are not tags and are skipped, as is a word
      *  nothing matches, so one unguessable word never kills the row. */
     private suspend fun bestTaggedFor(query: String): Pair<String, List<MediaItem>>? {
-        if (!_hasTaggedDataset.value && !taggingSupported) return null
-        val vocabulary = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
-            .also { tagVocabularyCache = it }
         val words = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         if (words.isEmpty()) return null
+        val local = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
+            .also { tagVocabularyCache = it }
+        // (Everyone's tags too: the ones that start with a word of it, or with all of it.)
+        val asked = (listOf(words.joinToString("_") { it.trimStart('-', '~') }) + words.map { it.trimStart('-', '~') }).filter { it.isNotBlank() && it[0] != '@' }.distinct().take(4)
+        val vocabulary = (local + kotlinx.coroutines.coroutineScope { asked.map { async { tagsStarting(it.lowercase()) } }.awaitAll() }.flatten()).distinct()
         // Each word's operator prefix ("-", "~", or none) and its bare word.
         val prefixes = words.map { it.takeWhile { c -> c == '-' || c == '~' } }
         val bare = words.mapIndexed { i, w -> w.drop(prefixes[i].length).lowercase() }
@@ -2935,7 +2937,7 @@ class MainViewModel(
             either.forEach { add("~$it") }
             exclude.forEach { add("-$it") }
         }.joinToString(" ")
-        val uris = taggingRepo.search(rebuilt).take(12)
+        val uris = (taggingRepo.search(rebuilt) + (cloudSearch(rebuilt)?.let { taggedBy(it, null, 1).first }.orEmpty())).distinct().take(12)
         if (uris.isEmpty()) return rebuilt to emptyList()
         val posts = bskyRepo.getPostsByUris(bskyToken, uris).getOrNull().orEmpty()
         val order = uris.withIndex().associate { (idx, u) -> u to idx }
@@ -4943,6 +4945,7 @@ class MainViewModel(
             com.mediaviewer.util.UiToggles.setAccount(did)
             com.mediaviewer.util.LocalData.setAccount(did)
             com.mediaviewer.util.Moderation.setAccount(did)
+            com.mediaviewer.util.TagCloud.setAccount(did)
         }
     }
 
@@ -8014,26 +8017,21 @@ class MainViewModel(
             override suspend fun applyWrites(did: String, writes: List<Map<String, Any>>) =
                 signedIn { bskyRepo.applyEmojiWrites(bskyToken, did, writes) }
         }
-        // The shared tag dataset: downloaded into the tagging service as
-        // one more imported dataset (see tagging/SharedTagDataset).
         com.mediaviewer.util.Moderation.init(platform.context)
         com.mediaviewer.util.Moderation.remote = moderationRemote()
-        com.mediaviewer.tagging.SharedTagDataset.init(platform.context)
-        com.mediaviewer.tagging.SharedTagDataset.service = taggingRepo
-        com.mediaviewer.tagging.SharedTagDataset.onInstalled = {
-            refreshImportedDatasets()
-            refreshTaggingCounts()
-            _hasTaggedDataset.value = true
-            viewModelScope.launch(ioDispatcher) { performLikedTagSearch(_searchState.value.query) }
-            // The All tab's results are a snapshot taken when its search
-            // ran — from before the install it couldn't match a tag, so its
-            // Tagged row would stay missing until the person searched
-            // again by hand. Re-run that search now (the cached tag
-            // vocabulary goes first, so the match reads the fresh
-            // dataset's own tag names, not the pre-install list).
-            tagVocabularyCache = null
-            val st = _searchState.value
-            if (st.filter == SearchFilter.ALL && st.query.isNotBlank()) runSearch(st.query)
+        // Everyone's tags, and this account's part of them.
+        com.mediaviewer.util.TagCloud.init(platform.context)
+        com.mediaviewer.util.TagCloud.remote = object : com.mediaviewer.util.TagCloud.Remote {
+            override val did: String get() = _bskyDid.value
+            private suspend fun <T> signedIn(call: suspend (String) -> T): T = withBskySession { token -> runCatching { call(token) } }.getOrThrow()
+            override suspend fun get(rkey: String) = signedIn { bskyRepo.stellarRecord(it, did, com.mediaviewer.util.TagCloud.COLLECTION, rkey) }
+            override suspend fun put(collection: String, rkey: String, record: Map<String, Any>) { signedIn { bskyRepo.syncPutRecord(it, did, collection, rkey, record, swap = null) } }
+            override suspend fun delete(rkey: String) { signedIn { bskyRepo.syncDeleteRecord(it, did, com.mediaviewer.util.TagCloud.COLLECTION, rkey) } }
+            override suspend fun tags(uri: String) = withContext(ioDispatcher) { appView.tagged(uri).body()?.tags.orEmpty() }
+        }
+        com.mediaviewer.util.TagCloud.onError = { showToast(it) }
+        com.mediaviewer.tagging.AiTaggers.onTagged = { item, tags ->
+            com.mediaviewer.util.TagCloud.found(item.postUri, tags, liked = item.isLiked || taggingLiked)
         }
         // Public bookmark folders: one plain record each on your own PDS.
         com.mediaviewer.util.PublicFolders.remote = object : com.mediaviewer.util.PublicFolders.Remote {
@@ -8422,7 +8420,12 @@ class MainViewModel(
     /** Says so, and is true, when this account may not do [limit] just now. */
     private suspend fun stoppedFrom(limit: com.mediaviewer.util.ModLimit): Boolean {
         if (!com.mediaviewer.util.Moderation.stops(limit)) return false
-        showToast(com.mediaviewer.i18n.tr(if (limit == com.mediaviewer.util.ModLimit.COMMENTING) "Your account can't comment right now" else "Your account can't post right now"))
+        showToast(com.mediaviewer.i18n.tr(when (limit) {
+            com.mediaviewer.util.ModLimit.COMMENTING -> "Your account can't comment right now"
+            com.mediaviewer.util.ModLimit.TAGGING -> "Your account can't tag right now"
+            com.mediaviewer.util.ModLimit.VOTING -> "Your account can't vote right now"
+            else -> "Your account can't post right now"
+        }))
         return true
     }
 
@@ -9224,9 +9227,9 @@ class MainViewModel(
      *  a hand tag first showing only that tag, never the AI's added later.
      *  e621 posts keep e621's own tags. */
     private fun refreshPostTagsFromDataset(postUri: String) {
-        if (postUri.isBlank() || _appMode.value != AppMode.BLUESKY || !taggingRepo.isSupported) return
+        if (postUri.isBlank() || _appMode.value != AppMode.BLUESKY) return
         viewModelScope.launch(ioDispatcher) {
-            val tags = taggingRepo.tagsForPost(postUri).joinToString(" ")
+            val tags = tagsShown(postUri).joinToString(" ")
             withContext(Dispatchers.Main) {
                 val list = _mediaItems.value
                 if (list.none { it.postUri == postUri && it.e621PostId == null && it.tags != tags }) return@withContext
@@ -9235,12 +9238,55 @@ class MainViewModel(
         }
     }
 
+    /** Everyone's tags of the posts whose Tags page was opened. */
+    @kotlin.concurrent.Volatile private var cloudTags: Map<String, List<String>> = emptyMap()
+
+    /** This device's own tags of a post, and everyone's, but for the ones you took off. */
+    private fun tagsShown(postUri: String): List<String> =
+        (taggingRepo.tagsForPost(postUri) + cloudTags[postUri].orEmpty()).distinct() - com.mediaviewer.util.TagCloud.mine[postUri]?.down.orEmpty()
+
+    /** The Tags page of the post on screen was opened. */
+    fun loadCurrentPostTags() {
+        val item = _mediaItems.value.getOrNull(_currentIndex.value) ?: return
+        if (_appMode.value != AppMode.BLUESKY || item.postUri.isBlank() || item.e621PostId != null) return
+        viewModelScope.launch(ioDispatcher) {
+            val all = com.mediaviewer.util.TagCloud.load(item.postUri)
+            cloudTags = cloudTags + (item.postUri to all)
+            refreshPostTagsFromDataset(item.postUri)
+        }
+    }
+
+    /** Your vote on one of its tags. (One only this device has isn't there to
+     *  be voted on yet: agreeing puts it there.) */
+    fun voteCurrentPostTag(tag: String, good: Boolean?) {
+        val uri = _mediaItems.value.getOrNull(_currentIndex.value)?.postUri?.ifBlank { null } ?: return
+        val clean = com.mediaviewer.util.TagCloud.clean(tag) ?: return
+        viewModelScope.launch(ioDispatcher) {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.VOTING)) return@launch
+            val there = clean in cloudTags[uri].orEmpty()
+            if (good == true && !there && stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) return@launch
+            com.mediaviewer.util.TagCloud.change(uri) { if (good == true && !there) it.adding(clean) else it.voting(clean, good) }
+        }
+    }
+
+    /** What you add to and take off a post, for everyone. On your own post
+     *  it's also what you said of it when you posted it. */
+    private suspend fun shareTags(postUri: String, adds: List<String>, removes: List<String>) {
+        val add = adds.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }
+        val remove = removes.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) } - add.toSet()
+        if (add.isEmpty() && remove.isEmpty()) return
+        com.mediaviewer.util.TagCloud.change(postUri) { s -> remove.fold(add.fold(s) { a, t -> a.adding(t) }) { a, t -> a.removing(t) } }
+        if (remove.isEmpty() || !postUri.startsWith("at://${_bskyDid.value}/")) return
+        val own = tagsOfPost(postUri).orEmpty()
+        if (own.any { it in remove }) withBskySession { bskyRepo.savePostRecord(it, _bskyDid.value, postUri, own - remove.toSet()) }
+    }
+
     /** The Tags page: adds ([oldTag] null), deletes ([newTag] null) or
-     *  renames one of the on-screen post's tags in the tagger's dataset,
-     *  and shows the result straight away. Bluesky posts only (e621's tags
-     *  are e621's own). */
+     *  renames one of the on-screen post's tags, on this device and for
+     *  everyone, and shows the result straight away. Bluesky posts only
+     *  (e621's tags are e621's own). */
     fun editCurrentPostTag(oldTag: String?, newTag: String?) {
-        if (_appMode.value != AppMode.BLUESKY || !taggingRepo.isSupported) return
+        if (_appMode.value != AppMode.BLUESKY) return
         val idx = _currentIndex.value
         val item = _mediaItems.value.getOrNull(idx) ?: return
         if (item.postUri.isBlank()) return
@@ -9262,11 +9308,13 @@ class MainViewModel(
         })
         tapHaptic()
         viewModelScope.launch(ioDispatcher) {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) { withContext(Dispatchers.Main) { applyLocally(now) }; return@launch }
+            shareTags(item.postUri, listOfNotNull(cleanNew), listOfNotNull(oldTag))
+            cloudTags = cloudTags + (item.postUri to (cloudTags[item.postUri].orEmpty() - setOfNotNull(oldTag) + listOfNotNull(cleanNew)))
             runCatching {
                 taggingRepo.editPostTag(item.postUri, item.postCid, item.mediaUrl.ifBlank { item.thumbUrl }, oldTag, cleanNew)
-                    .also { tagVocabularyCache = null }
-            }.onSuccess { saved -> withContext(Dispatchers.Main) { applyLocally(saved) } }
-                .onFailure { _errorMessage.value = "Couldn't save the tag: ${it.message}" }
+                tagVocabularyCache = null
+            }.onFailure { _errorMessage.value = "Couldn't save the tag: ${it.message}" }
         }
     }
 
@@ -9279,7 +9327,7 @@ class MainViewModel(
      *  [removes] on every picked post, in one local pass and one save
      *  pass. A tag named in both is removed (the "-" wins). */
     fun editTags(items: List<MediaItem>, adds: List<String>, removes: List<String>) {
-        if (_appMode.value != AppMode.BLUESKY || !taggingRepo.isSupported) return
+        if (_appMode.value != AppMode.BLUESKY) return
         val cleanAdds = adds.map { com.mediaviewer.tagging.normalizeTypedTag(it) }.filter { it.isNotBlank() }.distinct()
         val cleanRemoves = removes.map { com.mediaviewer.tagging.normalizeTypedTag(it) }.filter { it.isNotBlank() }.distinct()
         if (cleanAdds.isEmpty() && cleanRemoves.isEmpty()) return
@@ -9294,10 +9342,12 @@ class MainViewModel(
             val next = (now + cleanAdds.filterNot { it in now }) - cleanRemoves.toSet()
             if (next != now) { list[i] = list[i].copy(tags = next.joinToString(" ")); changed = true }
         }
-        if (changed) _mediaItems.value = list
         viewModelScope.launch(ioDispatcher) {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) return@launch
+            if (changed) withContext(Dispatchers.Main) { _mediaItems.value = list }
             var firstError: Throwable? = null
             picked.forEach { item ->
+                shareTags(item.postUri, cleanAdds, cleanRemoves)
                 val url = item.mediaUrl.ifBlank { item.thumbUrl }
                 runCatching {
                     cleanAdds.forEach { taggingRepo.editPostTag(item.postUri, item.postCid, url, null, it) }
@@ -10489,6 +10539,7 @@ class MainViewModel(
             _likeTagPhase.value = LikeTagPhase.TAGGING
             // (The tagging page, when it's open from the status, shows it.)
             _taggingUiState.value = _taggingUiState.value.copy(currentItem = item)
+            taggingLiked = tagQueueMutex.withLock { persistedTagQueue.any { it.postUri == item.postUri && it.liked } }
             runCatching { taggingRepo.tagOnLike(item) }
                 .onFailure { Log.e("MainViewModel", "Tag-on-like failed", it) }
             val newTags = runCatching { taggingRepo.tagsForPost(item.postUri) }.getOrDefault(emptyList())
@@ -10515,7 +10566,9 @@ class MainViewModel(
 
     private fun maybeTagOnLike(item: MediaItem) {
         if (!tagPostWhenLiked.value) return
-        enqueueTagging(item)
+        // (Tagged already, when it was viewed: now that can be shared.)
+        viewModelScope.launch(ioDispatcher) { com.mediaviewer.util.TagCloud.liked(item.postUri) }
+        enqueueTagging(item, liked = true)
     }
 
     /** The tag queue, persisted: posts still waiting when the app closes
@@ -10527,6 +10580,8 @@ class MainViewModel(
      *  current model are pruned on read, never re-queued. */
     private val tagQueueMutex = Mutex()
     private val persistedTagQueue = mutableListOf<QueuedTagItem>()
+    /** What's being tagged now was liked, whether or not the item says so. */
+    @kotlin.concurrent.Volatile private var taggingLiked = false
     private var tagQueueResumed = false
 
     private fun QueuedTagItem.toMediaItem(): MediaItem = MediaItem(
@@ -10563,9 +10618,16 @@ class MainViewModel(
     }
 
     /** One post into the tagging queue (liked or viewed). */
-    private fun enqueueTagging(item: MediaItem) {
+    private fun enqueueTagging(item: MediaItem, liked: Boolean = false) {
         if (!taggingRepo.isModelReady() || item.isTextOnly) return
-        if (item.postUri.isBlank() || !likeTagQueued.add(item.postUri)) return
+        if (item.postUri.isBlank()) return
+        if (!likeTagQueued.add(item.postUri)) {
+            // (Waiting since it was viewed, and liked now.)
+            if (liked) viewModelScope.launch(ioDispatcher) {
+                tagQueueMutex.withLock { persistedTagQueue.indexOfFirst { it.postUri == item.postUri }.takeIf { it >= 0 }?.let { persistedTagQueue[it] = persistedTagQueue[it].copy(liked = true) } }
+            }
+            return
+        }
         viewModelScope.launch(ioDispatcher) {
             // Anything left over from the last run goes first, in order,
             // before this one (see drainPersistedTagQueue).
@@ -10585,7 +10647,7 @@ class MainViewModel(
                     persistedTagQueue.add(
                         QueuedTagItem(
                             postUri = item.postUri, postCid = item.postCid, mediaUrl = item.mediaUrl,
-                            thumbUrl = item.thumbUrl, taggingUrl = item.taggingUrl, isVideo = item.isVideo
+                            thumbUrl = item.thumbUrl, taggingUrl = item.taggingUrl, isVideo = item.isVideo, liked = liked || item.isLiked
                         )
                     )
                     prefs.setTagQueueJson(com.mediaviewer.json.StellarJson.default.encodeToString<List<QueuedTagItem>>(persistedTagQueue))
@@ -10604,6 +10666,7 @@ class MainViewModel(
         _taggingOverlayOpen.value = true
         _taggingUiState.value = _taggingUiState.value.copy(isRunning = true, isComplete = false, errorMessage = null)
         viewModelScope.launch(ioDispatcher) {
+            taggingLiked = true
             taggingRepo.tagAllLiked(
                 isBlueskyMode = _appMode.value == AppMode.BLUESKY,
                 bskyToken = bskyToken,
@@ -10650,6 +10713,7 @@ class MainViewModel(
                 bskyRepo.getPostsByUris(bskyToken, chunk).getOrNull()?.forEach { fresh[it.postUri] = it }
             }
             val toTag = items.map { fresh[it.postUri] ?: it }
+            taggingLiked = false
             taggingRepo.tagPosts(toTag, concurrency = taggingPrefetchDepth) { progress -> onTaggingProgress(progress) }
         }
     }
@@ -10890,7 +10954,12 @@ class MainViewModel(
             // or from an imported dataset like the shared one).
             val vocabulary = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
                 .also { tagVocabularyCache = it }
-            _tagSuggestions.value = if (word.isBlank()) emptyList() else TagSuggestionProvider.suggest(word, vocabulary)
+            val known = if (word.isBlank()) emptyList() else TagSuggestionProvider.suggest(word, vocabulary)
+            _tagSuggestions.value = known
+            if (word.isBlank() || _searchState.value.filter == SearchFilter.E621) return@launch
+            delay(150)
+            // (Everyone's first: those are sure to find something.)
+            _tagSuggestions.value = (tagsStarting(word.lowercase()) + known).distinct().take(8)
         }
     }
 
@@ -10952,6 +11021,8 @@ class MainViewModel(
      *  is scrolled. */
     private var likedTagOrder: List<String> = emptyList()
     private var likedTagShown = 0
+    /** What to ask for the rest of everyone's, when there is more. */
+    private var likedTagMore: Pair<CloudSearch, Long>? = null
     private var likedTagQuery = ""
     private val likedTagPageLock = kotlinx.coroutines.sync.Mutex()
     private val _likedTagLoadingMore = MutableStateFlow(false)
@@ -10972,9 +11043,13 @@ class MainViewModel(
         likedTagQuery = query
         _searchState.value = _searchState.value.copy(loading = true)
         // Every match in the dataset, as uris (cheap — no posts fetched).
-        val uris = if (query.isBlank()) taggingRepo.browseAllTagged(Int.MAX_VALUE) else (taggingRepo.search(withAccountsResolved(query)) + postsTagged(query)).distinct()
-        val sort = com.mediaviewer.util.UiToggles.taggedSort
         val bluesky = _appMode.value == AppMode.BLUESKY
+        val words = if (query.isBlank()) "" else withAccountsResolved(query)
+        val cloud = if (bluesky && words.isNotBlank()) cloudSearch(words) else null
+        val (everyones, more) = cloud?.let { taggedBy(it, null, CLOUD_PAGES) } ?: (emptyList<String>() to null)
+        if (generation != likedSearchGeneration.get()) return
+        val uris = if (query.isBlank()) taggingRepo.browseAllTagged(Int.MAX_VALUE) else (taggingRepo.search(words) + everyones).distinct()
+        val sort = com.mediaviewer.util.UiToggles.taggedSort
         com.mediaviewer.util.TaggedStats.init(platform.context)
         // A sort by counts or date needs every match's numbers: the ones
         // never fetched are fetched once now (just the numbers, 25 a
@@ -11000,6 +11075,7 @@ class MainViewModel(
         likedTagPageLock.withLock {
             likedTagOrder = order
             likedTagShown = 0
+            likedTagMore = if (cloud != null && more != null) cloud to more else null
             _likedTagExhausted.value = order.isEmpty()
             _likedTagSearchResults.value = emptyList()
         }
@@ -11011,14 +11087,38 @@ class MainViewModel(
         com.mediaviewer.util.TaggedStats.save()
     }
 
-    /** Posts whose own author put all of [query]'s tags on them (v3's Tags
-     *  page). Only for plain words: "-tag", "~tag" and accounts are the older
-     *  tagging's. */
-    private suspend fun postsTagged(query: String): List<String> {
-        val words = query.trim().lowercase().split(Regex("\\s+"))
-        if (!com.mediaviewer.util.UiToggles.v3Ui || words.size > 5 || words.any { it.isBlank() || it[0] == '-' || it[0] == '~' || it[0] == '@' || ':' in it }) return emptyList()
-        return runCatching { appView.posts(words).body()?.posts }.getOrNull().orEmpty()
+    /** A Tagged search as the AppView is asked it. */
+    private class CloudSearch(val tags: List<String>, val not: List<String>, val by: String?, val notBy: List<String>)
+    /** Pages of a hundred that are asked for before anything is sorted. */
+    private val CLOUD_PAGES = 3
+
+    /** [words], accounts resolved. Null when it can't be asked: only "-" words,
+     *  or either of two accounts. */
+    private fun cloudSearch(words: String): CloudSearch? {
+        val q = com.mediaviewer.tagging.TagAliases.parse(words)
+        fun account(t: String) = com.mediaviewer.tagging.TagAliases.accountDid(t)
+        val (people, tags) = q.include.partition { g -> g.any { account(it) != null } }
+        if (people.size > 1 || people.any { it.size > 1 } || tags.isEmpty() && people.isEmpty()) return null
+        val groups = tags.map { g -> g.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }.distinct().joinToString("|") }
+        if (groups.any { it.isEmpty() }) return null
+        return CloudSearch(groups, q.exclude.filter { account(it) == null }.mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }, people.firstOrNull()?.let { account(it[0]) }, q.exclude.mapNotNull { account(it) })
     }
+
+    /** Up to [pages] of everyone's posts for [search], and where the next one starts. */
+    private suspend fun taggedBy(search: CloudSearch, cursor: Long?, pages: Int): Pair<List<String>, Long?> {
+        val found = ArrayList<String>()
+        var next = cursor
+        for (page in 0 until pages) {
+            val answer = runCatching { appView.posts(search.tags, search.not, search.by, next).body() }.getOrNull() ?: return found to null
+            found += answer.posts.filter { uri -> search.notBy.none { com.mediaviewer.tagging.TagAliases.isPostBy(uri, it) } }
+            next = answer.cursor ?: return found to null
+        }
+        return found to next
+    }
+
+    /** Everyone's tags that start with [word], most used first. */
+    private suspend fun tagsStarting(word: String): List<String> =
+        runCatching { withContext(ioDispatcher) { appView.tags(word).body()?.tags } }.getOrNull().orEmpty().map { it.tag }
 
     /** "@handle" words (with any "-" or "~" before them) become the
      *  account's "user:did" word the tagged search reads. */
@@ -11039,7 +11139,17 @@ class MainViewModel(
     /** The next [TAGGED_PAGE] of the Tagged results, fetched in full. */
     private suspend fun loadTaggedPage(generation: Int = likedSearchGeneration.get()) {
         val next = likedTagPageLock.withLock {
-            if (likedTagShown >= likedTagOrder.size) { _likedTagExhausted.value = true; return }
+            if (likedTagShown >= likedTagOrder.size) likedTagMore?.let { (search, cursor) ->
+                // Everyone's older ones, in the same order among themselves.
+                val (uris, more) = taggedBy(search, cursor, 1)
+                if (generation != likedSearchGeneration.get()) return
+                val known = likedTagOrder.toHashSet()
+                val fresh = uris.filter { it !in known }
+                com.mediaviewer.util.TaggedStats.putAll(bskyRepo.getPostStats(bskyToken, com.mediaviewer.util.TaggedStats.missing(fresh)))
+                likedTagOrder = likedTagOrder + com.mediaviewer.util.TaggedStats.order(fresh, com.mediaviewer.util.UiToggles.taggedSort)
+                likedTagMore = more?.let { search to it }
+            }
+            if (likedTagShown >= likedTagOrder.size) { _likedTagExhausted.value = likedTagMore == null; return }
             val from = likedTagShown
             val to = minOf(likedTagOrder.size, from + TAGGED_PAGE)
             likedTagShown = to
@@ -11063,7 +11173,7 @@ class MainViewModel(
         }
         likedTagPageLock.withLock {
             _likedTagSearchResults.value = _likedTagSearchResults.value + hydrated
-            _likedTagExhausted.value = likedTagShown >= likedTagOrder.size
+            _likedTagExhausted.value = likedTagShown >= likedTagOrder.size && likedTagMore == null
         }
     }
 
@@ -12296,7 +12406,7 @@ class MainViewModel(
     private val sourceUriCache = HashMap<String, Pair<Long, List<String>>>()
 
     private suspend fun readFeedSourceUris(src: com.mediaviewer.util.LocalFeedSource): List<String> = when (src.kind) {
-        "tag" -> runCatching { taggingRepo.search(src.value) }.getOrDefault(emptyList())
+        "tag" -> (runCatching { taggingRepo.search(src.value) }.getOrDefault(emptyList()) + (cloudSearch(src.value)?.let { taggedBy(it, null, CLOUD_PAGES).first }.orEmpty())).distinct()
         "folder" -> com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == src.value }?.posts.orEmpty()
         "publicFolder" -> {
             val did = src.value.substringBefore('/')
@@ -12528,7 +12638,8 @@ class MainViewModel(
         viewModelScope.launch(ioDispatcher) {
             val vocabulary = tagVocabularyCache ?: (taggingRepo.tagVocabulary() + taggingRepo.datasetTagNames()).distinct()
                 .also { tagVocabularyCache = it }
-            val ideas = TagSuggestionProvider.suggest(typed.lowercase().replace(' ', '_'), vocabulary)
+            val word = typed.lowercase().replace(' ', '_')
+            val ideas = (tagsStarting(word) + TagSuggestionProvider.suggest(word, vocabulary)).distinct().take(8)
             withContext(Dispatchers.Main) { onDone(ideas) }
         }
     }

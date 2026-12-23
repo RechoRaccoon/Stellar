@@ -205,7 +205,7 @@ it's called, left out when there's none):
 | `list` | A Bluesky list's `at://` URI | Posts from that list |
 | `account` | An account's DID (`did:plc:…`) | That account's posts |
 | `hashtag` | A hashtag without the `#` | Posts with that hashtag |
-| `tag` | A tag name | Posts with that tag in the shared tag datasets |
+| `tag` | A tag search | Posts with those tags (§6), as Search finds them |
 | `publicFolder` | `"<owner did>/<folder id>"` | That public folder's posts (§3) |
 | `e621` | An e621 search (`red_panda rating:s`), or `id:<number>` for one post | What e621 finds for it. Shown without an account where e621 allows that; leave out what it doesn't. |
 
@@ -460,8 +460,7 @@ One for every post made in Stellar (not replies in its comments, nor posts
 made before 3.0). It says where the post was made and what it is, in its
 author's own words, for feeds and an appview to read. The tags are picked on
 the Tags page, which comes before posting anything with media. (They aren't
-Stellar's private tagging, which finds things in posts for the person
-looking, nor Bluesky's hashtags.)
+Bluesky's hashtags. What everyone else says is in a post is in section 6.)
 
 - **Key:** the post's own. The record for
   `at://did:…/app.bsky.feed.post/3mabc` is
@@ -511,7 +510,74 @@ takes the post out of all of them.
 
 ---
 
-## 6. Integrating into your app
+## 6. Everyone's tags — `com.rechoraccoon.stellar.tags` and `.aiTags`
+
+What people say is in a post, whoever's post it is. Each record says only
+what its own account thinks. Added up, they make a post's tags.
+
+A tag here is 1 to 64 characters, lowercase, with `_` for a space. Any other
+sign is fine (`male/male`, `name_(artist)`) but `|`, `"` and `\`, and it
+doesn't start with `-`, `~`, `@`, `ai:` or `user:`, which a search reads as
+something else.
+
+### By hand: `com.rechoraccoon.stellar.tags`
+
+One record for each post you said something of.
+
+- **Key:** the post's author and its own key, `did:plc:example_3mabcdefghi2x`,
+  so there's one a post, and a deleted one still says which it was. Ignore a
+  record whose `post` isn't its key's.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `$type` | string | Always `"com.rechoraccoon.stellar.tags"`. |
+| `post` | string (at-uri) | The post, anyone's. |
+| `add` | array of strings | Optional. Tags you put on it. |
+| `up` | array of strings | Optional. Tags of others you agree with. |
+| `down` | array of strings | Optional. Tags of others that are wrong. |
+| `createdAt` | string | ISO 8601. |
+
+A tag is in one of the three lists at most. With nothing left to say, the
+record is deleted.
+
+```json
+{
+  "$type": "com.rechoraccoon.stellar.tags",
+  "post": "at://did:plc:example/app.bsky.feed.post/3mabcdefghi2x",
+  "add": ["red_panda"],
+  "down": ["fox"],
+  "createdAt": "2026-12-23T22:00:00.000Z"
+}
+```
+
+### By an AI: `com.rechoraccoon.stellar.aiTags`
+
+What an AI on someone's device found, in up to 100 posts at once. The key is
+a timestamp. Stellar writes one for posts its owner liked.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `$type` | string | Always `"com.rechoraccoon.stellar.aiTags"`. |
+| `tagger` | string | Which AI, with its version. |
+| `posts` | array | `{ "uri": at-uri, "tags": [strings, surest first] }` each. |
+| `createdAt` | string | ISO 8601. |
+
+### Adding them up
+
+Stellar's AppView does it once a day (`appview/src/tags.js`):
+
+- A tag is there as soon as someone adds it. Votes are for a tag that's there:
+  it's hidden once more is said against it than for it.
+- The author's own tags (§5) count for two people, an AI's for half of one.
+  A person's word counts for more or less by how their own tags did.
+- `GET /posts?tag=a&tag=b|c&not=d&by=did` finds posts, newest first;
+  `GET /tagged?uri=` gives a post's tags; `GET /tags?q=` the ones in use.
+- A post whose tags say both that a character is a child and that it's
+  sexual isn't in the search.
+
+---
+
+## 7. Integrating into your app
 
 To render Stellar customization for an account:
 
@@ -541,7 +607,7 @@ To render Stellar customization for an account:
    layout value as default. Never fail a whole profile, row, or
    folder over one field you don't recognize.
 
-## 7. Writing these records (for agents)
+## 8. Writing these records (for agents)
 
 1. Authenticate as the account (an OAuth session with `transition:generic`, or any full session) and
    use its PDS's XRPC endpoints.

@@ -142,8 +142,6 @@ class TaggingRepository(
     override suspend fun listImportedDatasets(): List<TagDatasetInfo> = withContext(Dispatchers.IO) { db.listImportedDatasets() }
 
     /** The list's per-row delete ("X"). */
-    override suspend fun updateDataset(id: String, name: String, posts: List<TagExportedPost>, onProgress: (Float) -> Unit): TagDatasetInfo? =
-        withContext(Dispatchers.IO) { db.updateDataset(id, name, posts, onProgress) }
     override suspend fun deleteDataset(id: String) = withContext(Dispatchers.IO) { db.deleteDataset(id) }
 
     /** Full backlog pass: pages through every liked post (Bluesky or e621,
@@ -458,7 +456,7 @@ class TaggingRepository(
      *  counted), while tagOnLike re-tags unconditionally (a like can only
      *  fire once for a given post in normal use, but re-tagging on repeat
      *  calls is harmless either way). */
-    private fun inferAndStore(imageTagger: ImageTagger, item: MediaItem, prepared: PreparedMedia): List<Pair<String, Float>> {
+    private suspend fun inferAndStore(imageTagger: ImageTagger, item: MediaItem, prepared: PreparedMedia): List<Pair<String, Float>> {
         val finalBitmap = prepared.bitmap
         if (finalBitmap == null) {
             db.storeTags(item.postUri, item.postCid, prepared.sourceUrlForRecord, emptyList())
@@ -472,6 +470,7 @@ class TaggingRepository(
         // disk, and Coil-owned bitmaps are left untouched for Coil's own
         // cache to manage.
         db.storeTags(item.postUri, item.postCid, prepared.sourceUrlForRecord, tags)
+        AiTaggers.onTagged?.invoke(item, tags.map { it.first })
         return tags
     }
 

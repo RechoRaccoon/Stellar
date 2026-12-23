@@ -377,7 +377,7 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   `TrueCircleShape` stay round.
 - e621 answers posts in the format asked for by name (`E621Api.format`).
 - The AppView (`appview/`, a Cloudflare Worker, `network/AppView.kt`) knows
-  every Popfeed review and every post made in Stellar with its tags: Search's
+  every Popfeed review, every post made in Stellar and everyone's tags: Search's
   Titles and Tagged tabs and a title's reviews ask it (v3 only), and whose
   icon moves or is square. It never
   holds pictures or links to them, only the id of a cover a review keeps on
@@ -385,6 +385,17 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   The owner's other sites share its Cloudflare account, so it keeps to a
   small daily budget (`appview/src/budget.js`): no query may read a whole
   table, and every new one is counted (`metered`).
+- **Tags are everyone's** (`util/TagCloud.kt`, `appview/src/tags.js`,
+  LEXICON.md section 6): what someone adds or votes on is a record of theirs,
+  what the AI finds goes out many posts at once (only of liked posts), and
+  the AppView adds it all up once a day. Search asks it, in v3 and v2; nobody
+  downloads a dataset. A device's own older tags stay on it and are searched
+  too.
+- **Moderation** (`appview/src/mod.js`, `util/Moderation.kt`,
+  `ui/ModerationPages.kt`): the AppView checks who signed every request and
+  decides; the app only knows which buttons to show. The owner's account is
+  the Worker's secret `OWNER_DID`, never in the code. Anything that can be
+  taken from someone asks `Moderation.stops(limit)` first, in v3 and v2.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or
