@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: What it uses
+        run: npm ci
       - name: Test
         run: node --test
       - name: Check the secrets are there

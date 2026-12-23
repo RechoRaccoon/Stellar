@@ -30,9 +30,9 @@ export class Reader extends DurableObject {
     ctx.blockConcurrencyWhile(async () => { this.budget = new Budget(await ctx.storage.get("today")); });
   }
 
-  /** The app asked something that read [rows]. Whether more may be asked today. */
-  async asked(rows) {
-    this.budget.spend({ rows_read: rows });
+  /** The app asked something that cost this much. Whether more may be asked today. */
+  async asked(cost) {
+    this.budget.spend(cost);
     await this.keepBudget();
     return this.budget.allows(ASKED);
   }

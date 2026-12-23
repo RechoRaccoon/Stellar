@@ -5,9 +5,10 @@
 /** Old records stop being read for the day here… */
 export const OLDER = { read: 400_000, written: 10_000 };
 /** …new ones here… */
-export const LIVE = { read: 600_000, written: 20_000 };
-/** …and the app's questions aren't answered any more here. */
-export const ASKED = { read: 1_000_000, written: Infinity };
+export const LIVE = { read: 600_000, written: 18_000 };
+/** …and the app's questions aren't answered any more here. (The last 2,000
+ *  written are for what people send: votes, reports, appeals.) */
+export const ASKED = { read: 1_000_000, written: 20_000 };
 
 const day = (now) => new Date(now).toISOString().slice(0, 10);
 

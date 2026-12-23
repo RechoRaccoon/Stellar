@@ -2,5 +2,10 @@
   "name": "stellar-appview",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.8"
+  }
 }

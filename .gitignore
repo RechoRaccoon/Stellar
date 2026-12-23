@@ -26,3 +26,5 @@ captures/
 /iosApp/Pods
 /iosApp/Podfile.lock
 /iosApp/iosApp.xcworkspace
+/appview/node_modules
+/appview/.wrangler

@@ -85,3 +85,53 @@ CREATE TABLE IF NOT EXISTS todo (
   did TEXT NOT NULL, coll TEXT NOT NULL, cursor TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (did, coll)
 ) WITHOUT ROWID;
+
+-- ── Moderation (mod.js). Times are in seconds. ──
+
+-- Who helps, besides the owner (OWNER_DID in wrangler.toml). joined_at: when
+-- they said yes; until then they're only invited, and can do nothing.
+CREATE TABLE IF NOT EXISTS roles (did TEXT PRIMARY KEY, role TEXT NOT NULL, invited_at INTEGER NOT NULL, joined_at INTEGER) WITHOUT ROWID;
+
+-- What was done to an account. Never deleted: one that was undone says so.
+-- "by" and "undone_by" are for admins' eyes only.
+CREATE TABLE IF NOT EXISTS actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  did TEXT NOT NULL,
+  limits TEXT NOT NULL,              -- ["app","posting",…]
+  reason TEXT NOT NULL,
+  post TEXT,                         -- the post it was for, when there is one
+  by TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  until INTEGER,                     -- nothing: until it's undone
+  undone_at INTEGER, undone_by TEXT, undone_why TEXT,
+  agree INTEGER NOT NULL DEFAULT 0, disagree INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS actions_on ON actions (did);
+
+-- "Do you agree with this moderation action?" Who voted how is never sent to
+-- anyone but themselves.
+CREATE TABLE IF NOT EXISTS verdicts (action INTEGER NOT NULL, did TEXT NOT NULL, agree INTEGER NOT NULL, PRIMARY KEY (action, did)) WITHOUT ROWID;
+CREATE TRIGGER IF NOT EXISTS verdict_in AFTER INSERT ON verdicts BEGIN
+  UPDATE actions SET agree = agree + new.agree, disagree = disagree + 1 - new.agree WHERE id = new.action;
+END;
+CREATE TRIGGER IF NOT EXISTS verdict_out AFTER DELETE ON verdicts BEGIN
+  UPDATE actions SET agree = agree - old.agree, disagree = disagree - 1 + old.agree WHERE id = old.action;
+END;
+CREATE TRIGGER IF NOT EXISTS verdict_changed AFTER UPDATE OF agree ON verdicts WHEN old.agree IS NOT new.agree BEGIN
+  UPDATE actions SET agree = agree + new.agree - old.agree, disagree = disagree + old.agree - new.agree WHERE id = new.action;
+END;
+
+CREATE TABLE IF NOT EXISTS appeals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, action INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL,
+  decided_at INTEGER, decided_by TEXT, accepted INTEGER, answer TEXT
+);
+CREATE INDEX IF NOT EXISTS appeals_of ON appeals (action);
+CREATE INDEX IF NOT EXISTS appeals_waiting ON appeals (id) WHERE decided_at IS NULL;
+
+-- post: '' when it's about the account.
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT NOT NULL, post TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL,
+  done_at INTEGER, done_by TEXT, action INTEGER,
+  UNIQUE (did, by, post)
+);
+CREATE INDEX IF NOT EXISTS reports_waiting ON reports (at) WHERE done_at IS NULL;

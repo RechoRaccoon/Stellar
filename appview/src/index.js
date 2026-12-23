@@ -8,13 +8,19 @@
 //   GET  /posts?tag=a[&tag=b][&cursor=]    posts with all of these tags
 //   GET  /icons                            whose profile icon is square or moves
 //   GET  /stats
+//   …and moderation: see mod.js
 export { Reader } from "./reader.js";
 import { metered } from "./budget.js";
+import { Refused } from "./auth.js";
+import { ALWAYS, OPEN, signed } from "./mod.js";
 import { cleanTag, reviewRow } from "./records.js";
 import { getState } from "./store.js";
 
-const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
 const answer = (body, seconds = 60) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": `public, max-age=${seconds}` } });
+/** What's only for whoever asked: kept nowhere on the way. */
+const answerOne = (body) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": "no-store" } });
+const failed = (error, status) => new Response(JSON.stringify({ error }), { status, headers: { ...HEADERS, "Cache-Control": "no-store" } });
 class Bad extends Error {}
 
 const TITLE = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, CASE WHEN t.rated THEN round(1.0 * t.stars / t.rated, 1) END AS rating, (SELECT c.did || '/' || c.cid FROM covers c WHERE c.title = t.id) AS cover";
@@ -32,23 +38,32 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: HEADERS });
     try {
-      const route = ROUTES[`${request.method} ${url.pathname}`];
-      if (route) {
-        if (usedUp === today()) return new Response('{"error":"Back tomorrow"}', { status: 503, headers: HEADERS });
-        let rows = 0;
-        const DB = metered(env.DB, (meta) => (rows += meta?.rows_read ?? 0));
-        try {
-          return await route(url.searchParams, { ...env, DB }, request);
-        } finally {
-          // (Told after the answer, so nobody waits for it.)
-          const day = today();
-          ctx.waitUntil(reader(env).asked(rows).then((more) => { if (!more) usedUp = day; }));
-        }
+      const path = `${request.method} ${url.pathname}`;
+      const mine = request.method === "POST" && url.pathname.startsWith("/mod/") ? url.pathname.slice(5) : null;
+      const route = ROUTES[path], open = OPEN[path];
+      if (!route && !open && !mine) return failed("Not found", 404);
+      // (Whoever has to act on something can, even then.)
+      if (usedUp === today() && !ALWAYS.has(mine)) return failed("Back tomorrow", 503);
+      const cost = { rows_read: 0, rows_written: 0 };
+      const DB = metered(env.DB, (meta) => {
+        cost.rows_read += meta?.rows_read ?? 0;
+        cost.rows_written += meta?.rows_written ?? 0;
+      });
+      const now = Math.floor(Date.now() / 1000);
+      try {
+        if (mine) return answerOne(await signed(mine, request, { ...env, DB, now }));
+        if (open) return answer(await open(url.searchParams, { ...env, DB, now }), 60);
+        return await route(url.searchParams, { ...env, DB }, request);
+      } finally {
+        // (Told after the answer, so nobody waits for it.)
+        const day = today();
+        if (cost.rows_read || cost.rows_written) ctx.waitUntil(reader(env).asked(cost).then((more) => { if (!more) usedUp = day; }));
       }
-      return new Response('{"error":"Not found"}', { status: 404, headers: HEADERS });
     } catch (e) {
-      if (!(e instanceof Bad)) console.error(e);
-      return new Response(JSON.stringify({ error: e instanceof Bad ? e.message : "Something went wrong" }), { status: e instanceof Bad ? 400 : 500, headers: HEADERS });
+      if (e instanceof Refused) return failed(e.message, e.status);
+      if (e instanceof Bad) return failed(e.message, 400);
+      console.error(e);
+      return failed("Something went wrong", 500);
     }
   },
 };

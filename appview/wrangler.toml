@@ -3,6 +3,12 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+[vars]
+# What tokens for us have to be made out to (see src/auth.js).
+SERVICE_DID = "did:web:stellar-appview.creatorharbor.workers.dev"
+# The account that's in charge. Empty: nobody is.
+OWNER_DID = ""
+
 # Reads what's new every ten minutes (see Reader).
 [triggers]
 crons = ["*/10 * * * *"]
