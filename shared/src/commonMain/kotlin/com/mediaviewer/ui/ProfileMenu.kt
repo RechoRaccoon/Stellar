@@ -76,9 +76,7 @@ enum class ProfileMenuItem(val label: String, val icon: ImageVector) {
     NOTE("Profile Note", Icons.Default.StickyNote2),
     // (With Bluesky's own mark in place of an icon.)
     BLUESKY("View on Bluesky", Icons.Default.Info),
-    PDSLS("View on PDSls", Icons.Default.Storage),
-    SUPPORT("Support Recho", Icons.Default.Favorite),
-    ABOUT("About", Icons.Default.Info)
+    PDSLS("View on PDSls", Icons.Default.Storage)
 }
 
 /** A row of the menu. */

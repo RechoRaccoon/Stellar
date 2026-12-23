@@ -223,7 +223,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    checkmark that saves; Back asks before losing changes.
    **Settings** (`ui/SettingsHome.kt`) has no dock and no dropdown sections:
    a page of tiles, one for each `SettingsGroup`, each opening a page of its
-   own. A new setting goes inside `On(SettingsGroup.X)`, has a picture in
+   own; About and Support Recho are the row at the bottom, and Dev Tools
+   (hold the "Settings" title for 10 seconds) goes below them. A new setting goes inside `On(SettingsGroup.X)`, has a picture in
    `settingIcon`, and shows its choices as cells (`SettingChoice`), never in
    a dropdown unless there are too many to show. What only changes another
    setting is in that one's block, with no line between them. How posts are laid out in

@@ -787,6 +787,13 @@ internal fun SettingsPageContent(
         return
     }
     if (v3Page) BackHandler { SettingsPages.go(null) }
+    if (v3Page && (group == SettingsGroup.ABOUT || group == SettingsGroup.SUPPORT)) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsHeader(group.title, liquidGlass, tint, backdrop) { SettingsPages.go(null) }
+            if (group == SettingsGroup.ABOUT) AboutV3(tint) else SupportPageContent(liquidGlass = liquidGlass, tint = tint)
+        }
+        return
+    }
 
     val sectionStagger = remember { SectionStagger() }
     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsAccent provides settingsAccent(tint), LocalSettingsTint provides tint, LocalSectionStagger provides sectionStagger, LocalSettingsGroup provides if (v3Page) group else null) {
