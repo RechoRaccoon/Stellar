@@ -252,7 +252,8 @@ internal fun FeedMaker(
         @Composable
         fun Tiles() {
             val row = androidx.compose.foundation.lazy.rememberLazyListState()
-            LaunchedEffect(typed, found) { if (typed.isNotBlank()) row.scrollToItem(0) }
+            // (What was just found, or picked, is at the top.)
+            LaunchedEffect(typed, found, feed.sources.size) { row.scrollToItem(0) }
             // (Two of them at a time; the rest scroll in the same place.)
             androidx.compose.foundation.lazy.LazyColumn(
                 Modifier.fillMaxWidth().height(SOURCE_ROW * 2 - 1.dp).offset(y = (-1).dp), state = row,
