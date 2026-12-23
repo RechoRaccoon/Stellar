@@ -3,6 +3,7 @@ package com.mediaviewer.util
 import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.size.Dimension
+import coil3.size.Precision
 import coil3.size.Size
 
 /**
@@ -28,6 +29,11 @@ object ImageSizeCap : Interceptor {
         val h = (chain.size.height as? Dimension.Pixels)?.px
         if (w != null && h != null && w <= cap && h <= cap) return chain.proceed()
         val capped = Size(Dimension(minOf(w ?: cap, cap)), Dimension(minOf(h ?: cap, cap)))
-        return chain.withSize(capped).proceed()
+        // (Asked for with a size, Coil makes a smaller picture that big, on
+        // everything but Android: a 128 pixel one read ahead was blown up to
+        // 26 MB, and a few of those pushed every other picture out.)
+        val whole = if (chain.request.precision == Precision.INEXACT) chain
+            else chain.withRequest(chain.request.newBuilder().precision(Precision.INEXACT).build())
+        return whole.withSize(capped).proceed()
     }
 }

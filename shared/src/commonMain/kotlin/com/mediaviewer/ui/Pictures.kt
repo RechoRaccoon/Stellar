@@ -48,7 +48,9 @@ internal fun fetchTiny(context: coil3.PlatformContext, items: List<com.mediaview
  *  (half the width of a phone), not as big as the picture is. Whole, a
  *  homescreen of stacks filled most of the memory pictures have. */
 internal fun tileRequest(context: coil3.PlatformContext, url: String): ImageRequest =
-    ImageRequest.Builder(context).data(url).size(com.mediaviewer.util.ImageSizeCap.maxSide / 4).scale(coil3.size.Scale.FILL).build()
+    ImageRequest.Builder(context).data(url).size(com.mediaviewer.util.ImageSizeCap.maxSide / 4).scale(coil3.size.Scale.FILL)
+        // (Never made bigger than it is.)
+        .precision(coil3.size.Precision.INEXACT).build()
 
 /** Fetches the picture at [url] onto the device without unpacking it: it's
  *  there in an instant when it's needed, and takes no memory until then. (A
