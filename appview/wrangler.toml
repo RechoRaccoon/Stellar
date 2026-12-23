@@ -6,8 +6,8 @@ workers_dev = true
 [vars]
 # What tokens for us have to be made out to (see src/auth.js).
 SERVICE_DID = "did:web:stellar-appview.creatorharbor.workers.dev"
-# The account that's in charge. Empty: nobody is.
-OWNER_DID = ""
+# (OWNER_DID, the account that's in charge, is a secret kept on Cloudflare: it's
+# put there by the workflow and never written here. Without it, nobody is.)
 
 # Reads what's new every ten minutes (see Reader).
 [triggers]

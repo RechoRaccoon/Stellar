@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * can't answer. Everyone's Popfeed reviews by title, and the tags people put
  * on posts made in Stellar.
  *
- * It's asked without saying who's asking, and has no pictures: only which
+ * It's asked without saying who's asking (but for moderation), and has no pictures: only which
  * cover on Bluesky is a title's (one without is found by rememberTitleCover).
  */
 class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY) : ApiClient(baseUrl, profile) {
@@ -28,6 +28,19 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
 
     /** Everyone whose profile icon is square or moves. */
     suspend fun icons(): Response<IconsAnswer> = call("GET", "icons")
+
+    // ── Moderation ──
+
+    /** What was done, newest first, as everyone may see it. */
+    suspend fun modActions(cursor: Long?): Response<ModAnswer> = call("GET", "mod/actions", query = listOf("cursor" to cursor))
+    /** What keeps [did] from something right now. */
+    suspend fun limits(did: String): Response<ModAnswer> = call("GET", "limits", query = listOf("did" to did))
+    /** One of the ones that have to know who's asking: [token] is made by their
+     *  server for [name] alone (see BlueskyRepository.stellarToken). */
+    suspend fun mod(name: String, token: String, body: kotlinx.serialization.json.JsonObject): Response<ModAnswer> =
+        call("POST", "mod/$name", headers = listOf("Authorization" to "Bearer $token"), body = json(body))
+    suspend fun modMe(token: String): Response<ModMe> =
+        call("POST", "mod/me", headers = listOf("Authorization" to "Bearer $token"), body = json(kotlinx.serialization.json.JsonObject(emptyMap())))
 
     @Serializable data class Icon(
         val did: String = "", val square: Boolean = false,
@@ -59,5 +72,10 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     @Serializable data class PostsAnswer(val posts: List<String> = emptyList(), val cursor: Long? = null)
     @Serializable data class TagsAnswer(val tags: List<Tag> = emptyList())
 
-    companion object { const val URL = "https://stellar-appview.creatorharbor.workers.dev/" }
+    companion object {
+        const val URL = "https://stellar-appview.creatorharbor.workers.dev/"
+        /** What a token for it is made out to, and what its methods start with. */
+        const val SERVICE = "did:web:stellar-appview.creatorharbor.workers.dev"
+        const val METHOD = "com.rechoraccoon.stellar.mod."
+    }
 }

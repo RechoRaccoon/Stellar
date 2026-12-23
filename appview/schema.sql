@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS todo (
 
 -- ── Moderation (mod.js). Times are in seconds. ──
 
--- Who helps, besides the owner (OWNER_DID in wrangler.toml). joined_at: when
+-- Who helps, besides the owner (OWNER_DID, a secret on Cloudflare). joined_at: when
 -- they said yes; until then they're only invited, and can do nothing.
 CREATE TABLE IF NOT EXISTS roles (did TEXT PRIMARY KEY, role TEXT NOT NULL, invited_at INTEGER NOT NULL, joined_at INTEGER) WITHOUT ROWID;
 

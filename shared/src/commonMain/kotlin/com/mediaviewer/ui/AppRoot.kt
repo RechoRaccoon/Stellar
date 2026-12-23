@@ -83,7 +83,12 @@ internal const val PROFILE_COLOR_WAIT_MS = 1500L
 @Composable
 fun AppRoot(viewModel: MainViewModel, pendingProfileLink: String? = null, onProfileLinkHandled: () -> Unit = {}) {
     // Every Compose haptic below follows Settings → Haptics.
-    com.mediaviewer.util.SwitchableHaptics { AppRootContent(viewModel, pendingProfileLink, onProfileLinkHandled) }
+    com.mediaviewer.util.SwitchableHaptics {
+        // A banned account has none of the app, so none of it is there.
+        val signedIn by viewModel.bskyLoggedIn.collectAsState()
+        val ban = com.mediaviewer.util.Moderation.ban.takeIf { signedIn }
+        if (ban != null) BannedPage(viewModel, ban) else AppRootContent(viewModel, pendingProfileLink, onProfileLinkHandled)
+    }
 }
 
 @Composable
@@ -843,7 +848,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             shortcutsEnabled          = (profileOverlay == null || profileOverlay?.hidden == true) && !searchOpen &&
                 !dmInboxOpen && !inboxOpen && !composePostOpen && sendPopupTarget == null && quoteRepostTarget == null &&
                 reviewComposeTarget == null && !vrmModeOpen && !cameraModeOpen && !taggingOverlayOpen && !tutorialOpen &&
-                LocalOverlays.launchApp == null && LocalOverlays.feedBuilder == null && LocalOverlays.editHistoryFor == null &&
+                LocalOverlays.launchApp == null && com.mediaviewer.ui.ModPages.open == null && LocalOverlays.feedBuilder == null && LocalOverlays.editHistoryFor == null &&
                 com.mediaviewer.ui.Tips.tour == null,
             availableFeeds            = availableFeeds,
             selectedFeedUri           = selectedFeed,
@@ -1563,6 +1568,10 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 tint        = if (overProfile) profileTint else currentDominantColor,
                 backdrop    = if (overProfile) profileBackdrop else currentBackdrop,
                 onSubmit    = viewModel::submitReport,
+                onModerate  = {
+                    viewModel.dismissReport()
+                    com.mediaviewer.ui.ModPages.go(com.mediaviewer.ui.ModPage.Act(target.author, target.postUri?.takeIf { "/app.bsky.feed.post/" in it }, null))
+                },
                 onDismiss   = viewModel::dismissReport
             )
         }

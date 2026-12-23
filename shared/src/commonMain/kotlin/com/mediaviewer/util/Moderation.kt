@@ -1,0 +1,172 @@
+package com.mediaviewer.util
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.mediaviewer.model.AuthorInfo
+import com.mediaviewer.network.ModAction
+import com.mediaviewer.network.ModAppeal
+import com.mediaviewer.network.ModMe
+import com.mediaviewer.network.ModPerson
+import com.mediaviewer.network.ModReport
+import com.mediaviewer.platform.PlatformContext
+import com.mediaviewer.platform.SharedPreferences
+import com.mediaviewer.platform.currentTimeMillis
+import com.mediaviewer.platform.ioDispatcher
+import com.mediaviewer.platform.sharedPreferences
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+/** What an account can be kept from (the AppView's LIMITS). [label] is its
+ *  cell on the report page, [done] what the list says of it. */
+enum class ModLimit(val id: String, val label: String, val done: String) {
+    APP("app", "Ban Account", "Banned"),
+    POSTING("posting", "Posting", "Can't post"),
+    COMMENTING("commenting", "Commenting", "Can't comment"),
+    TAGGING("tagging", "Tagging", "Can't tag"),
+    VOTING("voting", "Voting", "Can't vote"),
+    REPORTING("reporting", "Reporting", "Can't report");
+
+    companion object { fun of(id: String) = entries.firstOrNull { it.id == id } }
+}
+
+/**
+ * Moderation, as the app sees it. Who may do what is decided by the AppView
+ * for every single request (appview/src/mod.js), by who signed it. [role] only
+ * says which buttons are worth showing: changing it here, or anywhere in the
+ * app, gets nobody any further than an error.
+ */
+object Moderation {
+    /** The AppView's side, set by the ViewModel. */
+    interface Remote {
+        suspend fun limits(did: String): List<ModAction>
+        suspend fun actions(cursor: Long?): Pair<List<ModAction>, Long?>
+        /** One of the signed ones; throws with what went wrong. */
+        suspend fun me(): ModMe
+        suspend fun history(cursor: Long?): Pair<List<ModAction>, Long?>
+        suspend fun reports(): List<ModReport>
+        suspend fun appeals(): List<ModAppeal>
+        suspend fun people(): List<ModPerson>
+        suspend fun votes(actions: List<Long>): Map<Long, Boolean>
+        suspend fun send(name: String, body: JsonObjectBuilder.() -> Unit)
+        suspend fun accounts(dids: List<String>): List<AuthorInfo>
+        suspend fun search(name: String): List<AuthorInfo>
+    }
+
+    var remote: Remote? = null
+    private var prefs: SharedPreferences? = null
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    private var did = ""
+    private var checkedAt = 0L
+
+    /** What holds for this account now, newest first. */
+    var mine by mutableStateOf<List<ModAction>>(emptyList())
+        private set
+    /** Who this account is there, once asked (see [learnMe]). */
+    var me by mutableStateOf<ModMe?>(null)
+        private set
+    val role: String? get() = me?.role
+    val staff: Boolean get() = role == "owner" || role == "admin"
+
+    /** Who the lists are about, by DID. */
+    val accounts = mutableStateMapOf<String, AuthorInfo>()
+
+    fun init(context: PlatformContext) { if (prefs == null) prefs = context.sharedPreferences("moderation") }
+
+    /** Another account is in use ("" for none). What was last known of it
+     *  holds until the AppView has answered: being offline doesn't lift a ban. */
+    fun setAccount(now: String) {
+        if (now == did) return
+        did = now
+        checkedAt = 0L
+        me = saved<ModMe>("me:$now")
+        mine = if (now.isBlank()) emptyList() else saved<List<ModAction>>(now).orEmpty()
+        if (now.isNotBlank()) scope.launch { check() }
+        // (Only someone who was one last time: for everybody else it's asked
+        // once Settings is opened.)
+        if (me != null) learnMe(again = true)
+    }
+
+    private inline fun <reified T> saved(key: String): T? =
+        runCatching { prefs?.getString(key, null)?.let { com.mediaviewer.json.StellarJson.default.decodeFromString<T>(it) } }.getOrNull()
+
+    private const val FRESH_MS = 10 * 60_000L
+
+    /** Asks what holds for this account, unless that was just done. */
+    suspend fun check(force: Boolean = false) {
+        val of = did
+        if (of.isBlank() || !force && currentTimeMillis() - checkedAt < FRESH_MS) return
+        val found = try { remote?.limits(of) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return
+        withContext(Dispatchers.Main) {
+            if (of != did) return@withContext
+            checkedAt = currentTimeMillis()
+            mine = found
+            prefs?.edit()?.apply { if (found.isEmpty()) remove(of) else putString(of, com.mediaviewer.json.StellarJson.default.encodeToString(found)) }?.apply()
+        }
+    }
+
+    private fun holding() = (currentTimeMillis() / 1000).let { now -> mine.filter { it.undone == null && (it.until == null || it.until > now) } }
+
+    /** The action that keeps this account from [limit], if there is one. (A
+     *  ban is everything.) */
+    fun against(limit: ModLimit): ModAction? = holding().firstOrNull { limit.id in it.limits || ModLimit.APP.id in it.limits }
+    val ban: ModAction? get() = against(ModLimit.APP)
+
+    /** The same, asking first if what's known is old. */
+    suspend fun stops(limit: ModLimit): Boolean { check(); return against(limit) != null }
+
+    /** Whether this account is an admin, was asked to be one, and what its
+     *  appeals say. Only asked where that's shown: every asking is signed. */
+    fun learnMe(again: Boolean = false) {
+        val of = did
+        if (of.isBlank() || me != null && !again) return
+        scope.launch {
+            val found = try { remote?.me() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return@launch
+            withContext(Dispatchers.Main) { 
+                if (of != did) return@withContext
+                me = found
+                prefs?.edit()?.apply { if (found.role == null && found.invite == null) remove("me:$of") else putString("me:$of", com.mediaviewer.json.StellarJson.default.encodeToString(found.copy(actions = emptyList()))) }?.apply()
+            }
+        }
+    }
+
+    /** Names and pictures for [dids], all at once. */
+    fun learn(dids: Collection<String>) {
+        val new = dids.distinct().filter { it !in accounts }
+        if (new.isEmpty()) return
+        scope.launch {
+            val found = try { remote?.accounts(new) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }.orEmpty()
+            withContext(Dispatchers.Main) { found.forEach { accounts[it.did] = it } }
+            com.mediaviewer.ui.ProfileColorStore.learnBanners(found.map { it.did to it.avatarUrl })
+        }
+    }
+
+    suspend fun act(did: String, limits: Set<ModLimit>, reason: String, post: String?, until: Long?, report: Long?) = send("act") {
+        put("did", did)
+        putJsonArray("limits") { limits.forEach { add(it.id) } }
+        put("reason", reason)
+        if (post != null) put("post", post)
+        if (until != null) put("until", until)
+        if (report != null) put("report", report)
+    }
+    suspend fun undo(action: Long, why: String) = send("undo") { put("action", action); put("why", why) }
+    suspend fun decide(appeal: Long, accept: Boolean, answer: String) = send("decide") { put("appeal", appeal); put("accept", accept); put("answer", answer) }
+    suspend fun close(report: Long) = send("close") { put("report", report) }
+    suspend fun invite(did: String, role: String?) = send("invite") { put("did", did); put("role", role) }
+    suspend fun join(accept: Boolean) { send("join") { put("accept", accept) }; learnMe(again = true) }
+    suspend fun vote(action: Long, agree: Boolean?) = send("vote") { put("action", action); put("agree", agree) }
+    suspend fun appeal(action: Long, text: String) { send("appeal") { put("action", action); put("text", text) }; check(force = true); learnMe(again = true) }
+    suspend fun report(did: String, post: String?, text: String) = send("report") { put("did", did); if (post != null) put("post", post); put("text", text) }
+
+    private suspend fun send(name: String, body: JsonObjectBuilder.() -> Unit) = (remote ?: error("Not signed in")).send(name, body)
+}

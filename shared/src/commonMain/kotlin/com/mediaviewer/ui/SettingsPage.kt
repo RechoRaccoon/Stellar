@@ -995,6 +995,12 @@ internal fun SettingsPageContent(
             On(SettingsGroup.GENERAL) {
             LanguageBubble(liquidGlass, tint, backdrop)
             }
+            // (v3 has buttons for these under Settings' tiles.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui && bskyLoggedIn) {
+                LaunchedEffect(bskyHandle) { com.mediaviewer.util.Moderation.learnMe() }
+                ActionBubble("Transparency", "Open", { ModPages.go(ModPage.Transparency) }, liquidGlass, tint, backdrop)
+                if (com.mediaviewer.util.Moderation.let { it.staff || it.me?.invite != null }) ActionBubble("Moderation", "Open", { ModPages.go(ModPage.Admin) }, liquidGlass, tint, backdrop)
+            }
         }
 
         // ── UI Customization ────────────────────────────────────────────

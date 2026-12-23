@@ -63,7 +63,7 @@ export async function limitsOf(db, did, now) {
 /** "owner", "admin", "trusted" or null. An invitation nobody accepted yet is
  *  nothing, and neither is an admin who's banned. */
 export async function roleOf({ DB, OWNER_DID }, did, now) {
-  // (Until there's an owner in wrangler.toml, nobody is it.)
+  // (A secret on Cloudflare. While there's none, nobody is it.)
   if (isDid(OWNER_DID) && did === OWNER_DID) return "owner";
   const row = await DB.prepare("SELECT role FROM roles WHERE did = ? AND joined_at IS NOT NULL").bind(did).first();
   if (!row) return null;

@@ -2,7 +2,8 @@ name: AppView
 
 # Stellar's AppView (appview/), put on Cloudflare. Needs two repository
 # secrets: CLOUDFLARE_API_TOKEN (Workers Scripts and D1, both Edit) and
-# CLOUDFLARE_ACCOUNT_ID.
+# CLOUDFLARE_ACCOUNT_ID. A third, STELLAR_OWNER_DID, says whose account is in
+# charge of moderation; left out, whoever Cloudflare knows of stays it.
 on:
   push:
     branches: [main, claude/project-thread-v4teg2]
@@ -51,6 +52,13 @@ jobs:
         run: |
           $WRANGLER deploy | tee /tmp/deploy.txt
           echo "url=$(grep -o 'https://[^ ]*workers.dev' /tmp/deploy.txt | head -1)" >> "$GITHUB_ENV"
+      - name: Whose it is
+        env:
+          OWNER_DID: ${{ secrets.STELLAR_OWNER_DID }}
+        run: |
+          if [ -z "$OWNER_DID" ]; then echo "::notice::No STELLAR_OWNER_DID secret: the owner stays as it was"; exit 0; fi
+          case "$OWNER_DID" in did:plc:*|did:web:*) ;; *) echo "::error::STELLAR_OWNER_DID should start with did:"; exit 1;; esac
+          printf %s "$OWNER_DID" | $WRANGLER secret put OWNER_DID
       - name: Is it answering, and reading?
         run: |
           for i in 1 2 3 4; do sleep 25; curl -sS --max-time 20 "$url/stats" && echo; done

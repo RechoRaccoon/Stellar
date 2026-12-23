@@ -71,11 +71,15 @@ fun ReportDialog(
     liquidGlass: Boolean,
     tint: Color = NeutralGlassTint,
     backdrop: GlassBackdrop? = null,
-    onSubmit: (ReportReason, String) -> Unit,
+    /** The last one: to Stellar's admins instead of Bluesky. */
+    onSubmit: (ReportReason, String, Boolean) -> Unit,
+    /** An admin's way to do something about it themselves. */
+    onModerate: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var reason by remember(target) { mutableStateOf<ReportReason?>(null) }
     var details by remember(target) { mutableStateOf("") }
+    var toStellar by remember(target) { mutableStateOf(false) }
     val tap = rememberHapticTap()
     val handle = target.author.handle.ifBlank { target.author.did }
 
@@ -109,6 +113,13 @@ fun ReportDialog(
                         .popupTextShadow(tint = tint).padding(horizontal = 10.dp, vertical = 3.dp)
                 )
 
+                Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Bluesky", "Stellar").forEachIndexed { i, to ->
+                        LocalChip(to, toStellar == (i == 1), tint, { toStellar = i == 1 }, Modifier.weight(1f))
+                    }
+                    if (com.mediaviewer.util.Moderation.staff) LocalChip("Moderate", false, tint, onModerate, Modifier.weight(1f), filled = true)
+                }
+
                 Column(
                     // Shrinks (and scrolls) when the keyboard is up, so the
                     // message box always stays on top of the keyboard.
@@ -131,12 +142,12 @@ fun ReportDialog(
                     tint = tint,
                     canSend = reason != null && !submitting,
                     sending = submitting,
-                    onSend = { reason?.let { onSubmit(it, details.trim()) } },
+                    onSend = { reason?.let { onSubmit(it, details.trim(), toStellar) } },
                     maxLines = 4,
                     modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp)
                 )
                 Text(
-                    "Sent to Bluesky's moderation team.",
+                    if (toStellar) "Sent to Stellar's admins." else "Sent to Bluesky's moderation team.",
                     color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 10.dp)
                         .popupTextShadow(tint = tint).padding(horizontal = 10.dp, vertical = 3.dp)

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.*
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,14 +139,29 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
                 }
             }
         }
-        if (UiToggles.devToolsUnlocked) Row(
-            Modifier.fillMaxWidth().height(76.dp).background(v3Fill(tint)).clickable { tap(); SettingsPages.go(SettingsGroup.DEV) }.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(SettingsGroup.DEV.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
-            Text(SettingsGroup.DEV.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // (Moderation is only there for who has something to do in it.)
+        if (handle.isNotBlank()) {
+            LaunchedEffect(handle) { com.mediaviewer.util.Moderation.learnMe() }
+            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                WideTile("Transparency", Icons.Default.Visibility, tint, Modifier.weight(1f)) { ModPages.go(ModPage.Transparency) }
+                if (com.mediaviewer.util.Moderation.let { it.staff || it.me?.invite != null }) WideTile("Moderation", Icons.Default.Shield, tint, Modifier.weight(1f)) { ModPages.go(ModPage.Admin) }
+            }
         }
+        if (UiToggles.devToolsUnlocked) WideTile(SettingsGroup.DEV.title, SettingsGroup.DEV.icon, tint, Modifier.fillMaxWidth()) { SettingsPages.go(SettingsGroup.DEV) }
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+    }
+}
+
+/** One of the lower buttons under the tiles, as tall as your account. */
+@Composable
+private fun WideTile(title: String, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    Row(
+        modifier.height(76.dp).background(v3Fill(tint)).clickable { tap(); onClick() }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

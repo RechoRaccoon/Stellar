@@ -164,6 +164,18 @@ class BlueskyRepository {
         }
     }
 
+    /** A token that proves to Stellar's AppView that it's this account asking,
+     *  for its method [name] alone. A new one each time, never kept: these are
+     *  rare, and one kept could be used for the wrong account after a switch. */
+    suspend fun stellarToken(pdsToken: String, did: String, name: String): Result<String> = runCatching {
+        ensureChatApi(did)
+        val resp = chatApi.getServiceAuth(
+            "Bearer $pdsToken", aud = com.mediaviewer.network.AppView.SERVICE, lxm = com.mediaviewer.network.AppView.METHOD + name,
+            exp = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+        )
+        resp.body()?.token ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
+    }
+
     /** Runs [call] straight against a Bluesky service with a service-auth
      *  token when possible, else through the PDS ([fallback]). */
     private suspend fun <T> viaService(
@@ -1445,7 +1457,7 @@ class BlueskyRepository {
      *  each, so a single bad account in a batch doesn't take its healthy
      *  batch-mates down with it, and only genuinely unresolvable accounts
      *  still fall through to the caller's placeholder. */
-    private suspend fun fetchAuthorInfos(token: String, dids: List<String>): Map<String, AuthorInfo> = coroutineScope {
+    suspend fun fetchAuthorInfos(token: String, dids: List<String>): Map<String, AuthorInfo> = coroutineScope {
         val distinct = dids.distinct()
         val found = distinct.chunked(25).map { batch ->
             async {

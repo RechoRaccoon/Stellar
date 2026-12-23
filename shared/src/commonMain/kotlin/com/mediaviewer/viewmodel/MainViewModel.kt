@@ -2271,6 +2271,7 @@ class MainViewModel(
         tapHaptic()
         _composePostSubmitting.value = true
         viewModelScope.launch(ioDispatcher) {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.POSTING)) { _composePostSubmitting.value = false; return@launch }
             var result = runCatchingComposePost(draft)
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
                 if (refreshBskyTokenIfPossible()) result = runCatchingComposePost(draft)
@@ -4941,6 +4942,7 @@ class MainViewModel(
             com.mediaviewer.util.HubLayout.setAccount(did)
             com.mediaviewer.util.UiToggles.setAccount(did)
             com.mediaviewer.util.LocalData.setAccount(did)
+            com.mediaviewer.util.Moderation.setAccount(did)
         }
     }
 
@@ -6985,6 +6987,7 @@ class MainViewModel(
         val did = _bskyDid.value
         if (did.isBlank() || text.isBlank()) return
         viewModelScope.launch(ioDispatcher) {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.COMMENTING)) return@launch
             bskyRepo.postPopfeedComment(bskyToken, did, review.uri, text).onSuccess {
                 loadReviewSocial(review)
             }
@@ -8013,6 +8016,8 @@ class MainViewModel(
         }
         // The shared tag dataset: downloaded into the tagging service as
         // one more imported dataset (see tagging/SharedTagDataset).
+        com.mediaviewer.util.Moderation.init(platform.context)
+        com.mediaviewer.util.Moderation.remote = moderationRemote()
         com.mediaviewer.tagging.SharedTagDataset.init(platform.context)
         com.mediaviewer.tagging.SharedTagDataset.service = taggingRepo
         com.mediaviewer.tagging.SharedTagDataset.onInstalled = {
@@ -8387,6 +8392,44 @@ class MainViewModel(
         openListPicker(did)
     }
 
+    // ── Stellar's own moderation (see util/Moderation) ─────────────────────────
+
+    private fun moderationRemote() = object : com.mediaviewer.util.Moderation.Remote {
+        private fun <T> com.mediaviewer.network.Response<T>.orSay(): T = body() ?: error(
+            errorBody()?.string()?.let { runCatching { com.mediaviewer.json.StellarJson.default.decodeFromString<com.mediaviewer.network.ModError>(it).error }.getOrNull() }?.ifBlank { null } ?: "Couldn't reach Stellar (${code()})"
+        )
+        private suspend fun token(name: String): String =
+            withBskySession { bskyRepo.stellarToken(it, _bskyDid.value, name) }.getOrThrow()
+        private suspend fun ask(name: String, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) =
+            withContext(ioDispatcher) { appView.mod(name, token(name), kotlinx.serialization.json.buildJsonObject(body)).orSay() }
+
+        override suspend fun limits(did: String) = appView.limits(did).orSay().actions
+        override suspend fun actions(cursor: Long?) = appView.modActions(cursor).orSay().let { it.actions to it.cursor }
+        override suspend fun me() = withContext(ioDispatcher) { appView.modMe(token("me")).orSay() }
+        override suspend fun history(cursor: Long?) = ask("history") { put("cursor", kotlinx.serialization.json.JsonPrimitive(cursor)) }.let { it.actions to it.cursor }
+        override suspend fun reports() = ask("reports").reports
+        override suspend fun appeals() = ask("appeals").appeals
+        override suspend fun people() = ask("people").people
+        override suspend fun votes(actions: List<Long>) =
+            ask("voted") { put("actions", kotlinx.serialization.json.JsonArray(actions.map { kotlinx.serialization.json.JsonPrimitive(it) })) }.votes.associate { it.action to it.agree }
+        override suspend fun send(name: String, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) { ask(name, body) }
+        override suspend fun accounts(dids: List<String>) = withContext(ioDispatcher) { bskyRepo.fetchAuthorInfos(bskyToken, dids).values.toList() }
+        override suspend fun search(name: String) = withContext(ioDispatcher) {
+            bskyRepo.searchActorsTypeahead(bskyToken, _bskyDid.value, name).getOrThrow().map { AuthorInfo(did = it.did, handle = it.handle, displayName = it.displayName ?: it.handle, avatarUrl = it.avatar) }
+        }
+    }
+
+    /** Says so, and is true, when this account may not do [limit] just now. */
+    private suspend fun stoppedFrom(limit: com.mediaviewer.util.ModLimit): Boolean {
+        if (!com.mediaviewer.util.Moderation.stops(limit)) return false
+        showToast(com.mediaviewer.i18n.tr(if (limit == com.mediaviewer.util.ModLimit.COMMENTING) "Your account can't comment right now" else "Your account can't post right now"))
+        return true
+    }
+
+    /** Settings › Transparency, a report: the post it's about, in front. */
+    suspend fun postForModeration(uri: String): MediaItem? =
+        withContext(ioDispatcher) { runCatching { bskyRepo.getPostItems(bskyToken, _bskyDid.value, listOf(uri)) }.getOrNull()?.firstOrNull() }
+
     // ── Reporting (Bluesky moderation) ─────────────────────────────────────────
 
     private val _reportTarget = MutableStateFlow<com.mediaviewer.model.ReportTarget?>(null)
@@ -8417,10 +8460,20 @@ class MainViewModel(
         _reportTarget.value = null
     }
 
-    fun submitReport(reason: com.mediaviewer.model.ReportReason, details: String) {
+    /** [toStellar]: to Stellar's admins, and not to Bluesky's moderators. */
+    fun submitReport(reason: com.mediaviewer.model.ReportReason, details: String, toStellar: Boolean = false) {
         val target = _reportTarget.value ?: return
         if (_reportSubmitting.value) return
         _reportSubmitting.value = true
+        if (toStellar) {
+            viewModelScope.launch {
+                val sent = runCatching { com.mediaviewer.util.Moderation.report(target.author.did, target.postUri?.takeIf { "/app.bsky.feed.post/" in it }, listOf(reason.title, details).filter { it.isNotBlank() }.joinToString(": ").take(1000)) }
+                _reportSubmitting.value = false
+                if (sent.isSuccess) { _reportTarget.value = null; tapHaptic(); showToast(com.mediaviewer.i18n.tr("Report sent to Stellar's admins")) }
+                else showToast("Couldn't send the report: ${sent.exceptionOrNull()?.message}")
+            }
+            return
+        }
         viewModelScope.launch(ioDispatcher) {
             suspend fun send(): Result<Unit> =
                 if (target.postUri != null && target.postCid != null)
@@ -8459,6 +8512,7 @@ class MainViewModel(
         val item = _quoteRepostTarget.value ?: return
         if (_quoteRepostSubmitting.value) return
         viewModelScope.launch(ioDispatcher) {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.POSTING)) return@launch
             _quoteRepostSubmitting.value = true
             val emojiStore = runCatching { val store = com.mediaviewer.util.EmojiStore.get(platform.context); store.useAccount(_bskyDid.value); store }.getOrNull()
             bskyRepo.quoteRepost(bskyToken, _bskyDid.value, text, item.postUri, item.postCid, emojiStore = emojiStore)
@@ -9979,6 +10033,7 @@ class MainViewModel(
         viewModelScope.launch(ioDispatcher) {
           // (The comment box is free again however this ends.)
           try {
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.COMMENTING)) return@launch
             // Custom emoji (see richTextWithEmoji): the comment box's
             // library for this account, as in runCatchingComposePost.
             val emojiStore = runCatching {
@@ -12093,6 +12148,8 @@ class MainViewModel(
     fun votePoll(item: MediaItem, letter: String, onDone: (Boolean) -> Unit) {
         if (!_bskyLoggedIn.value || item.postUri.isBlank()) { onDone(false); return }
         viewModelScope.launch(ioDispatcher) {
+            // (A vote is a comment with one letter in it.)
+            if (stoppedFrom(com.mediaviewer.util.ModLimit.COMMENTING)) { withContext(Dispatchers.Main) { onDone(false) }; return@launch }
             val root = bskyRepo.threadRootOf(item.postUri)
             suspend fun send() = bskyRepo.replyToPost(
                 bskyToken, _bskyDid.value,

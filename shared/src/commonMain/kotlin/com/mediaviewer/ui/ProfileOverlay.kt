@@ -62,6 +62,7 @@ import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
@@ -1360,6 +1361,8 @@ fun ProfileOverlay(
                     add(ProfileMenuRow("Report", Icons.Filled.Flag, onPick = pick { onReportAccount(author) }))
                     add(ProfileMenuRow(if (isBlocking) "Unblock" else "Block", Icons.Filled.Block, onPick = pick { onToggleBlock(author) }))
                 }
+                // (A page as well.)
+                if (com.mediaviewer.util.Moderation.staff) add(ProfileMenuRow("Moderate", Icons.Filled.Shield) { ModPages.go(ModPage.Act(author, null, null), fromMenu = true) })
             }
             androidx.compose.runtime.SideEffect { if (!state.hidden) LocalOverlays.othersMenu = blended to rows }
         }

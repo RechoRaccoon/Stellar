@@ -226,6 +226,8 @@ fun LocalOverlayHost(
         }
     }
 
+    ModPagesHost(viewModel, liquidGlass, tint, dockShown)
+
     // ── Selection mode's bar (over the page whose posts are picked) ──
     val roundedTiles by viewModel.squareGridRounded.collectAsState()
     androidx.compose.runtime.SideEffect { LocalOverlays.roundedGridTiles = roundedTiles }
