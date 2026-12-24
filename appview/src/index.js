@@ -64,7 +64,7 @@ export default {
       } finally {
         // (Told after the answer, so nobody waits for it.)
         const day = today();
-        if (cost.rows_read || cost.rows_written) ctx.waitUntil(reader(env).asked(cost).then((more) => { if (!more) usedUp = day; }));
+        if (cost.rows_read || cost.rows_written) ctx.waitUntil(reader(env).asked(cost).then((more) => { if (!more) usedUp = day; }).catch(console.error));
       }
     } catch (e) {
       if (e instanceof Refused) return failed(e.message, e.status);
@@ -182,6 +182,6 @@ const ROUTES = {
     const n = JSON.parse((await getState(DB, "counts")) ?? "{}");
     const cursor = await getState(DB, "cursor");
     const report = JSON.parse((await getState(DB, "report")) ?? "null");
-    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report, today: await reader(env).today() }, 30);
+    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report, today: await reader(env).today().catch((e) => ({ error: String(e) })) }, 30);
   },
 };
