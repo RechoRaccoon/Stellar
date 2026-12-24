@@ -108,6 +108,7 @@ fun LoginScreen(
     val tap = rememberHapticTap()
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(LoginStep.SIGN_IN) }
+    var termsOpen by remember { mutableStateOf(false) }
 
     // ── Create Account ──
     var newEmail by remember { mutableStateOf("") }
@@ -212,7 +213,7 @@ fun LoginScreen(
 
     Box(modifier.fillMaxSize()) {
         if (drawBackground) SpaceSky(Color.Black, Modifier.matchParentSize())
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().pageBlur(if (termsOpen) 26.dp else 0.dp)) {
             val logoWidth = (maxWidth * 0.8f).coerceAtMost(380.dp)
             val pageHeight = maxHeight
             Column(
@@ -315,6 +316,8 @@ fun LoginScreen(
                         LoginButton("Create Account", enabled = !isLoading, busy = false, outlined = true) {
                             tap(); focusManager.clearFocus(); problem = null; step = LoginStep.CREATE
                         }
+                        Spacer(Modifier.height(16.dp))
+                        TermsLine(LoginPink, Modifier.fillMaxWidth()) { tap(); focusManager.clearFocus(); termsOpen = true }
                         Spacer(Modifier.height(22.dp))
                         LoginLanguagePicker()
                     }
@@ -463,6 +466,7 @@ fun LoginScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
+        FadingPopupHost(if (termsOpen) Unit else null) { TermsPopup(liquidGlass = false, LoginPink) { termsOpen = false } }
     }
 }
 
