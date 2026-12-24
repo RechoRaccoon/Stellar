@@ -1377,7 +1377,8 @@ class MainViewModel(
         val parts: List<InboxPart> = emptyList()
     )
     class InboxPart(val author: AuthorInfo, val indexedAt: String, val isRead: Boolean)
-    /** The Inbox's tabs: Bluesky's own, in its order, then Stellar's. Bluesky's
+    /** The Inbox's tabs: Bluesky's own, in its order, then Stellar's. (Not its
+     *  Post Alerts: nothing here turns those on. They're in All.) Bluesky's
      *  app fills them from a request it asks others not to use yet
      *  (getGroupedNotifications), so they're made from the older one, which can
      *  be asked for some kinds only ([reasons]). */
@@ -1387,7 +1388,6 @@ class MainViewModel(
         FOLLOWED("People I Follow"),
         REPLIES("Replies", listOf("reply", "quote", "mention")),
         FOLLOWS("Follows", listOf("follow")),
-        ALERTS("Post Alerts", listOf("subscribed-post")),
         /** What the AppView says of this account (see Moderation.notes). */
         STELLAR("From Stellar");
 
