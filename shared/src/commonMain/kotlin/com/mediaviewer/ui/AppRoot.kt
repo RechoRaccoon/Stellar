@@ -1580,7 +1580,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onSubmit    = viewModel::submitReport,
                 onModerate  = {
                     viewModel.dismissReport()
-                    com.mediaviewer.ui.ModPages.go(com.mediaviewer.ui.ModPage.Act(target.author, target.postUri?.takeIf { "/app.bsky.feed.post/" in it }, null))
+                    com.mediaviewer.ui.ModPages.go(com.mediaviewer.ui.ModPage.Act(target.author, listOfNotNull(target.postUri?.takeIf { "/app.bsky.feed.post/" in it }), null))
                 },
                 onDismiss   = viewModel::dismissReport
             )

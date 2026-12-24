@@ -103,7 +103,7 @@ test("nobody but admins can do or see what's theirs", async () => {
   await w.as("owner", "invite", { did: w.people.dan.did, role: "trusted" });
   await w.as("dan", "join", { accept: true });
   assert.equal((await w.as("dan", "me")).role, "trusted");
-  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"], linking = ["link", "unlink"];
+  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"], linking = ["link", "unlink", "takeOff"];
   const theirs = Object.keys(SIGNED).filter((n) => ![...everyones, ...linking].includes(n));
   assert.deepEqual([...theirs, "unlink"].sort(), [...ALWAYS].sort());
   const body = { did: w.people.bob.did, ...BAN, action: 1, why: "x", appeal: 1, accept: true, answer: "x", report: 1, role: "admin" };
@@ -141,6 +141,38 @@ test("the public never gets who did it, who reported, or who voted", async () =>
   assert.ok(bobs.includes("SECRET-APPEAL") && !bobs.includes("SECRET-REPORT"));
   const [whole] = (await w.as("ann", "history")).actions;
   assert.deepEqual([whole.by, whole.appeal_by, whole.undone_by], [w.people.ann.did, w.people.cat.did, w.people.cat.did]);
+});
+
+test("an action can be about many posts, and older apps still get the first", async () => {
+  const w = world(), { bob } = w.people;
+  await w.admin("ann");
+  const many = (n) => Array.from({ length: n }, (_, i) => `at://${bob.did}/app.bsky.feed.post/spam${i}`);
+  await w.as("ann", "act", { did: bob.did, ...BAN, posts: [...many(100), many(1)[0]] });
+  await w.as("ann", "act", { did: bob.did, ...BAN, post: POST });
+  await w.as("ann", "act", { did: bob.did, ...BAN });
+  const [none, one, all] = await w.list();
+  assert.deepEqual([none.post, none.posts, one.post, one.posts], [undefined, undefined, POST, [POST]]);
+  assert.deepEqual([all.post, all.posts], [many(1)[0], many(100)]);
+  for (const posts of [many(101), ["https://evil"], "x"]) await assert.rejects(w.as("ann", "act", { did: bob.did, ...BAN, posts }), refused(400));
+  // A theme is taken down by itself.
+  const theme = `at://${bob.did}/com.rechoraccoon.stellar.theme/a`;
+  await assert.rejects(w.as("ann", "act", { did: bob.did, limits: ["theme"], reason: "x", posts: [theme, POST] }), refused(400));
+});
+
+test("a reported tag is about whoever added it, and only admins learn who", async () => {
+  const w = world(), { bob, dan } = w.people, post = POST, key = post.slice(5).replace("app.bsky.feed.post/", "").split("/");
+  await w.admin("ann");
+  await w.env.DB.prepare("INSERT INTO taggers (id, did) VALUES (7, ?)").bind(bob.did).run();
+  await w.env.DB.prepare("INSERT INTO tagged (id, did, rkey, said, tags) VALUES (1, ?, ?, ?, ?)").bind(...key, JSON.stringify({ p: { 7: { a: ["wolf", "fox"] } }, i: ["sky"] }), '["fox","wolf","~sky"]').run();
+  assert.deepEqual(await w.as("dan", "report", { post, tags: ["wolf"], text: "Spam" }), {});
+  await w.as("dan", "report", { post, tags: ["fox"], text: "Rude" });
+  await w.as("dan", "report", { post, tags: ["fox"], text: "Rude" });
+  const { reports } = await w.as("ann", "reports");
+  assert.deepEqual(reports.map((r) => [r.did, r.by, r.post, r.text]), [[bob.did, dan.did, post, "wolf: Spam\nfox: Rude"]]);
+  await assert.rejects(w.as("dan", "report", { post, tags: ["sky"], text: "x" }), refused(400));
+  assert.deepEqual(await w.as("ann", "addedBy", { post, tags: ["wolf"] }), { added: [bob.did] });
+  for (const [name, b] of [["addedBy", {}], ["takeOff", {}], ["takeOff", { back: true }]]) await assert.rejects(w.as("dan", name, { post, tags: ["wolf"], ...b }), refused(403));
+  await w.as("ann", "takeOff", { post, tags: ["wolf"] });
 });
 
 test("somebody else judges an appeal, and what was undone stays listed", async () => {

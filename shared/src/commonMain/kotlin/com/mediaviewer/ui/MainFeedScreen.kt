@@ -2700,7 +2700,7 @@ private fun PostContent(
                         onVote = onE621Vote, onDownload = onDownload, onUnblock = onBlockAccount,
                         more = moreActions(
                             moreMenuExpanded, onShowMoreLikeThis, onShowLessLikeThis, onAddAccountToList, onBlockAccount,
-                            onReportPost, supportsFeedInteractions, isOwnPost, onDeletePost
+                            onReportPost, supportsFeedInteractions, isOwnPost, onDeletePost, item
                         ),
                         still = reducedAnimations
                     )
@@ -2838,7 +2838,7 @@ private fun PostContent(
                 onReport = onReportPost,
                 supportsFeedInteractions = supportsFeedInteractions,
                 isOwnPost = isOwnPost,
-                onDelete = onDeletePost
+                onDelete = onDeletePost, item = item
             )
         }
         }
@@ -5005,10 +5005,11 @@ private fun MoreBubbleMenu(
     onReport: () -> Unit = {},
     supportsFeedInteractions: Boolean,
     isOwnPost: Boolean = false,
-    onDelete: () -> Unit = {}
+    onDelete: () -> Unit = {},
+    item: MediaItem
 ) {
     val actions = moreActions(
-        visible, onShowMoreLikeThis, onShowLessLikeThis, onAddAccountToList, onBlock, onReport, supportsFeedInteractions, isOwnPost, onDelete
+        visible, onShowMoreLikeThis, onShowLessLikeThis, onAddAccountToList, onBlock, onReport, supportsFeedInteractions, isOwnPost, onDelete, item
     )
     BubbleActionStack(
         visible = visible,
@@ -5026,7 +5027,7 @@ private fun MoreBubbleMenu(
 @Composable
 private fun moreActions(
     visible: Boolean, onShowMoreLikeThis: () -> Unit, onShowLessLikeThis: () -> Unit, onAddAccountToList: () -> Unit, onBlock: () -> Unit,
-    onReport: () -> Unit, supportsFeedInteractions: Boolean, isOwnPost: Boolean, onDelete: () -> Unit
+    onReport: () -> Unit, supportsFeedInteractions: Boolean, isOwnPost: Boolean, onDelete: () -> Unit, item: MediaItem
 ): List<BubbleAction> {
     // Delete is two taps: the first turns the bubble red (the menu stays
     // open), the second deletes.
@@ -5068,6 +5069,8 @@ private fun moreActions(
         if (!isOwnPost) {
             add(BubbleAction("Report", icon = Icons.Default.Flag) { onReport() })
             add(BubbleAction("Block", icon = Icons.Default.Block) { onBlock() })
+            // (Only for the owner and admins.)
+            moderating(listOf(item), "")?.let { page -> add(BubbleAction("Moderate", icon = Icons.Filled.Shield) { ModPages.go(page) }) }
         }
     }
 }

@@ -112,6 +112,8 @@ fun LocalOverlayHost(
         LocalOverlays.editPostTag = viewModel::editCurrentPostTag
         LocalOverlays.loadPostTags = viewModel::loadCurrentPostTags
         LocalOverlays.votePostTag = viewModel::voteCurrentPostTag
+        LocalOverlays.deletePostTag = viewModel::deleteOwnPostTag
+        LocalOverlays.reportPostTag = viewModel::openReportForTag
         LocalOverlays.deleteComment = viewModel::deleteComment
         LocalOverlays.openInBrowser = viewModel::openInAppBrowser
         LocalOverlays.setHateFunBlur = viewModel::setHateFunBlurNsfw

@@ -5,7 +5,7 @@ import test from "node:test";
 import { dropAccounts } from "../src/store.js";
 import { link, unlink } from "../src/links.js";
 import { aiInPace, inPace, slowDown, takeUp } from "../src/pace.js";
-import { leftOut, named, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, takeIn, update, wait, weight } from "../src/tags.js";
+import { addedBy, leftOut, named, postKey, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, takeIn, takeOff, update, wait, weight } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -116,6 +116,38 @@ test("what only an AI found is apart, until a person says it too", async () => {
   // Taken back, it's only the AI's again.
   await w.said(CAT, 0, null); await w.day();
   assert.deepEqual([await w.find("fox"), await ai("fox"), await w.names("fo")], [[], [uri(1), uri(0)], [{ tag: "fox", posts: 0, ai: 2, adds: ["canine"] }]]);
+});
+
+test("a tag voted down stays listed, and one taken off is off until it's put back", async () => {
+  const w = world(), key = postKey(uri(0)), under = () => tagsFor(w.db, uri(0));
+  await w.said(ANN, 0, { add: ["wolf", "tree"] }); await w.said(BOB, 0, { down: ["wolf"], up: ["tree"] }); await w.said(CAT, 0, { down: ["wolf"] });
+  await w.day();
+  let u = await under();
+  assert.deepEqual([u.tags, u.low, u.votes.wolf, u.votes.tree, u.removed], [["tree"], ["wolf"], [1, 2], [2, 0], undefined]);
+  assert.deepEqual(await w.find("wolf"), []);
+  // Off at once under the post, and out of search with the next update.
+  await takeOff(w.db, CAT, key, ["tree"], true, NOW);
+  u = await under();
+  assert.deepEqual([u.tags, u.removed, await w.find("tree")], [[], ["tree"], [uri(0)]]);
+  await w.day();
+  assert.deepEqual([(await under()).removed, await w.find("tree"), await w.names("tr")], [["tree"], [], []]);
+  // However many add it, and also when everyone took theirs back first.
+  await w.said(BOB, 0, { add: ["tree"] }); await w.day();
+  assert.deepEqual(await w.find("tree"), []);
+  for (const who of [ANN, BOB, CAT]) await w.said(who, 0, null);
+  await w.day(); await w.said(ANN, 0, { add: ["tree"] }); await w.day();
+  assert.deepEqual(await w.find("tree"), []);
+  await takeOff(w.db, BOB, key, ["tree"], false, NOW + 1); await w.day();
+  assert.deepEqual([await w.find("tree"), (await under()).removed], [[uri(0)], undefined]);
+  assert.deepEqual([await addedBy(w.db, key, ["tree"]), await addedBy(w.db, key, ["wolf"])], [[ANN], []]);
+  // Both on one day, and one that nobody counted yet.
+  await takeOff(w.db, ANN, key, ["tree"], true, NOW + 2); await takeOff(w.db, CAT, key, ["tree"], false, NOW + 3); await w.day();
+  assert.deepEqual(await w.find("tree"), [uri(0)]);
+  await w.said(ANN, 1, { add: ["fox"] }); await takeOff(w.db, CAT, postKey(uri(1)), ["fox"], true, NOW); await w.day();
+  assert.deepEqual([await w.find("fox"), (await tagsFor(w.db, uri(1))).removed], [[], ["fox"]]);
+  // An AI's: off, and the others of its finds stay.
+  await w.ai(BOB, "k1", [{ uri: uri(1), tags: ["sky", "sea"] }]); await w.day(); await takeOff(w.db, CAT, postKey(uri(1)), ["sky"], true, NOW); await w.day();
+  assert.deepEqual((await tagsFor(w.db, uri(1))).tags, ["sea"]);
 });
 
 test("the one rule takes both, keeps no address, and ends with the wrong tag", async () => {

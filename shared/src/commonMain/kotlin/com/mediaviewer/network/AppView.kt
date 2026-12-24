@@ -116,6 +116,12 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         val words: Map<String, List<String>> = emptyMap(),
         /** Those of [tags] only an AI found; they're the last ones. */
         val ai: List<String> = emptyList(),
+        /** Voted down: still listed, but in no search. */
+        val low: List<String> = emptyList(),
+        /** Taken off by a trusted tagger or an admin. */
+        val removed: List<String> = emptyList(),
+        /** How many people said or liked each, and how many disliked it. */
+        val votes: Map<String, List<Int>> = emptyMap(),
         /** How many posts each has. */
         val posts: Map<String, Int> = emptyMap()
     )

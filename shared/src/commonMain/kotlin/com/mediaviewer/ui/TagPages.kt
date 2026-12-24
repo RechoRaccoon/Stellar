@@ -14,6 +14,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -51,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.i18n.tr
+import com.mediaviewer.model.AuthorInfo
 import com.mediaviewer.model.MediaItem
 import com.mediaviewer.network.AppView
 import com.mediaviewer.ui.compat.BackHandler
@@ -85,21 +93,46 @@ private fun Modifier.tagRow(tint: Color): Modifier {
 
 /** One of the buttons at the end of a row: lit once it's on. */
 @Composable
-private fun RowButton(icon: ImageVector, label: String, on: Boolean, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
+private fun RowButton(icon: ImageVector, label: String, on: Boolean, tint: Color, number: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val tap = rememberHapticTap()
-    Box(
-        Modifier.width(46.dp).fillMaxHeight().padding(bottom = 1.dp).then(if (on) Modifier.background(Color.White) else Modifier)
+    val ink = if (on) v3Fill(tint) else Color.White.copy(alpha = if (enabled) 1f else 0.35f)
+    Row(
+        Modifier.width(if (number != null) VOTE_BUTTON else ROW_BUTTON).fillMaxHeight().padding(bottom = 1.dp).then(if (on) Modifier.background(Color.White) else Modifier)
             .clickable(interactionSource = null, indication = null, enabled = enabled) { tap(); onClick() },
-        contentAlignment = Alignment.Center
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = tr(label), tint = if (on) v3Fill(tint) else Color.White.copy(alpha = if (enabled) 1f else 0.35f), modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = tr(label), tint = ink, modifier = Modifier.size(18.dp))
+        if (number != null) PlainText(count(number), color = ink, fontSize = 13.sp, maxLines = 1)
     }
 }
+private val ROW_BUTTON = 40.dp
+private val VOTE_BUTTON = 52.dp
 
 // ── Under a post ──
 
 /** One tag of a post as its list has it. [from]: what added it. */
-private class ShownTag(val tag: String, val from: String?, val words: List<String>, val posts: Int?, val ai: Boolean)
+private class ShownTag(val tag: String, val from: String?, val words: List<String>, val posts: Int?, val ai: Boolean, val state: String? = null)
+
+private const val LOW = "Not in search"
+private const val REMOVED = "Removed"
+
+/** Takes [tag] off [post] for everyone, or puts it [back]. */
+private suspend fun takeOff(post: String, tag: String, words: List<String>, back: Boolean) {
+    Moderation.takeOff(post, (listOf(tag) + words).distinct(), back)
+    // (Here at once, though search has it tomorrow.)
+    val all = TagCloud.everyones[post] ?: AppView.TaggedAnswer()
+    TagCloud.everyones[post] = if (back) all.copy(removed = all.removed - tag, tags = (all.tags + tag).distinct())
+    else all.copy(removed = (all.removed + tag).distinct(), tags = all.tags - tag, low = all.low - tag, from = all.from.filterValues { it != tag })
+}
+
+/** Opens the Moderate page for whoever gave [post] a tag ([words]: each name
+ *  it was given), or a list of them to pick from. */
+internal suspend fun moderateTag(post: String, words: List<String>) {
+    val people = Moderation.addedBy(post, words).filter { it != LocalOverlays.selfDid }
+    if (people.isEmpty()) error("Nobody added this tag")
+    Moderation.learn(people)
+    ModPages.go(people.singleOrNull()?.let { ModPage.Act(Moderation.accounts[it] ?: AuthorInfo(it, "", "", null), listOf(post), null) } ?: ModPage.Adders(people, post))
+}
 
 /** v3: a post's tags, one under the other (what only an AI found last), each with what it's worth: how many
  *  posts have it, and your vote. A tap opens the tag's own page. */
@@ -109,36 +142,47 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
     val all = TagCloud.everyones[uri]
     val said = TagCloud.mine[uri]
     val byAi = TagCloud.onlyAi(uri)
-    val tags = remember(item.tags, all, said, byAi) {
+    val gone = TagCloud.deleted[uri].orEmpty()
+    val scope = rememberCoroutineScope()
+    val may = Moderation.links
+    val tags = remember(item.tags, all, said, byAi, gone, may) {
         val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
         val from = all?.from.orEmpty()
         // (What you said is there at once, though everyone else has it tomorrow.)
         val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
-        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
+        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { (it !in gone || said != null && it in said.add) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
         val added = LinkedHashMap<String, String>()
-        from.forEach { (t, by) -> if (t !in there) added[t] = by }
+        from.forEach { (t, by) -> if (t !in there && by !in gone) added[t] = by }
         said?.add.orEmpty().forEach { by -> TagNames.addedBy(by).forEach { t -> if (t !in there && t !in added) added[t] = names[by] ?: by } }
-        there.flatMap { t -> listOf(ShownTag(t, null, all?.words?.get(t) ?: listOf(t), all?.posts?.get(t), t in byAi)) + added.filter { it.value == t }.keys.sorted().map { ShownTag(it, t, listOf(it), all?.posts?.get(it), t in byAi) } }
+        there.flatMap { t -> listOf(ShownTag(t, null, all?.words?.get(t) ?: listOf(t), all?.posts?.get(t), t in byAi)) + added.filter { it.value == t }.keys.sorted().map { ShownTag(it, t, listOf(it), all?.posts?.get(it), t in byAi) } } +
+            // (Voted down, it can still be voted back. Taken off, only who may put it back sees it.)
+            all?.low.orEmpty().filter { it !in gone }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, it in byAi, LOW) } +
+            all?.removed.orEmpty().filter { t -> may || said?.add.orEmpty().any { it == t || it in all?.words?.get(t).orEmpty() } }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, false, REMOVED) }
     }
     LazyColumn(modifier.fillMaxSize()) {
         if (tags.isEmpty()) item {
             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("no tags", color = Color.White, fontSize = 14.sp) }
         }
         items(tags, key = { it.tag }) { t ->
-            val up = said != null && t.words.any { it in said.add || it in said.up }
+            val up = said != null && t.words.any { it in said.up }
             val down = said != null && t.words.any { it in said.down }
-            // (Only you said it so far: taking it back takes it off.)
-            val onlyMine = said != null && all?.tags?.contains(t.tag) != true && t.words.any { it in said.add }
-            TagLine(t.tag, t.from != null, t.posts?.takeIf { it > 0 }?.let { count(it) }, tint, struck = down, ai = t.ai, onClick = { ModPages.go(ModPage.Tag(t.tag)) }) {
+            // (On your own post, what you posted it with is yours too.)
+            val yours = said != null && t.words.any { it in said.add || it in TagCloud.authored[uri].orEmpty() }
+            TagLine(t.tag, t.from != null, t.posts?.takeIf { it > 0 }?.let { count(it) }, tint, struck = down, ai = t.ai, state = t.state, onClick = { ModPages.go(ModPage.Tag(t.tag)) }) {
                 // (What another tag adds goes with that one.)
-                if (canEdit && t.from != null) Spacer(Modifier.width(92.dp))
+                if (canEdit && t.from != null) Spacer(Modifier.width(VOTE_BUTTON * 2 + ROW_BUTTON * if (may) 2 else 1))
                 else if (canEdit && said != null) {
-                    RowButton(Icons.Default.KeyboardArrowUp, "Agree", up, tint) {
-                        if (up && onlyMine) LocalOverlays.editPostTag?.invoke(t.tag, null) else LocalOverlays.votePostTag?.invoke(t.tag, if (up) null else true)
-                    }
-                    RowButton(Icons.Default.KeyboardArrowDown, "Disagree", down, tint) {
-                        if (onlyMine || !down && item.author.did == LocalOverlays.selfDid) LocalOverlays.editPostTag?.invoke(t.tag, null)
-                        else LocalOverlays.votePostTag?.invoke(t.tag, if (down) null else false)
+                    if (t.state == REMOVED) { if (may) RowButton(Icons.Default.Undo, "Put Back", false, tint) { scope.tryTo { takeOff(uri, t.tag, t.words, back = true) } } }
+                    else if (yours) RowButton(Icons.Default.Delete, "Delete", false, tint) { LocalOverlays.deletePostTag?.invoke(t.tag) }
+                    else {
+                        val (likes, dislikes) = TagCloud.votes(uri, t.tag, t.words)
+                        RowButton(Icons.Default.ThumbUp, "Like", up, tint, likes) { LocalOverlays.votePostTag?.invoke(t.tag, if (up) null else true) }
+                        RowButton(Icons.Default.ThumbDown, "Dislike", down, tint, dislikes) { LocalOverlays.votePostTag?.invoke(t.tag, if (down) null else false) }
+                        // (Nobody added what only an AI found.)
+                        if (t.ai) Spacer(Modifier.width(ROW_BUTTON))
+                        else if (Moderation.staff) RowButton(Icons.Default.Shield, "Moderate", false, tint) { scope.tryTo { moderateTag(uri, t.words) } }
+                        else RowButton(Icons.Default.Flag, "Report", false, tint) { LocalOverlays.reportPostTag?.invoke(listOf(t.tag) + (t.words - t.tag)) }
+                        if (may) RowButton(Icons.Default.RemoveCircleOutline, "Remove", false, tint) { scope.tryTo { takeOff(uri, t.tag, t.words, back = false) } }
                     }
                 }
             }
@@ -147,7 +191,7 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
 }
 
 @Composable
-private fun TagLine(tag: String, added: Boolean, end: String?, tint: Color, struck: Boolean = false, ai: Boolean = false, onClick: (() -> Unit)?, buttons: @Composable RowScope.() -> Unit) {
+private fun TagLine(tag: String, added: Boolean, end: String?, tint: Color, struck: Boolean = false, ai: Boolean = false, state: String? = null, onClick: (() -> Unit)?, buttons: @Composable RowScope.() -> Unit) {
     val tap = rememberHapticTap()
     Row(
         Modifier.tagRow(tint).height(TAG_ROW).then(if (onClick != null) Modifier.clickable(interactionSource = null, indication = null) { tap(); onClick() } else Modifier),
@@ -157,10 +201,11 @@ private fun TagLine(tag: String, added: Boolean, end: String?, tint: Color, stru
         if (added) { AddedMark(); Spacer(Modifier.width(6.dp)) }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             PlainText(
-                tag, color = Color.White.copy(alpha = if (struck) 0.45f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                tag, color = Color.White.copy(alpha = if (struck || state != null) 0.45f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (struck) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f, fill = false)
             )
             if (ai) AiLabel(tint, Modifier.padding(start = 8.dp))
+            if (state != null) Text(state, color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
         if (end != null) Text(end, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp))
         buttons()

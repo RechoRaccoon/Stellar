@@ -1362,7 +1362,7 @@ fun ProfileOverlay(
                     add(ProfileMenuRow(if (isBlocking) "Unblock" else "Block", Icons.Filled.Block, onPick = pick { onToggleBlock(author) }))
                 }
                 // (A page as well.)
-                if (com.mediaviewer.util.Moderation.staff) add(ProfileMenuRow("Moderate", Icons.Filled.Shield) { ModPages.go(ModPage.Act(author, null, null), fromMenu = true) })
+                if (com.mediaviewer.util.Moderation.staff) add(ProfileMenuRow("Moderate", Icons.Filled.Shield) { ModPages.go(ModPage.Act(author, emptyList(), null), fromMenu = true) })
             }
             androidx.compose.runtime.SideEffect { if (!state.hidden) LocalOverlays.othersMenu = blended to rows }
         }

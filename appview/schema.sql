@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS actions (
   did TEXT NOT NULL,
   limits TEXT NOT NULL,              -- ["app","posting",…]
   reason TEXT NOT NULL,
-  post TEXT,                         -- the post it was for, when there is one
+  post TEXT,                         -- the posts it was for, one to a line, when there are any
   by TEXT NOT NULL,
   at INTEGER NOT NULL,
   until INTEGER,                     -- nothing: until it's undone

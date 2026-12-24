@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -315,6 +316,11 @@ fun SelectionBarButtons(iconSize: androidx.compose.ui.unit.Dp = 20.dp) {
             )
         }
     }
+    moderating(picked, actions.selfDid)?.let { page ->
+        Btn("Moderate", { PostSelection.clear(); ModPages.go(page) }) {
+            Icon(Icons.Filled.Shield, contentDescription = "Moderate", tint = Color.White, modifier = Modifier.size(iconSize))
+        }
+    }
 }
 
 /**
@@ -342,6 +348,7 @@ internal fun SelectionDock(tint: Color, turn: () -> Float) {
             add(Triple("Archive", Icons.Default.Inventory2) { actions.onArchive(picked) })
             add(Triple("Delete", Icons.Default.Delete) { actions.onDelete(picked) })
         }
+        moderating(picked, actions.selfDid)?.let { page -> add(Triple("Moderate", Icons.Filled.Shield) { PostSelection.clear(); ModPages.go(page) }) }
     }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         keys.forEach { (label, icon, act) ->

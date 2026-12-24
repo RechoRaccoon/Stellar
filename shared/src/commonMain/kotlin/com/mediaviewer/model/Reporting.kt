@@ -21,7 +21,10 @@ data class ReportTarget(
     val postText: String = "",
     /** Opened from a profile page (its colors), not the feed. */
     val fromProfile: Boolean = false,
+    /** One tag of the post, by each name it was given (the first is shown): it's
+     *  whoever added it that's reported, not [author]. */
+    val tag: List<String> = emptyList(),
 ) {
     val isTheme: Boolean get() = postUri != null && "/${com.mediaviewer.util.ThemeCloud.COLLECTION}/" in postUri
-    val isPost: Boolean get() = postUri != null && !isTheme
+    val isPost: Boolean get() = postUri != null && !isTheme && tag.isEmpty()
 }

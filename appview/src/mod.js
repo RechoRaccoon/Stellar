@@ -12,21 +12,23 @@
 //   POST /mod/me                  what am I, and my own cases
 //   POST /mod/vote                { action, agree: true|false|null }
 //   POST /mod/voted               { actions: […] }: how I voted on these
-//   POST /mod/report              { did, post?, text }
+//   POST /mod/report              { did, post?, text }, or { post, tags, text }: a tag, whoever added it
 //   POST /mod/appeal              { action, text }
 //   POST /mod/join                { accept }
 //   POST /mod/aiTags              { key, posts: [{ uri, tags }] }: what an AI found
 // Trusted taggers, admins and the owner:
 //   POST /mod/link                { kind: "is"|"adds"|"finds", tag, other } (links.js)
 //   POST /mod/unlink              { id }
+//   POST /mod/takeOff             { post, tags, back? }: a tag off a post for everyone, or on it again
 // Admins and the owner:
 //   POST /mod/history             the actions, with who did them
 //   POST /mod/reports, /mod/appeals  what's waiting
-//   POST /mod/act                 { did, limits, reason, post?, until?, report? }
+//   POST /mod/act                 { did, limits, reason, posts?, until?, report? }
 //   POST /mod/undo                { action, why }
 //   POST /mod/decide              { appeal, accept, answer }
 //   POST /mod/close               { report }
 //   POST /mod/people              who the admins and trusted taggers are, and who could be one
+//   POST /mod/addedBy             { post, tags }: who gave it one of them
 //   POST /mod/tagger              { did }: how someone's tags did
 //   POST /mod/trust               { did, yes, undo? }: a trusted tagger or not (any more)
 // The owner alone:
@@ -36,7 +38,7 @@ import { Refused, isDid, whoAsks } from "./auth.js";
 import { KINDS, link, unlink } from "./links.js";
 import { aiInPace } from "./pace.js";
 import { THEME, anyTag } from "./records.js";
-import { TRUST, readAgain, slipped, takeIn } from "./tags.js";
+import { TRUST, addedBy, postKey, readAgain, slipped, takeIn, takeOff } from "./tags.js";
 
 export const METHOD = "com.rechoraccoon.stellar.mod.";
 /** What an account can be kept from. app: Stellar as a whole; publishing: all of
@@ -63,6 +65,24 @@ const postUri = (x) => {
   const m = /^at:\/\/([^/]+)\/(?:app\.bsky\.feed\.post|com\.rechoraccoon\.stellar\.theme)\/[A-Za-z0-9._:~-]{1,100}$/.exec(x);
   if (!m || !isDid(m[1])) throw wrong("That isn't a post");
   return x;
+};
+
+/** One tag of a post, by each name it was given ([b].tags). */
+const tagOf = (b) => {
+  const key = postKey(b.post), tags = Array.isArray(b.tags) ? [...new Set(b.tags.slice(0, 50).map(anyTag).filter(Boolean))] : [];
+  if (!key || !tags.length) throw wrong("post or tags is missing");
+  return { key, tags };
+};
+
+/** How many posts one action can be about: enough for a spammer's. */
+const MAX_POSTS = 100;
+/** The posts an action is about ([b].post is how apps before build 47 say it). */
+const postsOf = (b) => {
+  const all = b.posts ?? [b.post];
+  if (!Array.isArray(all)) throw wrong("posts isn't a list");
+  const posts = [...new Set(all.map(postUri).filter(Boolean))];
+  if (posts.length > MAX_POSTS) throw wrong(`Up to ${MAX_POSTS} posts at once`);
+  return posts;
 };
 
 // ── Who may do what ──
@@ -108,7 +128,8 @@ const PUBLIC = "a.id, a.did, a.limits, a.reason, a.post, a.at, a.until, a.undone
 const FROM = "FROM actions a LEFT JOIN appeals p ON p.id = (SELECT max(id) FROM appeals WHERE action = a.id)";
 
 const shown = (r) => ({
-  id: r.id, did: r.did, limits: JSON.parse(r.limits), reason: r.reason, post: r.post ?? undefined, at: r.at, until: r.until ?? undefined,
+  // (post: the first of them, for apps before build 47.)
+  id: r.id, did: r.did, limits: JSON.parse(r.limits), reason: r.reason, post: r.post?.split("\n")[0], posts: r.post?.split("\n"), at: r.at, until: r.until ?? undefined,
   agree: r.agree, disagree: r.disagree,
   undone: r.undone_at ? { at: r.undone_at, why: r.undone_why ?? undefined } : undefined,
   appeal: r.appeal_at ? { at: r.appeal_at, decided: r.appeal_decided ?? undefined, accepted: r.appeal_decided ? !!r.appeal_accepted : undefined, answer: r.appeal_answer ?? undefined } : undefined,
@@ -186,9 +207,20 @@ export const SIGNED = {
 
   report: async ({ DB, now }, me, _, b) => {
     const post = postUri(b.post);
-    if (!isDid(b.did)) throw wrong("did is missing");
+    if (b.tags === undefined && !isDid(b.did)) throw wrong("did is missing");
     const not = await limitsOf(DB, me, now);
     if (not.has("app") || not.has("reporting")) throw notYou();
+    if (b.tags !== undefined) {
+      // (Who that is isn't said to whoever reports it. Several tags of one
+      // person's on one post are one report.)
+      const { key, tags } = tagOf(b), others = (await addedBy(DB, key, tags)).filter((p) => p !== me).slice(0, 5);
+      if (!others.length) throw wrong("Nobody added this tag");
+      const words = `${tags[0]}: ${text(b.text, 1000, "What happened")}`;
+      await DB.prepare(`INSERT INTO reports (did, post, by, text, at) SELECT j.value, ?2, ?3, ?4, ?5 FROM json_each(?1) j WHERE true
+        ON CONFLICT (did, by, post) DO UPDATE SET text = CASE WHEN done_at IS NOT NULL OR length(text) > 2000 THEN excluded.text WHEN instr(text, excluded.text) THEN text ELSE text || char(10) || excluded.text END,
+        at = excluded.at, done_at = NULL, done_by = NULL, action = NULL`).bind(JSON.stringify(others), post, me, words, now).run();
+      return {};
+    }
     // (Told twice about the same thing, the newest words count, and it's one report.)
     await DB.prepare("INSERT INTO reports (did, post, by, text, at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (did, by, post) DO UPDATE SET text = excluded.text, at = excluded.at, done_at = NULL, done_by = NULL, action = NULL")
       .bind(b.did, post ?? "", me, text(b.text, 1000, "What happened"), now).run();
@@ -239,6 +271,13 @@ export const SIGNED = {
     return {};
   },
 
+  takeOff: async (env, me, role, b) => {
+    if (!(await mayLink(env, me, role))) throw notYou();
+    const { key, tags } = tagOf(b);
+    await takeOff(env.DB, me, key, tags, !b.back, env.now);
+    return {};
+  },
+
   history: async ({ DB }, _, role, b) => {
     staff(role);
     const { results } = await DB.prepare(`SELECT ${WHOLE} ${FROM} WHERE a.id < ?1 ORDER BY a.id DESC LIMIT ${PAGE}`).bind(Number(b.cursor) || 1e15).all();
@@ -264,12 +303,12 @@ export const SIGNED = {
     if (!isDid(b.did)) throw wrong("did is missing");
     const limits = Array.isArray(b.limits) ? LIMITS.filter((l) => b.limits.includes(l)) : [];
     if (!limits.length || limits.length !== new Set(b.limits).size) throw wrong("limits is missing");
-    const reason = text(b.reason, 1000, "The reason"), post = postUri(b.post);
+    const reason = text(b.reason, 1000, "The reason"), posts = postsOf(b);
     const until = b.until === undefined || b.until === null ? null : number(b.until, "until");
-    if (limits.includes("theme") && !post?.startsWith(`at://${b.did}/${THEME}/`)) throw wrong("Which theme is missing");
+    if (limits.includes("theme") && !(posts.length === 1 && posts[0].startsWith(`at://${b.did}/${THEME}/`))) throw wrong("Which theme is missing");
     if (until !== null && until <= now) throw wrong("until has passed already");
     await mayActOn(env, me, role, b.did);
-    const { id } = await DB.prepare("INSERT INTO actions (did, limits, reason, post, by, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id").bind(b.did, JSON.stringify(limits), reason, post, me, now, until).first();
+    const { id } = await DB.prepare("INSERT INTO actions (did, limits, reason, post, by, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id").bind(b.did, JSON.stringify(limits), reason, posts.join("\n") || null, me, now, until).first();
     if (b.report !== undefined && b.report !== null)
       await DB.prepare("UPDATE reports SET done_at = ?1, done_by = ?2, action = ?3 WHERE id = ?4 AND did = ?5 AND done_at IS NULL").bind(now, me, id, number(b.report, "report"), b.did).run();
     await readAgain(DB, [b.did]);
@@ -317,6 +356,12 @@ export const SIGNED = {
       people: [{ did: OWNER_DID, role: "owner", joined: true }, ...results.map((r) => ({ did: r.did, role: r.role, joined: !!r.joined_at, paused: slipped(r) || undefined }))],
       waiting: waiting.results.map((r) => r.did),
     };
+  },
+
+  addedBy: async ({ DB }, _, role, b) => {
+    staff(role);
+    const { key, tags } = tagOf(b);
+    return { added: await addedBy(DB, key, tags) };
   },
 
   tagger: async ({ DB }, _, role, b) => {
@@ -381,7 +426,7 @@ function undoing({ DB, now }, me, id, why, closing) {
 }
 
 /** What the owner and the admins can always do, whatever the day has cost. */
-export const ALWAYS = new Set(["act", "undo", "decide", "close", "invite", "people", "history", "reports", "appeals", "tagger", "trust", "unlink"]);
+export const ALWAYS = new Set(["act", "undo", "decide", "close", "invite", "people", "history", "reports", "appeals", "addedBy", "tagger", "trust", "unlink"]);
 
 /** Answers [name] for whoever signed [request]. */
 export async function signed(name, request, env, look) {

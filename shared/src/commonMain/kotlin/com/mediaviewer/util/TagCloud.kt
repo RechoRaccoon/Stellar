@@ -77,6 +77,26 @@ object TagCloud {
     /** By post: what everyone's tags make, for the ones looked at. */
     val everyones = mutableStateMapOf<String, com.mediaviewer.network.AppView.TaggedAnswer>()
 
+    /** By post: what you'd said of it when it was looked at, which everyone's
+     *  numbers have already. */
+    val before = mutableStateMapOf<String, Said>()
+
+    /** How many like and dislike [tag] of [uri] ([words]: each name it was
+     *  given), with what you just said already in it. */
+    fun votes(uri: String, tag: String, words: List<String>): Pair<Int, Int> {
+        val all = everyones[uri]?.votes?.get(tag).orEmpty()
+        val was = before[uri]; val now = mine[uri]
+        fun up(s: Said?) = if (s != null && words.any { it in s.add || it in s.up }) 1 else 0
+        fun down(s: Said?) = if (s != null && words.any { it in s.down }) 1 else 0
+        return ((all.getOrNull(0) ?: 0) + up(now) - up(was)).coerceAtLeast(up(now)) to ((all.getOrNull(1) ?: 0) + down(now) - down(was)).coerceAtLeast(down(now))
+    }
+
+    /** By post of yours: the tags you posted it with. */
+    val authored = mutableStateMapOf<String, Set<String>>()
+
+    /** By post: tags of your own you just took back. */
+    val deleted = mutableStateMapOf<String, Set<String>>()
+
     /** By post: what the AI on this device just found in it, before everyone has it. */
     val here = mutableStateMapOf<String, Set<String>>()
 
@@ -105,7 +125,7 @@ object TagCloud {
         com.mediaviewer.platform.synchronizedCompat(pending) { pending.values.forEach { it.cancel() }; pending.clear() }
         scope.launch {
             lock.withLock { written.clear() }
-            withContext(Dispatchers.Main) { mine.clear(); everyones.clear(); here.clear() }
+            withContext(Dispatchers.Main) { mine.clear(); everyones.clear(); here.clear(); authored.clear(); deleted.clear(); before.clear() }
             shareLater(FIRST_MS)
         }
     }
@@ -127,7 +147,7 @@ object TagCloud {
         fun set(k: String) = (v?.get(k) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty().toSet()
         return Said(set("add"), set("up"), set("down"), set("many")).also { said ->
             written[uri] = said
-            withContext(Dispatchers.Main) { mine[uri] = said }
+            withContext(Dispatchers.Main) { mine[uri] = said; before[uri] = said }
         }
     }
 

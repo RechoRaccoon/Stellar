@@ -11,8 +11,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ModAction(
     val id: Long = 0, val did: String = "", val limits: List<String> = emptyList(), val reason: String = "",
-    /** The post it was for. */
-    val post: String? = null,
+    /** The posts it was for. */
+    val posts: List<String> = emptyList(),
     val at: Long = 0,
     /** Null: until it's undone. */
     val until: Long? = null,
@@ -41,6 +41,8 @@ data class ModAction(
     val people: List<ModPerson> = emptyList(), val votes: List<ModVote> = emptyList(),
     /** Who could be a trusted tagger. */
     val waiting: List<String> = emptyList(),
+    /** Who added a tag. */
+    val added: List<String> = emptyList(),
     // How someone's tags did.
     val good: Int = 0, val bad: Int = 0, val posts: Int = 0, val since: Long? = null, val agreed: List<ModAgreed> = emptyList(), val links: List<AppView.TagLink> = emptyList()
 )

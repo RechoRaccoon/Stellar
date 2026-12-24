@@ -337,6 +337,7 @@ fun CommentsSheet(
     val canEditTags = currentItem != null && appMode == AppMode.BLUESKY &&
         currentItem.postUri.isNotBlank() && currentItem.e621PostId == null && LocalOverlays.canEditTags
     val showTagsToggle = currentItem != null && (appMode == AppMode.E621 || currentItem.tags.isNotBlank() || canEditTags)
+    val tagScope = androidx.compose.runtime.rememberCoroutineScope()
     // Which tag popup is up: delete / rename / add.
     var tagToDelete by remember(currentItem?.id) { mutableStateOf<String?>(null) }
     var tagToRename by remember(currentItem?.id) { mutableStateOf<String?>(null) }
@@ -458,6 +459,11 @@ fun CommentsSheet(
                                     ai = tag in byAi,
                                     // (Not on one you added yourself.)
                                     votes = canEditTags && own && said != null && tag !in said.add,
+                                    onReport = if (tag in byAi) null else ({
+                                        val words = com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.words?.get(tag) ?: listOf(tag)
+                                        if (com.mediaviewer.util.Moderation.staff) tagScope.tryTo { moderateTag(currentItem.postUri, words) }
+                                        else LocalOverlays.reportPostTag?.invoke(listOf(tag) + (words - tag))
+                                    }),
                                     vote = if (said == null) null else if (tag in said.up) true else if (tag in said.down) false else null
                                 )
                             }
@@ -1019,6 +1025,8 @@ private fun TagRow(
     /** Whether it can be voted on, and your vote. */
     votes: Boolean = false,
     vote: Boolean? = null,
+    /** Reports whoever added it, or for an admin does something about them. */
+    onReport: (() -> Unit)? = null,
     /** Only an AI said so. */
     ai: Boolean = false
 ) {
@@ -1038,7 +1046,7 @@ private fun TagRow(
             )
         )
     val label: @Composable () -> Unit = {
-        Row(Modifier.padding(horizontal = if (votes) 72.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = if (votes) 106.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 tag.replace('_', ' '), color = Color.White, fontSize = 13.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
@@ -1066,6 +1074,14 @@ private fun TagRow(
                         tint = if (com.mediaviewer.util.UiToggles.v3Ui) v3LitIcon(lit) else Color.White.copy(alpha = if (on) 1f else 0.45f), modifier = Modifier.size(20.dp)
                     )
                 }
+            }
+            // (Nobody added what only an AI found.)
+            if (onReport != null) Box(Modifier.fillMaxHeight().width(34.dp).clickable { tap(); onReport() }, contentAlignment = Alignment.Center) {
+                val staff = com.mediaviewer.util.Moderation.staff
+                Icon(
+                    if (staff) Icons.Default.Shield else Icons.Default.Flag, contentDescription = com.mediaviewer.i18n.tr(if (staff) "Moderate" else "Report"),
+                    tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp)
+                )
             }
         }
     }

@@ -79,7 +79,7 @@ fun ReportDialog(
 ) {
     var reason by remember(target) { mutableStateOf<ReportReason?>(null) }
     var details by remember(target) { mutableStateOf("") }
-    var toStellar by remember(target) { mutableStateOf(target.isTheme) }
+    var toStellar by remember(target) { mutableStateOf(target.isTheme || target.tag.isNotEmpty()) }
     val tap = rememberHapticTap()
     val handle = target.author.handle.ifBlank { target.author.did }
 
@@ -100,20 +100,20 @@ fun ReportDialog(
         ) {
             Column(Modifier.fillMaxWidth()) {
                 PopupSheetHeader(
-                    title = if (target.isTheme) "Report theme" else if (target.isPost) "Report post" else "Report account",
+                    title = if (target.tag.isNotEmpty()) "Report tag" else if (target.isTheme) "Report theme" else if (target.isPost) "Report post" else "Report account",
                     liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
                     onClose = onDismiss
                 )
                 // Who / what is being reported.
                 Text(
-                    if (target.isTheme) "Theme by @$handle" else if (target.isPost) "Post by @$handle" else "@$handle",
+                    if (target.tag.isNotEmpty()) target.tag.first() else if (target.isTheme) "Theme by @$handle" else if (target.isPost) "Post by @$handle" else "@$handle",
                     color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp)
                         .popupTextShadow(tint = tint).padding(horizontal = 10.dp, vertical = 3.dp)
                 )
 
-                Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (target.tag.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!target.isTheme) listOf("Bluesky", "Stellar").forEachIndexed { i, to ->
                         LocalChip(to, toStellar == (i == 1), tint, { toStellar = i == 1 }, Modifier.weight(1f))
                     }
@@ -136,7 +136,7 @@ fun ReportDialog(
                 }
 
                 PopupMessageBox(
-                    thumbUrl = if (target.isPost) target.postThumbUrl else target.author.avatarUrl.orEmpty(),
+                    thumbUrl = if (target.isPost || target.tag.isNotEmpty()) target.postThumbUrl else target.author.avatarUrl.orEmpty(),
                     value = details, onValueChange = { if (it.length <= 2000) details = it },
                     placeholder = if (reason == null) "Pick a reason first…" else "Add details (optional)…",
                     tint = tint,

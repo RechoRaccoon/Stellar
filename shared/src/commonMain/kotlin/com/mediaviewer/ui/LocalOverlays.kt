@@ -202,6 +202,10 @@ object LocalOverlays {
     /** The Tags page of the post on screen was opened: everyone's tags of it. */
     var loadPostTags: (() -> Unit)? = null
     /** Your vote on one of its tags; null takes it back. */
+    /** Takes back one you added yourself. */
+    var deletePostTag: ((tag: String) -> Unit)? = null
+    /** Opens the report of one, by each name it was given. */
+    var reportPostTag: ((tag: List<String>) -> Unit)? = null
     var votePostTag: ((tag: String, good: Boolean?) -> Unit)? = null
     /** Loads the current feed again from the top. */
     var reloadFeed: (() -> Unit)? = null

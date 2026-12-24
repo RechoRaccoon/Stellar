@@ -8738,6 +8738,9 @@ class MainViewModel(
         override suspend fun appeals() = ask("appeals").appeals
         override suspend fun people() = ask("people").let { it.people to it.waiting }
         override suspend fun tagger(did: String) = ask("tagger") { put("did", kotlinx.serialization.json.JsonPrimitive(did)) }
+        override suspend fun addedBy(post: String, tags: List<String>) = ask("addedBy") {
+            put("post", kotlinx.serialization.json.JsonPrimitive(post)); put("tags", kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+        }.added
         override suspend fun votes(actions: List<Long>) =
             ask("voted") { put("actions", kotlinx.serialization.json.JsonArray(actions.map { kotlinx.serialization.json.JsonPrimitive(it) })) }.votes.associate { it.action to it.agree }
         override suspend fun send(name: String, body: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) { ask(name, body) }
@@ -8762,6 +8765,11 @@ class MainViewModel(
     /** Settings › Transparency, a report: the post it's about, in front. */
     suspend fun postForModeration(uri: String): MediaItem? =
         withContext(ioDispatcher) { runCatching { bskyRepo.getPostItems(bskyToken, _bskyDid.value, listOf(uri)) }.getOrNull()?.firstOrNull() }
+
+    /** The same for many of them, 25 to a request. */
+    suspend fun postsForModeration(uris: List<String>): List<MediaItem> = withContext(ioDispatcher) {
+        uris.chunked(25).flatMap { some -> runCatching { bskyRepo.getPostItems(bskyToken, _bskyDid.value, some) }.getOrDefault(emptyList()) }.distinctBy { it.id }
+    }
 
     // ── Reporting (Bluesky moderation) ─────────────────────────────────────────
 
@@ -8793,6 +8801,15 @@ class MainViewModel(
         _reportTarget.value = com.mediaviewer.model.ReportTarget(author = author, postUri = uri, fromProfile = true)
     }
 
+    /** A tag under the post on screen, by each name it was given. */
+    fun openReportForTag(tag: List<String>) {
+        val item = currentItem.value ?: return
+        if (isE621(item) || item.postUri.isBlank()) return
+        _reportTarget.value = com.mediaviewer.model.ReportTarget(
+            author = item.author, postUri = item.postUri, tag = tag, postThumbUrl = item.thumbUrl.ifBlank { item.mediaUrl.takeUnless { item.isVideo }.orEmpty() }
+        )
+    }
+
     fun dismissReport() {
         if (_reportSubmitting.value) return
         _reportTarget.value = null
@@ -8805,7 +8822,11 @@ class MainViewModel(
         _reportSubmitting.value = true
         if (toStellar) {
             viewModelScope.launch {
-                val sent = runCatching { com.mediaviewer.util.Moderation.report(target.author.did, target.postUri?.takeIf { "/app.bsky.feed.post/" in it || target.isTheme }, listOf(reason.title, details).filter { it.isNotBlank() }.joinToString(": ").take(1000)) }
+                val words = listOf(reason.title, details).filter { it.isNotBlank() }.joinToString(": ").take(1000)
+                val sent = runCatching {
+                    if (target.tag.isNotEmpty()) com.mediaviewer.util.Moderation.reportTag(target.postUri.orEmpty(), target.tag, words)
+                    else com.mediaviewer.util.Moderation.report(target.author.did, target.postUri?.takeIf { "/app.bsky.feed.post/" in it || target.isTheme }, words)
+                }
                 _reportSubmitting.value = false
                 if (sent.isSuccess) { _reportTarget.value = null; tapHaptic(); showToast(com.mediaviewer.i18n.tr("Report sent to Stellar's admins")) }
                 else showToast("Couldn't send the report: ${sent.exceptionOrNull()?.message}")
@@ -9590,6 +9611,7 @@ class MainViewModel(
         val item = _mediaItems.value.getOrNull(_currentIndex.value) ?: return
         if (_appMode.value != AppMode.BLUESKY || item.postUri.isBlank() || item.e621PostId != null) return
         viewModelScope.launch(ioDispatcher) {
+            if (item.author.did == _bskyDid.value) tagsOfPost(item.postUri)?.let { own -> withContext(Dispatchers.Main) { com.mediaviewer.util.TagCloud.authored[item.postUri] = own.toSet() } }
             val all = com.mediaviewer.util.TagCloud.load(item.postUri)
             cloudTags = cloudTags + (item.postUri to (all + cloudTags[item.postUri].orEmpty()).distinct())
             refreshPostTagsFromDataset(item.postUri)
@@ -9634,6 +9656,14 @@ class MainViewModel(
 
     /** Your vote on one of its tags. (One only this device has isn't there to
      *  be voted on yet: agreeing puts it there.) */
+    /** Takes back a tag you added yourself. It's gone from here at once; when
+     *  others added it too, it's back with the next count. */
+    fun deleteOwnPostTag(tag: String) {
+        val uri = currentItem.value?.postUri ?: return
+        com.mediaviewer.util.TagCloud.deleted[uri] = com.mediaviewer.util.TagCloud.deleted[uri].orEmpty() + tag
+        editCurrentPostTag(tag, null)
+    }
+
     fun voteCurrentPostTag(tag: String, good: Boolean?) {
         val uri = _mediaItems.value.getOrNull(_currentIndex.value)?.postUri?.ifBlank { null } ?: return
         val clean = com.mediaviewer.util.TagCloud.clean(tag) ?: return
@@ -9660,12 +9690,12 @@ class MainViewModel(
         if (add.isEmpty() && remove.isEmpty()) return
         // (Taken off by its real name, it goes by whatever it was put there as.)
         val words = remove.flatMap { com.mediaviewer.util.TagCloud.everyones[postUri]?.words?.get(it) ?: listOf(it) }
+        // (Taken out of what you posted it with, there's nothing to vote against.)
+        val own = if (remove.isEmpty() || !postUri.startsWith("at://${_bskyDid.value}/")) emptyList() else tagsOfPost(postUri).orEmpty()
         com.mediaviewer.util.TagCloud.change(postUri) { s ->
-            words.fold(add.fold(s) { a, t -> a.adding(t) }) { a, t -> a.removing(t) }.let { if (many) it.atOnce((add + words).toSet()) else it }
+            words.filter { it in s.add || it !in own }.fold(add.fold(s) { a, t -> a.adding(t) }) { a, t -> a.removing(t) }.let { if (many) it.atOnce((add + words).toSet()) else it }
         }
-        if (remove.isEmpty() || !postUri.startsWith("at://${_bskyDid.value}/")) return
-        val own = tagsOfPost(postUri).orEmpty()
-        if (own.any { it in remove }) withBskySession { bskyRepo.savePostRecord(it, _bskyDid.value, postUri, own - remove.toSet()) }
+        if (own.any { it in words }) withBskySession { bskyRepo.savePostRecord(it, _bskyDid.value, postUri, own - words.toSet()) }
     }
 
     /** The Tags page: adds ([oldTag] null), deletes ([newTag] null) or

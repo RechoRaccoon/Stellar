@@ -99,7 +99,7 @@ internal fun ThemeBrowseHost(viewModel: MainViewModel, tint: Color, dockShown: B
     FadingPopupHost(reporting, Modifier.zIndex(10.6f)) { target ->
         ReportDialog(
             target, viewModel.reportSubmitting.collectAsState().value, liquidGlass = true, tint = tint, onSubmit = viewModel::submitReport,
-            onModerate = { viewModel.dismissReport(); ModPages.go(ModPage.Act(target.author, target.postUri, null)) }, onDismiss = viewModel::dismissReport
+            onModerate = { viewModel.dismissReport(); ModPages.go(ModPage.Act(target.author, listOfNotNull(target.postUri), null)) }, onDismiss = viewModel::dismissReport
         )
     }
 }

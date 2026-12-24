@@ -60,6 +60,7 @@ object Moderation {
         suspend fun appeals(): List<ModAppeal>
         suspend fun people(): Pair<List<ModPerson>, List<String>>
         suspend fun tagger(did: String): com.mediaviewer.network.ModAnswer
+        suspend fun addedBy(post: String, tags: List<String>): List<String>
         suspend fun votes(actions: List<Long>): Map<Long, Boolean>
         suspend fun send(name: String, body: JsonObjectBuilder.() -> Unit)
         suspend fun accounts(dids: List<String>): List<AuthorInfo>
@@ -246,11 +247,11 @@ object Moderation {
         }
     }
 
-    suspend fun act(did: String, limits: Set<ModLimit>, reason: String, post: String?, until: Long?, report: Long?) = send("act") {
+    suspend fun act(did: String, limits: Set<ModLimit>, reason: String, posts: List<String>, until: Long?, report: Long?) = send("act") {
         put("did", did)
         putJsonArray("limits") { limits.forEach { add(it.id) } }
         put("reason", reason)
-        if (post != null) put("post", post)
+        if (posts.isNotEmpty()) putJsonArray("posts") { posts.forEach { add(it) } }
         if (until != null) put("until", until)
         if (report != null) put("report", report)
     }
@@ -268,6 +269,12 @@ object Moderation {
     suspend fun vote(action: Long, agree: Boolean?) = send("vote") { put("action", action); put("agree", agree) }
     suspend fun appeal(action: Long, text: String) { send("appeal") { put("action", action); put("text", text) }; check(force = true); learnMe(again = true) }
     suspend fun report(did: String, post: String?, text: String) = send("report") { put("did", did); if (post != null) put("post", post); put("text", text) }
+    /** A tag, by each name it was given: the AppView knows who by. */
+    suspend fun reportTag(post: String, tags: List<String>, text: String) = send("report") { put("post", post); putJsonArray("tags") { tags.forEach { add(it) } }; put("text", text) }
+    /** Takes a tag off [post] for everyone, or puts it [back] ([links] only). */
+    suspend fun takeOff(post: String, tags: List<String>, back: Boolean) = send("takeOff") { put("post", post); putJsonArray("tags") { tags.forEach { add(it) } }; put("back", back) }
+    /** Who gave [post] a tag (admins only). */
+    suspend fun addedBy(post: String, tags: List<String>): List<String> = (remote ?: error("Not signed in")).addedBy(post, tags)
 
     private suspend fun send(name: String, body: JsonObjectBuilder.() -> Unit) = (remote ?: error("Not signed in")).send(name, body)
 }

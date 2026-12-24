@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -91,12 +92,23 @@ internal sealed interface ModPage {
     /** One thing that was done about you, with the way to appeal it. */
     data class Notice(val action: Long) : ModPage
     /** Doing something about [who]. */
-    data class Act(val who: AuthorInfo, val post: String?, val report: Long?) : ModPage
+    data class Act(val who: AuthorInfo, val posts: List<String>, val report: Long?) : ModPage
+    /** Everyone who gave [post] one tag, to pick whom to do something about. */
+    data class Adders(val people: List<String>, val post: String) : ModPage
     /** How someone's tags did, and whether they're a trusted tagger. */
     data class Tagger(val who: AuthorInfo) : ModPage
     /** Everyone's to see (TagPages.kt): a tag, and the tags of many posts. */
     data class Tag(val tag: String) : ModPage
     data class ManyTags(val posts: List<MediaItem>) : ModPage
+}
+
+/** [posts], when they can be moderated together: all of them one other
+ *  account's, on Bluesky. Null for anyone who isn't an admin. */
+internal fun moderating(posts: List<MediaItem>, selfDid: String): ModPage.Act? {
+    val who = posts.firstOrNull()?.author ?: return null
+    if (!Moderation.staff || who.did.isBlank() || who.did == selfDid) return null
+    if (posts.any { it.author.did != who.did || "/app.bsky.feed.post/" !in it.postUri }) return null
+    return ModPage.Act(who, posts.map { it.postUri }.distinct(), null)
 }
 
 internal object ModPages {
@@ -142,6 +154,7 @@ internal fun ModPagesHost(viewModel: MainViewModel, liquidGlass: Boolean, tint: 
                 is ModPage.Notice -> NoticePage(page.action, viewModel, liquidGlass, tint)
                 is ModPage.Tag -> androidx.compose.runtime.key(page.tag) { TagPage(page.tag, viewModel, liquidGlass, tint) }
                 is ModPage.ManyTags -> ManyTagsPage(page.posts, viewModel, liquidGlass, tint)
+                is ModPage.Adders -> AddersPage(page, liquidGlass, tint)
                 is ModPage.Tagger -> TaggerPage(page.who, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
                 is ModPage.Act -> ActPage(page, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
             }
@@ -258,6 +271,20 @@ private fun PostOf(uri: String?, viewModel: MainViewModel, liquidGlass: Boolean,
     }
 }
 
+/** The ones of them that are still there, side by side. */
+@Composable
+private fun PostsOf(uris: List<String>, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) {
+    if (uris.size < 2) { PostOf(uris.firstOrNull(), viewModel, liquidGlass, tint); return }
+    val posts by produceState(emptyList<MediaItem>(), uris) { value = viewModel.postsForModeration(uris) }
+    if (posts.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(if (UiToggles.v3Ui) 0.dp else 6.dp)) {
+        items(posts, key = { it.id }) { post ->
+            Box(if (UiToggles.v3Ui) Modifier.border(1.dp, v3Fill(tint)).padding(1.dp) else Modifier) {
+                HubPostTile(post, tint, liquidGlass, 120.dp) { ModPages.leave(); viewModel.openInboxPost(post.postUri) }
+            }
+        }
+    }
+}
+
 private fun day(seconds: Long) = DateText.format(seconds * 1000, "MMM d, yyyy")
 
 @Composable
@@ -273,7 +300,7 @@ private fun ActionLines(action: ModAction, viewModel: MainViewModel, liquidGlass
     PlainText(action.limits.mapNotNull { ModLimit.of(it) }.map { tr(it.done) }.joinToString(", "), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     action.until?.let { Line("Until ${day(it)}") }
     Words(action.reason)
-    PostOf(action.post, viewModel, liquidGlass, tint)
+    PostsOf(action.posts, viewModel, liquidGlass, tint)
     action.by?.let { ByLine("By", it) }
     action.appeal?.let { appeal ->
         Line(if (appeal.decided == null) "Appealed" else if (appeal.accepted == true) "Appeal Accepted" else "Appeal Declined", strong = true)
@@ -500,7 +527,7 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
     item {
         ModCard(tint, liquidGlass) {
             Line("How votes work", strong = true)
-            Line("A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.")
+            Line("A tag is on a post as soon as someone adds it. Adding or liking it gives it points, and disliking it takes them away. Below 0, it's left out of search and shown as \"Not in search\" under the post.")
             Line("How many points each person has", strong = true)
             Points("Most people", "1")
             Points("200 tags still there, less than 10% voted off", "2")
@@ -509,14 +536,14 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Points("Trusted taggers", "3")
             Points("Admins and the owner", "5")
             Line("Tags from the post's author start with 2 points, and AI tags with 0.5.")
-            Line("For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.")
-            Line("Votes are counted once a day. A tag that's gone comes back if enough people add it again.")
+            Line("For example, someone adds a tag, so it has 1 point. One dislike makes it 0, and it stays in search. A second makes it -1, and it's out.")
+            Line("Votes are counted once a day. A tag is back in search once enough people like it. The numbers next to a tag are people, not points.")
         }
     }
     item {
         ModCard(tint, liquidGlass) {
             Line("Removing a tag", strong = true)
-            Line("Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.")
+            Line("Tap Delete on a tag you added yourself. Only trusted taggers, admins and the owner can remove someone else's tag from a post. It stays off until one of them puts it back.")
         }
     }
     // (What TRUST and ROLES in appview/src/tags.js, "trusted" in mod.js and
@@ -525,6 +552,7 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
         ModCard(tint, liquidGlass) {
             Line("What trusted taggers can do", strong = true)
             Line("Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.")
+            Line("Remove a tag from a post, or put it back.")
             Line("Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.")
             Line("Their tags and votes count 3 times as much as most people's.")
         }
@@ -632,7 +660,7 @@ private fun ReportsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
                 PostOf(report.post, viewModel, liquidGlass, color)
                 ByLine("Reported by", report.by)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LocalPillButton("Moderate", liquidGlass, color, { ModPages.go(ModPage.Act(who, report.post, report.id)) }, Modifier.weight(1f))
+                    LocalPillButton("Moderate", liquidGlass, color, { ModPages.go(ModPage.Act(who, listOfNotNull(report.post), report.id)) }, Modifier.weight(1f))
                     LocalPillButton("Dismiss", liquidGlass, color, { scope.tryTo({ busy = it }) { Moderation.close(report.id); Moderation.reports = Moderation.reports?.filter { it.id != report.id }; ModPages.changes++ } }, Modifier.weight(1f), enabled = !busy)
                 }
             }
@@ -820,7 +848,19 @@ private fun TaggerPage(who: AuthorInfo, viewModel: MainViewModel, liquidGlass: B
 
 // ── Doing something ──
 
+@Composable
+private fun AddersPage(page: ModPage.Adders, liquidGlass: Boolean, tint: Color) = ModFrame("Added by", liquidGlass, tint) {
+    ModList {
+        items(page.people, key = { it }) { did ->
+            val who = rememberPerson(did)
+            ModCard(rememberAuthorProfileTint(who.did, who.avatarUrl), liquidGlass) { PersonLine(who, null) { ModPages.go(ModPage.Act(who, listOf(page.post), null)) } }
+        }
+    }
+}
+
 private const val DAY = 86_400L
+/** (The AppView's own number, mod.js.) */
+private const val MAX_POSTS = 100
 private val LENGTHS = listOf("Until Undone" to null, "1 Day" to DAY, "1 Week" to 7 * DAY, "1 Month" to 30 * DAY)
 
 @Composable
@@ -830,14 +870,18 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
     var limits by remember { mutableStateOf(emptySet<ModLimit>()) }
     var length by remember { mutableIntStateOf(0) }
     var reason by remember { mutableStateOf("") }
-    var link by remember { mutableStateOf(page.post.orEmpty()) }
+    var link by remember { mutableStateOf(page.posts.joinToString("\n")) }
     var busy by remember { mutableStateOf(false) }
-    val post = remember(link) { postOf(link, who) }
+    // (Spaces or lines between them.)
+    val links = remember(link) { link.split(Regex("\\s+")).filter { it.isNotBlank() } }
+    val posts = remember(link) { links.mapNotNull { postOf(it, who) }.distinct() }
+    val allTheirs = links.all { postOf(it, who) != null }
+    val theme = isTheme(posts.singleOrNull())
     val edge = if (UiToggles.v3Ui) 12.dp else 0.dp
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ModCard(tint, liquidGlass) { PersonLine(who, null) }
         // (A ban is all of the others.)
-        val choices = if (isTheme(post)) listOf(ModLimit.THEME) + (ModLimit.entries - ModLimit.THEME) else ModLimit.entries - ModLimit.THEME
+        val choices = if (theme) listOf(ModLimit.THEME) + (ModLimit.entries - ModLimit.THEME) else ModLimit.entries - ModLimit.THEME
         ModCells(choices.map { it.label }, { choices[it] in limits }, tint, 2) { i ->
             val limit = choices[i]
             limits = when {
@@ -849,17 +893,18 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
         ModCells(LENGTHS.map { it.first }, { it == length }, tint, 2) { length = it }
         Column(verticalArrangement = Arrangement.spacedBy(if (UiToggles.v3Ui) 1.dp else 12.dp)) {
             ModField(reason, { reason = it.take(1000) }, "Reason", tint)
-            ModField(link, { link = it.trim() }, "Link to the post (optional)", tint, singleLine = true)
+            ModField(link, { link = it }, "Link to post(s) (optional)", tint)
         }
         Column(Modifier.padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (link.isNotBlank() && post == null) Line("That isn't a post of theirs")
-            PostOf(post, viewModel, liquidGlass, tint)
+            if (!allTheirs) Line("That isn't a post of theirs")
+            if (posts.size > MAX_POSTS) Line("Up to $MAX_POSTS posts at once")
+            PostsOf(posts, viewModel, liquidGlass, tint)
         }
     }
     // (The link isn't to one any more.)
-    LaunchedEffect(post) { if (!isTheme(post)) limits = limits - ModLimit.THEME }
+    LaunchedEffect(theme) { if (!theme) limits = limits - ModLimit.THEME }
     val onlyTheme = limits == setOf(ModLimit.THEME)
-    val ready = limits.isNotEmpty() && reason.isNotBlank() && (link.isBlank() || post != null) && !busy
+    val ready = limits.isNotEmpty() && reason.isNotBlank() && allTheirs && posts.size <= MAX_POSTS && !busy
     LocalPillButton(if (ModLimit.APP in limits) "Ban Account" else if (onlyTheme) "Remove Theme" else "Restrict Account", liquidGlass, tint, {
         // Everyone will see it, so it's asked once more.
         LocalOverlays.confirm = ConfirmRequest(
@@ -867,7 +912,7 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
             "This is shown on the Transparency page.", if (ModLimit.APP in limits) "Ban" else if (onlyTheme) "Remove" else "Restrict", tint, destructive = false
         ) {
             scope.tryTo({ busy = it }) {
-                Moderation.act(who.did, limits, reason.trim(), post, LENGTHS[length].second?.let { currentTimeMillis() / 1000 + it }, page.report)
+                Moderation.act(who.did, limits, reason.trim(), posts, LENGTHS[length].second?.let { currentTimeMillis() / 1000 + it }, page.report)
                 ModPages.changes++
                 ModPages.back()
             }.join()
