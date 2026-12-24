@@ -1057,7 +1057,10 @@ data class ProfileData(
     val links: List<BskyProfileLinkView> = emptyList(),
     /** Bluesky's official "Live" status: the stream's link while this
      *  account is live right now, otherwise null. */
-    val liveUrl: String? = null
+    val liveUrl: String? = null,
+    /** False while it's only what anyone can see: whether you follow or have
+     *  blocked each other isn't known yet. */
+    val viewerKnown: Boolean = true
 )
 
 /** An edit-profile link draft: what the Links editor hands to the save path.
