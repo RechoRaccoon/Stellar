@@ -647,7 +647,14 @@ fun GridScreen(
                 }
             }
             if (items.isEmpty()) {
-                if (isLoading) {
+                if (isLoading && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState?.author?.let { it.isSpecialFeed() && it.displayName == "From Friends" } == true) {
+                    // (The first time, every chat has to be read.)
+                    item(key = "grid_loading", span = StaggeredGridItemSpan.FullLine) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 160.dp), contentAlignment = Alignment.Center) {
+                            Text("Loading From Friends feed…", color = DimGray, fontSize = 13.sp)
+                        }
+                    }
+                } else if (isLoading) {
                     // A feed that's still loading (e.g. one just switched to)
                     // shows placeholder tiles instead of the previous
                     // feed's posts.
