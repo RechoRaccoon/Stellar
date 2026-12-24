@@ -461,7 +461,8 @@ the emoji goes, plus a pointer saying which emoji it is:
 One for every post made in Stellar (not replies in its comments, nor posts
 made before 3.0). It says where the post was made and what it is, in its
 author's own words, for feeds and an appview to read. The tags are picked on
-the Tags page, which comes before posting anything with media. (They aren't
+the Tags page, which comes before posting anything. With media it asks for
+five, otherwise there may be none. (They aren't
 Bluesky's hashtags. What everyone else says is in a post is in section 6.)
 
 - **Key:** the post's own. The record for
@@ -471,7 +472,8 @@ Bluesky's hashtags. What everyone else says is in a post is in section 6.)
 - **It follows the post.** Deleting the post deletes it, and editing the
   post keeps it. If another app deleted the post, the record can be left
   behind: ignore one whose post is gone.
-- In a thread each post has one. The tags are on those with media.
+- In a thread each post has one. The tags are on those with media, or
+  on all of them if none has any.
 - **Stellar's users** are the accounts with any `com.rechoraccoon.stellar.*`
   record; there's no separate record for that.
 
@@ -502,6 +504,16 @@ tags. They're Bluesky's own self-labels, in the post itself.
   "createdAt": "2026-12-22T19:00:00.000Z"
 }
 ```
+
+### Blogs
+
+A blog made in Stellar is a `site.standard.document`
+([standard.site](https://standard.site)). Its tags are
+in that document's own `tags`, an optional array of strings, written the same
+way but at most 50 characters each. Its labels are its self-labels, in
+`labels`. The ones made in Stellar are those whose `content.$type` is
+`com.rechoraccoon.stellar.blog.content`. An older `pub.leaflet.document` that's
+edited in Stellar keeps its tags in its own `tags` as well.
 
 ### For a feed
 

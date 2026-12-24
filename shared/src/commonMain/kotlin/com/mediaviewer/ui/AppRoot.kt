@@ -759,7 +759,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 tint = dockTint, inboxUnread = inboxUnreadCount, dmUnread = dmConversations.sumOf { it.unreadCount },
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onOpen = viewModel::openDockTab, edge = dockEdge,
-                otherAccounts = otherBskyAccounts, switching = accountSwitching, onSwitchAccount = viewModel::switchBskyAccount,
+                otherAccounts = otherBskyAccounts, switching = accountSwitching, onSwitchAccount = viewModel::switchBskyAccount, onAddAccount = viewModel::openAddAccount,
                 // (In front of the pages: a post on its way in or out slides
                 // behind it.)
             )

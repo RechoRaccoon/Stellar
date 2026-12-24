@@ -61,6 +61,8 @@ internal object SettingsPages {
     var open by mutableStateOf<SettingsGroup?>(null)
     /** Settings is on screen, which has no dock. */
     var showing by mutableStateOf(false)
+    /** Accounts was opened to add one: its field is open, ready to type in. */
+    var addAccount by mutableStateOf(false)
 
     /** How far down that one is, to come back to. */
     var scroll = ScrollState(0)
@@ -68,7 +70,7 @@ internal object SettingsPages {
 
     fun go(group: SettingsGroup?) = PageSlide.go(forward = group != null) { open = group }
 
-    fun leave() { showing = false; open = null; scroll = ScrollState(0) }
+    fun leave() { showing = false; open = null; addAccount = false; scroll = ScrollState(0) }
 }
 
 /** The page that's being drawn; null in v2, which draws all of them. */
