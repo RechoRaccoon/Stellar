@@ -115,10 +115,33 @@ object Moderation {
     /** An invitation that wasn't seen in the Inbox yet. */
     var inviteNew by mutableStateOf(false)
         private set
-    fun sawInvite() {
+    /** Everything that was done about this account, newest first, also what
+     *  was undone since: the Inbox's From Stellar. */
+    var notes by mutableStateOf<List<ModAction>>(emptyList())
+        private set
+    /** The ones that weren't seen there yet, or not the way they are now. */
+    var newNotes by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    /** How many things of Stellar's own the Inbox has to say. */
+    val unseen: Int get() = newNotes.size + if (inviteNew) 1 else 0
+    private fun ModAction.asSeen() = "$id:${appeal?.decided ?: 0}:${undone?.at ?: 0}"
+    /** All that's there was seen in the Inbox. */
+    fun sawNotes() {
+        if (newNotes.isNotEmpty()) { newNotes = emptySet(); prefs?.edit()?.putString("seen:$did", notes.joinToString(",") { it.asSeen() })?.apply() }
         val role = me?.invite ?: return
         inviteNew = false
         prefs?.edit()?.putString("invite:$did", role)?.apply()
+    }
+    private fun keepNotes(all: List<ModAction>, save: Boolean = true) {
+        notes = all
+        val seen = prefs?.getString("seen:$did", null).orEmpty().split(",").toSet()
+        newNotes = all.filter { it.asSeen() !in seen }.map { it.id }.toSet()
+        if (save) prefs?.edit()?.apply { if (all.isEmpty()) { remove("notes:$did"); remove("seen:$did") } else putString("notes:$did", com.mediaviewer.json.StellarJson.default.encodeToString(all)) }?.apply()
+    }
+    private fun keepMine(found: List<ModAction>) {
+        mine = found
+        checkedAt = currentTimeMillis()
+        prefs?.edit()?.apply { if (found.isEmpty()) remove(did) else putString(did, com.mediaviewer.json.StellarJson.default.encodeToString(found)) }?.apply()
     }
     private fun noteInvite() {
         val role = me?.invite
@@ -144,6 +167,7 @@ object Moderation {
         waiting = emptyList(); reports = null; appeals = null
         noteInvite()
         mine = if (now.isBlank()) emptyList() else saved<List<ModAction>>(now).orEmpty()
+        keepNotes(saved<List<ModAction>>("notes:$now") ?: mine, save = false)
         if (now.isNotBlank()) scope.launch { check() }
         // (Only someone who was one last time: for everybody else it's asked
         // once Settings is opened.)
@@ -162,13 +186,19 @@ object Moderation {
         val found = try { remote?.limits(of) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return
         withContext(Dispatchers.Main) {
             if (of != did) return@withContext
-            checkedAt = currentTimeMillis()
-            mine = found
-            prefs?.edit()?.apply { if (found.isEmpty()) remove(of) else putString(of, com.mediaviewer.json.StellarJson.default.encodeToString(found)) }?.apply()
+            keepMine(found)
+            // (This one doesn't say what an appeal of yours said.)
+            val holds = found.map { it.id }.toSet()
+            val old = notes.associateBy { it.id }
+            keepNotes((found.map { it.copy(appeal_text = it.appeal_text ?: old[it.id]?.appeal_text) } + notes.filter { it.id !in holds }).sortedByDescending { it.id })
+            // One that held and doesn't now was undone: only this says why.
+            val now = currentTimeMillis() / 1000
+            if (notes.any { it.id !in holds && it.undone == null && (it.until == null || it.until > now) }) learnMe(again = true)
         }
     }
 
-    private fun holding() = (currentTimeMillis() / 1000).let { now -> mine.filter { it.undone == null && (it.until == null || it.until > now) } }
+    fun holds(action: ModAction) = action.undone == null && (action.until == null || action.until > currentTimeMillis() / 1000)
+    private fun holding() = mine.filter(::holds)
 
     /** The action that keeps this account from [limit], if there is one. (A
      *  ban is everything.) */
@@ -194,6 +224,10 @@ object Moderation {
                 me = found
                 meAt = now
                 noteInvite()
+                // It says what was done about this account as well.
+                // (As far as it goes back: the AppView's page is 50.)
+                if (found.actions.size < 50) keepMine(found.actions.filter(::holds))
+                keepNotes(found.actions)
                 if (!staff && people != null) { people = null; reports = null; appeals = null; prefs?.edit()?.remove("people:$of")?.apply() }
                 prefs?.edit()?.putString("meAt:$of", "$now")?.apply()
                 prefs?.edit()?.apply { if (found.role == null && found.invite == null) remove("me:$of") else putString("me:$of", com.mediaviewer.json.StellarJson.default.encodeToString(found.copy(actions = emptyList()))) }?.apply()

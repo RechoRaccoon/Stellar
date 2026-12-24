@@ -2625,5 +2625,9 @@
 "Ban @{0}?": "@{0} sperren?",
 "Restrict @{0}?": "@{0} einschränken?",
 "Undone {0}": "Rückgängig gemacht am {0}",
-"Until {0}": "Bis {0}"
+"Until {0}": "Bis {0}",
+"People I Follow": "Leute, denen ich folge",
+"Follows": "Neue Follower",
+"Post Alerts": "Beitragsbenachrichtigungen",
+"From Stellar": "Von Stellar"
 }

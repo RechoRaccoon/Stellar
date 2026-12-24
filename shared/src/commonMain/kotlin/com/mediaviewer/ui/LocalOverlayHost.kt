@@ -175,7 +175,7 @@ fun LocalOverlayHost(
         when {
             link.startsWith("dm:") -> viewModel.openDmFromLink(link.removePrefix("dm:"))
             link == "dms" -> viewModel.openDmInbox()
-            link == "inbox" -> viewModel.openInbox()
+            link == "inbox" -> viewModel.openInbox(MainViewModel.InboxTab.ALL)
             link == "calendar" -> if (supporter) LocalOverlays.launchApp = LaunchApp.CALENDAR
             link.startsWith("calendar:") -> if (supporter) {
                 LocalOverlays.openCalendarDay = link.removePrefix("calendar:").toIntOrNull()

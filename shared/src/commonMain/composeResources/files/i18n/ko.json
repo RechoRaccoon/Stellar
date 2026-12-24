@@ -2625,5 +2625,9 @@
 "Ban @{0}?": "@{0} 님을 차단할까요?",
 "Restrict @{0}?": "@{0} 님을 제한할까요?",
 "Undone {0}": "{0}에 취소됨",
-"Until {0}": "{0}까지"
+"Until {0}": "{0}까지",
+"People I Follow": "내가 팔로우하는 사람",
+"Follows": "새 팔로워",
+"Post Alerts": "게시물 알림",
+"From Stellar": "Stellar에서"
 }

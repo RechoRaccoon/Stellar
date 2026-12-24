@@ -76,6 +76,8 @@ import kotlinx.coroutines.launch
 internal sealed interface ModPage {
     data object Transparency : ModPage
     data object Admin : ModPage
+    /** One thing that was done about you, with the way to appeal it. */
+    data class Notice(val action: Long) : ModPage
     /** Doing something about [who]. */
     data class Act(val who: AuthorInfo, val post: String?, val report: Long?) : ModPage
     /** How someone's tags did, and whether they're a trusted tagger. */
@@ -125,6 +127,7 @@ internal fun ModPagesHost(viewModel: MainViewModel, liquidGlass: Boolean, tint: 
             when (page) {
                 ModPage.Transparency -> TransparencyPage(viewModel, liquidGlass, tint)
                 ModPage.Admin -> ModerationPage(viewModel, liquidGlass, tint)
+                is ModPage.Notice -> NoticePage(page.action, viewModel, liquidGlass, tint)
                 is ModPage.Tag -> androidx.compose.runtime.key(page.tag) { TagPage(page.tag, viewModel, liquidGlass, tint) }
                 is ModPage.ManyTags -> ManyTagsPage(page.posts, viewModel, liquidGlass, tint)
                 is ModPage.Tagger -> TaggerPage(page.who, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
@@ -495,6 +498,28 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Line("There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.")
         }
     }
+}
+
+@Composable
+private fun NoticePage(id: Long, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Moderation", liquidGlass, tint) {
+    val action = Moderation.notes.firstOrNull { it.id == id } ?: return@ModFrame
+    ModList {
+        item {
+            ModCard(tint, liquidGlass) {
+                ActionLines(action, viewModel, liquidGlass, tint)
+                if (Moderation.holds(action)) AppealField(action, liquidGlass, tint)
+            }
+        }
+    }
+}
+
+/** What was done, in a few words, and what came of it. */
+internal fun ModAction.inShort() = limits.mapNotNull { ModLimit.of(it) }.joinToString(", ") { tr(it.done) }
+internal fun ModAction.outcome(): String? = when {
+    appeal?.accepted == true -> tr("Appeal Accepted")
+    undone != null -> tr("Undone ${day(undone.at)}")
+    appeal == null -> null
+    else -> tr(if (appeal.decided == null) "Appealed" else "Appeal Declined")
 }
 
 /** Asking for [action] to be looked at again, unless that was done and nobody

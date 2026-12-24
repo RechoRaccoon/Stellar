@@ -1377,11 +1377,42 @@ class MainViewModel(
         val parts: List<InboxPart> = emptyList()
     )
     class InboxPart(val author: AuthorInfo, val indexedAt: String, val isRead: Boolean)
+    /** The Inbox's tabs: Bluesky's own, in its order, then Stellar's. Bluesky's
+     *  app fills them from a request it asks others not to use yet
+     *  (getGroupedNotifications), so they're made from the older one, which can
+     *  be asked for some kinds only ([reasons]). */
+    enum class InboxTab(val label: String, val reasons: List<String>? = null) {
+        ALL("All"),
+        /** (There's no asking for these: they're picked out of all of them.) */
+        FOLLOWED("People I Follow"),
+        REPLIES("Replies", listOf("reply", "quote", "mention")),
+        FOLLOWS("Follows", listOf("follow")),
+        ALERTS("Post Alerts", listOf("subscribed-post")),
+        /** What the AppView says of this account (see Moderation.notes). */
+        STELLAR("From Stellar");
+
+        fun has(n: BskyNotification) = when (this) {
+            ALL -> true
+            FOLLOWED -> n.author.viewer?.following != null
+            STELLAR -> false
+            else -> n.reason in reasons.orEmpty()
+        }
+    }
+    /** What a tab has loaded so far. */
+    private class InboxPages {
+        var raw: List<BskyNotification> = emptyList()
+        var cursor: String? = null
+        /** Asked for since the Inbox was opened. */
+        var fresh = false
+        var job: Job? = null
+    }
     private val _inboxOpen = MutableStateFlow(false)
     val inboxOpen: StateFlow<Boolean> = _inboxOpen
-    private val _inboxItems = MutableStateFlow<List<InboxItem>>(emptyList())
-    val inboxItems: StateFlow<List<InboxItem>> = combine(_inboxItems, com.mediaviewer.util.BlockedAccounts.version) { list, _ ->
-        list.mapNotNull { item ->
+    private val _inboxTab = MutableStateFlow(InboxTab.ALL)
+    val inboxTab: StateFlow<InboxTab> = _inboxTab
+    private val _inboxItems = MutableStateFlow<Map<InboxTab, List<InboxItem>>>(emptyMap())
+    val inboxItems: StateFlow<Map<InboxTab, List<InboxItem>>> = combine(_inboxItems, com.mediaviewer.util.BlockedAccounts.version) { tabs, _ ->
+        tabs.mapValues { (_, list) -> list.mapNotNull { item ->
             val visible = item.authors.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.did) }
             when {
                 visible.isEmpty() && item.authors.isNotEmpty() -> null
@@ -1391,14 +1422,19 @@ class MainViewModel(
                     parts = item.parts.filterNot { com.mediaviewer.util.BlockedAccounts.isHidden(it.author.did) }.takeIf { it.size > 1 }.orEmpty()
                 )
             }
-        }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private val _inboxLoading = MutableStateFlow(false)
-    val inboxLoading: StateFlow<Boolean> = _inboxLoading
+        } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    private val _inboxLoading = MutableStateFlow<Set<InboxTab>>(emptySet())
+    val inboxLoading: StateFlow<Set<InboxTab>> = _inboxLoading
+    /** The tabs that have everything there is. */
+    private val _inboxEnded = MutableStateFlow<Set<InboxTab>>(emptySet())
+    val inboxEnded: StateFlow<Set<InboxTab>> = _inboxEnded
     private val _inboxUnreadCount = MutableStateFlow(0)
     val inboxUnreadCount: StateFlow<Int> = _inboxUnreadCount
-    private var inboxCursor: String? = null
-    private var inboxRaw: List<BskyNotification> = emptyList()
+    private var inboxPages = InboxTab.entries.associateWith { InboxPages() }
+    /** When the Inbox was last looked at before this time: opening it marks
+     *  everything seen, and the tabs opened after that still show what's new. */
+    private var inboxSeenAt: String? = null
     private var inboxPollingJob: Job? = null
 
     /** The Hub's Inbox badge: Bluesky's own unread count, checked once a
@@ -1491,19 +1527,30 @@ class MainViewModel(
         }
     }
 
-    fun openInbox() {
+    /** [on]: that tab, instead of the one it was left on. */
+    fun openInbox(on: InboxTab? = null) {
         if (!_bskyLoggedIn.value) return
         _inboxOpen.value = true
+        // (v3 comes back to the tab it was left on.)
+        if (on != null || !com.mediaviewer.util.UiToggles.v3Ui) _inboxTab.value = on ?: InboxTab.ALL
+        inboxPages.values.forEach { it.fresh = false }
         // Whatever was prefetched/last loaded shows straight away; the first
         // page is refreshed underneath it.
-        loadInbox(reset = true)
+        loadInbox(InboxTab.ALL, reset = true)
+        if (_inboxTab.value != InboxTab.ALL) loadInbox(_inboxTab.value, reset = true)
+    }
+
+    /** Only the tabs that get opened are ever asked for. */
+    fun openInboxTab(tab: InboxTab) {
+        _inboxTab.value = tab
+        if (!inboxPages.getValue(tab).fresh) loadInbox(tab, reset = true)
     }
 
     /** Warms the Inbox's first page in the background (without marking
      *  anything seen) so opening it is instant. */
     private fun prefetchInbox() {
-        if (!_bskyLoggedIn.value || _inboxItems.value.isNotEmpty()) return
-        loadInbox(reset = true, markSeen = false)
+        if (!_bskyLoggedIn.value || !_inboxItems.value[InboxTab.ALL].isNullOrEmpty()) return
+        loadInbox(InboxTab.ALL, reset = true, markSeen = false)
     }
 
     /** Subject posts ("liked your post: …") already looked up, by URI, so
@@ -1512,50 +1559,109 @@ class MainViewModel(
 
     fun closeInbox() { _inboxOpen.value = false }
 
-    fun loadMoreInbox() { if (inboxLoadJob?.isActive != true && inboxCursor != null) loadInbox(reset = false) }
+    fun loadMoreInbox() {
+        val tab = _inboxTab.value
+        val pages = inboxPages.getValue(tab)
+        if (pages.job?.isActive != true && pages.cursor != null) loadInbox(tab, reset = false)
+    }
 
-    private var inboxLoadJob: Job? = null
-    private fun loadInbox(reset: Boolean, markSeen: Boolean = true) {
-        if (inboxLoadJob?.isActive == true) {
+    private fun forgetInbox() {
+        inboxPages.values.forEach { it.job?.cancel() }
+        inboxPages = InboxTab.entries.associateWith { InboxPages() }
+        inboxSeenAt = null
+        _inboxTab.value = InboxTab.ALL
+        _inboxUnreadCount.value = 0
+        _inboxItems.value = emptyMap(); _inboxLoading.value = emptySet(); _inboxEnded.value = emptySet()
+        inboxPostCache.clear()
+    }
+
+    private fun loadInbox(tab: InboxTab, reset: Boolean, markSeen: Boolean = tab == InboxTab.ALL) {
+        if (tab == InboxTab.STELLAR) return
+        val all = inboxPages.getValue(InboxTab.ALL)
+        val pages = inboxPages.getValue(tab)
+        if (pages.job?.isActive == true) {
             // A refresh on open while the background prefetch is still going:
             // let it finish, then just mark everything seen.
             if (reset && markSeen) viewModelScope.launch(ioDispatcher) {
-                inboxLoadJob?.join()
+                pages.job?.join()
                 _inboxUnreadCount.value = 0
                 bskyRepo.markNotificationsSeen(bskyToken, _bskyDid.value)
             }
             return
         }
-        _inboxLoading.value = true
-        inboxLoadJob = viewModelScope.launch(ioDispatcher) {
+        _inboxLoading.update { it + tab }
+        pages.job = viewModelScope.launch(ioDispatcher) {
+            fun millis(iso: String) = runCatching { com.mediaviewer.platform.parseIsoInstantMillis(iso) }.getOrNull()
+            suspend fun rows(raw: List<BskyNotification>, fetchMissing: Boolean): List<InboxItem> {
+                // (What's new was new when the Inbox was opened, not when this
+                // tab was.)
+                val seen = inboxSeenAt?.let(::millis)
+                val list = if (seen == null) raw
+                    else raw.map { n -> millis(n.indexedAt)?.let { n.copy(isRead = it <= seen) } ?: n }
+                return buildInboxItems(list, fetchMissing, together = tab != InboxTab.FOLLOWS)
+            }
+            fun show(items: List<InboxItem>) { if (inboxPages[tab] === pages) _inboxItems.update { it + (tab to items) } }
             try {
-                // Smaller first page (30) so the list appears quickly; more
-                // pages load as you scroll.
-                val page = bskyRepo.listNotifications(bskyToken, _bskyDid.value, if (reset) null else inboxCursor, limit = if (reset) 30 else 40).getOrElse {
-                    if (_inboxItems.value.isEmpty() && markSeen) _errorMessage.value = "Couldn't load your inbox: ${it.message}"
-                    return@launch
+                if (reset && tab != InboxTab.ALL) {
+                    // What's in All already is there at once.
+                    if (pages.raw.isEmpty()) all.raw.filter(tab::has).takeIf { it.isNotEmpty() }?.let { show(rows(it, fetchMissing = false)) }
+                    all.job?.join()
                 }
+                // Smaller first page (30) so the list appears quickly; more
+                // pages load as you scroll. People I Follow has to look
+                // through everything, so it reads on until there's enough to
+                // show, and gives up after five pages with nobody in them.
+                val found = mutableListOf<BskyNotification>()
+                var cursor = if (reset) null else pages.cursor
+                var asked = 0
+                do {
+                    val answer = bskyRepo.listNotifications(
+                        bskyToken, _bskyDid.value, cursor, limit = if (tab == InboxTab.FOLLOWED) 100 else if (reset) 30 else 40, reasons = tab.reasons
+                    )
+                    val page = answer.getOrNull()
+                    if (page == null) {
+                        // (What was found before that is still worth showing.)
+                        if (asked > 0) break
+                        if (_inboxItems.value[tab].isNullOrEmpty() && _inboxOpen.value) _errorMessage.value = "Couldn't load your inbox: ${answer.exceptionOrNull()?.message}"
+                        return@launch
+                    }
+                    if (inboxPages[tab] !== pages) return@launch
+                    if (reset && tab == InboxTab.ALL) page.seenAt?.let { inboxSeenAt = it }
+                    found += page.notifications.filter(tab::has)
+                    cursor = page.cursor
+                    asked++
+                } while (tab == InboxTab.FOLLOWED && cursor != null && found.size < 15 && asked < 5)
                 if (reset && markSeen) {
                     // Opening the Inbox is "seeing" it, same as Bluesky —
                     // sent off on its own, never holding the list up.
                     _inboxUnreadCount.value = 0
                     viewModelScope.launch(ioDispatcher) { bskyRepo.markNotificationsSeen(bskyToken, _bskyDid.value) }
                 }
-                inboxCursor = page.cursor
-                inboxRaw = if (reset) page.notifications else inboxRaw + page.notifications
+                // Read again from the top, with older ones loaded before: they
+                // go on after it, so the list stays where it was left.
+                val old = pages.raw
+                val meets = if (reset) found.lastOrNull()?.let { last -> old.indexOfFirst { it.uri == last.uri && it.reason == last.reason } } ?: -1 else -1
+                if (meets >= 0) pages.raw = found + old.drop(meets + 1)
+                else {
+                    pages.cursor = cursor.takeIf { found.isNotEmpty() || tab == InboxTab.ALL }
+                    pages.raw = if (reset) found else old + found
+                }
+                pages.fresh = true
+                _inboxEnded.update { if (pages.cursor == null) it + tab else it - tab }
                 // Show the rows right away with whatever previews are already
                 // known, then fill the rest in once their posts arrive.
-                _inboxItems.value = buildInboxItems(inboxRaw, fetchMissing = false)
+                show(rows(pages.raw, fetchMissing = false))
                 val before = inboxPostCache.size
-                val rebuilt = buildInboxItems(inboxRaw, fetchMissing = true)
-                if (inboxPostCache.size != before) _inboxItems.value = rebuilt
+                val rebuilt = rows(pages.raw, fetchMissing = true)
+                if (inboxPostCache.size != before) show(rebuilt)
             } finally {
-                _inboxLoading.value = false
+                if (inboxPages[tab] === pages) _inboxLoading.update { it - tab }
             }
         }
     }
 
-    private suspend fun buildInboxItems(raw: List<BskyNotification>, fetchMissing: Boolean = true): List<InboxItem> {
+    /** [together]: everyone who followed you in a row is one of them. */
+    private suspend fun buildInboxItems(raw: List<BskyNotification>, fetchMissing: Boolean, together: Boolean = true): List<InboxItem> {
         fun author(a: BskyNotificationAuthor) = AuthorInfo(
             did = a.did, handle = a.handle, displayName = a.displayName?.takeIf { it.isNotBlank() } ?: a.handle, avatarUrl = a.avatar
         )
@@ -1572,7 +1678,7 @@ class MainViewModel(
         val groups = mutableListOf<MutableList<BskyNotification>>()
         for (n in raw) {
             val last = groups.lastOrNull()?.firstOrNull()
-            if (last != null && n.reason in groupable && last.reason == n.reason && last.reasonSubject == n.reasonSubject) {
+            if (last != null && n.reason in groupable && (together || n.reason != "follow") && last.reason == n.reason && last.reasonSubject == n.reasonSubject) {
                 groups.last().add(n)
             } else groups.add(mutableListOf(n))
         }
@@ -4883,9 +4989,7 @@ class MainViewModel(
             inboxPollingJob = null
             sessionKeeperJob?.cancel()
             sessionKeeperJob = null
-            _inboxUnreadCount.value = 0
-            _inboxItems.value = emptyList()
-            inboxRaw = emptyList(); inboxCursor = null; inboxPostCache.clear()
+            forgetInbox()
             _dmConversations.value = emptyList(); dmFreshLoaded = false
             friendsJob?.cancel(); friends = SavedFriends()
             _blockedAccounts.value = emptyList()

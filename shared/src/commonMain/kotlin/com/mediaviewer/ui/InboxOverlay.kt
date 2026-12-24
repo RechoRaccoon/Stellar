@@ -24,8 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -49,10 +49,14 @@ import androidx.compose.material.icons.filled.ViewList
 import com.mediaviewer.ui.theme.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import com.mediaviewer.ui.theme.Icon
+import com.mediaviewer.ui.theme.PlainText
 import com.mediaviewer.i18n.Text
+import com.mediaviewer.i18n.tr
+import com.mediaviewer.network.ModAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +87,7 @@ import coil3.compose.AsyncImage
 import com.mediaviewer.model.AuthorInfo
 import com.mediaviewer.ui.theme.DimGray
 import com.mediaviewer.ui.theme.OledBlack
+import com.mediaviewer.util.isoFromMillis
 import com.mediaviewer.util.rememberHapticTap
 import com.mediaviewer.viewmodel.MainViewModel
 
@@ -90,12 +95,19 @@ import com.mediaviewer.viewmodel.MainViewModel
  * The Hub's Inbox: your Bluesky notifications — likes, reposts, follows,
  * replies, mentions, quotes… (DMs live in the DM list instead). Grouped the
  * way Bluesky groups them ("Sam and 3 others liked your post"), each card
- * wearing the profile colors of whoever it's from, unread ones lit up.
+ * wearing the profile colors of whoever it's from, unread ones lit up. Its
+ * tabs are Bluesky's, and one for what Stellar itself has to say, which is in
+ * All as well.
  */
 @Composable
 fun InboxOverlay(
+    tab: MainViewModel.InboxTab,
+    onTab: (MainViewModel.InboxTab) -> Unit,
+    /** That tab's. */
     items: List<MainViewModel.InboxItem>,
     loading: Boolean,
+    /** There are no older ones. */
+    ended: Boolean,
     liquidGlass: Boolean,
     selfAvatarUrl: String?,
     onLoadMore: () -> Unit,
@@ -107,12 +119,32 @@ fun InboxOverlay(
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val profileTint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     BackHandler(onBack = onClose)
-    // Being asked to be an admin or a trusted tagger: only this account's own
-    // signed question to the AppView says so.
-    val invite = com.mediaviewer.util.Moderation.me?.invite
+    // Being asked to be an admin or a trusted tagger, and what was done about
+    // this account: only its own signed question to the AppView says so.
+    val stellar = tab == MainViewModel.InboxTab.ALL || tab == MainViewModel.InboxTab.STELLAR
+    val invite = com.mediaviewer.util.Moderation.me?.invite.takeIf { stellar }
+    val notes = if (stellar) com.mediaviewer.util.Moderation.notes else emptyList()
+    // (New until the Inbox is left, though it counts as seen at once.)
+    var newNotes by remember { mutableStateOf(com.mediaviewer.util.Moderation.newNotes) }
     val inviteNew = remember(invite) { com.mediaviewer.util.Moderation.inviteNew }
     LaunchedEffect(Unit) { com.mediaviewer.util.Moderation.learnMe(every = 60 * 60_000L) }
-    LaunchedEffect(invite) { com.mediaviewer.util.Moderation.sawInvite() }
+    LaunchedEffect(invite, notes) {
+        if (stellar) { newNotes = newNotes + com.mediaviewer.util.Moderation.newNotes; com.mediaviewer.util.Moderation.sawNotes() }
+    }
+    // What's new of them is at the top, the rest where its time is.
+    val rows = remember(items, notes, newNotes, ended, tab) {
+        val (first, rest) = notes.sortedByDescending { it.lastAt }.partition { it.id in newNotes || tab == MainViewModel.InboxTab.STELLAR }
+        val waiting = rest.toMutableList()
+        buildList<Any> {
+            addAll(first)
+            items.forEach { item ->
+                val at = runCatching { com.mediaviewer.platform.parseIsoInstantMillis(item.indexedAt) / 1000 }.getOrNull()
+                while (at != null && waiting.isNotEmpty() && waiting.first().lastAt >= at) add(waiting.removeAt(0))
+                add(item)
+            }
+            if (ended) addAll(waiting)
+        }
+    }
 
     val backdropLayer = rememberGraphicsLayer()
     var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -150,27 +182,26 @@ fun InboxOverlay(
                 }
                 if (!v3) Spacer(Modifier.size(32.dp))
             }
-            HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
-
-            when {
-                loading && items.isEmpty() && invite == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val tabs = MainViewModel.InboxTab.entries
+            val list: @Composable () -> Unit = { when {
+                loading && rows.isEmpty() && invite == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
                 }
-                items.isEmpty() && invite == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                rows.isEmpty() && invite == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Nothing here yet", color = DimGray, fontSize = 13.sp)
                 }
                 else -> {
-                    val listState = if (v3) Dock.listState("inbox") else rememberLazyListState()
+                    val listState = if (v3) Dock.listState("inbox:$tab") else remember(tab) { LazyListState() }
                     // Opens at the top every time: newer notifications that
                     // arrive after it opens would otherwise push the list down
                     // (a list keeps its place on the item it showed first).
                     // Once it's been touched, it's left where it's put.
                     // (v3: left partway down, it's still there.)
-                    var touched by remember { mutableStateOf(v3 && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) }
-                    LaunchedEffect(items.firstOrNull()?.key) { if (!touched) listState.scrollToItem(0) }
-                    LaunchedEffect(listState, items.size, loading) {
+                    var touched by remember(tab) { mutableStateOf(v3 && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) }
+                    LaunchedEffect(tab, items.firstOrNull()?.key) { if (!touched) listState.scrollToItem(0) }
+                    LaunchedEffect(listState, rows.size, loading) {
                         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                            .collect { last -> if (last >= items.size - 5) onLoadMore() }
+                            .collect { last -> if (last >= rows.size - 5) onLoadMore() }
                     }
                     // v3: the ones holding several that are opened up.
                     val opened = remember { mutableStateListOf<String>() }
@@ -184,8 +215,27 @@ fun InboxOverlay(
                             else PaddingValues(start = 12.dp + side, end = 12.dp + side, top = 12.dp, bottom = 40.dp),
                         verticalArrangement = Arrangement.spacedBy(if (v3) LIST_ROW_GAP else 8.dp)
                     ) {
-                        if (invite != null) item(key = "invite") { InviteRow(invite, inviteNew, profileTint, liquidGlass) { tap(); ModPages.go(ModPage.Admin) } }
-                        if (v3) items.forEach { item ->
+                        if (invite != null) item(key = "invite") {
+                            StellarRow(if (invite == "admin") "You're invited to be an admin of Stellar" else "You're invited to be a trusted member of Stellar", null, "", inviteNew, profileTint, liquidGlass) { tap(); ModPages.go(ModPage.Admin) }
+                        }
+                        rows.forEach { row ->
+                            if (row is ModAction) {
+                                item(key = "note${row.id}") {
+                                    StellarRow(row.inShort(), row.outcome() ?: row.reason, ago(isoFromMillis(row.lastAt * 1000)), row.id in newNotes, profileTint, liquidGlass) { tap(); ModPages.go(ModPage.Notice(row.id)) }
+                                }
+                                return@forEach
+                            }
+                            val item = row as MainViewModel.InboxItem
+                            if (!v3) {
+                                item(key = item.key) {
+                                    InboxCard(
+                                        item, liquidGlass = liquidGlass, fallbackTint = profileTint, backdrop = backdrop,
+                                        onOpenPost = { uri -> tap(); onOpenPost(uri) },
+                                        onOpenProfile = { a -> tap(); onOpenProfile(a) }
+                                    )
+                                }
+                                return@forEach
+                            }
                             val open = item.key in opened
                             item(key = item.key) {
                                 InboxRow(
@@ -206,12 +256,6 @@ fun InboxOverlay(
                                     modifier = Modifier.animateItem(motion(), motion(), motion()), inside = true
                                 )
                             }
-                        } else items(items, key = { it.key }) { item ->
-                            InboxCard(
-                                item, liquidGlass = liquidGlass, fallbackTint = profileTint, backdrop = backdrop,
-                                onOpenPost = { uri -> tap(); onOpenPost(uri) },
-                                onOpenProfile = { a -> tap(); onOpenProfile(a) }
-                            )
                         }
                         if (loading) item(key = "more") {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -220,10 +264,25 @@ fun InboxOverlay(
                         }
                     }
                 }
+            } }
+            if (v3) {
+                val away = remember { mutableFloatStateOf(0f) }
+                ScrolledHeader(away, Modifier.weight(1f).fillMaxWidth(), header = {
+                    EdgeCells(tabs.map { it.label }, tab.ordinal, profileTint) { onTab(tabs[it]) }
+                }) { list() }
+            } else {
+                HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
+                LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(tabs.size) { i -> LocalChip(tabs[i].label, tabs[i] == tab, profileTint, { onTab(tabs[i]) }) }
+                }
+                list()
             }
         }
     }
 }
+
+/** When something last happened to it. */
+private val ModAction.lastAt: Long get() = maxOf(at, appeal?.decided ?: 0, undone?.at ?: 0)
 
 private fun reasonIcon(reason: String): Pair<ImageVector, Color> = when (reason) {
     "like", "like-via-repost" -> Icons.Default.Favorite to Color(0xFFFF4D6D)
@@ -276,9 +335,10 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.headline(item: Main
     append(reasonText(item.reason))
 }
 
-/** An invitation of Stellar's own, which opens where it's answered. */
+/** Something of Stellar's own: an invitation, or what was done about this
+ *  account ([detail]: why, or what came of it). Opens where it's answered. */
 @Composable
-private fun InviteRow(role: String, new: Boolean, tint: Color, liquidGlass: Boolean, onClick: () -> Unit) {
+private fun StellarRow(text: String, detail: String?, ago: String, new: Boolean, tint: Color, liquidGlass: Boolean, onClick: () -> Unit) {
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -291,7 +351,16 @@ private fun InviteRow(role: String, new: Boolean, tint: Color, liquidGlass: Bool
     ) {
         Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
         Spacer(Modifier.width(10.dp))
-        Text(if (role == "admin") "You're invited to be an admin of Stellar" else "You're invited to be a trusted member of Stellar", color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f)) {
+            PlainText(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(tr(text)) }
+                    if (ago.isNotEmpty()) withStyle(SpanStyle(color = DimGray, fontSize = 12.sp)) { append("\u00A0 $ago") }
+                },
+                color = Color.White, fontSize = 13.sp, lineHeight = 17.sp
+            )
+            if (detail != null) PlainText(detail, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
