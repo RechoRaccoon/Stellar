@@ -7700,9 +7700,7 @@ class MainViewModel(
         // The feed renders straight from _mediaItems (not the derived currentItem
         // overlay), so we need to actually write the new follow state onto every
         // loaded item by this artist for the button to visually update.
-        _mediaItems.value = _mediaItems.value.map {
-            if (it.author.handle == artist) it.copy(author = it.author.copy(isFollowing = !isFollowing)) else it
-        }
+        updateItems({ it.e621PostId != null && it.author.handle == artist }) { it.copy(author = it.author.copy(isFollowing = !isFollowing)) }
     }
 
     fun searchFollowingE621() {
@@ -8938,7 +8936,7 @@ class MainViewModel(
                 .onSuccess {
                     _quoteRepostSubmitting.value = false
                     _quoteRepostTarget.value = null
-                    updateCurrentItem { if (it.id == item.id) it.copy(isQuoteReposted = true) else it }
+                    updateItem(item) { it.copy(isQuoteReposted = true) }
                     showToast("Quote reposted")
                 }
                 .onFailure {
@@ -9929,26 +9927,26 @@ class MainViewModel(
         if (!isE621(item)) {
             if (item.isLiked) {
                 // Optimistic unlike
-                updateCurrentItem { it.copy(isLiked = false, likeUri = null, likeCount = (it.likeCount - 1).coerceAtLeast(0)) }
+                updateItem(item) { it.copy(isLiked = false, likeUri = null, likeCount = (item.likeCount - 1).coerceAtLeast(0)) }
                 viewModelScope.launch(ioDispatcher) {
                     val likeUri = item.likeUri ?: return@launch
                     withBskySession { bskyRepo.unlikePost(it, _bskyDid.value, likeUri) }
-                        .onFailure { updateItem(item.id) { it.copy(isLiked = true, likeUri = item.likeUri, likeCount = item.likeCount) } }
+                        .onFailure { updateItem(item) { it.copy(isLiked = true, likeUri = item.likeUri, likeCount = item.likeCount) } }
                 }
             } else {
                 // Optimistic like
-                updateCurrentItem { it.copy(isLiked = true, likeCount = it.likeCount + 1) }
+                updateItem(item) { it.copy(isLiked = true, likeCount = item.likeCount + 1) }
                 viewModelScope.launch(ioDispatcher) {
                     withBskySession { bskyRepo.likePost(it, _bskyDid.value, item.postUri, item.postCid) }
                         .onSuccess { uri ->
-                            updateItem(item.id) { it.copy(likeUri = uri) }
+                            updateItem(item) { it.copy(likeUri = uri) }
                             if (_downloadOnLike.value) {
                                 enqueueDownload(item)
-                                updateItem(item.id) { it.copy(isDownloaded = true) }
+                                updateItem(item) { it.copy(isDownloaded = true) }
                             }
                             maybeTagOnLike(item)
                         }
-                        .onFailure { updateItem(item.id) { it.copy(isLiked = false, likeCount = item.likeCount) } }
+                        .onFailure { updateItem(item) { it.copy(isLiked = false, likeCount = item.likeCount) } }
                 }
             }
         }
@@ -9959,18 +9957,18 @@ class MainViewModel(
         if (isE621(item)) return
         if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         if (item.isReposted) {
-            updateCurrentItem { it.copy(isReposted = false, repostUri = null, repostCount = (it.repostCount - 1).coerceAtLeast(0)) }
+            updateItem(item) { it.copy(isReposted = false, repostUri = null, repostCount = (item.repostCount - 1).coerceAtLeast(0)) }
             viewModelScope.launch(ioDispatcher) {
                 val repostUri = item.repostUri ?: return@launch
                 withBskySession { bskyRepo.unrepost(it, _bskyDid.value, repostUri) }
-                    .onFailure { updateItem(item.id) { it.copy(isReposted = true, repostUri = item.repostUri, repostCount = item.repostCount) } }
+                    .onFailure { updateItem(item) { it.copy(isReposted = true, repostUri = item.repostUri, repostCount = item.repostCount) } }
             }
         } else {
-            updateCurrentItem { it.copy(isReposted = true, repostCount = it.repostCount + 1) }
+            updateItem(item) { it.copy(isReposted = true, repostCount = item.repostCount + 1) }
             viewModelScope.launch(ioDispatcher) {
                 withBskySession { bskyRepo.repostPost(it, _bskyDid.value, item.postUri, item.postCid) }
-                    .onSuccess { uri -> updateItem(item.id) { it.copy(repostUri = uri) } }
-                    .onFailure { updateItem(item.id) { it.copy(isReposted = false, repostCount = item.repostCount) } }
+                    .onSuccess { uri -> updateItem(item) { it.copy(repostUri = uri) } }
+                    .onFailure { updateItem(item) { it.copy(isReposted = false, repostCount = item.repostCount) } }
             }
         }
     }
@@ -9981,23 +9979,23 @@ class MainViewModel(
             val pid = item.e621PostId ?: return
             if (needsE621()) return
             if (item.isBookmarked) {
-                updateCurrentItem { it.copy(isBookmarked = false) }
+                updateItem(item) { it.copy(isBookmarked = false) }
                 viewModelScope.launch(ioDispatcher) {
                     e621Repo.removeFavorite(e621Username, e621ApiKey, pid)
-                        .onFailure { updateCurrentItem { it.copy(isBookmarked = true) } }
+                        .onFailure { updateItem(item) { it.copy(isBookmarked = true) } }
                 }
             } else {
-                updateCurrentItem { it.copy(isBookmarked = true) }
+                updateItem(item) { it.copy(isBookmarked = true) }
                 viewModelScope.launch(ioDispatcher) {
                     e621Repo.addFavorite(e621Username, e621ApiKey, pid)
                         .onSuccess {
                             if (_downloadOnLike.value) {
                                 enqueueDownload(item)
-                                updateCurrentItem { it.copy(isDownloaded = true) }
+                                updateItem(item) { it.copy(isDownloaded = true) }
                             }
                             maybeTagOnLike(item)
                         }
-                        .onFailure { updateCurrentItem { it.copy(isBookmarked = false) } }
+                        .onFailure { updateItem(item) { it.copy(isBookmarked = false) } }
                 }
             }
         } else {
@@ -10006,7 +10004,7 @@ class MainViewModel(
             // unsaving it: they may want it in another folder too, or out of
             // just one (unsaving is a tap away in there).
             if (wasBookmarked) { com.mediaviewer.ui.LocalOverlays.bookmarkFolderFor = item; return }
-            updateCurrentItem { it.copy(isBookmarked = !wasBookmarked, bookmarkCount = (it.bookmarkCount + if (wasBookmarked) -1 else 1).coerceAtLeast(0)) }
+            updateItem(item) { it.copy(isBookmarked = !wasBookmarked, bookmarkCount = (item.bookmarkCount + if (wasBookmarked) -1 else 1).coerceAtLeast(0)) }
             // Saved only in folders: unsaving takes it out of them (it isn't
             // in Bluesky's Bookmarks to remove).
             if (wasBookmarked && com.mediaviewer.util.LocalData.isInAnyBookmarkFolder(item.postUri)) {
@@ -10019,10 +10017,10 @@ class MainViewModel(
                     withBskySession { bskyRepo.removeBookmark(it, item.postUri) }
                         // No longer saved: it leaves any bookmark folder too.
                         .onSuccess { withContext(Dispatchers.Main) { com.mediaviewer.util.LocalData.removeFromAllBookmarkFolders(item.postUri) } }
-                        .onFailure { updateItem(item.id) { it.copy(isBookmarked = true) } }
+                        .onFailure { updateItem(item) { it.copy(isBookmarked = true) } }
                 } else {
                     withBskySession { bskyRepo.addBookmark(it, item.postUri, item.postCid) }
-                        .onFailure { updateItem(item.id) { it.copy(isBookmarked = false) } }
+                        .onFailure { updateItem(item) { it.copy(isBookmarked = false) } }
                 }
             }
         }
@@ -10033,10 +10031,10 @@ class MainViewModel(
         val pid  = item.e621PostId ?: return
         if (needsE621()) return
         val newVote = if (item.e621UserVote == vote) 0 else vote
-        updateCurrentItem { it.copy(e621UserVote = newVote) }
+        updateItem(item) { it.copy(e621UserVote = newVote) }
         viewModelScope.launch(ioDispatcher) {
             e621Repo.votePost(e621Username, e621ApiKey, pid, if (newVote == 0) (vote * -1) else newVote)
-                .onFailure { updateCurrentItem { it.copy(e621UserVote = item.e621UserVote) } }
+                .onFailure { updateItem(item) { it.copy(e621UserVote = item.e621UserVote) } }
         }
     }
 
@@ -10066,23 +10064,23 @@ class MainViewModel(
         if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         val author = item.author
         if (author.isFollowing) {
-            updateCurrentItemAuthor { it.copy(isFollowing = false, followingUri = null) }
+            updateAuthor(author) { it.copy(isFollowing = false, followingUri = null) }
             viewModelScope.launch(ioDispatcher) {
                 val followUri = author.followingUri ?: return@launch
                 val unfollowed = withBskySession { bskyRepo.unfollowUser(it, _bskyDid.value, followUri) }
-                    .onFailure { updateItem(item.id) { it.copy(author = it.author.copy(isFollowing = true, followingUri = followUri)) } }
+                    .onFailure { updateAuthor(author) { it.copy(isFollowing = true, followingUri = followUri) } }
                 if (unfollowed.isSuccess) unsubscribeOnUnfollow(author.did)
             }
         } else {
-            updateCurrentItemAuthor { it.copy(isFollowing = true) }
+            updateAuthor(author) { it.copy(isFollowing = true) }
             viewModelScope.launch(ioDispatcher) {
                 withBskySession { bskyRepo.followUser(it, _bskyDid.value, author.did) }
                     .onSuccess { uri ->
-                        updateItem(item.id) { it.copy(author = it.author.copy(followingUri = uri)) }
+                        updateAuthor(author) { it.copy(followingUri = uri) }
                         // Item 2: only auto-open the "Add To" popup if the user opted in
                         if (_autoAddToOnFollow.value) openListPicker(author.did)
                     }
-                    .onFailure { updateItem(item.id) { it.copy(author = it.author.copy(isFollowing = false)) } }
+                    .onFailure { updateAuthor(author) { it.copy(isFollowing = false) } }
             }
         }
     }
@@ -10331,7 +10329,7 @@ class MainViewModel(
     fun downloadCurrentItem() {
         val item = currentItem.value ?: return
         downloadItem(item)
-        updateCurrentItem { it.copy(isDownloaded = true) }
+        updateItem(item) { it.copy(isDownloaded = true) }
     }
 
     private fun downloadItem(item: MediaItem) {
@@ -10348,7 +10346,7 @@ class MainViewModel(
     fun downloadCurrentItemAsGif() {
         val item = currentItem.value ?: return
         downloadItemAsGif(item)
-        updateCurrentItem { it.copy(isGifDownloaded = true) }
+        updateItem(item) { it.copy(isGifDownloaded = true) }
     }
 
     private fun downloadItemAsGif(item: MediaItem) {
@@ -11718,25 +11716,47 @@ class MainViewModel(
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private fun updateCurrentItem(transform: (MediaItem) -> MediaItem) {
-        val idx  = _currentIndex.value
-        val list = _mediaItems.value.toMutableList()
-        val item = list.getOrNull(idx) ?: return
-        list[idx] = transform(item)
-        _mediaItems.value = list
+    /** [item] wherever it's shown, not only the post on screen now: an answer
+     *  can come back after you've scrolled on. */
+    private fun updateItem(item: MediaItem, transform: (MediaItem) -> MediaItem) =
+        updateItems({ it.id == item.id || (item.postUri.isNotBlank() && it.postUri == item.postUri) }, transform)
+
+    /** Whether you follow [author], on all of their posts and their profile. */
+    private fun updateAuthor(author: AuthorInfo, transform: (AuthorInfo) -> AuthorInfo) {
+        if (author.did.isBlank()) return
+        updateItems({ it.author.did == author.did }) { it.copy(author = transform(it.author)) }
+        fun ProfileOverlayState.changed(): ProfileOverlayState {
+            val theirs = this.author.did == author.did
+            return copy(
+                author = if (theirs) transform(this.author) else this.author,
+                profile = if (theirs) profile?.let { it.copy(author = transform(it.author)) } else profile,
+                parent = parent?.changed()
+            )
+        }
+        viewModelScope.launch(Dispatchers.Main.immediate) { _profileOverlay.value?.let { _profileOverlay.value = it.changed() } }
     }
 
-    private fun updateCurrentItemAuthor(transform: (AuthorInfo) -> AuthorInfo) {
-        updateCurrentItem { it.copy(author = transform(it.author)) }
-    }
-
-    /** The same for one post by id: an answer that comes back after you've
-     *  scrolled on lands on the post it was for, not the one now on screen. */
-    private fun updateItem(id: String, transform: (MediaItem) -> MediaItem) {
-        val list = _mediaItems.value
-        val idx = list.indexOfFirst { it.id == id }
-        if (idx < 0) return
-        _mediaItems.value = list.toMutableList().also { it[idx] = transform(it[idx]) }
+    /** The Timeline has its own copy of the list it was opened from (a
+     *  profile's tab, a search, a feed's stack). What's done to a post there
+     *  goes on that list's copy too, or opening it again showed the post as it
+     *  was before: a like looked undone. */
+    private fun updateItems(which: (MediaItem) -> Boolean, transform: (MediaItem) -> MediaItem) {
+        // (The very same list when nothing in it changes, so nothing redraws.)
+        fun List<MediaItem>.changed() = if (none(which)) this else map { if (which(it)) transform(it) else it }
+        _mediaItems.update { it.changed() }
+        _authorFeedState.update { it?.copy(items = it.items.changed()) }
+        _searchState.update { it.copy(posts = it.posts.changed(), allTagged = it.allTagged.changed(), e621 = it.e621.changed()) }
+        _likedTagSearchResults.update { it.changed() }
+        _feedStacks.update { all -> all.mapValues { (_, stack) -> stack.copy(posts = stack.posts.changed()) } }
+        com.mediaviewer.platform.synchronizedCompat(hubListLock) {
+            _hubLists.value = _hubLists.value.mapValues { (_, row) -> row.copy(posts = row.posts.changed()) }
+        }
+        fun ProfileOverlayState.changed(): ProfileOverlayState = copy(
+            tabStates = tabStates.mapValues { (_, tab) -> tab.copy(items = tab.items.changed()) },
+            parent = parent?.changed()
+        )
+        // (Only ever changed in one step on the main thread, like its loads.)
+        viewModelScope.launch(Dispatchers.Main.immediate) { _profileOverlay.value?.let { _profileOverlay.value = it.changed() } }
     }
 
     /** Deletes one of your own comments: gone from the list at once, then
@@ -13146,8 +13166,7 @@ class MainViewModel(
         val filed = !toBookmarks && local.isInAnyBookmarkFolder(item.postUri)
         if (toBookmarks) local.removeFromAllBookmarkFolders(item.postUri)
         val saved = toBookmarks || filed
-        fun mark(list: List<MediaItem>) = list.map { if (it.postUri == item.postUri) it.copy(isBookmarked = saved) else it }
-        _mediaItems.value = mark(_mediaItems.value)
+        updateItem(item) { it.copy(isBookmarked = saved) }
         viewModelScope.launch(ioDispatcher) {
             if (toBookmarks) {
                 var r = bskyRepo.addBookmark(bskyToken, item.postUri, item.postCid)
