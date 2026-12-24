@@ -164,7 +164,8 @@ val LocalDockBelow = staticCompositionLocalOf { false }
 
 /** The edge of the screen the dock is on: always the same edge of the phone,
  *  its bottom when it's held upright, so turned on its side that's the
- *  screen's right or left. (A computer's window has it at the bottom.) */
+ *  screen's right or left. A computer's window, a browser's or a tablet's has
+ *  it at the left whenever it's wider than it is tall. */
 enum class DockEdge { BOTTOM, RIGHT, LEFT }
 
 @Composable
@@ -173,8 +174,7 @@ fun rememberDockEdge(): DockEdge {
     return when {
         !rememberLandscape() -> DockEdge.BOTTOM
         turn == 1 -> DockEdge.RIGHT
-        turn == 3 -> DockEdge.LEFT
-        else -> DockEdge.BOTTOM
+        else -> DockEdge.LEFT
     }
 }
 
@@ -246,7 +246,7 @@ fun BottomDock(
     selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
     onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier, edge: DockEdge = DockEdge.BOTTOM,
     otherAccounts: List<com.mediaviewer.util.StoredBskyAccount> = emptyList(), switching: Boolean = false,
-    onSwitchAccount: (String) -> Unit = {}
+    onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}
 ) {
     val fan = remember { AccountFan() }
     // (The app starts again as that account. If it couldn't, yours is back.)
@@ -292,7 +292,7 @@ fun BottomDock(
                         .tipAnchor(if (tab == DockTab.CREATE) "hub.post" else null)
                         .semantics { this.selected = tab == selected }
                         .clickable(interactionSource = interaction, indication = null, role = Role.Tab) { onOpen(tab) }
-                        .then(if (tab == DockTab.PROFILE) Modifier.accountFan(fan, otherAccounts) { onSwitchAccount(it.did) } else Modifier),
+                        .then(if (tab == DockTab.PROFILE) Modifier.accountFan(fan, otherAccounts, onAddAccount) { onSwitchAccount(it.did) } else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     val lit = pressed || tab == selected

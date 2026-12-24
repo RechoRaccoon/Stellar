@@ -6868,6 +6868,9 @@ class BlueskyRepository {
 
     private fun blobJson(blob: BskyBlob): com.mediaviewer.json.JsonObject = StellarJson.default.encodeToJsonElement(BskyBlob.serializer(), blob).toCompat().asJsonObject
 
+    private fun stringList(o: com.mediaviewer.json.JsonObject?, key: String): List<String> =
+        o?.get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { t -> t.takeIf { it.isJsonPrimitive }?.asString }.orEmpty()
+
     /**
      * Publishes [draft] as a new Stellar blog, or — with [BlogDraft.editingUri]
      * — saves the changes over an existing blog. An existing Leaflet blog is
@@ -6980,6 +6983,14 @@ class BlueskyRepository {
                 val cover = images.entries.minByOrNull { it.key }?.value?.blob
                 if (cover != null) record["coverImage"] = cover else record.remove("coverImage")
             }
+            // The document's own field for them, which other apps read too. (One
+            // that another app wrote its own way stays as it is.)
+            draft.tags?.let { picked ->
+                val had = stringList(existing, "tags").toSet()
+                val list = picked.map { if (it in had) it else com.mediaviewer.util.PostTags.clean(it).take(50) }
+                    .filter { it.isNotEmpty() }.distinct().take(maxOf(com.mediaviewer.util.PostTags.MAX_TAGS, had.size))
+                if (list.isNotEmpty()) record["tags"] = list else record.remove("tags")
+            }
             // Content warnings: the standard atproto self-label shape.
             if (selfLabels.isNotEmpty()) {
                 record["labels"] = mapOf(
@@ -6995,7 +7006,20 @@ class BlueskyRepository {
             // could reject an otherwise perfectly readable blog.
             val resp = api.putRecord("Bearer $token", BskyPutRecordRequest(did, collection, rkey, record, validate = false))
             if (!resp.isSuccessful) error("Publishing the blog failed (${resp.code()}): ${resp.errorBody()?.string()?.take(200)}")
-            "at://$did/$collection/$rkey"
+            val uri = "at://$did/$collection/$rkey"
+            // What the AppView hears of a blog made in Stellar: it only listens
+            // to Stellar's own records. (The blog is up either way.)
+            if (!leafletFormat) runCatching {
+                val tags = if (draft.tags == null) stringList(existing, "tags") else (record["tags"] as? List<*>).orEmpty().map { it.toString() }
+                val own = mutableMapOf<String, Any>(
+                    "\$type" to nsid, "document" to uri, "title" to record["title"].toString(),
+                    "createdAt" to (existing?.get("publishedAt")?.takeIf { it.isJsonPrimitive }?.asString ?: now)
+                )
+                val clean = tags.map { com.mediaviewer.util.PostTags.clean(it) }.filter { it.isNotEmpty() }.distinct().take(com.mediaviewer.util.PostTags.MAX_TAGS)
+                if (clean.isNotEmpty()) own["tags"] = clean
+                api.putRecord("Bearer $token", BskyPutRecordRequest(did, nsid, rkey, own, validate = false))
+            }
+            uri
         }
     }
 
@@ -7083,7 +7107,7 @@ class BlueskyRepository {
                 title = obj.get("title")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
                 description = firstStringField(obj, "description", "subtitle", "summary") ?: "",
                 rows = rows.ifEmpty { listOf(BlogRowDraft()) },
-                editingUri = uri
+                editingUri = uri, tags = stringList(obj, "tags")
             ) to labels
         }
     }
@@ -7101,7 +7125,9 @@ class BlueskyRepository {
             val rkey = blogRkey(blog.uri)
             val resp = api.deleteRecord("Bearer $token", BskyDeleteRecordRequest(did, collection, rkey))
             if (!resp.isSuccessful && resp.code() != 404) error("Couldn't delete the blog (${resp.code()})")
-            if (!blog.isStellar) {
+            if (blog.isStellar) {
+                runCatching { api.deleteRecord("Bearer $token", BskyDeleteRecordRequest(did, LeafletBlog.STELLAR_BLOG_NSID, rkey)) }
+            } else {
                 for (other in LEAFLET_COLLECTIONS.filter { it != collection }) {
                     val twin = runCatching { api.getRecord("Bearer $token", did, other, rkey) }.getOrNull()
                     val twinTitle = twin?.body()?.value?.takeIf { it.isJsonObject }?.asJsonObject?.get("title")?.takeIf { it.isJsonPrimitive }?.asString
@@ -7110,6 +7136,7 @@ class BlueskyRepository {
                     }
                 }
             }
+            Unit
         }
     }
 }

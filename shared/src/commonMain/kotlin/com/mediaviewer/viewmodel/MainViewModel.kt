@@ -2114,6 +2114,26 @@ class MainViewModel(
         }
     }
 
+    /** The plus above your accounts, from holding the dock's Profile: Settings'
+     *  Accounts, ready for a handle. */
+    fun openAddAccount() {
+        if (!_bskyLoggedIn.value) return
+        com.mediaviewer.ui.PageSlide.go(forward = true) {
+            // (The tab it was opened over stays as it was left.)
+            val here = dockTabHere()
+            if (here != com.mediaviewer.ui.DockTab.PROFILE && here != com.mediaviewer.ui.DockTab.CREATE) {
+                com.mediaviewer.ui.Dock.keepPlace?.invoke()
+                tabPlaces[here] = TabPlace()
+                closeDmThread()
+            }
+            settingsFromMenu(com.mediaviewer.ui.SettingsTab.SETTINGS)
+            com.mediaviewer.ui.Dock.tab = com.mediaviewer.ui.DockTab.PROFILE
+            com.mediaviewer.ui.Dock.menuPage = com.mediaviewer.ui.ProfileMenuItem.SETTINGS
+            com.mediaviewer.ui.SettingsPages.open = com.mediaviewer.ui.SettingsGroup.ACCOUNTS
+            com.mediaviewer.ui.SettingsPages.addAccount = true
+        }
+    }
+
     /** The menu on your own profile (see ProfileMenu). */
     fun openFromProfileMenu(item: com.mediaviewer.ui.ProfileMenuItem) {
         if (!_bskyLoggedIn.value) return
@@ -2448,8 +2468,7 @@ class MainViewModel(
         val edited = draft.editingPost?.postUri
         val tags = draft.tags.orEmpty()
         if (edited != null) {
-            // (One without media, or whose tags couldn't be read, is left as
-            // it is; so is one that has none and gets none.)
+            // (One whose tags couldn't be read is left as it is; so is one that has none and gets none.)
             if (draft.tags == null || (tags.isEmpty() && tagsOfPost(edited).isNullOrEmpty())) return
         }
         val uris = when {
@@ -2458,10 +2477,11 @@ class MainViewModel(
             posted is List<*> -> posted.filterIsInstance<BskyRef>().map { it.uri }
             else -> emptyList()
         }
+        val onlyWords = draft.posts.none { it.images.isNotEmpty() || it.video != null }
         uris.forEachIndexed { i, uri ->
             if ("/app.bsky.feed.post/" !in uri) return@forEachIndexed
-            // (In a thread, the tags are for the posts that have media.)
-            val on = if (uris.size == 1 || draft.posts.getOrNull(i)?.let { it.images.isNotEmpty() || it.video != null } == true) tags else emptyList()
+            // (In a thread, the tags are for the posts that have media, if any do.)
+            val on = if (uris.size == 1 || onlyWords || draft.posts.getOrNull(i)?.let { it.images.isNotEmpty() || it.video != null } == true) tags else emptyList()
             var saved = bskyRepo.savePostRecord(bskyToken, _bskyDid.value, uri, on)
             if (saved.isFailure) {
                 delay(1000)

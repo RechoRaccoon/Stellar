@@ -1198,7 +1198,9 @@ data class BlogDraft(
     val title: String,
     val description: String,
     val rows: List<BlogRowDraft>,
-    val editingUri: String? = null
+    val editingUri: String? = null,
+    /** Null: they weren't asked about (v2), so the ones it has stay. */
+    val tags: List<String>? = null
 )
 
 sealed class LeafletBlock {

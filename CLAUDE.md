@@ -126,8 +126,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    at the left, its stacks at the right.
    A profile's left side is drawn smaller, as an upright phone would have it
    (`ProfileSideScale`).
-   **Holding Profile** switches to your other account; with more of them they
-   come up out of your icon to slide onto (`AccountFan`).
+   **Holding Profile** brings your other accounts up out of your icon, to slide
+   onto (`AccountFan`), with a plus on top of them that adds one.
    **No page has a second bar** on top of it. Picking posts turns the dock
    itself into what can be done with them (`SelectionDock`), filled cells 1dp
    apart, until it's done. Don't repeat the dock's buttons on a page.
@@ -160,10 +160,9 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    the icons. There are no modes, titles, statuses or polls: a post is whatever is put in
    it (one video or up to ten pictures), and one too long goes on in the next.
    What a thing on that page can have done to it is on it (ALT, Thumbnail, X).
-   A post can turn into a blog there and back, and a tap on a picture shows it whole.
-   With media, Post is Next, to the **Tags** page (`TagsPage.kt`): everything
+   A tap on a picture shows it whole. Its Post is always Next, to the **Tags** page (`TagsPage.kt`): everything
    to pick is a cell that's there to be tapped, and Post is at the top there
-   too, once five are picked (`PostTags.MIN_TAGS`; "3/5" until then). They're
+   too, once five are picked (`PostTags.MIN_TAGS`; "3/5" until then; a post of only words, a Textshot or a blog needs none). They're
    typed in small letters with _ for spaces, right as they're typed. There are no tags of ours, only the user's own, in My Tags and
    categories they make (private data, synced; only the tags themselves are
    ever in a post's record). The + after them becomes the one being typed right

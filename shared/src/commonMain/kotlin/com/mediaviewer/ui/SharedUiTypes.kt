@@ -71,7 +71,7 @@ data class ComposePostDraft(
     /** The saved draft this was loaded from (deleted once it's posted). */
     val fromDraftId: String? = null,
     /** The tags picked on the Tags page (see PostTags), for every post of it
-     *  that has media. Null: they weren't asked about, or couldn't be read. */
+     *  that has media, or all of them if none does. Null: they weren't asked about, or couldn't be read. */
     val tags: List<String>? = null
 )
 

@@ -44,7 +44,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatAlignCenter
@@ -138,7 +137,6 @@ private sealed interface Asking {
     data class Alt(val media: PlatformUri, val video: Boolean) : Asking
     data object Drafts : Asking
     data object SaveDraft : Asking
-    data object Labels : Asking
     /** A picture tapped to see all of it. */
     data class Whole(val picture: PlatformUri) : Asking
     /** A post with something in it, out of the thread. */
@@ -191,7 +189,7 @@ fun NewPostScreen(
     val oldLabels = remember { editBlog?.second ?: editPost?.labels ?: emptyList() }
     var adult by remember { mutableStateOf(AdultContentLabel.entries.firstOrNull { it.value in oldLabels }) }
     var graphic by remember { mutableStateOf(GRAPHIC_MEDIA_LABEL in oldLabels) }
-    var tags by remember { mutableStateOf(emptySet<String>()) }
+    var tags by remember { mutableStateOf(editBlog?.first?.tags.orEmpty().toSet()) }
     // (A post being edited has its tags read first, and if they can't be,
     // they're left alone.)
     var tagsKnown by remember { mutableStateOf(editPost == null) }
@@ -218,8 +216,6 @@ fun NewPostScreen(
         }
     }
     var row by remember { mutableStateOf(0) }
-    /** This blog began as a post, and can be one again. */
-    var fromPost by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf((editBlog?.first?.description ?: "").let { TextFieldValue(it, TextRange(it.length)) }) }
 
     // A photo taken, or something shared in, while this page is open already.
@@ -342,34 +338,6 @@ fun NewPostScreen(
         return true
     }
 
-    /** What's written becomes a blog, a row for each of its paragraphs and
-     *  pictures, with only a title left to give it; or a post again. */
-    fun flipBlog() {
-        fun line(text: String) = BlogEditorRow(nextBlogRowId(), text = TextFieldValue(text, TextRange(text.length)))
-        if (kind != CreateKind.BLOG) {
-            val written = listOf(PostPart(0L, caption)).filter { shot } + parts
-            val body = written.flatMap { p ->
-                p.text.text.split('\n').filter { it.isNotBlank() }.map { line(it.trim()) } + p.images.map { BlogEditorRow(nextBlogRowId(), kind = BlogRowKind.IMAGE, imageUri = it, alt = alts[it].orEmpty()) }
-            }
-            rows.clear()
-            rows.add(line("").copy(kind = BlogRowKind.H1))
-            rows.addAll(body)
-            row = 0
-            fromPost = true
-            kind = CreateKind.BLOG
-        } else {
-            val text = rows.filter { it.kind != BlogRowKind.IMAGE }.map { it.text.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
-            val pictures = rows.mapNotNull { r -> r.imageUri?.also { uri -> if (r.alt.isNotBlank()) alts = alts + (uri to r.alt) } }.distinct().take(MAX_IMAGES)
-            parts.clear()
-            parts.add(PostPart(newId(), images = pictures))
-            shot = false; onCaption = false; caption = TextFieldValue("")
-            active = 0
-            kind = CreateKind.POST
-            write(0, TextFieldValue(text, TextRange(text.length)))
-        }
-        refocus++
-    }
-
     fun insertEmoji(entry: EmojiEntry) {
         val i = active.coerceIn(0, parts.lastIndex)
         val t = if (onCaption) caption else parts[i].text
@@ -472,11 +440,12 @@ fun NewPostScreen(
                         existingUrl = r.existingUrl, imageWidth = r.imageWidth, imageHeight = r.imageHeight, alt = r.alt
                     )
                 },
-                editingUri = editBlog?.first?.editingUri
+                editingUri = editBlog?.first?.editingUri, tags = tags.toList()
             )
         ) else {
+            val tagged = if (tagsKnown) tags.toList() else null
             if (shot) {
-                onSubmit(ComposePostDraft(mode = ComposeMode.TEXTSHOT, textshotText = parts.first().text.text, textshotPostText = caption.text.trim(), selfLabels = labels, fromDraftId = draftId))
+                onSubmit(ComposePostDraft(mode = ComposeMode.TEXTSHOT, textshotText = parts.first().text.text, textshotPostText = caption.text.trim(), tags = tagged, selfLabels = labels, fromDraftId = draftId))
                 return
             }
             val full = parts.filterNot { it.isEmpty }
@@ -487,7 +456,6 @@ fun NewPostScreen(
                 )
             }
             val only = full.singleOrNull()
-            val tagged = if (hasMedia && tagsKnown) tags.toList() else null
             when {
                 only == null -> ComposePostDraft(mode = ComposeMode.THREAD, posts = sent, tags = tagged)
                 only.video != null -> ComposePostDraft(
@@ -562,22 +530,22 @@ fun NewPostScreen(
             }, label = "newPost"
         ) { page ->
             when (page) {
-                0 -> CreateChoices(tint) { kind = it; if (it == CreateKind.POST) fromPost = false; refocus++ }
+                0 -> CreateChoices(tint) { kind = it; refocus++ }
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },
-                    // (One that's already posted can still be changed with fewer.)
-                    least = if (editPost == null) PostTags.MIN_TAGS else 0,
-                    postLabel = if (editPost != null) "Save" else "Post", posting = submitting,
+                    // (One that's already posted can still be changed with fewer,
+                    // and one of only words, or a blog, doesn't need any.)
+                    least = if (editPost == null && !blog && hasMedia) PostTags.MIN_TAGS else 0,
+                    postLabel = if (editPost != null || editBlog != null) "Save" else "Post", posting = submitting,
                     onBack = { tagging = false }, onPost = ::post
                 )
                 else -> DockGivesWay(showing) { reach ->
                     Column(reach.fillMaxSize()) {
-                        val next = !blog && hasMedia
                         CreateHeader(
-                            tint, onBack = ::back, go = if (next) "Next" else if (editPost != null || editBlog != null) "Save" else "Post",
+                            tint, onBack = ::back, go = "Next",
                             ready = ready && !fetching, busy = submitting || fetching,
-                            onGo = { if (next) { focusManager.clearFocus(); closeMenus(); tagging = true } else post() }
+                            onGo = { focusManager.clearFocus(); closeMenus(); tagging = true }
                         ) {
                             if (!blog && editPost == null) Box(
                                 Modifier.size(BACK_BUBBLE_SIZE).clickable(interactionSource = null, indication = null) {
@@ -650,12 +618,6 @@ fun NewPostScreen(
                                     }, "Change alignment", enabled = row > 0
                                 ) { rows[row] = here.copy(align = LeafletAlign.entries[(here.align.ordinal + 1) % LeafletAlign.entries.size]) }
                             } else if (editPost == null) CreateKey(tint, Icons.Default.FontDownload, "Textshot", enabled = !hasMedia, on = shot) { closeMenus(); flipShot() }
-                            // (With media, they're on the Tags page.)
-                            if (blog || !hasMedia) CreateKey(tint, Icons.Default.Shield, "Labels", on = labels.isNotEmpty()) { focusManager.clearFocus(); closeMenus(); asking = Asking.Labels }
-                            // (A video can't be in one.)
-                            if (editPost == null && editBlog == null && (!blog || fromPost)) CreateKey(
-                                tint, Icons.Rounded.AutoStories, "Blog", enabled = blog || parts.none { it.video != null }, on = blog
-                            ) { closeMenus(); flipBlog() }
                             Spacer(Modifier.weight(1f))
                             if (!blog) {
                                 if (!shot) LettersLeft(tint, part.text.text.length, POST_CHAR_LIMIT)
@@ -705,10 +667,6 @@ fun NewPostScreen(
             is Asking.Remove -> ConfirmPopup(
                 title = "Remove this post?", message = "", confirmLabel = "Remove", liquidGlass = false, tint = tint, backdrop = null,
                 onConfirm = { asking = null; removePart(ask.id) }, onDismiss = { asking = null }
-            )
-            Asking.Labels -> ContentLabelsPopup(
-                adult = adult, graphic = graphic, liquidGlass = false, tint = tint,
-                onAdultChange = { adult = if (adult == it) null else it }, onGraphicChange = { graphic = it }, onDismiss = { asking = null }
             )
             is Asking.Whole, null -> {}
         }

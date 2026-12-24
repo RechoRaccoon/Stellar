@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -2147,6 +2148,16 @@ private fun AtProtocolAccountsBubble(
     var addBusy by remember { mutableStateOf(false) }
     var addError by remember { mutableStateOf<String?>(null) }
 
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(SettingsPages.addAccount) {
+        if (!SettingsPages.addAccount) return@LaunchedEffect
+        adding = true
+        // (The keyboard comes up once the page is there.)
+        androidx.compose.runtime.snapshotFlow { PageSlide.running }.first { !it }
+        runCatching { field.requestFocus() }
+        SettingsPages.addAccount = false
+    }
+
     fun cancelAdd() { adding = false; handleField = ""; addError = null }
 
     // Back closes an open add row instead of leaving the page.
@@ -2171,7 +2182,7 @@ private fun AtProtocolAccountsBubble(
     @Composable
     fun LoginFieldsRow(buttonLabel: String, busy: Boolean, onCancel: (() -> Unit)? = null) {
         BubbleRow {
-            CompactField(handleField, { handleField = it }, "handle", Modifier.weight(1f), imeAction = ImeAction.Done, onDone = { submit() })
+            CompactField(handleField, { handleField = it }, "handle", Modifier.weight(1f).focusRequester(field), imeAction = ImeAction.Done, onDone = { submit() })
             Spacer(Modifier.width(6.dp))
             PillButton(
                 if (busy) "…" else buttonLabel, { submit() },
