@@ -288,8 +288,9 @@ changes none of them and has to stay exactly as it is.
 - **A color that's kept or worked with is the plain one** (`ownSelfTint`,
   `ProfileColors.own`); what's drawn goes through `v3Fill` / `v3SpaceColor`.
 - An icon that gets a picture is a slot in `ThemeStore.SLOTS`, by its Material
-  name. A new one needs a picture in the babyfur sheet
-  (`files/themes/babyfur/icons.webp`, 8 across, 144px each).
+  name. A theme without a picture for it shows Material's.
+- **Babyfur isn't built in**: it's the owner's own published theme. Its files are
+  only still here for whoever wore it before that (`ThemeStore.keepBabyfur`).
 - One `ThemeBackground` plays for every page at once. Nothing else animates it.
 - **Published themes** (`util/ThemeCloud.kt`, `ui/ThemeBrowse.kt`, `appview/src/themes.js`,
   LEXICON.md section 7) are public records of their maker's, with their files;

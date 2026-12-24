@@ -1,4 +1,6 @@
 {
+"Create Copy": "Создать копию",
+"Remove this icon?": "Убрать этот значок?",
 "How votes work": "Как работают голоса",
 "A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "Тег появляется на посте, как только его кто-то добавит. Добавление и голос «за» дают ему очки, голос «против» отнимает. Ниже 0 он исчезает.",
 "How many points each person has": "Сколько очков у каждого",
