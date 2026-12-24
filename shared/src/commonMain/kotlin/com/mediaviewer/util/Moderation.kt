@@ -70,8 +70,14 @@ object Moderation {
     private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
+    /** For what has to be finished even if its page is left meanwhile. */
+    val doing = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     private var did = ""
     private var checkedAt = 0L
+    /** When [me] was last asked for, and last tried to be. */
+    private var meAt = 0L
+    private var meTriedAt = 0L
 
     /** What holds for this account now, newest first. */
     var mine by mutableStateOf<List<ModAction>>(emptyList())
@@ -83,6 +89,43 @@ object Moderation {
     /** Whether it may link tags. */
     val links: Boolean get() = me?.links == true
     val staff: Boolean get() = role == "owner" || role == "admin"
+
+    // What the lists of the Moderation page last had: there at once when it's
+    // opened, while they're asked for again. Null: never asked for yet.
+    var people by mutableStateOf<List<ModPerson>?>(null)
+    /** Whose tags say they could be trusted. */
+    var waiting by mutableStateOf<List<String>>(emptyList())
+        private set
+    var reports by mutableStateOf<List<ModReport>?>(null)
+    var appeals by mutableStateOf<List<ModAppeal>?>(null)
+
+    private suspend fun <T : Any> ask(what: suspend (Remote) -> T, then: (T) -> Unit) {
+        val of = did
+        val found = what(remote ?: return)
+        withContext(Dispatchers.Main) { if (of == did) then(found) }
+    }
+    suspend fun askPeople() = ask({ it.people() }) { (all, ready) ->
+        people = all; waiting = ready
+        prefs?.edit()?.putString("people:$did", com.mediaviewer.json.StellarJson.default.encodeToString(all))?.apply()
+        learn(all.map { it.did } + ready)
+    }
+    suspend fun askReports() = ask({ it.reports() }) { all -> reports = all; learn(all.flatMap { listOf(it.did, it.by) }) }
+    suspend fun askAppeals() = ask({ it.appeals() }) { all -> appeals = all; learn(all.flatMap { listOfNotNull(it.action.did, it.action.by) }) }
+
+    /** An invitation that wasn't seen in the Inbox yet. */
+    var inviteNew by mutableStateOf(false)
+        private set
+    fun sawInvite() {
+        val role = me?.invite ?: return
+        inviteNew = false
+        prefs?.edit()?.putString("invite:$did", role)?.apply()
+    }
+    private fun noteInvite() {
+        val role = me?.invite
+        inviteNew = role != null && prefs?.getString("invite:$did", null) != role
+        // (Asked again after a no, it's a new one.)
+        if (role == null) prefs?.edit()?.remove("invite:$did")?.apply()
+    }
 
     /** Who the lists are about, by DID. */
     val accounts = mutableStateMapOf<String, AuthorInfo>()
@@ -96,6 +139,10 @@ object Moderation {
         did = now
         checkedAt = 0L
         me = saved<ModMe>("me:$now")
+        meAt = saved<Long>("meAt:$now") ?: 0L; meTriedAt = 0L
+        people = if (staff) saved<List<ModPerson>>("people:$now") else null
+        waiting = emptyList(); reports = null; appeals = null
+        noteInvite()
         mine = if (now.isBlank()) emptyList() else saved<List<ModAction>>(now).orEmpty()
         if (now.isNotBlank()) scope.launch { check() }
         // (Only someone who was one last time: for everybody else it's asked
@@ -132,15 +179,23 @@ object Moderation {
     suspend fun stops(limit: ModLimit): Boolean { check(); return against(limit) != null }
 
     /** Whether this account is an admin, was asked to be one, and what its
-     *  appeals say. Only asked where that's shown: every asking is signed. */
-    fun learnMe(again: Boolean = false) {
+     *  appeals say. Everyone's app asks this one, so never more often than
+     *  [every] unless something was just done ([again]): the AppView's day has
+     *  only so many requests. An invitation is told nowhere else. */
+    fun learnMe(again: Boolean = false, every: Long = FRESH_MS) {
         val of = did
-        if (of.isBlank() || me != null && !again) return
+        val now = currentTimeMillis()
+        if (of.isBlank() || !again && (now - meAt < every || every > FRESH_MS && now - meTriedAt < 30 * 60_000L)) return
+        meTriedAt = now
         scope.launch {
             val found = try { remote?.me() } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return@launch
-            withContext(Dispatchers.Main) { 
+            withContext(Dispatchers.Main) {
                 if (of != did) return@withContext
                 me = found
+                meAt = now
+                noteInvite()
+                if (!staff && people != null) { people = null; reports = null; appeals = null; prefs?.edit()?.remove("people:$of")?.apply() }
+                prefs?.edit()?.putString("meAt:$of", "$now")?.apply()
                 prefs?.edit()?.apply { if (found.role == null && found.invite == null) remove("me:$of") else putString("me:$of", com.mediaviewer.json.StellarJson.default.encodeToString(found.copy(actions = emptyList()))) }?.apply()
             }
         }

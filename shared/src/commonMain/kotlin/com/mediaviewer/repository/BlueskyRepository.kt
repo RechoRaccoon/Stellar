@@ -164,16 +164,20 @@ class BlueskyRepository {
         }
     }
 
+    private val stellarTokens = com.mediaviewer.platform.ConcurrentHashMap<String, Pair<String, Long>>()
+
     /** A token that proves to Stellar's AppView that it's this account asking,
-     *  for its method [name] alone. A new one each time, never kept: these are
-     *  rare, and one kept could be used for the wrong account after a switch. */
+     *  for its method [name] alone. One is good for a few minutes, so asking
+     *  the same thing again doesn't wait for another. */
     suspend fun stellarToken(pdsToken: String, did: String, name: String): Result<String> = runCatching {
+        val until = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+        stellarTokens["$did|$name"]?.let { (kept, exp) -> if (exp - 60 > until - 5 * 60) return@runCatching kept }
         ensureChatApi(did)
         val resp = chatApi.getServiceAuth(
             "Bearer $pdsToken", aud = com.mediaviewer.network.AppView.SERVICE, lxm = com.mediaviewer.network.AppView.METHOD + name,
-            exp = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+            exp = until
         )
-        resp.body()?.token ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
+        resp.body()?.token?.also { stellarTokens["$did|$name"] = it to until } ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
     }
 
     /** Runs [call] straight against a Bluesky service with a service-auth
@@ -233,7 +237,11 @@ class BlueskyRepository {
 
     // ── Starting chats ───────────────────────────────────────────────────────
 
-    suspend fun searchActorsTypeahead(token: String, myDid: String, q: String): Result<List<BskyActorBasic>> = runCatching {
+    /** Someone's handle as it's searched for: Bluesky finds nobody by "@name". */
+    private fun nameTyped(q: String) = q.trim().trimStart('@').trim()
+
+    suspend fun searchActorsTypeahead(token: String, myDid: String, typed: String): Result<List<BskyActorBasic>> = runCatching {
+        val q = nameTyped(typed).ifEmpty { return@runCatching emptyList() }
         val resp = viaAppView(token, myDid, "app.bsky.actor.searchActorsTypeahead") { a, auth -> a.searchActorsTypeahead(auth, q, 25) }
         val actors = resp.body()?.actors ?: error("Search ${resp.code()}: ${errorBodyText(resp)}")
         actors.forEach { com.mediaviewer.util.BlockedAccounts.noteViewer(it.did, it.viewer) }
@@ -2712,8 +2720,9 @@ class BlueskyRepository {
         } ?: emptyList()
     }
 
-    suspend fun searchActors(token: String, query: String, cursor: String? = null)
+    suspend fun searchActors(token: String, typed: String, cursor: String? = null)
         : Result<Pair<List<SearchAccountResult>, String?>> = runCatching {
+        val query = nameTyped(typed).ifEmpty { return@runCatching emptyList<SearchAccountResult>() to null }
         val resp = api.searchActors("Bearer $token", query, cursor = cursor)
         val body = resp.body() ?: error("Search actors ${resp.code()}")
         body.actors.forEach { com.mediaviewer.util.BlockedAccounts.noteViewer(it.did, it.viewer) }

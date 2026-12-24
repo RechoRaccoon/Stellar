@@ -370,7 +370,7 @@ private fun ActiveTaggingView(
 /** A just-tagged post's tags, fading in one after another. */
 @Composable
 private fun RevealedTags(key: String, tags: List<String>, modifier: Modifier) {
-    val words = remember(tags) { tags.map { it.replace('_', ' ') } }
+    val words = remember(tags) { if (com.mediaviewer.util.UiToggles.v3Ui) tags else tags.map { it.replace('_', ' ') } }
     val text = remember(words) { words.joinToString(TAG_SEPARATOR) }
     val reveal = remember(key, tags) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(key, tags) {

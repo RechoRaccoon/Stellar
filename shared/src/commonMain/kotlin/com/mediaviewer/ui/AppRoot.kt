@@ -167,7 +167,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val bskyDid                by viewModel.bskyDid.collectAsState()
     val dmInboxOpen            by viewModel.dmInboxOpen.collectAsState()
     val dmThread               by viewModel.dmThread.collectAsState()
-    val inboxUnreadCount       by viewModel.inboxUnreadCount.collectAsState()
+    val bskyUnreadCount        by viewModel.inboxUnreadCount.collectAsState()
+    val inboxUnreadCount       = bskyUnreadCount + if (com.mediaviewer.util.Moderation.inviteNew) 1 else 0
     val inboxOpen              by viewModel.inboxOpen.collectAsState()
     val newChatState           by viewModel.newChatState.collectAsState()
     val composerOpen           by viewModel.composePostOpen.collectAsState()

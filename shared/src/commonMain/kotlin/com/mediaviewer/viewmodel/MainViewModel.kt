@@ -1417,6 +1417,8 @@ class MainViewModel(
                             if (tick > 0 && it > before) announceInboxActivity(it - before)
                         }
                     }
+                    // (An invitation, a few times a day at most.)
+                    com.mediaviewer.util.Moderation.learnMe(every = 6 * 60 * 60_000L)
                     // The chat list's unread counts: right at app start, then
                     // every 2 minutes (new messages in between are counted
                     // live by the DM poll) — so the DMs badge is right

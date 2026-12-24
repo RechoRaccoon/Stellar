@@ -404,6 +404,8 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   bubbles (`TagPage`), and many posts are tagged on one page (`ManyTagsPage`).
   What only an AI found is labeled "AI", under everything people said, and is
   only a result with **AI Tag Results** on (Settings → Tagging, off by default).
+  A tag is shown as it's written, underscores too, and typed like on Create's
+  Tags page (`PostTags.asTyped`).
   Suggestions while typing are the AppView's own tags (`util/TagNames.kt`), never
   e621's list, but in the e621 tab. e621's posts can't be tagged.
 - **Linked tags** (`appview/src/links.js`) are applied when a question is
@@ -415,6 +417,10 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   decides; the app only knows which buttons to show. The owner's account is
   the Worker's secret `OWNER_DID`, never in the code. Anything that can be
   taken from someone asks `Moderation.stops(limit)` first, in v3 and v2.
+  An invitation is only ever told by the signed `me` (`Moderation.learnMe`), and
+  shows in the invited one's Inbox; every app asks that, so keep it rare.
+  The Tags tab of Transparency says how votes count (`weight`, `ROLES`, `tagsOf`
+  in `tags.js`): keep them the same.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or

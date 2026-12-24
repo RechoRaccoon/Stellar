@@ -181,7 +181,7 @@ internal fun FeedMaker(
         var tags = emptyList<Pick>()
         fun show() { if (typed.trim() == q) found = if (q.startsWith("#")) listOfNotNull(hashtag) + tags else mine + people.take(2) + listOfNotNull(e621, hashtag) + people.drop(2).take(4) + tags }
         if (!q.startsWith("@")) lookups.tags(q.removePrefix("#")) { ideas ->
-            tags = ideas.take(5).map { Pick(LocalFeedSource("tag", it, it.replace('_', ' ')), it.replace('_', ' '), "Tag", Icons.Default.LocalOffer) }
+            tags = ideas.take(5).map { Pick(LocalFeedSource("tag", it, it), it, "Tag", Icons.Default.LocalOffer) }
             show()
         }
         if (!q.startsWith("#")) people = lookups.people(q.removePrefix("@")).map {
@@ -373,8 +373,7 @@ private fun e621Tags(typed: String): String {
 }
 
 private fun e621Pick(tags: String): Pick {
-    val name = tags.replace('_', ' ')
-    return Pick(LocalFeedSource("e621", tags, name), name, "e621", Icons.Default.Pets)
+    return Pick(LocalFeedSource("e621", tags, tags), tags, "e621", Icons.Default.Pets)
 }
 
 private fun iconOf(source: LocalFeedSource): ImageVector = when (source.kind) {

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.ViewList
 import com.mediaviewer.ui.theme.CircularProgressIndicator
@@ -106,6 +107,12 @@ fun InboxOverlay(
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val profileTint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
     BackHandler(onBack = onClose)
+    // Being asked to be an admin or a trusted tagger: only this account's own
+    // signed question to the AppView says so.
+    val invite = com.mediaviewer.util.Moderation.me?.invite
+    val inviteNew = remember(invite) { com.mediaviewer.util.Moderation.inviteNew }
+    LaunchedEffect(Unit) { com.mediaviewer.util.Moderation.learnMe(every = 60 * 60_000L) }
+    LaunchedEffect(invite) { com.mediaviewer.util.Moderation.sawInvite() }
 
     val backdropLayer = rememberGraphicsLayer()
     var backdropOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -146,10 +153,10 @@ fun InboxOverlay(
             HorizontalDivider(color = Color.White.copy(0.08f), thickness = 0.5.dp)
 
             when {
-                loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                loading && items.isEmpty() && invite == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp)
                 }
-                items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                items.isEmpty() && invite == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Nothing here yet", color = DimGray, fontSize = 13.sp)
                 }
                 else -> {
@@ -177,6 +184,7 @@ fun InboxOverlay(
                             else PaddingValues(start = 12.dp + side, end = 12.dp + side, top = 12.dp, bottom = 40.dp),
                         verticalArrangement = Arrangement.spacedBy(if (v3) LIST_ROW_GAP else 8.dp)
                     ) {
+                        if (invite != null) item(key = "invite") { InviteRow(invite, inviteNew, profileTint, liquidGlass) { tap(); ModPages.go(ModPage.Admin) } }
                         if (v3) items.forEach { item ->
                             val open = item.key in opened
                             item(key = item.key) {
@@ -266,6 +274,25 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.headline(item: Main
     if (others > 0) append(" and $others ${if (others == 1) "other" else "others"}")
     append(" ")
     append(reasonText(item.reason))
+}
+
+/** An invitation of Stellar's own, which opens where it's answered. */
+@Composable
+private fun InviteRow(role: String, new: Boolean, tint: Color, liquidGlass: Boolean, onClick: () -> Unit) {
+    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().then(
+            if (v3) Modifier.v3ListRow(tint, strong = new)
+            else Modifier.then(if (liquidGlass) Modifier.glassPanel(true, shape = shape, tint = tint) else Modifier.clip(shape).background(lerp(Color(0xFF16161B), tint, 0.18f)))
+                .then(if (new) Modifier.border(1.2.dp, shade(tint, Color.White, 0.25f, 0.9f), shape) else Modifier)
+        ).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = if (v3) 6.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Icon(Icons.Default.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp)) }
+        Spacer(Modifier.width(10.dp))
+        Text(if (role == "admin") "You're invited to be an admin of Stellar" else "You're invited to be a trusted member of Stellar", color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 /**
