@@ -4,22 +4,26 @@
 //   GET  /reviews?title=id | ?kind=&ids={} everyone's reviews of one title
 //   GET  /reviews/new[?cursor=]            everyone's newest reviews
 //   POST /reviews/by {"dids": […]}         the newest reviews by these people
-//   GET  /tags?q=start                     tags in use, most used first
+//   GET  /tags?q=start                     tags in use, most used first, by any of their names
+//   GET  /tag?tag=                         one tag, and what it's linked to
 //   GET  /posts?tag=a[&tag=b|c][&not=d][&by=did][&cursor=]
 //                                          posts with a, and b or c, without d
 //   GET  /tagged?uri=at://…                what a post is tagged with
+//   POST /tagged {"uris": […]}             the same for up to 100
+//   (With ai=1, posts that only an AI found a tag in count too, for /tag, /posts
+//   and how many posts /tagged says a tag has.)
 //   GET  /icons                            whose profile icon is square or moves
 //   GET  /themes[?cursor=]                 themes people published, newest first
 //   GET  /themes?uri=at://…                one of them, removed or not
 //   GET  /stats
 //   …and moderation: see mod.js
 export { Reader } from "./reader.js";
-import { metered } from "./budget.js";
+import { UNTOLD, metered, share } from "./budget.js";
 import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
-import { named, search, tagsFor } from "./tags.js";
-import { getState } from "./store.js";
+import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
+import { getState, putState } from "./store.js";
 import { browse, themeAt } from "./themes.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
@@ -37,7 +41,8 @@ const withTitle = ({ did, rkey, rating, spoiler, text, at, ...of }) => ({ ...rev
 
 export default {
   async scheduled(_, env, ctx) {
-    ctx.waitUntil(reader(env).tick());
+    // (Said where /stats looks, when it can't even be asked to.)
+    ctx.waitUntil(reader(env).tick().catch((e) => putState(env.DB, "report", JSON.stringify({ at: new Date().toISOString(), error: String(e) }))));
   },
 
   async fetch(request, env, ctx) {
@@ -62,8 +67,7 @@ export default {
         return await route(url.searchParams, { ...env, DB }, request);
       } finally {
         // (Told after the answer, so nobody waits for it.)
-        const day = today();
-        if (cost.rows_read || cost.rows_written) ctx.waitUntil(reader(env).asked(cost).then((more) => { if (!more) usedUp = day; }));
+        tell(env, ctx, cost);
       }
     } catch (e) {
       if (e instanceof Refused) return failed(e.message, e.status);
@@ -76,6 +80,23 @@ export default {
 
 /** The day whose budget for the app's questions is gone (see budget.js). */
 let usedUp = null;
+/** What this worker read while the reader couldn't be told (a row written counts
+ *  as 50: a day has that many fewer of them). */
+let untold = 0;
+
+function tell(env, ctx, cost) {
+  const part = share(cost);
+  if (!part) return;
+  const day = today();
+  ctx.waitUntil(reader(env).asked(part).then((more) => {
+    untold = 0;
+    if (!more) usedUp = day;
+  }, () => {
+    untold += part.rows_read + 50 * part.rows_written;
+    if (untold > UNTOLD) usedUp = day;
+  }));
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 const reader = (env) => env.READER.get(env.READER.idFromName("one"));
@@ -142,20 +163,33 @@ const ROUTES = {
 
   "GET /tags": async (q, { DB }) => {
     const start = anyTag(q.get("q") ?? "") ?? "";
-    return answer({ tags: await named(DB, start) }, 300);
+    return answer(await named(DB, start), 300);
+  },
+
+  "GET /tag": async (q, { DB }) => {
+    const tag = anyTag(q.get("tag") ?? "");
+    if (!tag) throw new Bad("tag: which one");
+    // (Whoever links something sees it at once.)
+    return answer(await tagPage(DB, tag, q.get("ai") === "1"), 5);
   },
 
   "GET /posts": async (q, { DB }) => {
     // (a|b: either of them.)
     const groups = q.getAll("tag").map((g) => [...new Set(g.split("|").map(anyTag))]), not = q.getAll("not").map(anyTag), by = q.get("by");
     if ((!groups.length && !by) || (by && !isDid(by)) || [...groups.flat(), ...not].includes(null) || groups.length > 10 || groups.flat().length + not.length > 40) throw new Bad("tag, or by: what to look for");
-    return answer(await search(DB, { groups, not, by, cursor: q.get("cursor") }), 300);
+    return answer(await search(DB, { groups, not, by, cursor: q.get("cursor"), ai: q.get("ai") === "1" }), 300);
   },
 
   "GET /tagged": async (q, { DB }) => {
-    const tags = await tagsFor(DB, q.get("uri"));
+    const tags = await tagsFor(DB, q.get("uri"), q.get("ai") === "1");
     if (!tags) throw new Bad("uri: a post's");
-    return answer({ tags }, 300);
+    return answer(tags, 60);
+  },
+
+  "POST /tagged": async (_, { DB }, request) => {
+    const { uris } = await request.json().catch(() => ({}));
+    if (!Array.isArray(uris) || uris.length > 100) throw new Bad("uris: up to 100 of them");
+    return answer({ posts: await tagsForAll(DB, uris) }, 60);
   },
 
   "GET /icons": async (_, { DB }) => {
@@ -170,11 +204,10 @@ const ROUTES = {
     return answer({ themes });
   },
 
-  "GET /stats": async (_, env) => {
-    const { DB } = env;
+  "GET /stats": async (_, { DB }) => {
     const n = JSON.parse((await getState(DB, "counts")) ?? "{}");
     const cursor = await getState(DB, "cursor");
     const report = JSON.parse((await getState(DB, "report")) ?? "null");
-    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report, today: await reader(env).today() }, 30);
+    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report }, 30);
   },
 };

@@ -48,12 +48,8 @@ class TaggingRepository(
     @Volatile private var cancelRequested = false
 
 
-    /** Posts whose tags went to the cloud since the start. */
-    private val sharedCount = java.util.concurrent.atomic.AtomicInteger()
-
-    override fun currentCounts(): Pair<Int, Int> = db.scannedCount() to db.taggedCount() + sharedCount.get()
+    override fun currentCounts(): Pair<Int, Int> = com.mediaviewer.util.TagCloud.lookedAt
     override fun ownDatasetCount(): Int = db.ownDatasetCount()
-    override fun datasetSizeBytes(): Long = db.datasetSizeBytes()
     override fun isModelReady(): Boolean = modelManager.isReady()
 
     @Volatile private var cachedVocabulary: List<String>? = null
@@ -132,10 +128,6 @@ class TaggingRepository(
      *  for Settings' "Export" button. */
     override suspend fun exportAllPosts(exclude: Set<String>): List<TagExportedPost> = withContext(Dispatchers.IO) { db.allPostsForExport(exclude) }
 
-    /** Settings' "Import" button, once a file's been picked and parsed. */
-    override suspend fun importDataset(name: String, posts: List<TagExportedPost>, onProgress: (Float) -> Unit): TagDatasetInfo =
-        withContext(Dispatchers.IO) { db.importDataset(name, posts, onProgress) }
-
     override suspend fun exportDataset(id: String?): List<TagExportedPost> =
         withContext(Dispatchers.IO) { if (id == null) db.localPostsForExport() else db.datasetPostsForExport(id) }
 
@@ -209,16 +201,17 @@ class TaggingRepository(
         cancelRequested = false
         val parallelism = concurrency.coerceIn(1, 10)
         withContext(Dispatchers.IO) {
-            onProgress(TaggingProgress(db.scannedCount(), db.taggedCount(), db.datasetSizeBytes(), isRunning = true, isComplete = false, modelState = TaggerState.Downloading(0, 0)))
+            val (lookedAt, withTags) = currentCounts()
+            val scanned = java.util.concurrent.atomic.AtomicInteger(lookedAt)
+            val tagged = java.util.concurrent.atomic.AtomicInteger(withTags)
+            onProgress(TaggingProgress(scanned.get(), tagged.get(), isRunning = true, isComplete = false, modelState = TaggerState.Downloading(0, 0)))
             val loadedTagger = try {
-                ensureTagger { state -> onProgress(TaggingProgress(db.scannedCount(), db.taggedCount(), db.datasetSizeBytes(), isRunning = true, isComplete = false, modelState = state)) }
+                ensureTagger { state -> onProgress(TaggingProgress(scanned.get(), tagged.get(), isRunning = true, isComplete = false, modelState = state)) }
             } catch (e: Exception) {
-                onProgress(TaggingProgress(db.scannedCount(), db.taggedCount(), db.datasetSizeBytes(), isRunning = false, isComplete = false, modelState = TaggerState.Failed(e.message ?: "Model load failed")))
+                onProgress(TaggingProgress(scanned.get(), tagged.get(), isRunning = false, isComplete = false, modelState = TaggerState.Failed(e.message ?: "Model load failed")))
                 return@withContext
             }
 
-            val scanned = java.util.concurrent.atomic.AtomicInteger(db.scannedCount())
-            val tagged = java.util.concurrent.atomic.AtomicInteger(db.taggedCount() + sharedCount.get())
             // Tagging page redesign (item 3): tracks whichever post the
             // single serial inference consumer below is currently on, for
             // reportProgress() to attach to every update. An AtomicReference
@@ -232,7 +225,7 @@ class TaggingRepository(
             val lastTaggedRef = java.util.concurrent.atomic.AtomicReference<Pair<MediaItem, List<String>>?>(null)
             fun reportProgress() {
                 val last = lastTaggedRef.get()
-                onProgress(TaggingProgress(scanned.get(), tagged.get(), db.datasetSizeBytes(), isRunning = true, isComplete = false,
+                onProgress(TaggingProgress(scanned.get(), tagged.get(), isRunning = true, isComplete = false,
                     currentItem = currentItemRef.get(), lastTaggedItem = last?.first, lastTags = last?.second.orEmpty()))
             }
 
@@ -266,7 +259,7 @@ class TaggingRepository(
              *  rather than how many are inferred at the same instant (see
              *  the Settings copy for this slider). */
             suspend fun tagBatch(items: List<MediaItem>) {
-                val toTag = items.filter { it.postUri.isNotBlank() && !db.isAiTagged(it.postUri) }
+                val toTag = items.filter { AiTaggers.isNew(it) }
                 if (toTag.isEmpty() || cancelRequested) return
 
                 coroutineScope {
@@ -288,7 +281,7 @@ class TaggingRepository(
                                     // text-only post — handle it right here
                                     // instead of round-tripping through the
                                     // inference consumer for nothing.
-                                    db.storeTags(item.postUri, item.postCid, "", emptyList())
+                                    AiTaggers.found(item, emptyList())
                                     scanned.incrementAndGet()
                                     reportProgress()
                                     continue
@@ -323,7 +316,7 @@ class TaggingRepository(
                         // instantaneous.
                         currentItemRef.set(prepared.item)
                         reportProgress()
-                        val tags = inferAndStore(loadedTagger, prepared.item, prepared.media)
+                        val tags = inferAndShare(loadedTagger, prepared.item, prepared.media)
                         scanned.incrementAndGet()
                         if (tags.isNotEmpty()) tagged.incrementAndGet()
                         lastTaggedRef.set(prepared.item to tags.map { it.first })
@@ -333,7 +326,7 @@ class TaggingRepository(
             }
 
             source { tagBatch(it) }
-            onProgress(TaggingProgress(scanned.get(), tagged.get(), db.datasetSizeBytes(), isRunning = false, isComplete = !cancelRequested))
+            onProgress(TaggingProgress(scanned.get(), tagged.get(), isRunning = false, isComplete = !cancelRequested))
         }
     }
 
@@ -352,12 +345,8 @@ class TaggingRepository(
     override suspend fun tagOnLike(item: MediaItem) {
         if (!modelManager.isReady()) return
         withContext(Dispatchers.IO) {
-            // A post that's already part of an imported dataset counts as
-            // tagged — leave the imported tags alone instead of overwriting
-            // them with this device's own model's guesses. (The backlog pass
-            // in tagBatch already skips these via db.isIndexed.)
-            // Never twice by the same tagger (hand tags don't count).
-            if (db.isTaggedByCurrentModel(item.postUri)) return@withContext
+            // Never twice by the same tagger.
+            if (!AiTaggers.isNew(item)) return@withContext
             val loadedTagger = try { ensureTagger { } } catch (_: Exception) { return@withContext }
             tagOnePost(loadedTagger, item)
         }
@@ -459,10 +448,10 @@ class TaggingRepository(
      *  counted), while tagOnLike re-tags unconditionally (a like can only
      *  fire once for a given post in normal use, but re-tagging on repeat
      *  calls is harmless either way). */
-    private suspend fun inferAndStore(imageTagger: ImageTagger, item: MediaItem, prepared: PreparedMedia): List<Pair<String, Float>> {
+    private suspend fun inferAndShare(imageTagger: ImageTagger, item: MediaItem, prepared: PreparedMedia): List<Pair<String, Float>> {
         val finalBitmap = prepared.bitmap
         if (finalBitmap == null) {
-            db.storeTags(item.postUri, item.postCid, prepared.sourceUrlForRecord, emptyList())
+            AiTaggers.found(item, emptyList())
             return emptyList()
         }
         // The tagger's own tag goes on every post it looked at.
@@ -472,9 +461,7 @@ class TaggingRepository(
         // moment this function returns; nothing here is ever written to
         // disk, and Coil-owned bitmaps are left untouched for Coil's own
         // cache to manage.
-        val shared = AiTaggers.onTagged?.invoke(item, tags.map { it.first }) == true
-        if (shared) sharedCount.incrementAndGet()
-        db.storeTags(item.postUri, item.postCid, prepared.sourceUrlForRecord, if (shared) emptyList() else tags)
+        AiTaggers.found(item, tags.map { it.first })
         return tags
     }
 
@@ -483,10 +470,10 @@ class TaggingRepository(
     private suspend fun tagOnePost(imageTagger: ImageTagger, item: MediaItem): Boolean {
         if (item.postUri.isBlank()) return false
         if (item.isTextOnly) {
-            db.storeTags(item.postUri, item.postCid, "", emptyList())
+            AiTaggers.found(item, emptyList())
             return false
         }
-        return inferAndStore(imageTagger, item, prepareMedia(item)).isNotEmpty()
+        return inferAndShare(imageTagger, item, prepareMedia(item)).isNotEmpty()
     }
 
     /** Pulls the single frame at the video's halfway point. Uses
@@ -536,41 +523,6 @@ class TaggingRepository(
             if (!resp.isSuccessful) null else resp.body?.bytes()
         }
     } catch (_: Exception) { null }
-
-    /** Search page's "Liked" tab.
-     *
-     *  Bug fix (item 5): a query that's non-blank but sanitizes away to
-     *  nothing — e.g. typed entirely in symbols like "!!!" — used to fall
-     *  through to [TagDatabase.searchPostUris] with an empty term-group
-     *  list, which it (correctly) treats as "nothing to search for" and
-     *  returns zero results, even though the person typed *something*. A
-     *  blank query already browses everything tagged so far (see
-     *  MainViewModel.performLikedTagSearch) — a query with no *searchable*
-     *  characters in it should behave the same way rather than looking
-     *  "broken" with a permanent empty result. */
-    override fun search(query: String): List<String> {
-        val parsed = TagAliases.parse(query)
-        // Every match in the dataset (no cap): Search › Tagged sorts them
-        // all, so the most liked etc. really is first.
-        if (parsed.isEmpty) return browseAllTagged(Int.MAX_VALUE)
-        return db.searchPostUris(parsed, Int.MAX_VALUE)
-    }
-
-    /** Default view for the Liked tab (item 2): every tagged post, most
-     *  recently-tagged first — shown before the person types anything. */
-    override fun browseAllTagged(limit: Int): List<String> = db.allTaggedPostUris(limit)
-
-    /** Full tag list for one post — item 3's "Tags mode needs to display
-     *  ALL the tags on the post", sorted highest confidence first. */
-    override fun tagsForPost(postUri: String): List<String> = db.tagsForPost(postUri)
-    override fun isTaggedByCurrentModel(postUri: String): Boolean = db.isTaggedByCurrentModel(postUri)
-    override fun datasetTagNames(): List<String> = db.allTagNames()
-
-    override suspend fun editPostTag(postUri: String, cid: String, mediaUrl: String, oldTag: String?, newTag: String?): List<String> =
-        withContext(Dispatchers.IO) {
-            db.editTag(postUri, cid, mediaUrl, oldTag, newTag)
-            db.tagsForPost(postUri)
-        }
 
     companion object {
         @Volatile private var instance: TaggingRepository? = null

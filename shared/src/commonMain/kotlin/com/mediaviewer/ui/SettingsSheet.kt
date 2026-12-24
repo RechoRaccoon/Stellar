@@ -217,7 +217,6 @@ fun SettingsSheet(
     // Import/Export (item 4)
     importedDatasets: List<com.mediaviewer.tagging.TagDatasetInfo> = emptyList(),
     onExportDataset: (String?, String, com.mediaviewer.platform.PlatformUri) -> Unit = { _, _, _ -> },
-    onImportDataset: (com.mediaviewer.platform.PlatformUri) -> Unit = {},
     onDeleteImportedDataset: (String) -> Unit = {},
     onShowLikes: () -> Unit,
     onShowFriends: () -> Unit,
@@ -574,7 +573,7 @@ fun SettingsSheet(
                                     onLocallyTagAllLiked = onLocallyTagAllLiked,
                                     onDeleteTaggedDatabase = onDeleteTaggedDatabase,
                                     importedDatasets = importedDatasets,
-                                    onExportDataset = onExportDataset, onImportDataset = onImportDataset,
+                                    onExportDataset = onExportDataset,
                                     onDeleteImportedDataset = onDeleteImportedDataset,
                                     combineListsAndPacks = combineListsAndPacks, onToggleCombineListsPacks = onToggleCombineListsPacks,
                                     autoAddToOnFollow = autoAddToOnFollow, onToggleAutoAddToOnFollow = onToggleAutoAddToOnFollow,

@@ -335,7 +335,7 @@ fun CommentsSheet(
     // edited by hand: hold to delete, double-tap to rename, "Add Tag" at the
     // bottom, and voted on.
     val canEditTags = currentItem != null && appMode == AppMode.BLUESKY &&
-        currentItem.postUri.isNotBlank() && LocalOverlays.canEditTags
+        currentItem.postUri.isNotBlank() && currentItem.e621PostId == null && LocalOverlays.canEditTags
     val showTagsToggle = currentItem != null && (appMode == AppMode.E621 || currentItem.tags.isNotBlank() || canEditTags)
     // Which tag popup is up: delete / rename / add.
     var tagToDelete by remember(currentItem?.id) { mutableStateOf<String?>(null) }
@@ -345,7 +345,7 @@ fun CommentsSheet(
     LaunchedEffect(currentItem?.postUri, showTags) { if (showTags && canEditTags) LocalOverlays.loadPostTags?.invoke() }
 
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    DockGivesWay(v3 && !showTags && !closing && !sideList) { reach ->
+    DockGivesWay(v3 && (!showTags || canEditTags) && !closing && !sideList && ModPages.open == null) { reach ->
     Box(
         reach
             .fillMaxSize()
@@ -426,9 +426,12 @@ fun CommentsSheet(
                         } else base
                     }
             ) {
-                if (showTags && currentItem != null) {
-                    // Per request: tags shown alphabetically.
-                    val tags = currentItem.tags.split(" ").filter { it.isNotBlank() }.sortedBy { it.lowercase() }
+                if (showTags && currentItem != null && v3 && currentItem.e621PostId == null && appMode == AppMode.BLUESKY) {
+                    PostTagList(currentItem, dominantColor, canEditTags)
+                } else if (showTags && currentItem != null) {
+                    // Per request: tags shown alphabetically, what only an AI found last.
+                    val byAi = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.onlyAi(currentItem.postUri) else emptySet()
+                    val tags = currentItem.tags.split(" ").filter { it.isNotBlank() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
                     // (The Tags page follows Gradient Buttons; the comments don't.)
                     androidx.compose.runtime.CompositionLocalProvider(LocalKeepGlass provides false) {
                     LazyColumn(
@@ -445,12 +448,16 @@ fun CommentsSheet(
                         } else {
                             items(tags, key = { it }) { tag ->
                                 val said = com.mediaviewer.util.TagCloud.mine[currentItem.postUri]
+                                // (What another tag adds goes with that one.)
+                                val own = tag !in com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.from.orEmpty()
                                 TagRow(
                                     tag, liquidGlass, dominantColor, backdrop, onTagClick,
-                                    onLongPress = if (canEditTags) ({ tagToDelete = tag }) else null,
-                                    onDoubleTap = if (canEditTags) ({ tagInput = tag.replace('_', ' '); tagToRename = tag }) else null,
+                                    onOpen = if (canEditTags) ({ ModPages.go(ModPage.Tag(tag)) }) else null,
+                                    onLongPress = if (canEditTags && own) ({ tagToDelete = tag }) else null,
+                                    onDoubleTap = if (canEditTags && own) ({ tagInput = tag.replace('_', ' '); tagToRename = tag }) else null,
+                                    ai = tag in byAi,
                                     // (Not on one you added yourself.)
-                                    votes = canEditTags && said != null && tag !in said.add,
+                                    votes = canEditTags && own && said != null && tag !in said.add,
                                     vote = if (said == null) null else if (tag in said.up) true else if (tag in said.down) false else null
                                 )
                             }
@@ -549,6 +556,8 @@ fun CommentsSheet(
                     }
                 }
             }
+
+            if (showTags && v3 && canEditTags) TagBar(dominantColor) { LocalOverlays.editPostTag?.invoke(null, it) }
 
             // ── Input — same look and keyboard behaviour as the DM box ──
             if (!showTags) {
@@ -1001,13 +1010,17 @@ private fun AddTagRow(liquidGlass: Boolean, dominantColor: Color, backdrop: Glas
 private fun TagRow(
     tag: String, liquidGlass: Boolean, dominantColor: Color, backdrop: GlassBackdrop?,
     onTagClick: (String) -> Unit,
+    /** Its own page, with what it's linked to. */
+    onOpen: (() -> Unit)? = null,
     /** Hold: delete (with a confirm popup). */
     onLongPress: (() -> Unit)? = null,
     /** Double-tap: rename. */
     onDoubleTap: (() -> Unit)? = null,
     /** Whether it can be voted on, and your vote. */
     votes: Boolean = false,
-    vote: Boolean? = null
+    vote: Boolean? = null,
+    /** Only an AI said so. */
+    ai: Boolean = false
 ) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(14.dp)
@@ -1025,12 +1038,20 @@ private fun TagRow(
             )
         )
     val label: @Composable () -> Unit = {
-        Text(
-            tag.replace('_', ' '), color = Color.White, fontSize = 13.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = if (votes) 72.dp else 14.dp)
-        )
+        Row(Modifier.padding(horizontal = if (votes) 72.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tag.replace('_', ' '), color = Color.White, fontSize = 13.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (ai) AiLabel(dominantColor, Modifier.padding(start = 6.dp))
+        }
+        if (onOpen != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxHeight().width(38.dp).clickable { tap(); onOpen() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Link, contentDescription = com.mediaviewer.i18n.tr("Links"), tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
+            }
+        }
         if (votes) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End) {
             for (good in listOf(true, false)) {
                 val on = vote == good

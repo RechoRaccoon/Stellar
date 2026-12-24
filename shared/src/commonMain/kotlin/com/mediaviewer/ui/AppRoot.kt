@@ -214,12 +214,12 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val taggingQueueView       by viewModel.taggingQueueView.collectAsState()
     val taggingUiState         by viewModel.taggingUiState.collectAsState()
     val ownDatasetCount        by viewModel.ownDatasetCount.collectAsState()
-    val hasTaggedDataset       by viewModel.hasTaggedDataset.collectAsState()
     val likedTagSearchResults  by viewModel.likedTagSearchResults.collectAsState()
     val taggedLoadingMore by viewModel.likedTagLoadingMore.collectAsState()
     val taggedExhausted by viewModel.likedTagExhausted.collectAsState()
     val taggedStatsProgress by viewModel.likedTagStatsProgress.collectAsState()
     val tagSuggestions         by viewModel.tagSuggestions.collectAsState()
+    val tagSuggestionFacts     by viewModel.tagSuggestionFacts.collectAsState()
     val tagSuggestionAccounts  by viewModel.tagSuggestionAccounts.collectAsState()
     val tagPostWhenLiked       by viewModel.tagPostWhenLiked.collectAsState()
     val importedDatasets       by viewModel.importedDatasets.collectAsState()
@@ -931,7 +931,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             onDeleteTaggedDatabase    = viewModel::deleteOwnTagDataset,
             importedDatasets          = importedDatasets,
             onExportDataset           = viewModel::exportDataset,
-            onImportDataset           = viewModel::importDatasetFromUri,
             onDeleteImportedDataset   = viewModel::deleteImportedDataset,
             // Hub "Liked Posts" opens your own profile on its Likes tab.
             onShowLikes               = viewModel::openOwnLikes,
@@ -1147,7 +1146,6 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 state              = searchState,
                 liquidGlass        = liquidGlass,
                 selfAvatarUrl      = selfProfile?.author?.avatarUrl,
-                hasTaggedDataset   = hasTaggedDataset,
                 likedTagResults    = likedTagSearchResults,
                 onOpenLikedPost    = viewModel::openLikedPostFromSearch,
                 onSetTaggedSort    = viewModel::setTaggedSort,
@@ -1156,6 +1154,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 taggedExhausted    = taggedExhausted,
                 taggedStatsProgress = taggedStatsProgress,
                 tagSuggestions     = tagSuggestions,
+                tagSuggestionFacts = tagSuggestionFacts,
+                onCloseTagSuggestions = viewModel::closeTagSuggestions,
                 tagSuggestionAccounts = tagSuggestionAccounts,
                 onQueryChange      = viewModel::runSearch,
                 onQueryTextChange  = viewModel::setSearchQueryText,

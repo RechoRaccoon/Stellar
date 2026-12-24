@@ -31,7 +31,6 @@ data class TagExportedPost(val postUri: String, val cid: String, val mediaUrl: S
 data class TaggingProgress(
     val scanned: Int,
     val tagged: Int,
-    val datasetBytes: Long,
     val isRunning: Boolean,
     val isComplete: Boolean,
     val modelState: TaggerState = TaggerState.Ready,
@@ -58,7 +57,6 @@ interface TaggingService {
      *  not in it (they're counted per dataset in [listImportedDatasets]);
      *  [currentCounts]' scanned figure counts every dataset together. */
     fun ownDatasetCount(): Int
-    fun datasetSizeBytes(): Long
     fun isModelReady(): Boolean
     fun tagVocabulary(): List<String>
     fun isTaggerLoaded(): Boolean
@@ -67,8 +65,6 @@ interface TaggingService {
     suspend fun deleteDatabase()
     /** Every tagged post, leaving out what only the datasets in [exclude] gave. */
     suspend fun exportAllPosts(exclude: Set<String> = emptySet()): List<TagExportedPost>
-    /** [onProgress] hears 0–1 while a big one goes in. */
-    suspend fun importDataset(name: String, posts: List<TagExportedPost>, onProgress: (Float) -> Unit = {}): TagDatasetInfo
     suspend fun listImportedDatasets(): List<TagDatasetInfo>
     suspend fun deleteDataset(id: String)
     /** One dataset's posts and the tags it gave them: an imported one by
@@ -93,32 +89,7 @@ interface TaggingService {
     /** Loads the model into memory if it isn't yet (the "Activating
      *  tagger" step). True when it's ready to tag. */
     suspend fun warmUp(): Boolean = isTaggerLoaded()
-    fun search(query: String): List<String>
-    fun browseAllTagged(limit: Int = 200): List<String>
-    fun tagsForPost(postUri: String): List<String>
 
-    /** The current AI tagger ([AiTaggers.CURRENT]) has already tagged this
-     *  post — its own tag is on it (or, from before the tag was added, this
-     *  device's AI tagged it, or it came in a dataset with no AI tagger's
-     *  tag on it at all). Tags added by hand don't count. */
-    fun isTaggedByCurrentModel(postUri: String): Boolean = false
-
-    /** Every tag in the dataset (this device's, hand-added and imported
-     *  ones), for the Tagged search's autocomplete. */
-    fun datasetTagNames(): List<String> = emptyList()
-
-    /**
-     * Edits one post's tags by hand (the Tags page): [oldTag] null adds
-     * [newTag]; [newTag] null removes [oldTag]; both renames. A post that
-     * isn't in the dataset yet is added to the device's own dataset.
-     * An added tag goes to this device's own dataset only; a removed (or
-     * renamed-away) tag is taken off the post in EVERY dataset, the shared
-     * one included, so a wrong tag in an imported dataset is fixed for
-     * every later export.
-     * Returns the post's tags afterwards.
-     */
-    suspend fun editPostTag(postUri: String, cid: String, mediaUrl: String, oldTag: String?, newTag: String?): List<String> =
-        tagsForPost(postUri)
 }
 
 /** The AI taggers. Every post an AI tagger tags also gets that tagger's
@@ -131,10 +102,18 @@ object AiTaggers {
     const val CURRENT = "ai:z3d_e621_convnext_v1"
     /** Its confidence: low, so it's listed after the post's real tags. */
     const val CONFIDENCE = 0.01f
-    /** Hears what the tagger found in a post, best first. True: it's in the
-     *  cloud from here on (see util/TagCloud), so the device only remembers
-     *  that the post was looked at. */
+    /** Hears what the tagger found in a post, best first. False: it can't be
+     *  kept (it's only ever kept in the cloud, see util/TagCloud), so the post
+     *  is looked at again some other time. */
     var onTagged: (suspend (MediaItem, List<String>) -> Boolean)? = null
+
+    /** What it found goes to the cloud, and this device only remembers that the
+     *  post was looked at. */
+    suspend fun found(item: MediaItem, tags: List<String>) {
+        if (tags.isEmpty() || onTagged?.invoke(item, tags) == true) com.mediaviewer.util.TagCloud.looked(item.postUri, tags.isNotEmpty())
+    }
+    /** Not looked at yet, by the tagger there is now. */
+    fun isNew(item: MediaItem): Boolean = item.postUri.isNotBlank() && !com.mediaviewer.util.TagCloud.wasLooked(item.postUri)
 }
 
 /** Passed as the id to the VM's exportDataset to mean "every dataset
@@ -150,7 +129,6 @@ object UnavailableTaggingService : TaggingService {
     override val isSupported: Boolean get() = false
     override fun currentCounts(): Pair<Int, Int> = 0 to 0
     override fun ownDatasetCount(): Int = 0
-    override fun datasetSizeBytes(): Long = 0L
     override fun isModelReady(): Boolean = false
     override fun tagVocabulary(): List<String> = emptyList()
     override fun isTaggerLoaded(): Boolean = false
@@ -160,23 +138,18 @@ object UnavailableTaggingService : TaggingService {
     }
     override suspend fun deleteDatabase() {}
     override suspend fun exportAllPosts(exclude: Set<String>): List<TagExportedPost> = emptyList()
-    override suspend fun importDataset(name: String, posts: List<TagExportedPost>, onProgress: (Float) -> Unit): TagDatasetInfo =
-        throw UnsupportedOperationException("AI Tagging isn't available on this device yet")
     override suspend fun listImportedDatasets(): List<TagDatasetInfo> = emptyList()
     override suspend fun deleteDataset(id: String) {}
     override suspend fun exportDataset(id: String?): List<TagExportedPost> = emptyList()
     override suspend fun deleteOwnDataset() {}
     override suspend fun tagPosts(items: List<MediaItem>, concurrency: Int, onProgress: (TaggingProgress) -> Unit) {
-        onProgress(TaggingProgress(0, 0, 0, isRunning = false, isComplete = true, modelState = TaggerState.Failed("AI Tagging isn't available on this device yet")))
+        onProgress(TaggingProgress(0, 0, isRunning = false, isComplete = true, modelState = TaggerState.Failed("AI Tagging isn't available on this device yet")))
     }
     override suspend fun tagAllLiked(
         isBlueskyMode: Boolean, bskyToken: String, bskyDid: String, e621Username: String, e621ApiKey: String,
         concurrency: Int, onProgress: (TaggingProgress) -> Unit
     ) {
-        onProgress(TaggingProgress(0, 0, 0, isRunning = false, isComplete = true, modelState = TaggerState.Failed("AI Tagging isn't available on this device yet")))
+        onProgress(TaggingProgress(0, 0, isRunning = false, isComplete = true, modelState = TaggerState.Failed("AI Tagging isn't available on this device yet")))
     }
     override suspend fun tagOnLike(item: MediaItem) {}
-    override fun search(query: String): List<String> = emptyList()
-    override fun browseAllTagged(limit: Int): List<String> = emptyList()
-    override fun tagsForPost(postUri: String): List<String> = emptyList()
 }

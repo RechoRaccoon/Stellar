@@ -102,7 +102,7 @@ fun LocalOverlayHost(
     LaunchedEffect(archiveBusyNow) { LocalOverlays.archiveBusy = archiveBusyNow }
     // Anyone can tag any Bluesky post by hand — no AI model needed.
     val signedInNow by viewModel.bskyLoggedIn.collectAsState()
-    val tagsEditable = signedInNow || viewModel.taggingSupported
+    val tagsEditable = signedInNow
     LaunchedEffect(tagsEditable) { LocalOverlays.canEditTags = tagsEditable }
     val selfDidNow by viewModel.bskyDid.collectAsState()
     LaunchedEffect(selfDidNow) { LocalOverlays.selfDid = selfDidNow }
@@ -243,8 +243,12 @@ fun LocalOverlayHost(
         onSave = { LocalOverlays.bookmarkFolderForMany = it },
         onDownload = { items, gif -> viewModel.downloadItems(items, gif) },
         onShare = { viewModel.openSendPopupFor(it); PostSelection.clear() },
-        onTag = { items ->
-            LocalOverlays.confirm = ConfirmRequest(
+        onTag = { picked ->
+            // (e621's posts are e621's to tag.)
+            val items = picked.filter { it.e621PostId == null && it.postUri.isNotBlank() }
+            if (items.isEmpty()) com.mediaviewer.ui.compat.showPlatformToast(com.mediaviewer.i18n.tr("e621 posts can't be tagged"))
+            else if (com.mediaviewer.util.UiToggles.v3Ui) ModPages.go(ModPage.ManyTags(items))
+            else LocalOverlays.confirm = ConfirmRequest(
                 "Add Tag", "", "Add", tint, destructive = false,
                 input = "", inputPlaceholder = "Tag name",
                 // The header and button follow the typed tags live:

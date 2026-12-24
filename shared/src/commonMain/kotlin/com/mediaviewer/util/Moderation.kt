@@ -58,7 +58,8 @@ object Moderation {
         suspend fun history(cursor: Long?): Pair<List<ModAction>, Long?>
         suspend fun reports(): List<ModReport>
         suspend fun appeals(): List<ModAppeal>
-        suspend fun people(): List<ModPerson>
+        suspend fun people(): Pair<List<ModPerson>, List<String>>
+        suspend fun tagger(did: String): com.mediaviewer.network.ModAnswer
         suspend fun votes(actions: List<Long>): Map<Long, Boolean>
         suspend fun send(name: String, body: JsonObjectBuilder.() -> Unit)
         suspend fun accounts(dids: List<String>): List<AuthorInfo>
@@ -79,6 +80,8 @@ object Moderation {
     var me by mutableStateOf<ModMe?>(null)
         private set
     val role: String? get() = me?.role
+    /** Whether it may link tags. */
+    val links: Boolean get() = me?.links == true
     val staff: Boolean get() = role == "owner" || role == "admin"
 
     /** Who the lists are about, by DID. */
@@ -166,6 +169,12 @@ object Moderation {
     suspend fun decide(appeal: Long, accept: Boolean, answer: String) = send("decide") { put("appeal", appeal); put("accept", accept); put("answer", answer) }
     suspend fun close(report: Long) = send("close") { put("report", report) }
     suspend fun invite(did: String, role: String?) = send("invite") { put("did", did); put("role", role) }
+    /** A trusted tagger, or not (any more). [undo]: every link they made, and
+     *  what they did to many posts at once, goes too. */
+    suspend fun trust(did: String, yes: Boolean, undo: Boolean = false) = send("trust") { put("did", did); put("yes", yes); put("undo", undo) }
+    /** [tag] [kind] ("is", "adds", "finds") [other], for everyone. */
+    suspend fun link(kind: String, tag: String, other: String) = send("link") { put("kind", kind); put("tag", tag); put("other", other) }
+    suspend fun unlink(id: Long) = send("unlink") { put("id", id) }
     suspend fun join(accept: Boolean) { send("join") { put("accept", accept) }; learnMe(again = true) }
     suspend fun vote(action: Long, agree: Boolean?) = send("vote") { put("action", action); put("agree", agree) }
     suspend fun appeal(action: Long, text: String) { send("appeal") { put("action", action); put("text", text) }; check(force = true); learnMe(again = true) }

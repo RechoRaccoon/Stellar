@@ -397,8 +397,19 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   what the AI finds is private (a Space, then the AppView, which doesn't keep
   who sent it; never a public record, and no AI tagging without a Space) and goes out many posts at once, and
   the AppView adds it all up once a day. Search asks it, in v3 and v2; nobody
-  downloads a dataset. A device's own older tags stay on it and are searched
-  too. Nothing new is added to those.
+  downloads a dataset. No tag is kept on the device, by hand or by AI, only which posts the
+  tagger looked at. What a device kept from before is never read, shown or searched;
+  v2's Tag Datasets can still export it.
+  Under a post they're a list of rows (`PostTagList`), a tag's own page has
+  bubbles (`TagPage`), and many posts are tagged on one page (`ManyTagsPage`).
+  What only an AI found is labeled "AI", under everything people said, and is
+  only a result with **AI Tag Results** on (Settings → Tagging, off by default).
+  Suggestions while typing are the AppView's own tags (`util/TagNames.kt`), never
+  e621's list, but in the e621 tab. e621's posts can't be tagged.
+- **Linked tags** (`appview/src/links.js`) are applied when a question is
+  answered, never written into what people said. Only trusted taggers, admins and
+  the owner link. Who can become trusted is `TRUST` in `tags.js`, how fast one can
+  tag is `pace.js`; the Transparency page says both, keep them the same.
 - **Moderation** (`appview/src/mod.js`, `util/Moderation.kt`,
   `ui/ModerationPages.kt`): the AppView checks who signed every request and
   decides; the app only knows which buttons to show. The owner's account is

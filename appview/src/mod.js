@@ -16,6 +16,9 @@
 //   POST /mod/appeal              { action, text }
 //   POST /mod/join                { accept }
 //   POST /mod/aiTags              { key, posts: [{ uri, tags }] }: what an AI found
+// Trusted taggers, admins and the owner:
+//   POST /mod/link                { kind: "is"|"adds"|"finds", tag, other } (links.js)
+//   POST /mod/unlink              { id }
 // Admins and the owner:
 //   POST /mod/history             the actions, with who did them
 //   POST /mod/reports, /mod/appeals  what's waiting
@@ -23,12 +26,16 @@
 //   POST /mod/undo                { action, why }
 //   POST /mod/decide              { appeal, accept, answer }
 //   POST /mod/close               { report }
-//   POST /mod/people              who the admins are
+//   POST /mod/people              who the admins and trusted taggers are, and who could be one
+//   POST /mod/tagger              { did }: how someone's tags did
+//   POST /mod/trust               { did, yes, undo? }: a trusted tagger or not (any more)
 // The owner alone:
 //   POST /mod/invite              { did, role: "admin"|"trusted"|null }
 import { Refused, isDid, whoAsks } from "./auth.js";
-import { THEME } from "./records.js";
-import { readAgain, takeIn } from "./tags.js";
+import { KINDS, link, unlink } from "./links.js";
+import { aiInPace } from "./pace.js";
+import { THEME, anyTag } from "./records.js";
+import { TRUST, readAgain, slipped, takeIn } from "./tags.js";
 
 export const METHOD = "com.rechoraccoon.stellar.mod.";
 /** What an account can be kept from. app: Stellar as a whole; publishing: all of
@@ -73,6 +80,17 @@ export async function roleOf({ DB, OWNER_DID }, did, now) {
   const row = await DB.prepare("SELECT role FROM roles WHERE did = ? AND joined_at IS NOT NULL").bind(did).first();
   if (!row) return null;
   return (await limitsOf(DB, did, now)).has("app") ? null : row.role;
+}
+
+/** How a trusted tagger's own tags did, then and now. */
+const record = (DB, did) => DB.prepare("SELECT r.role, r.good AS good0, r.bad AS bad0, t.good, t.bad FROM roles r LEFT JOIN taggers t ON t.did = r.did WHERE r.did = ?").bind(did).first();
+
+/** Whether [me], a [role], may link tags. */
+async function mayLink({ DB, now }, me, role) {
+  if (!role) return false;
+  if (role === "trusted" && slipped(await record(DB, me))) return false;
+  const not = await limitsOf(DB, me, now);
+  return !not.has("app") && !not.has("tagging");
 }
 
 const staff = (role) => { if (role !== "owner" && role !== "admin") throw notYou(); };
@@ -135,11 +153,12 @@ const actionOf = async (DB, id) => (await DB.prepare("SELECT id, did, by, undone
 /** Name → what it does, given what was sent ([b]) and who sent it ([me], a
  *  DID that signed it, and [role]). */
 export const SIGNED = {
-  me: async ({ DB }, me, role) => {
+  me: async (env, me, role) => {
+    const { DB } = env;
     const invite = role === "owner" ? null : await DB.prepare("SELECT role FROM roles WHERE did = ? AND joined_at IS NULL").bind(me).first();
     // (What your appeal said is yours to read; who judged it isn't.)
     const { results } = await DB.prepare(`SELECT ${PUBLIC}, p.text AS appeal_text ${FROM} WHERE a.did = ?1 ORDER BY a.id DESC LIMIT ${PAGE}`).bind(me).all();
-    return { role: role ?? undefined, invite: invite?.role, actions: results.map((r) => ({ ...shown(r), appeal_text: r.appeal_text ?? undefined })) };
+    return { role: role ?? undefined, links: (await mayLink(env, me, role)) || undefined, invite: invite?.role, actions: results.map((r) => ({ ...shown(r), appeal_text: r.appeal_text ?? undefined })) };
   },
 
   vote: async ({ DB, now }, me, _, b) => {
@@ -191,10 +210,28 @@ export const SIGNED = {
   },
 
   // (Not moderation, but only for who may tag, and signed the same way.)
-  aiTags: async ({ DB, now }, me, _, b) => {
+  aiTags: async ({ DB, now }, me, role, b) => {
     const not = await limitsOf(DB, me, now);
     if (not.has("app") || not.has("tagging")) throw notYou();
-    await takeIn(DB, me, text(b.key, 100, "key"), b);
+    const key = text(b.key, 100, "key");
+    if (!(await aiInPace(DB, me, Math.min(100, b.posts?.length ?? 0), now, !!role))) throw new Refused("Later", 429);
+    await takeIn(DB, me, key, b);
+    return {};
+  },
+
+  link: async (env, me, role, b) => {
+    if (!(await mayLink(env, me, role))) throw notYou();
+    const tag = anyTag(b.tag), other = anyTag(b.other);
+    if (!KINDS.includes(b.kind)) throw wrong("kind is missing");
+    if (!tag || !other) throw wrong("That isn't a tag");
+    const not = await link(env.DB, { kind: b.kind, tag, other, by: me, now: env.now });
+    if (not) throw wrong(not);
+    return {};
+  },
+
+  unlink: async (env, me, role, b) => {
+    if (!(await mayLink(env, me, role))) throw notYou();
+    await unlink(env.DB, { id: number(b.id, "id"), by: me, now: env.now });
     return {};
   },
 
@@ -268,10 +305,49 @@ export const SIGNED = {
     return {};
   },
 
-  people: async ({ DB, OWNER_DID }, _, role) => {
+  people: async ({ DB, OWNER_DID, now }, _, role) => {
     staff(role);
-    const { results } = await DB.prepare("SELECT did, role, joined_at FROM roles ORDER BY role, invited_at LIMIT 1000").bind().all();
-    return { people: [{ did: OWNER_DID, role: "owner", joined: true }, ...results.map((r) => ({ did: r.did, role: r.role, joined: !!r.joined_at }))] };
+    const { results } = await DB.prepare("SELECT r.did, r.role, r.joined_at, r.good AS good0, r.bad AS bad0, t.good, t.bad FROM roles r LEFT JOIN taggers t ON t.did = r.did ORDER BY r.role, r.invited_at LIMIT 1000").bind().all();
+    const waiting = await DB.prepare(`SELECT did FROM taggers t WHERE ${READY} AND did <> ?2 AND later <= ?1 ORDER BY good DESC LIMIT 50`).bind(now, OWNER_DID ?? "").all();
+    return {
+      people: [{ did: OWNER_DID, role: "owner", joined: true }, ...results.map((r) => ({ did: r.did, role: r.role, joined: !!r.joined_at, paused: slipped(r) || undefined }))],
+      waiting: waiting.results.map((r) => r.did),
+    };
+  },
+
+  tagger: async ({ DB }, _, role, b) => {
+    staff(role);
+    if (!isDid(b.did)) throw wrong("did is missing");
+    const t = await DB.prepare("SELECT id, good, bad, posts, since FROM taggers WHERE did = ?").bind(b.did).first();
+    // (Whose word it is that they're right: a few friends', or everyone's.)
+    const { results } = await DB.prepare("SELECT t.did, a.n FROM agreed a JOIN taggers t ON t.id = a.by WHERE a.tagger = ? AND a.n > 0 ORDER BY a.n DESC LIMIT 100").bind(t?.id ?? 0).all();
+    const made = await DB.prepare("SELECT kind, tag, other, at FROM links WHERE by = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 200").bind(b.did).all();
+    return { good: t?.good ?? 0, bad: t?.bad ?? 0, posts: t?.posts ?? 0, since: t?.since ?? undefined, agreed: results.map((r) => ({ did: r.did, tags: r.n })), links: made.results };
+  },
+
+  trust: async (env, me, role, b) => {
+    staff(role);
+    const { DB, now } = env;
+    if (!isDid(b.did)) throw wrong("did is missing");
+    if (typeof b.yes !== "boolean") throw wrong("yes is missing");
+    await mayActOn(env, me, role, b.did);
+    const is = await DB.prepare("SELECT role FROM roles WHERE did = ?").bind(b.did).first();
+    if (is?.role === "admin") throw wrong("That's an admin");
+    if (b.yes) {
+      // (The owner can take in anyone, with "invite".)
+      if (!is && !(await DB.prepare(`SELECT 1 FROM taggers t WHERE did = ?2 AND ${READY}`).bind(now, b.did).first())) throw notYou();
+      // From here on it's what they do next that counts (slipped).
+      await DB.prepare(`INSERT INTO roles (did, role, invited_at, joined_at, good, bad) SELECT ?1, 'trusted', ?2, ?2, ifnull(max(good), 0), ifnull(max(bad), 0) FROM taggers WHERE did = ?1
+        ON CONFLICT (did) DO UPDATE SET good = excluded.good, bad = excluded.bad`).bind(b.did, now).run();
+      return {};
+    }
+    await DB.prepare("DELETE FROM roles WHERE did = ? AND role = 'trusted'").bind(b.did).run();
+    await DB.prepare(`UPDATE taggers SET later = ?1${b.undo === true ? ", void = ?3" : ""} WHERE did = ?2`).bind(...[now + 30 * DAY, b.did, ...(b.undo === true ? [now] : [])]).run();
+    if (b.undo === true) {
+      await unlink(DB, { did: b.did, by: me, now });
+      await readAgain(DB, [b.did]);
+    }
+    return {};
   },
 
   invite: async ({ DB, now, OWNER_DID }, _, role, b) => {
@@ -280,11 +356,17 @@ export const SIGNED = {
     if (b.role === null) await DB.prepare("DELETE FROM roles WHERE did = ?").bind(b.did).run();
     // (Someone who's in already isn't asked again, but for becoming an admin.)
     else if (b.role === "admin" || b.role === "trusted")
-      await DB.prepare("INSERT INTO roles (did, role, invited_at) VALUES (?1, ?2, ?3) ON CONFLICT (did) DO UPDATE SET joined_at = CASE WHEN excluded.role = 'admin' AND role <> 'admin' THEN NULL ELSE joined_at END, role = excluded.role").bind(b.did, b.role, now).run();
+      await DB.prepare("INSERT INTO roles (did, role, invited_at, good, bad) SELECT ?1, ?2, ?3, ifnull(max(good), 0), ifnull(max(bad), 0) FROM taggers WHERE did = ?1 ON CONFLICT (did) DO UPDATE SET joined_at = CASE WHEN excluded.role = 'admin' AND role <> 'admin' THEN NULL ELSE joined_at END, role = excluded.role").bind(b.did, b.role, now).run();
     else throw wrong("role is missing");
     return {};
   },
 };
+
+const DAY = 86400;
+/** Which taggers (t) can be asked to be a trusted one, at ?1. */
+const READY = `t.good >= ${TRUST.tags} AND t.posts >= ${TRUST.posts} AND t.since <= ?1 - ${TRUST.days * DAY} AND t.good >= ${TRUST.right} * (t.good + t.bad)
+  AND (SELECT count(*) FROM agreed a WHERE a.tagger = t.id AND a.n > 0) >= ${TRUST.people} AND NOT EXISTS (SELECT 1 FROM roles r WHERE r.did = t.did)
+  AND NOT EXISTS (SELECT 1 FROM actions x, json_each(x.limits) l WHERE x.did = t.did AND l.value IN ('app', 'tagging') AND x.undone_at IS NULL AND (x.at > ?1 - ${90 * DAY} OR x.until IS NULL OR x.until > ?1))`;
 
 /** An action is taken back, and stays on the list as that. [closing]: an
  *  appeal that was still waiting is answered by it too. */
@@ -295,7 +377,7 @@ function undoing({ DB, now }, me, id, why, closing) {
 }
 
 /** What the owner and the admins can always do, whatever the day has cost. */
-export const ALWAYS = new Set(["act", "undo", "decide", "close", "invite", "people", "history", "reports", "appeals"]);
+export const ALWAYS = new Set(["act", "undo", "decide", "close", "invite", "people", "history", "reports", "appeals", "tagger", "trust", "unlink"]);
 
 /** Answers [name] for whoever signed [request]. */
 export async function signed(name, request, env, look) {

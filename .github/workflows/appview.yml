@@ -6,7 +6,7 @@ name: AppView
 # charge of moderation; left out, whoever Cloudflare knows of stays it.
 on:
   push:
-    branches: [main, claude/project-thread-v4teg2]
+    branches: [main]
     paths: [appview/**, .github/workflows/appview.yml]
   workflow_dispatch:
 
@@ -36,7 +36,7 @@ jobs:
       - name: What it uses
         run: npm ci
       - name: Test
-        run: node --test
+        run: node --test test/*.test.js && node test/live.js
       - name: Check the secrets are there
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The secret CLOUDFLARE_API_TOKEN is missing"; exit 1; }
