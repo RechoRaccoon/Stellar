@@ -357,6 +357,56 @@ class MainViewModel(
     /** Bumped by every feed reset/switch — see loadFeed. */
     @kotlin.concurrent.Volatile private var feedLoadGeneration = 0
 
+    /** Other posts are about to be shown: a page still on its way for the
+     *  ones that were must not join them, or say where they go on. (But for a
+     *  feed's very first page: it's what there is to come back to.) */
+    private fun leaveFeedPages() {
+        if (_isLoading.value) return
+        feedLoadGeneration++
+        isLoadingMore = false
+    }
+
+    /** A custom feed read from its top again (see [feedGoesOn]). */
+    private val FROM_THE_TOP = ""
+
+    /**
+     * Where a feed goes on, once the page after [asked] said [next].
+     * Custom feeds (For You and the like) are put together as they're asked
+     * for, and say they've ended, or give the same place again, when they only
+     * have nothing ready. Taken as the end, nothing more was ever loaded until
+     * the app was restarted. So they're asked from the top again instead, and
+     * whatever isn't there yet is added.
+     */
+    private fun feedGoesOn(feedUri: String?, asked: String?, next: String?, broughtNew: Boolean): String? {
+        val place = next?.takeIf { it.isNotBlank() }
+        if (feedUri?.contains("/app.bsky.feed.generator/") != true) return place
+        return if (place == null || (place == asked && !broughtNew)) FROM_THE_TOP else place
+    }
+
+    /** The feed's server doesn't know the place it was asked for (anymore). */
+    private fun isLostPlace(message: String?): Boolean =
+        message != null && message.startsWith("Feed 4") && !message.startsWith("Feed 401") && !isRateLimitError(message)
+
+    /** The next page of the posts on screen, unless others are by the time
+     *  it's here: it would leave those without a next page of their own. */
+    private fun loadNextPage(read: suspend (String?) -> Result<Pair<List<MediaItem>, String?>>) {
+        if (isLoadingMore) return
+        isLoadingMore = true
+        val generation = feedLoadGeneration
+        val from = feedCursor
+        viewModelScope.launch(ioDispatcher) {
+            var result = read(from)
+            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
+                if (refreshBskyTokenIfPossible()) result = read(from)
+            }
+            if (generation == feedLoadGeneration) result.onSuccess { (items, cursor) ->
+                feedCursor = cursor?.takeIf { it.isNotBlank() }
+                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
+            }.onFailure { _errorMessage.value = it.message }
+            isLoadingMore = false
+        }
+    }
+
     // Tracks what kind of feed is active so loadMore() uses the right endpoint
     private enum class ActiveFeedMode { NORMAL, AUTHOR, LIKES, FRIENDS, SAVES, HISTORY, EXTERNAL, MY_LIKES, MY_REPOSTS }
     /** The Launchpad's own lists (Likes, Reposts, Saved Posts, History):
@@ -1155,38 +1205,12 @@ class MainViewModel(
         }
     }
 
-    private fun loadMoreMyReposts() {
-        if (isLoadingMore) return
-        isLoadingMore = true
-        viewModelScope.launch(ioDispatcher) {
-            var result = bskyRepo.getProfileReposts(bskyToken, _bskyDid.value, feedCursor)
-            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
-                if (refreshBskyTokenIfPossible()) result = bskyRepo.getProfileReposts(bskyToken, _bskyDid.value, feedCursor)
-            }
-            result.onSuccess { (items, cursor) ->
-                feedCursor = cursor
-                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
-            }.onFailure { _errorMessage.value = it.message }
-            isLoadingMore = false
-        }
-    }
+    private fun loadMoreMyReposts() = loadNextPage { bskyRepo.getProfileReposts(bskyToken, _bskyDid.value, it) }
 
     private fun loadMoreSaves() {
         // A bookmark folder is loaded whole.
         if (_bookmarkFolderId.value != null) return
-        if (isLoadingMore) return
-        isLoadingMore = true
-        viewModelScope.launch(ioDispatcher) {
-            var result = bskyRepo.getBookmarkedPosts(bskyToken, feedCursor)
-            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
-                if (refreshBskyTokenIfPossible()) result = bskyRepo.getBookmarkedPosts(bskyToken, feedCursor)
-            }
-            result.onSuccess { (items, cursor) ->
-                feedCursor = cursor
-                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
-            }.onFailure { _errorMessage.value = it.message }
-            isLoadingMore = false
-        }
+        loadNextPage { bskyRepo.getBookmarkedPosts(bskyToken, it) }
     }
 
     private val _availableFeeds = MutableStateFlow<List<BskyFeedInfo>>(emptyList())
@@ -1727,6 +1751,7 @@ class MainViewModel(
                 com.mediaviewer.ui.CommentFocus.postUri = if (asThread) items.first().postUri else null
             }
             _currentIndex.value = 0
+            leaveFeedPages()
             feedCursor = null
             activeFeedMode = ActiveFeedMode.FRIENDS
             activeFeedActorDid = null
@@ -1979,6 +2004,15 @@ class MainViewModel(
         _screenState.value == ScreenState.SETTINGS && _profileOverlay.value == null && !_searchOpen.value &&
         !com.mediaviewer.ui.SettingsPages.showing && com.mediaviewer.ui.Dock.settingsRequest == null
 
+    /** A profile that something else was open over is shown again. What was
+     *  still being read then never arrived (only the open profile's does), and
+     *  a tab left as "loading" never loads anything more: it's asked again. */
+    private fun showProfileAgain(overlay: ProfileOverlayState?) {
+        val waiting = overlay?.tabStates.orEmpty().filterValues { it.loading }.keys
+        _profileOverlay.value = overlay?.copy(tabStates = overlay.tabStates.mapValues { (_, t) -> if (t.loading) t.copy(loading = false) else t })
+        waiting.forEach { loadProfileTab(it, reset = true) }
+    }
+
     /** Where one of the dock's tabs was left: every page that was open in it,
      *  the post it was on and what that was scrolled through. */
     private inner class TabPlace {
@@ -2010,6 +2044,7 @@ class MainViewModel(
         private val folderBack = restoreBookmarkFolder
         private val source = pagerSource
         private val sourceFirst = pagerSourceFirstId
+        private val sourceFollow = pagerFollow
         private val search = _searchState.value
         private val searchOpen = _searchOpen.value
         private val searchBehindPost = _searchHiddenBehindPost.value
@@ -2060,7 +2095,7 @@ class MainViewModel(
             restoreBookmarkFolder = folderBack
             pagerSource = source
             pagerSourceFirstId = sourceFirst
-            _searchState.value = search.copy(loading = false, loadingMorePosts = false)
+            _searchState.value = search.copy(loading = false, loadingMorePosts = false, e621Loading = false)
             _searchOpen.value = searchOpen
             _searchHiddenBehindPost.value = searchBehindPost
             _searchHiddenBehindFeed.value = searchBehindFeed
@@ -2071,10 +2106,9 @@ class MainViewModel(
             if (menuPage == com.mediaviewer.ui.ProfileMenuItem.SETTINGS && screen == ScreenState.SETTINGS && !com.mediaviewer.ui.SettingsPages.showing)
                 com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.SETTINGS
             grid()
-            // (What was still being read then never arrived: it's asked for again.)
-            val waiting = overlay?.tabStates.orEmpty().filterValues { it.loading }.keys
-            _profileOverlay.value = overlay?.copy(tabStates = overlay.tabStates.mapValues { (_, t) -> if (t.loading) t.copy(loading = false) else t })
-            waiting.forEach { loadProfileTab(it, reset = true) }
+            showProfileAgain(overlay)
+            // (It stopped following its list once something else was open.)
+            if (currentPagerSource() != PagerSource.FEED) sourceFollow?.invoke()
             _navDirection.value = 0
             _screenState.value = screen
             if (rowKey != null) followHomeRow(rowKey)
@@ -3369,6 +3403,7 @@ class MainViewModel(
                         showToast("No Shared Posts")
                     } else {
                         _currentIndex.value = 0
+                        leaveFeedPages()
                         feedCursor = null
                         activeFeedMode = ActiveFeedMode.FRIENDS
                         activeFeedActorDid = null
@@ -4217,6 +4252,7 @@ class MainViewModel(
             author = author, items = _mediaItems.value, currentIndex = _currentIndex.value,
             cursor = feedCursor, feedUri = _selectedFeedUri.value
         )
+        leaveFeedPages()
         feedCursor = null
         // Fully loaded up front — no paging (same as History).
         activeFeedMode = ActiveFeedMode.HISTORY
@@ -5348,14 +5384,17 @@ class MainViewModel(
         isLoadingMore = true
         viewModelScope.launch(ioDispatcher) {
             if (reset) {
+                // (Another feed was opened before this even started: its place
+                // in it would be lost.)
+                if (generation != feedLoadGeneration) return@launch
                 _isLoading.value = true; feedCursor = null; _currentIndex.value = 0
                 activeFeedMode = ActiveFeedMode.NORMAL; activeFeedActorDid = null
                 _authorFeedState.value = null   // clear any saved overlay state
             }
 
             val itemsBefore = _mediaItems.value.size
+            val feedUri = _selectedFeedUri.value
             suspend fun attempt(): Result<Pair<List<MediaItem>, String?>> {
-                val feedUri = _selectedFeedUri.value
                 // The pinned "Following" entry is a synthetic stand-in (it isn't a real
                 // feed generator), so it's served by getTimeline just like the no-selection case.
                 // A smaller first page comes back (and parses) noticeably
@@ -5370,7 +5409,7 @@ class MainViewModel(
                     loadLocalFeedPage(feedUri, feedCursor)
                 else if (com.mediaviewer.util.StellarOfficial.isListUri(feedUri))
                     bskyRepo.getListFeedOriginals(bskyToken, _bskyDid.value, feedUri, feedCursor)
-                else bskyRepo.getFeed(bskyToken, feedUri, feedCursor, limit)
+                else bskyRepo.getFeed(bskyToken, feedUri, feedCursor?.takeIf { it.isNotBlank() }, limit)
             }
 
             var result = attempt()
@@ -5402,15 +5441,19 @@ class MainViewModel(
             }
             result.onSuccess { (items, cursor) ->
                 val before = feedCursor
-                feedCursor = cursor
                 _mediaItems.value = if (reset) filterHidden(items) else appendNew(_mediaItems.value, filterHidden(items))
                 // A page whose posts were all hidden (text-only, blocked,
                 // already shown) adds nothing, so nothing on screen moves
                 // and nothing would ever ask for the next one: the feed
                 // just stopped. Go straight on to the next page instead.
-                if (!reset && cursor != null && cursor != before && _mediaItems.value.size == itemsBefore) emptyPagesInARow++
+                val next = feedGoesOn(feedUri, before, cursor, broughtNew = _mediaItems.value.size != itemsBefore)
+                feedCursor = next
+                if (!reset && next != null && next != before && _mediaItems.value.size == itemsBefore) emptyPagesInARow++
                 else emptyPagesInARow = 0
-            }.onFailure { _errorMessage.value = it.message }
+            }.onFailure {
+                _errorMessage.value = it.message
+                if (!reset && isLostPlace(it.message)) feedCursor = feedGoesOn(feedUri, feedCursor, null, broughtNew = false)
+            }
             _isLoading.value = false
             isLoadingMore = false
             if (emptyPagesInARow in 1..5 && generation == feedLoadGeneration && activeFeedMode == ActiveFeedMode.NORMAL) {
@@ -5458,6 +5501,8 @@ class MainViewModel(
      *  post means the pager has since been given something else. */
     private var pagerSourceFirstId: String? = null
     private var pagerAppendJob: Job? = null
+    /** Follows that list again (see followPagerSource). */
+    private var pagerFollow: (() -> Unit)? = null
 
     private fun currentPagerSource(): PagerSource =
         if (pagerSource != PagerSource.FEED && _mediaItems.value.firstOrNull()?.id == pagerSourceFirstId) pagerSource else PagerSource.FEED
@@ -5467,6 +5512,7 @@ class MainViewModel(
     private fun followPagerSource(source: PagerSource, newPosts: Flow<List<MediaItem>>, prepare: suspend (List<MediaItem>) -> List<MediaItem> = { it }) {
         pagerSource = source
         pagerSourceFirstId = _mediaItems.value.firstOrNull()?.id
+        pagerFollow = { followPagerSource(source, newPosts, prepare) }
         pagerAppendJob?.cancel()
         pagerAppendJob = viewModelScope.launch(ioDispatcher) {
             newPosts.takeWhile { currentPagerSource() == source }.collect { list ->
@@ -5513,36 +5559,12 @@ class MainViewModel(
 
     private fun loadMoreAuthorFeed() {
         val did = activeFeedActorDid ?: return
-        if (isLoadingMore) return
-        isLoadingMore = true
-        viewModelScope.launch(ioDispatcher) {
-            var result = bskyRepo.getAuthorFeed(bskyToken, did, feedCursor)
-            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
-                if (refreshBskyTokenIfPossible()) result = bskyRepo.getAuthorFeed(bskyToken, did, feedCursor)
-            }
-            result.onSuccess { (items, cursor) ->
-                feedCursor = cursor
-                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
-            }.onFailure { _errorMessage.value = it.message }
-            isLoadingMore = false
-        }
+        loadNextPage { bskyRepo.getAuthorFeed(bskyToken, did, it) }
     }
 
     private fun loadMoreLikes() {
         val did = activeFeedActorDid ?: _bskyDid.value
-        if (isLoadingMore) return
-        isLoadingMore = true
-        viewModelScope.launch(ioDispatcher) {
-            var result = bskyRepo.getActorLikes(bskyToken, did, feedCursor)
-            if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
-                if (refreshBskyTokenIfPossible()) result = bskyRepo.getActorLikes(bskyToken, did, feedCursor)
-            }
-            result.onSuccess { (items, cursor) ->
-                feedCursor = cursor
-                _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
-            }.onFailure { _errorMessage.value = it.message }
-            isLoadingMore = false
-        }
+        loadNextPage { bskyRepo.getActorLikes(bskyToken, did, it) }
     }
 
     fun loadAvailableFeeds() {
@@ -5696,6 +5718,8 @@ class MainViewModel(
                     // Already in an author feed — update author but keep original saved state
                     _authorFeedState.value = _authorFeedState.value!!.copy(author = item.author)
                 }
+                feedLoadGeneration++
+                isLoadingMore = false
                 feedCursor = cursor
                 activeFeedMode = ActiveFeedMode.AUTHOR
                 activeFeedActorDid = did
@@ -6130,7 +6154,7 @@ class MainViewModel(
         // another profile (that one waits, hidden, behind its post).
         val from = cur.cameFrom as? TabPlace
         if (from != null) {
-            if (from.disturbed) from.comeBack() else _profileOverlay.value = cur.parent
+            if (from.disturbed) from.comeBack() else showProfileAgain(cur.parent)
             return
         }
         var ancestor = cur.parent
@@ -6139,7 +6163,7 @@ class MainViewModel(
             passedHidden = true
             ancestor = ancestor.parent
         }
-        _profileOverlay.value = ancestor
+        showProfileAgain(ancestor)
         // Bug fix (item 5): passedHidden only catches a hidden *ancestor* in
         // the parent chain, so it missed the far more common case — open a
         // profile, tap into a post (openPostFromProfileTab hides this same
@@ -6166,6 +6190,7 @@ class MainViewModel(
      *  profile — see item 17. */
     private fun restoreSavedMainFeed() {
         val saved = _authorFeedState.value ?: return
+        leaveFeedPages()
         _authorFeedState.value = null
         activeFeedMode = ActiveFeedMode.NORMAL
         activeFeedActorDid = null
@@ -6775,7 +6800,7 @@ class MainViewModel(
                 val prevItems = if (reset) emptyList() else shown
                 val updated = cur2.copy(
                     tabStates = cur2.tabStates + (tab to ProfileTabState(
-                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && cur2.refreshing) else prevItems + accumulated,
+                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && cur2.refreshing) else (prevItems + accumulated).distinctBy { it.id },
                         cursor = cursorNow, loading = false, loaded = true
                     ))
                 )
@@ -6845,6 +6870,7 @@ class MainViewModel(
             // profile's name and avatar — it used to keep the first one's.
             _authorFeedState.value = _authorFeedState.value!!.copy(author = cur.author)
         }
+        leaveFeedPages()
         feedCursor = null
         activeFeedMode = ActiveFeedMode.AUTHOR
         activeFeedActorDid = cur.author.did
@@ -7343,6 +7369,7 @@ class MainViewModel(
             if (_profileOverlay.value?.hidden == true) _profileOverlay.value = null
             if (uri == saved.feedUri) {
                 // Same feed — restore exactly
+                leaveFeedPages()
                 _mediaItems.value = saved.items
                 _currentIndex.value = saved.currentIndex
                 feedCursor = saved.cursor
@@ -7415,8 +7442,8 @@ class MainViewModel(
                     if (page == 0 && !uri.startsWith(SAVED_STACK) && (result.isFailure || result.getOrNull()?.first?.isEmpty() == true)) { delay(400); result = read() }
                     val (items, next) = result.getOrElse { failed = it; null } ?: break
                     posts += filterHidden(items)
-                    cursor = next
-                    if (next == null || posts.distinctBy { it.postUri }.size >= com.mediaviewer.ui.STACKED) break
+                    cursor = next?.takeIf { it.isNotBlank() }
+                    if (cursor == null || posts.distinctBy { it.postUri }.size >= com.mediaviewer.ui.STACKED) break
                 }
                 // (What the stack shows stays there until the new ones can.)
                 if (!had?.posts.isNullOrEmpty()) com.mediaviewer.ui.loadPictures(platform.context.coilContext, posts.take(com.mediaviewer.ui.STACKED))
@@ -7516,11 +7543,12 @@ class MainViewModel(
         feedStackSeen[uri]?.let { localFeedSeen += it }
         _mediaItems.value = stack.posts
         _currentIndex.value = 0
-        feedCursor = stack.cursor
+        feedCursor = feedGoesOn(uri, null, stack.cursor, broughtNew = true)
+        pagerSource = PagerSource.FEED
         com.mediaviewer.ui.GridScrollMemory.forget()
         setScreen(ScreenState.GRID)
         feedStackOpen = true
-        if (stack.cursor != null) loadFeed(reset = false)
+        if (feedCursor != null) loadFeed(reset = false)
     }
 
     fun selectFeed(uri: String?) {
@@ -7694,6 +7722,8 @@ class MainViewModel(
                 if (refreshBskyTokenIfPossible()) result = bskyRepo.getActorLikes(bskyToken, _bskyDid.value)
             }
             result.onSuccess { (items, cursor) ->
+                feedLoadGeneration++
+                isLoadingMore = false
                 feedCursor = cursor
                 activeFeedMode = ActiveFeedMode.LIKES
                 activeFeedActorDid = _bskyDid.value
@@ -11534,7 +11564,7 @@ class MainViewModel(
         val found = ArrayList<String>()
         var next = cursor
         for (page in 0 until pages) {
-            val answer = runCatching { appView.posts(search.tags, search.not, search.by, next).body() }.getOrNull() ?: return found to null
+            val answer = runCatching { appView.posts(search.tags, search.not, search.by, next).body() }.getOrNull() ?: return found to next
             found += answer.posts.filter { uri -> search.notBy.none { com.mediaviewer.tagging.TagAliases.isPostBy(uri, it) } }
             next = answer.cursor ?: return found to null
         }
@@ -12122,7 +12152,7 @@ class MainViewModel(
         viewModelScope.launch(ioDispatcher) {
             suspend fun attempt(): Result<Pair<List<MediaItem>, String?>> =
                 if (com.mediaviewer.util.StellarOfficial.isListUri(uri)) bskyRepo.getListFeedOriginals(bskyToken, _bskyDid.value, uri, feedCursor)
-                else bskyRepo.getFeed(bskyToken, uri, feedCursor, if (reset) 30 else 50)
+                else bskyRepo.getFeed(bskyToken, uri, feedCursor?.takeIf { it.isNotBlank() }, if (reset) 30 else 50)
             var result = attempt()
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) result = attempt()
             // They've left this feed (or moved to another) meanwhile.
@@ -12131,13 +12161,14 @@ class MainViewModel(
                 return@launch
             }
             result.onSuccess { (items, cursor) ->
-                feedCursor = cursor
                 val fresh = filterHidden(items)
-                _mediaItems.value = if (reset) fresh else {
-                    val known = _mediaItems.value.mapTo(HashSet()) { it.id }
-                    _mediaItems.value + fresh.filter { it.id !in known }
-                }
-            }.onFailure { _errorMessage.value = it.message }
+                val had = _mediaItems.value
+                _mediaItems.value = if (reset) fresh else appendNew(had, fresh)
+                feedCursor = feedGoesOn(uri, feedCursor, cursor, broughtNew = reset || _mediaItems.value.size != had.size)
+            }.onFailure {
+                _errorMessage.value = it.message
+                if (!reset && isLostPlace(it.message)) feedCursor = feedGoesOn(uri, feedCursor, null, broughtNew = false)
+            }
             _isLoading.value = false
             isLoadingMore = false
         }
@@ -12727,6 +12758,10 @@ class MainViewModel(
         // read failed is a failed feed, not an empty one.
         var anySucceeded = false
         var anyFailed = false
+        // Where a source that had been answering was when it failed: the next
+        // page tries it again from there. (It used to count as run out, so one
+        // lost request ended the feed.)
+        val stoppedAt = arrayOfNulls<String>(sources.size)
         // A page can filter down to nothing (e.g. a videos-only feed): keep
         // reading a little further rather than showing an empty feed — but
         // as soon as a round has anything to show, it's shown (waiting for a
@@ -12772,13 +12807,14 @@ class MainViewModel(
                                 val from = c?.toIntOrNull() ?: 0
                                 val chunk = uris.drop(from).take(if (little) 6 else 25)
                                 if (chunk.isEmpty()) emptyList<MediaItem>() to null
-                                else bskyRepo.getPostsByUris(bskyToken, chunk).getOrNull()?.let { posts ->
+                                else bskyRepo.getPostsByUris(bskyToken, chunk, orFail = true).getOrNull()?.let { posts ->
                                     val order = chunk.withIndex().associate { (n, u) -> u to n }
                                     posts.sortedBy { order[it.postUri] ?: Int.MAX_VALUE } to (from + chunk.size).takeIf { it < uris.size }?.toString()
                                 }
                             }
                             else -> null
                         }
+                        if (page == null) stoppedAt[i] = c
                         if (page == null) Triple(emptyList<MediaItem>(), "!", src.kind in setOf("list", "account", "hashtag", "tag", "folder", "publicFolder", "e621"))
                         else Triple(page.first, page.second?.takeIf { it.isNotBlank() } ?: "!", false)
                     }
@@ -12795,7 +12831,8 @@ class MainViewModel(
         if (out.isEmpty() && anyFailed && !anySucceeded && !missesE621(feed)) error("Couldn't read this feed's sources")
         // In the feed's own order (newest first unless it's sorted by counts).
         val sorted = feed.sorted(filterHidden(out))
-        Pair(sorted, if (cursors.all { it == "!" }) null else cursors.joinToString("\u0001"))
+        val places = cursors.mapIndexed { i, c -> stoppedAt[i] ?: c }
+        Pair(sorted, if (places.all { it == "!" }) null else places.joinToString("\u0001"))
     }
 
     /** The posts a link-based source holds: a tag's matches in the tag

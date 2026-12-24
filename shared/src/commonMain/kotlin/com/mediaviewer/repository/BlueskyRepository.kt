@@ -524,8 +524,9 @@ class BlueskyRepository {
      *  locally, not full post content, so a search hit's URI has to be
      *  turned back into something the feed UI can render). Reuses the same
      *  getPosts + parseFeedItemSafe pattern as the DM-shared-posts hydration
-     *  above. */
-    suspend fun getPostsByUris(token: String, uris: List<String>): Result<List<MediaItem>> = runCatching {
+     *  above. [orFail]: fails if any of them couldn't be read, rather than
+     *  leaving those out as if they were gone. */
+    suspend fun getPostsByUris(token: String, uris: List<String>, orFail: Boolean = false): Result<List<MediaItem>> = runCatching {
         if (uris.isEmpty()) return@runCatching emptyList()
         // Batches of 25 (the API's most), six at a time — a whole tagged
         // dataset can be thousands of posts — and order is kept per batch.
@@ -541,6 +542,7 @@ class BlueskyRepository {
                             resp = runCatching { api.getPosts("Bearer $token", batch) }.getOrNull()
                         }
                         val body = resp?.takeIf { it.isSuccessful }?.body()
+                        if (body == null && orFail) error("Posts ${resp?.code()}")
                         body?.posts?.flatMap { post -> parseFeedItemSafe(BskyFeedItem(post = post)) } ?: emptyList()
                     }
                 }
