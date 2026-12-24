@@ -3,15 +3,20 @@ package com.mediaviewer.ui
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,9 +33,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,10 +198,12 @@ private fun ModTabs(labels: List<String>, selected: Int, tint: Color, onSelect: 
     else { ModCells(labels, { it == selected }, tint, labels.size, onSelect); Spacer(Modifier.height(10.dp)) }
 }
 
+private val CARD_PADDING = 12.dp
+
 /** One thing in a list, in the color of whoever it's about. */
 @Composable
 private fun ModCard(tint: Color, liquidGlass: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    val inside: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
+    val inside: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(CARD_PADDING), verticalArrangement = Arrangement.spacedBy(8.dp), content = content) }
     if (UiToggles.v3Ui) Box(Modifier.fillMaxWidth().v3ListRow(tint)) { inside() }
     else Box(Modifier.fillMaxWidth().glassPanel(liquidGlass, tint, RoundedCornerShape(20.dp))) { inside() }
 }
@@ -286,18 +300,49 @@ private fun ByLine(label: String, did: String) {
     }
 }
 
-/** Something to write in: the rows it lies on are as black as it is, so it has
- *  their outline. */
+/** Where something's written. v3: flat, from edge to edge of what it's in
+ *  ([inCard]: a card's own edges, past its padding), with [end] filling its end. */
 @Composable
-private fun ModField(value: String, onChange: (String) -> Unit, placeholder: String, tint: Color, singleLine: Boolean = false) {
+private fun ModField(
+    value: String, onChange: (String) -> Unit, placeholder: String, tint: Color, singleLine: Boolean = false,
+    inCard: Boolean = false, icon: ImageVector? = null, end: (@Composable () -> Unit)? = null
+) {
     val focus = remember { FocusRequester() }
-    LocalTextField(
-        value, onChange, placeholder, tint,
-        // (All of it can be tapped to write, not only the line there is so far.)
-        (if (UiToggles.v3Ui) Modifier.border(1.dp, v3Fill(tint), RoundedCornerShape(12.dp)) else Modifier)
-            .clickable(interactionSource = null, indication = null) { focus.requestFocus() },
-        singleLine = singleLine, minHeight = if (singleLine) 44.dp else 72.dp, maxHeight = if (singleLine) Dp.Unspecified else 200.dp, focusRequester = focus
-    )
+    // (All of it can be tapped to write, not only the line there is so far.)
+    val tapped = Modifier.clickable(interactionSource = null, indication = null) { focus.requestFocus() }
+    if (!UiToggles.v3Ui) {
+        LocalTextField(
+            value, onChange, placeholder, tint, tapped, singleLine = singleLine,
+            minHeight = if (singleLine) 44.dp else 72.dp, maxHeight = if (singleLine) Dp.Unspecified else 200.dp, focusRequester = focus
+        )
+        return
+    }
+    val line = v3Fill(tint)
+    Row(
+        (if (inCard) Modifier.layout { measurable, constraints ->
+            val past = CARD_PADDING.roundToPx()
+            val placed = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * past, maxWidth = constraints.maxWidth + 2 * past))
+            layout(constraints.maxWidth, placed.height) { placed.place(-past, 0) }
+        } else Modifier).fillMaxWidth().background(v3Bar(tint)).then(
+            // (The card's outline is at its sides already.)
+            if (inCard) Modifier.drawBehind {
+                val h = 1.dp.toPx()
+                drawRect(line, size = Size(size.width, h)); drawRect(line, Offset(0f, size.height - h), Size(size.width, h))
+            } else Modifier.border(1.dp, line)
+        ).then(tapped).height(IntrinsicSize.Min).heightIn(min = if (singleLine) 48.dp else 88.dp),
+        verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.padding(start = 14.dp).size(20.dp))
+        BasicTextField(
+            value, onChange, singleLine = singleLine, cursorBrush = SolidColor(Color.White),
+            textStyle = LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 15.sp, lineHeight = 20.sp)),
+            modifier = Modifier.weight(1f).heightIn(max = 200.dp).padding(horizontal = CARD_PADDING, vertical = if (singleLine) 0.dp else 12.dp).focusRequester(focus)
+        ) { field ->
+            if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            field()
+        }
+        end?.invoke()
+    }
 }
 
 /** Words to write, and what can be done with them. */
@@ -306,7 +351,7 @@ private fun WriteAndSend(placeholder: String, labels: List<String>, liquidGlass:
     var text by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    ModField(text, { text = it.take(max) }, placeholder, tint)
+    ModField(text, { text = it.take(max) }, placeholder, tint, inCard = true)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         labels.forEachIndexed { i, label ->
             LocalPillButton(label, liquidGlass, tint, { scope.tryTo({ busy = it }) { send(i, text.trim()) } }, Modifier.weight(1f), enabled = text.isNotBlank() && !busy)
@@ -688,7 +733,11 @@ private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
                 if (UiToggles.v3Ui) ModCells(listOf("Add People"), { true }, tint, 1) { adding = true }
                 else LocalPillButton("Add People", liquidGlass, tint, { adding = true }, Modifier.fillMaxWidth(), height = 44.dp)
             }
-            else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).padding(horizontal = if (UiToggles.v3Ui) 12.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            else if (UiToggles.v3Ui) ModField(query, { query = it }, "Search", tint, singleLine = true, icon = Icons.Default.Search) {
+                val tap = rememberHapticTap()
+                Box(Modifier.size(48.dp).clickable { tap(); adding = false; query = "" }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Close, contentDescription = tr("Close"), tint = Color.White, modifier = Modifier.size(20.dp)) }
+            }
+            else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { ModField(query, { query = it }, "Search", tint, singleLine = true) }
                 ProfileBackBubble(liquidGlass, tint, null, Icons.Default.Close, "Close") { adding = false; query = "" }
             }
@@ -799,9 +848,11 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
             }
         }
         ModCells(LENGTHS.map { it.first }, { it == length }, tint, 2) { length = it }
-        Column(Modifier.padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (UiToggles.v3Ui) 1.dp else 12.dp)) {
             ModField(reason, { reason = it.take(1000) }, "Reason", tint)
             ModField(link, { link = it.trim() }, "Link to the post (optional)", tint, singleLine = true)
+        }
+        Column(Modifier.padding(horizontal = edge), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (link.isNotBlank() && post == null) Line("That isn't a post of theirs")
             PostOf(post, viewModel, liquidGlass, tint)
         }
