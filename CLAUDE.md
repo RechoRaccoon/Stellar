@@ -186,6 +186,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **e621** posts can be in any feed: go by the post (`item.e621PostId`), never
    by the mode the app is in. A feed whose posts need an account that isn't
    there keeps its stack (`e621Cards`), and says so when it's opened.
+   **The Inbox has tabs** (`InboxTab`): Bluesky's own, by its names and in its
+   order, and From Stellar, for what Stellar itself says to someone (a
+   moderation action, an invitation), which All has too. A tab asks for
+   nothing until it's opened. From Stellar never asks the AppView itself: it's
+   what `Moderation.learnMe` and `check` were told anyway (`notes`).
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`), in Colibri's own shape (10px corners), not v3's.
    What's picked is shown underneath: the chats, or

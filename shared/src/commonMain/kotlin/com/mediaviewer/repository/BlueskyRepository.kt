@@ -250,8 +250,8 @@ class BlueskyRepository {
         resp.body()?.count ?: error("Unread count ${resp.code()}: ${errorBodyText(resp)}")
     }
 
-    suspend fun listNotifications(token: String, myDid: String, cursor: String? = null, limit: Int = 30): Result<BskyListNotificationsResponse> = runCatching {
-        val resp = viaAppView(token, myDid, "app.bsky.notification.listNotifications") { a, auth -> a.listNotifications(auth, limit, cursor) }
+    suspend fun listNotifications(token: String, myDid: String, cursor: String? = null, limit: Int = 30, reasons: List<String>? = null): Result<BskyListNotificationsResponse> = runCatching {
+        val resp = viaAppView(token, myDid, "app.bsky.notification.listNotifications") { a, auth -> a.listNotifications(auth, limit, cursor, reasons) }
         resp.body() ?: error("Notifications ${resp.code()}: ${errorBodyText(resp)}")
     }
 

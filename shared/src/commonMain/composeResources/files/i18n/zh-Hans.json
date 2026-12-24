@@ -2623,5 +2623,9 @@
 "Ban @{0}?": "封禁 @{0}？",
 "Restrict @{0}?": "限制 @{0}？",
 "Undone {0}": "已于 {0} 撤销",
-"Until {0}": "直到 {0}"
+"Until {0}": "直到 {0}",
+"People I Follow": "我关注的人",
+"Follows": "新粉丝",
+"Post Alerts": "帖子提醒",
+"From Stellar": "来自 Stellar"
 }

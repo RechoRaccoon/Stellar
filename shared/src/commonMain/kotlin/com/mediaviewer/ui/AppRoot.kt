@@ -168,7 +168,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val dmInboxOpen            by viewModel.dmInboxOpen.collectAsState()
     val dmThread               by viewModel.dmThread.collectAsState()
     val bskyUnreadCount        by viewModel.inboxUnreadCount.collectAsState()
-    val inboxUnreadCount       = bskyUnreadCount + if (com.mediaviewer.util.Moderation.inviteNew) 1 else 0
+    val inboxUnreadCount       = bskyUnreadCount + com.mediaviewer.util.Moderation.unseen
     val inboxOpen              by viewModel.inboxOpen.collectAsState()
     val newChatState           by viewModel.newChatState.collectAsState()
     val composerOpen           by viewModel.composePostOpen.collectAsState()
@@ -1432,9 +1432,14 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         if (inboxOpen) {
             val inboxItems by viewModel.inboxItems.collectAsState()
             val inboxLoading by viewModel.inboxLoading.collectAsState()
+            val inboxTab by viewModel.inboxTab.collectAsState()
+            val inboxEnded by viewModel.inboxEnded.collectAsState()
             com.mediaviewer.ui.InboxOverlay(
-                items = inboxItems,
-                loading = inboxLoading,
+                tab = inboxTab,
+                onTab = viewModel::openInboxTab,
+                items = inboxItems[inboxTab].orEmpty(),
+                loading = inboxTab in inboxLoading,
+                ended = inboxTab in inboxEnded,
                 liquidGlass = liquidGlass,
                 selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onLoadMore = viewModel::loadMoreInbox,
