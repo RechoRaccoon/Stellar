@@ -5,13 +5,32 @@
 //
 // Measured by when things reach us: the time in a record is its author's to make up.
 import { isDid } from "./auth.js";
-import { TAGS } from "./records.js";
+import { POST, PROFILE, REVIEW, TAGS } from "./records.js";
 import { slipped } from "./tags.js";
 
 /** Posts a minute, by hand… */
 export const BY_HAND = 10;
 /** …and by an AI on somebody's own device, seconds a post, after a first few at once. */
 const AI_SECONDS = 1, AI_AT_ONCE = 600;
+
+/** Reviews, posts and profile changes of one account that are taken in as they
+ *  come: in one go, and in a day. */
+export const IN_ONE_GO = 100, IN_A_DAY = 300;
+
+/** [events] that are taken in now, and whose come later ([{ did, coll }]). had:
+ *  how many each account had today, added to here. */
+export function inTurn(events, had) {
+  const here = new Map(), later = new Map();
+  const now = events.filter(({ did, coll, record }) => {
+    // (What's deleted goes at once.)
+    if (!record || ![REVIEW, POST, PROFILE].includes(coll)) return true;
+    const go = here.get(did) ?? 0, day = had.get(did) ?? 0;
+    if (go < IN_ONE_GO && day < IN_A_DAY) return here.set(did, go + 1), had.set(did, day + 1), true;
+    later.set(did + coll, { did, coll });
+    return false;
+  });
+  return { now, later: [...later.values()] };
+}
 
 /** What of [events] is counted now, of [seconds] of everything. too: who had
  *  more to say than that. */

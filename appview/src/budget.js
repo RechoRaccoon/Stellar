@@ -15,15 +15,18 @@ export const ADDING_UP = { read: 500_000, written: 11_000 };
 /** …new ones here… */
 export const LIVE = { read: 600_000, written: 18_000, messages: 20_000, seconds: 3_600 };
 /** …and the app's questions aren't answered any more here. (The last 2,000
- *  written are for what people send: votes, reports, appeals.) */
+ *  written are for what people send: votes, reports, appeals…) */
 export const ASKED = { read: 1_000_000, written: 20_000, requests: 20_000, calls: 5_000 };
+/** …and of what's written, what people send may be this much, so it never takes
+ *  the reader's part. (sent: of written.) */
+export const SENT = { sent: 6_000 };
 /** One in this many requests tells the reader what it cost, for all of them: telling
  *  it is a call too. */
 const TELLS = 10;
 /** Rows one worker still reads while the reader can't be told. */
 export const UNTOLD = 100_000;
 
-const NOTHING = { read: 0, written: 0, requests: 0, calls: 0, messages: 0, seconds: 0 };
+const NOTHING = { read: 0, written: 0, requests: 0, calls: 0, messages: 0, seconds: 0, sent: 0 };
 const day = (now) => new Date(now).toISOString().slice(0, 10);
 
 export class Budget {

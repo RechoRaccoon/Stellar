@@ -27,3 +27,14 @@ class_name = "Reader"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Reader"]
+
+# How much one address may ask in a minute, and one account send (src/guard.js).
+[[ratelimits]]
+name = "ADDRESS_LIMIT"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "ACCOUNT_LIMIT"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
