@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ASKED, Budget, LIVE, OLDER, metered, share } from "../src/budget.js";
+import { AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered, share } from "../src/budget.js";
 
 const NIGHT = Date.parse("2026-12-24T00:00:00Z");
 
@@ -45,4 +45,11 @@ test("one in ten tells for all ten, and a costly one always", () => {
   }
   assert.deepEqual([calls, told], [100, 600_000]);
   assert.deepEqual(share({ rows_read: 9000 }, 0.99), { rows_read: 9000, rows_written: 0, requests: 1 });
+});
+
+test("what AIs found runs out before what people send", () => {
+  const b = new Budget();
+  b.use({ sent: AI_SENT.sent });
+  assert.equal(b.allows(AI_SENT), false);
+  assert.equal(b.allows(SENT), true);
 });

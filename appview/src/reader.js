@@ -1,7 +1,7 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
 // it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
-import { ADDING_UP, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
+import { ADDING_UP, AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
 import { POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, eventOf, iconRow, postRow, reviewRow, themeRow } from "./records.js";
 import { inTurn, slowDown, takeUp } from "./pace.js";
 import { dropAccounts, dropIcons, dropPosts, dropReviews, dropThemes, getState, nextAccounts, putState, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
@@ -48,7 +48,7 @@ export class Reader extends DurableObject {
     this.budget.spend(cost);
     this.budget.use({ requests, calls: 1, sent: cost.rows_written ?? 0 });
     await this.keepBudget();
-    return { ask: this.budget.allows(ASKED), send: this.budget.allows(SENT) };
+    return { ask: this.budget.allows(ASKED), send: this.budget.allows(SENT), ai: this.budget.allows(AI_SENT) };
   }
 
   keepBudget() {

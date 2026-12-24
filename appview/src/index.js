@@ -56,7 +56,7 @@ export default {
       if (!route && !open && !mine) return failed("Not found", 404);
       await holdAddress(request, env);
       // (Whoever has to act on something can, even then.)
-      if ((usedUp === today() || (mine && sentUp === today())) && !ALWAYS.has(mine)) return failed("Back tomorrow", 503);
+      if ((usedUp === today() || (mine && sentUp === today()) || (mine === "aiTags" && aiUp === today())) && !ALWAYS.has(mine)) return failed("Back tomorrow", 503);
       let who = null;
       const cost = { rows_read: 0, rows_written: 0 };
       const DB = metered(env.DB, (meta) => {
@@ -87,6 +87,8 @@ export default {
 let usedUp = null;
 /** …and the one for what people send. */
 let sentUp = null;
+/** …and of that, the part for what AIs found. */
+let aiUp = null;
 /** What this worker read while the reader couldn't be told (a row written counts
  *  as 50: a day has that many fewer of them). */
 let untold = 0;
@@ -99,6 +101,7 @@ function tell(env, ctx, cost) {
     untold = 0;
     if (!left.ask) usedUp = day;
     if (!left.send) sentUp = day;
+    if (!left.ai) aiUp = day;
   }, () => {
     untold += part.rows_read + 50 * part.rows_written;
     if (untold > UNTOLD) usedUp = day;

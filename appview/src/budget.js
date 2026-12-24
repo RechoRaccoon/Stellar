@@ -20,6 +20,9 @@ export const ASKED = { read: 1_000_000, written: 20_000, requests: 50_000, calls
 /** …and of what's written, what people send may be this much, so it never takes
  *  the reader's part. (sent: of written.) */
 export const SENT = { sent: 6_000 };
+/** …of which what AIs found stops here (the app sends it again later): the rest is
+ *  kept for reports, appeals, votes and links. */
+export const AI_SENT = { sent: 4_000 };
 /** One in this many requests tells the reader what it cost, for all of them: telling
  *  it is a call too. */
 const TELLS = 10;
