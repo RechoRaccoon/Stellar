@@ -5,7 +5,7 @@ name: AppView
 # CLOUDFLARE_ACCOUNT_ID.
 on:
   push:
-    branches: [main, claude/project-thread-v4teg2]
+    branches: [main]
     paths: [appview/**, .github/workflows/appview.yml]
   workflow_dispatch:
 
