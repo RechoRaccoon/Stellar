@@ -100,6 +100,9 @@ export class Reader extends DurableObject {
     }
     // (Last: whatever failed is read again.)
     if (until) await putState(db, "cursor", until);
+    // (Away longer than Jetstream looks back, a day and a half: whoever has
+    // reviews is read once more, bit by bit, for what was said meanwhile.)
+    if (missed === "OutdatedCursor") await putState(db, "covers", "");
     return { changes: events.length, writes, waiting: left.length || undefined, missed };
   }
 
