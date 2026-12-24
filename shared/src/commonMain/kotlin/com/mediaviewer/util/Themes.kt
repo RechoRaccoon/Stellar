@@ -36,9 +36,8 @@ import kotlin.math.roundToInt
  *
  * A theme is what anyone can make on the one page ThemeMaker is: a picture
  * for the background (moving or not), pictures for the icons, a font, and how
- * strong and how light everyone's color is on it. Babyfur, the one that comes with
- * the app, is made of the very same things and has nothing a theme of your
- * own can't have.
+ * strong and how light everyone's color is on it. Others' are in Browse
+ * (ThemeCloud), Babyfur too, which came with the app once.
  */
 
 /** What a theme does to a profile's color: its hue stays, [vivid] and [light]
@@ -146,7 +145,7 @@ object ThemeStore {
 
     var made by mutableStateOf<List<AppTheme>>(emptyList())
         private set
-    val all: List<AppTheme> get() = listOf(plain, babyfur) + made
+    val all: List<AppTheme> get() = listOf(plain) + made
     private var selected by mutableStateOf(PLAIN)
 
     /** The one being made: the whole app wears it meanwhile, so the page
@@ -156,8 +155,10 @@ object ThemeStore {
     /** The theme the app is wearing. (v2 has none.) */
     val current: AppTheme get() = wearing.value
     // (Asked for by every color there is: only worked out when it changes.)
-    private val wearing = derivedStateOf { if (!UiToggles.v3Ui) plain else draft?.theme ?: all.firstOrNull { it.id == selected } ?: plain }
-    val selectedId: String get() = all.firstOrNull { it.id == selected }?.id ?: PLAIN
+    private val wearing = derivedStateOf { if (!UiToggles.v3Ui) plain else draft?.theme ?: worn() }
+    val selectedId: String get() = worn().id
+    // (Babyfur until there's a copy of it: see [init].)
+    private fun worn(): AppTheme = all.firstOrNull { it.id == selected } ?: if (selected == BABYFUR) babyfur else plain
 
     /** The icons on screen, and where each is in them. */
     class Icons(val theme: String, val sheet: ImageBitmap, order: List<String>, val across: Int = ACROSS, val cell: Int = CELL) {
@@ -198,6 +199,8 @@ object ThemeStore {
         }.getOrDefault(emptyList())
         selected = p.getString(KEY_SELECTED, PLAIN) ?: PLAIN
         loadIcons()
+        // Whoever wore Babyfur while it came with the app has it as their own now.
+        if (selected == BABYFUR) scope.launch { withContext(Dispatchers.Main) { keepBabyfur() } }
     }
 
     fun select(id: String) {
@@ -209,7 +212,7 @@ object ThemeStore {
     private fun key(t: AppTheme) = t.id + "/" + t.sheet
 
     private fun loadIcons() {
-        val t = all.firstOrNull { it.id == selected } ?: return
+        val t = worn()
         if (t.font.isBlank()) loadedFont = null
         else scope.launch {
             val family = fontOf(t)?.let { bytes -> withContext(Dispatchers.Main) { runCatching { fontFamilyOf(t.id + "/" + t.font, bytes) }.getOrNull() } } ?: return@launch
@@ -368,12 +371,9 @@ object ThemeStore {
         icons to background
     }
 
-    /** Babyfur as a theme of one's own, with the very same files, to change or
-     *  publish like any other. There's one at most. */
-    val ownBabyfur: AppTheme? get() = made.firstOrNull { it.id == OWN_BABYFUR }
-    suspend fun makeBabyfurOwn(): AppTheme? {
-        if (ownBabyfur == null) install(babyfur, runCatching { filesOf(babyfur) }.getOrNull() ?: return null, OWN_BABYFUR)
-        return ownBabyfur
+    private suspend fun keepBabyfur() {
+        if (made.any { it.id == OWN_BABYFUR }) return select(OWN_BABYFUR)
+        install(babyfur, runCatching { filesOf(babyfur) }.getOrNull() ?: return, OWN_BABYFUR)
     }
     private const val OWN_BABYFUR = "own-babyfur"
 
