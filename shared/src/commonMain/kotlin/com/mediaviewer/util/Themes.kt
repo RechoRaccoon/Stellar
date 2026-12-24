@@ -273,6 +273,11 @@ object ThemeStore {
         withContext(Dispatchers.Main) { this@ThemeStore.draft = draft }
     }
 
+    /** The one being made is a new one from here on, with all it has so far. */
+    fun copyDraft() {
+        draft = draft?.let { it.copy(theme = it.theme.copy(id = "", uri = ""), iconsChanged = it.icons != null, backgroundChanged = it.background != null, fontChanged = it.font != null) }
+    }
+
     /** Keeps the one being made, and wears it. False if its files couldn't be written. */
     suspend fun keep(name: String): Boolean {
         val d = draft ?: return false
@@ -280,7 +285,8 @@ object ThemeStore {
         val now = com.mediaviewer.platform.currentTimeMillis().toString(36)
         val id = d.theme.id.ifBlank { now }
         val before = made.firstOrNull { it.id == id }
-        var theme = d.theme.copy(id = id, name = name)
+        // (It can have been taken back from Browse meanwhile.)
+        var theme = d.theme.copy(id = id, name = name, uri = before?.uri.orEmpty())
         val ok = withContext(ioDispatcher) {
             runCatching {
                 val icons = d.icons

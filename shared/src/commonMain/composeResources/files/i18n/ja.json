@@ -1,4 +1,6 @@
 {
+"Create Copy": "コピーを作成",
+"Remove this icon?": "このアイコンを削除しますか？",
 "How votes work": "投票のしくみ",
 "A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "タグは誰かが付けるとすぐに投稿に付きます。付ける・賛成するとポイントが増え、反対すると減ります。0を下回ると消えます。",
 "How many points each person has": "それぞれの人のポイント",

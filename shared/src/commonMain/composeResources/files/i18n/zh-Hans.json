@@ -1,4 +1,6 @@
 {
+"Create Copy": "创建副本",
+"Remove this icon?": "移除这个图标？",
 "How votes work": "投票的运作方式",
 "A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "有人添加标签后，它就会立即出现在帖子上。添加或赞成会加分，反对会减分。低于 0 时标签就会消失。",
 "How many points each person has": "每个人有多少分",
