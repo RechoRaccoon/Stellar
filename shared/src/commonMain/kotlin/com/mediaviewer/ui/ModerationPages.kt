@@ -821,7 +821,7 @@ private fun TaggerPage(who: AuthorInfo, viewModel: MainViewModel, liquidGlass: B
 // ── Doing something ──
 
 private const val DAY = 86_400L
-private val LENGTHS = listOf("Until Undone" to null, "1 Day" to DAY, "1 Week" to 7 * DAY, "1 Month" to 30 * DAY)
+private val LENGTHS = listOf("Indefinitely" to null, "1 Day" to DAY, "1 Week" to 7 * DAY, "1 Month" to 30 * DAY)
 
 @Composable
 private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Moderate", liquidGlass, tint) {
