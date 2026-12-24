@@ -86,10 +86,13 @@ export async function roleOf({ DB, OWNER_DID }, did, now) {
 /** How a trusted tagger's own tags did, then and now. */
 const record = (DB, did) => DB.prepare("SELECT r.role, r.good AS good0, r.bad AS bad0, t.good, t.bad FROM roles r LEFT JOIN taggers t ON t.did = r.did WHERE r.did = ?").bind(did).first();
 
+/** Whether [role] is anything now: a trusted tagger whose own tags did badly
+ *  isn't one until somebody looked at it. */
+const holds = async (DB, me, role) => !!role && !(role === "trusted" && slipped(await record(DB, me)));
+
 /** Whether [me], a [role], may link tags. */
 async function mayLink({ DB, now }, me, role) {
-  if (!role) return false;
-  if (role === "trusted" && slipped(await record(DB, me))) return false;
+  if (!(await holds(DB, me, role))) return false;
   const not = await limitsOf(DB, me, now);
   return !not.has("app") && !not.has("tagging");
 }
@@ -215,7 +218,7 @@ export const SIGNED = {
     const not = await limitsOf(DB, me, now);
     if (not.has("app") || not.has("tagging")) throw notYou();
     const key = text(b.key, 100, "key");
-    if (!(await aiInPace(DB, me, Math.min(100, b.posts?.length ?? 0), now, !!role))) throw new Refused("Later", 429);
+    if (!(await aiInPace(DB, me, Math.min(100, b.posts?.length ?? 0), now, await holds(DB, me, role)))) throw new Refused("Later", 429);
     await takeIn(DB, me, key, b);
     return {};
   },
