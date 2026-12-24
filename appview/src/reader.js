@@ -18,6 +18,11 @@ const LISTEN_MS = 25_000;
 const MESSAGES = 2_000;
 /** …and how long nothing may come before that's all there is. */
 const QUIET_MS = 8_000;
+/** Further back than this, being quiet says nothing: Jetstream looks through
+ *  all of Bluesky's changes for ours, and sends nothing meanwhile. */
+const BEHIND_MS = 20 * 60_000;
+/** How long one reading may take then. */
+const CATCH_UP_MS = 90_000;
 /** Accounts whose older records are read in one go (each is a request or
  *  more; the free plan stops at 50, and what one go writes can go over the
  *  day's budget). */
@@ -89,7 +94,7 @@ export class Reader extends DurableObject {
     for (const c of [REVIEW, STELLAR + "*"]) url.searchParams.append("collections", c);
     // (A little again of what was read: nothing is written twice for it.)
     if (from) url.searchParams.set("cursor", String(Number(from) - 2_000_000));
-    const { events, messages, missed } = await listen(url);
+    const { events, messages, missed } = await listen(url, from && Date.now() - Number(from) / 1000 > BEHIND_MS);
     this.budget.use({ messages });
     let writes = 0;
     let until = events.at(-1)?.time;
@@ -284,8 +289,9 @@ async function page(t) {
   return { t, events, next: got.records.length ? got.cursor : null };
 }
 
-/** Everything Jetstream has from its cursor until now. */
-async function listen(url) {
+/** Everything Jetstream has from its cursor until now. [behind]: that's a lot. */
+async function listen(url, behind) {
+  const most = behind ? CATCH_UP_MS : LISTEN_MS, silence = behind ? CATCH_UP_MS : QUIET_MS;
   const answer = await fetch(url, { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "xrpc.v1.json" } });
   const socket = answer.webSocket;
   if (!socket) throw new Error(`Jetstream answered ${answer.status}`);
@@ -293,15 +299,15 @@ async function listen(url) {
   let missed, messages = 0;
   await new Promise((done) => {
     // (Nothing says that there's no more: it goes quiet.)
-    let quiet = setTimeout(done, QUIET_MS);
-    const end = setTimeout(done, LISTEN_MS);
+    let quiet = setTimeout(done, silence);
+    const end = setTimeout(done, most);
     const stop = () => { clearTimeout(end); clearTimeout(quiet); done(); };
     socket.addEventListener("close", stop);
     socket.addEventListener("error", stop);
     socket.addEventListener("message", ({ data }) => {
       messages++;
       clearTimeout(quiet);
-      quiet = setTimeout(stop, QUIET_MS);
+      quiet = setTimeout(stop, silence);
       const event = typeof data === "string" ? eventOf(data) : null;
       if (event?.missed) missed = event.missed;
       if (!event?.coll) return;

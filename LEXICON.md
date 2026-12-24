@@ -621,7 +621,7 @@ has a copy of their own.
 | `iconSheet` | blob | Optional. Those as one picture, 8 across, 144 by 144 pixels each. |
 | `font` | blob | Optional. A .ttf or .otf file. |
 | `fontName` | string | Optional. |
-| `preview` | `{ "background", "icons" }` | Optional. Small PNGs for its card in Browse Themes, made once as it's published. `background`: standing still, at most 320 pixels. `icons`: every one it has, 48 pixels each, with the dock's first (`home`, `chat`, `add`, `mail`, `person`), in that order. They're 12 across if there are more than 48, 8 if more than 12, or else 6 (or as many as there are); a last row that isn't full is in the middle. No profile color is in it: that's the viewer's. |
+| `preview` | `{ "background", "icons" }` | Optional. Small PNGs for its card in Browse Themes, made once as it's published. `background`: standing still, at most 320 pixels (of a pattern, how it repeats on a phone). `icons`: every one it has, 48 pixels each, with the dock's first (`home`, `chat`, `add`, `mail`, `person`), in that order. They're 12 across if there are more than 48, 8 if more than 12, or else 6 (or as many as there are); a last row that isn't full is in the middle. No profile color is in it: that's the viewer's. |
 | `updatedAt` | string | ISO 8601. |
 
 Stellar's AppView lists them (`GET /themes`, newest first), without the ones
