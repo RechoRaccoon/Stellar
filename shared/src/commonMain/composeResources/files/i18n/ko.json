@@ -1,4 +1,6 @@
 {
+"Create Copy": "사본 만들기",
+"Remove this icon?": "이 아이콘을 삭제할까요?",
 "How votes work": "투표 방식",
 "A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "태그는 누군가 추가하는 즉시 게시물에 달립니다. 추가하거나 찬성하면 점수가 오르고, 반대하면 내려갑니다. 0보다 낮아지면 사라집니다.",
 "How many points each person has": "사람마다 가진 점수",

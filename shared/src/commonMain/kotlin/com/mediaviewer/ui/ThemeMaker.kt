@@ -268,7 +268,10 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
                         Icon(icon, contentDescription = tr(label), tint = Color.White, modifier = Modifier.size(20.dp))
                         if (own) Box(
                             Modifier.align(Alignment.TopEnd).size(14.dp).background(Color.Black, RoundedCornerShape(12.dp))
-                                .clickable { tap(); scope.launch { ThemeStore.setIcon(s.id, null) } },
+                                .clickable {
+                                    tap()
+                                    LocalOverlays.confirm = ConfirmRequest("Remove this icon?", "", "Remove", tint) { scope.launch { ThemeStore.setIcon(s.id, null) } }
+                                },
                             contentAlignment = Alignment.Center
                         ) { com.mediaviewer.ui.theme.Icon(Icons.Default.Close, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(10.dp)) }
                     }
@@ -313,16 +316,18 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
                 modifier.weight(1f).fillMaxHeight().background(if (on) fill else v3Bar(tint)).drawBehind { drawRect(fill, size = Size(size.width, 1.dp.toPx())) }
                     .clickable(enabled = on) { tap(); onClick() },
                 contentAlignment = Alignment.Center
-            ) { Text(label, color = Color.White.copy(alpha = if (on) 1f else 0.4f), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            ) { Text(label, color = Color.White.copy(alpha = if (on) 1f else 0.4f), fontSize = if (published) 15.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (published) Choice(if (ReallyPrompt.isArmed(really)) "Really?" else "Unpublish", !saving, Modifier.reallyTarget(really)) {
                 ReallyPrompt.tap(really) { scope.launch { saving = true; com.mediaviewer.util.ThemeCloud.unpublish(uri); saving = false } }
             }
-            if (com.mediaviewer.util.ThemeCloud.canPublish) Choice("Publish", ready) {
+            if (published) Choice("Create Copy", !saving) { ThemeStore.copyDraft() }
+            else if (com.mediaviewer.util.ThemeCloud.canPublish) Choice("Publish", ready) {
                 LocalOverlays.confirm = ConfirmRequest(
                     "Publish this theme?", "Anyone can install it and download its pictures and font.", "Publish", tint, destructive = false
                 ) { save { com.mediaviewer.util.ThemeCloud.publish(it) } }
             }
-            Choice(if (theme.id.isBlank()) "Create" else "Save", ready) { save { } }
+            // (What's in Browse is what you have: saving it changes it there too.)
+            Choice(if (theme.id.isBlank()) "Create" else "Save", ready) { save { if (published) com.mediaviewer.util.ThemeCloud.publish(it) } }
         }
     }
     Box(Modifier.padding(top = rememberTopCutoutClearance(), start = 12.dp)) {
