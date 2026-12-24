@@ -12,6 +12,8 @@ const JETSTREAM = "https://jetstream.us-east.bsky.network/xrpc/network.bsky.jets
 const RELAY = "https://relay1.us-west.bsky.network";
 /** How long one reading may take. */
 const LISTEN_MS = 25_000;
+/** …and how many messages it may take. (The rest is read the next time.) */
+const MESSAGES = 2_000;
 /** …and how long nothing may come before that's all there is. */
 const QUIET_MS = 8_000;
 /** Accounts whose older records are read in one go (each is a request or
@@ -38,15 +40,12 @@ export class Reader extends DurableObject {
     ctx.blockConcurrencyWhile(async () => { this.budget = new Budget(await ctx.storage.get("today")); });
   }
 
-  /** The app asked something that read [rows]. Whether more may be asked today. */
-  async asked(rows) {
-    this.budget.spend({ rows_read: rows });
+  /** The app asked something that cost this much. Whether more may be asked today. */
+  async asked({ requests = 1, ...cost }) {
+    this.budget.spend(cost);
+    this.budget.use({ requests, calls: 1 });
     await this.keepBudget();
     return this.budget.allows(ASKED);
-  }
-
-  today() {
-    return this.budget.today();
   }
 
   keepBudget() {
@@ -60,14 +59,17 @@ export class Reader extends DurableObject {
   async read() {
     const db = this.db;
     // (What waits is read tomorrow, from where this was left.)
-    if (!this.budget.allows(LIVE)) return { waiting: "tomorrow" };
+    const began = Date.now();
+    this.budget.use({ calls: 1 });
+    if (!this.budget.allows(LIVE)) return this.keepBudget();
     try {
       const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
       report.gone = await this.lookUp(db).catch((e) => ({ error: String(e) }));
       report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
       await this.countAll(db).catch(() => {});
       // (Shown by /stats, to see how it's doing.)
-      await putState(db, "report", JSON.stringify(report)).catch(() => {});
+      this.budget.use({ seconds: Math.ceil((Date.now() - began) / 1000) });
+      await putState(db, "report", JSON.stringify({ at: new Date().toISOString(), ...report, used: this.budget.today() })).catch(() => {});
       return report;
     } finally {
       await this.keepBudget();
@@ -83,7 +85,8 @@ export class Reader extends DurableObject {
     for (const c of [REVIEW, STELLAR + "*"]) url.searchParams.append("collections", c);
     // (A little again of what was read: nothing is written twice for it.)
     if (from) url.searchParams.set("cursor", String(Number(from) - 2_000_000));
-    const { events, missed } = await listen(url);
+    const { events, messages, missed } = await listen(url);
+    this.budget.use({ messages });
     let writes = 0;
     const left = [...events];
     let until = events.at(-1)?.time;
@@ -230,7 +233,7 @@ async function listen(url) {
   const socket = answer.webSocket;
   if (!socket) throw new Error(`Jetstream answered ${answer.status}`);
   const events = [];
-  let missed;
+  let missed, messages = 0;
   await new Promise((done) => {
     // (Nothing says that there's no more: it goes quiet.)
     let quiet = setTimeout(done, QUIET_MS);
@@ -239,16 +242,17 @@ async function listen(url) {
     socket.addEventListener("close", stop);
     socket.addEventListener("error", stop);
     socket.addEventListener("message", ({ data }) => {
+      messages++;
       clearTimeout(quiet);
       quiet = setTimeout(stop, QUIET_MS);
       const event = typeof data === "string" ? eventOf(data) : null;
       if (event?.missed) missed = event.missed;
       if (!event?.coll) return;
       events.push(event);
-      if (event.time > Date.now() * 1000 - 2_000_000) stop();
+      if (messages >= MESSAGES || event.time > Date.now() * 1000 - 2_000_000) stop();
     });
     socket.accept();
   });
   try { socket.close(1000); } catch {}
-  return { events, missed };
+  return { events, messages, missed };
 }
