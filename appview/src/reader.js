@@ -2,13 +2,18 @@
 // it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
 import { ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
-import { POST, PROFILE, REVIEW, STELLAR, iconRow, postRow, reviewRow } from "./records.js";
-import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
+import { POST, PROFILE, REVIEW, STELLAR, eventOf, iconRow, postRow, reviewRow } from "./records.js";
+import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, nextAccounts, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
 
-const JETSTREAM = "https://jetstream2.us-east.bsky.network/subscribe";
+// (Its older address, /subscribe, also sends every account that changes on all
+// of Bluesky, and each of those counts as a request to this object. The free
+// plan stops the whole account's at 100,000 a day.)
+const JETSTREAM = "https://jetstream.us-east.bsky.network/xrpc/network.bsky.jetstream.subscribeEvents";
 const RELAY = "https://relay1.us-west.bsky.network";
 /** How long one reading may take. */
 const LISTEN_MS = 25_000;
+/** …and how long nothing may come before that's all there is. */
+const QUIET_MS = 8_000;
 /** Accounts whose older records are read in one go (each is a request or
  *  more; the free plan stops at 50, and what one go writes can go over the
  *  day's budget). */
@@ -16,6 +21,9 @@ const AT_ONCE = 4;
 /** New records are written this many at a time, with a look at the budget
  *  between them. */
 const CHUNK = 200;
+/** Accounts that are looked up each time, to see if they're still there: all
+ *  of them in about a day. */
+const LOOKED_UP = 8;
 /** Whose accounts are listed at the start, and what of theirs is read. */
 const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post"].map((c) => STELLAR + c)];
 
@@ -55,6 +63,7 @@ export class Reader extends DurableObject {
     if (!this.budget.allows(LIVE)) return { waiting: "tomorrow" };
     try {
       const report = { live: await this.follow(db).catch((e) => ({ error: String(e) })) };
+      report.gone = await this.lookUp(db).catch((e) => ({ error: String(e) }));
       report.older = await this.catchUp(db).catch((e) => ({ error: String(e) }));
       await this.countAll(db).catch(() => {});
       // (Shown by /stats, to see how it's doing.)
@@ -70,15 +79,14 @@ export class Reader extends DurableObject {
   async follow(db) {
     const from = await getState(db, "cursor");
     const url = new URL(JETSTREAM);
-    for (const c of [REVIEW, STELLAR + "*"]) url.searchParams.append("wantedCollections", c);
+    url.searchParams.set("kinds", "commit");
+    for (const c of [REVIEW, STELLAR + "*"]) url.searchParams.append("collections", c);
     // (A little again of what was read: nothing is written twice for it.)
     if (from) url.searchParams.set("cursor", String(Number(from) - 2_000_000));
-    const { events, gone, cursor } = await listen(url);
-    // (Whoever is gone goes first, and nothing of theirs comes in after it.)
-    let writes = await dropAccounts(db, [...gone]);
-    for (const did of gone) this.known.delete(did);
-    const left = events.filter((e) => !gone.has(e.did));
-    let until = cursor;
+    const { events, missed } = await listen(url);
+    let writes = 0;
+    const left = [...events];
+    let until = events.at(-1)?.time;
     while (left.length) {
       const some = left.splice(0, CHUNK);
       writes += await this.keep(db, some);
@@ -89,7 +97,19 @@ export class Reader extends DurableObject {
     }
     // (Last: whatever failed is read again.)
     if (until) await putState(db, "cursor", until);
-    return { changes: events.length, writes, waiting: left.length || undefined };
+    return { changes: events.length, writes, waiting: left.length || undefined, missed };
+  }
+
+  /** Whose account was deleted: everything of theirs goes too. */
+  async lookUp(db) {
+    const dids = await nextAccounts(db, (await getState(db, "looked_up")) ?? "", LOOKED_UP);
+    const deleted = await Promise.all(dids.map((did) =>
+      get(`${RELAY}/xrpc/com.atproto.sync.getRepoStatus?did=${encodeURIComponent(did)}`).then((r) => r.active === false && r.status === "deleted", () => false)));
+    const gone = dids.filter((_, i) => deleted[i]);
+    const writes = await dropAccounts(db, gone);
+    for (const did of gone) this.known.delete(did);
+    await putState(db, "looked_up", dids.length === LOOKED_UP ? dids.at(-1) : "");
+    return { accounts: dids.length, deleted: gone.length, writes };
   }
 
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
@@ -206,32 +226,29 @@ async function page(t) {
 
 /** Everything Jetstream has from its cursor until now. */
 async function listen(url) {
-  const answer = await fetch(url, { headers: { Upgrade: "websocket" } });
+  const answer = await fetch(url, { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "xrpc.v1.json" } });
   const socket = answer.webSocket;
   if (!socket) throw new Error(`Jetstream answered ${answer.status}`);
-  const events = [], gone = new Set();
-  let cursor = null;
+  const events = [];
+  let missed;
   await new Promise((done) => {
+    // (Nothing says that there's no more: it goes quiet.)
+    let quiet = setTimeout(done, QUIET_MS);
     const end = setTimeout(done, LISTEN_MS);
-    const stop = () => { clearTimeout(end); done(); };
+    const stop = () => { clearTimeout(end); clearTimeout(quiet); done(); };
     socket.addEventListener("close", stop);
     socket.addEventListener("error", stop);
     socket.addEventListener("message", ({ data }) => {
-      if (typeof data !== "string") return;
-      // (Every account's comings and goings are in it too, by far most of it:
-      // only their time is read.)
-      const time = Number(/"time_us":(\d+)/.exec(data)?.[1]);
-      if (data.includes('"kind":"commit"')) {
-        const { did, commit: c } = JSON.parse(data);
-        events.push({ time, did, coll: c.collection, rkey: c.rkey, record: c.operation === "delete" ? null : c.record });
-      } else if (data.includes('"status":"deleted"')) {
-        gone.add(JSON.parse(data).did);
-      }
-      if (time) cursor = time;
-      if (time > Date.now() * 1000 - 2_000_000) stop();
+      clearTimeout(quiet);
+      quiet = setTimeout(stop, QUIET_MS);
+      const event = typeof data === "string" ? eventOf(data) : null;
+      if (event?.missed) missed = event.missed;
+      if (!event?.coll) return;
+      events.push(event);
+      if (event.time > Date.now() * 1000 - 2_000_000) stop();
     });
     socket.accept();
   });
   try { socket.close(1000); } catch {}
-  return { events, gone, cursor };
+  return { events, missed };
 }

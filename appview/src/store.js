@@ -57,6 +57,17 @@ export const saveUsers = (db, dids, now) =>
 export const dropAccounts = (db, dids) =>
   dids.length ? run(db, ["reviews", "covers", "posts", "tags", "icons", "users", "todo"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids)))) : 0;
 
+/** The [n] accounts we have anything of that come after [did]. (One row read
+ *  for each, not all of their reviews.) */
+export async function nextAccounts(db, did, n) {
+  const after = (x) => `(SELECT min(d) FROM (SELECT min(did) AS d FROM reviews WHERE did > ${x} UNION ALL SELECT min(did) FROM users WHERE did > ${x}))`;
+  const { results } = await db.prepare(
+    `WITH RECURSIVE a(did) AS (SELECT ${after("?1")} UNION ALL SELECT ${after("a.did")} FROM a WHERE a.did IS NOT NULL LIMIT ?2)
+     SELECT did FROM a WHERE did IS NOT NULL`,
+  ).bind(did, n).all();
+  return results.map((r) => r.did);
+}
+
 export async function getState(db, k) {
   return (await db.prepare("SELECT v FROM state WHERE k = ?").bind(k).first())?.v ?? null;
 }

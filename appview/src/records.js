@@ -9,6 +9,17 @@ export const PROFILE = STELLAR + "profile";
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const ABC = "234567abcdefghijklmnopqrstuvwxyz";
 
+/** What Jetstream says in one message: a change to a record (record null:
+ *  deleted; time in millionths of a second), or null. */
+export function eventOf(message) {
+  const p = JSON.parse(message)?.payload;
+  if (p?.$type?.endsWith("#info")) return { missed: p.name };
+  if (!p?.$type?.endsWith("#commit")) return null;
+  const at = p.witnessedAt ?? p.time;
+  const time = Date.parse(at.slice(0, 19) + "Z") * 1000 + Number((/\.(\d+)/.exec(at)?.[1] ?? "").padEnd(6, "0").slice(0, 6));
+  return { time, did: p.did, coll: p.collection, rkey: p.rkey, record: p.operation === "delete" ? null : p.record };
+}
+
 /** When a record was made, by its key (seconds); null if the key isn't one
  *  that says, or says a time that hasn't been. */
 export function timeOf(rkey, now = Date.now()) {

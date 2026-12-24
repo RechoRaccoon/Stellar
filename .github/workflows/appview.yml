@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: 22
       - name: Test
-        run: node --test
+        run: node --test test/*.test.js && node test/live.js
       - name: Check the secrets are there
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::The secret CLOUDFLARE_API_TOKEN is missing"; exit 1; }
