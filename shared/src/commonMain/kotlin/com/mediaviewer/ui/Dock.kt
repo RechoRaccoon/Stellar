@@ -114,6 +114,16 @@ object Dock {
     /** The colors of the pages open inside others (a blog, a review), the
      *  one on top last. See [DockWears]. */
     internal val pageTints = mutableStateListOf<Pair<Any, Color>>()
+
+    /** The app was just opened: on Home, with nothing open yet. */
+    internal fun startOver() {
+        tab = DockTab.HOME
+        homeRequest = 0
+        menuPage = null
+        settingsRequest = null
+        keepPlace = null
+        editing = null
+    }
 }
 
 /** The dock takes this page's color for as long as it's open. */

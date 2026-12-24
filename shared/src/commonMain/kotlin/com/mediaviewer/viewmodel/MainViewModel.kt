@@ -1865,6 +1865,13 @@ class MainViewModel(
         else -> com.mediaviewer.ui.Dock.tab.takeIf { it != com.mediaviewer.ui.DockTab.CREATE } ?: com.mediaviewer.ui.DockTab.HOME
     }
 
+    /** A page of your profile's menu is said to be open, but the homescreen is
+     *  what's showing. The Profile tab must never be left, or kept, like that:
+     *  it would show the homescreen for good. */
+    private fun menuPageIsGone(): Boolean = com.mediaviewer.ui.Dock.menuPage != null && dockTabHere() == com.mediaviewer.ui.DockTab.PROFILE &&
+        _screenState.value == ScreenState.SETTINGS && _profileOverlay.value == null && !_searchOpen.value &&
+        !com.mediaviewer.ui.SettingsPages.showing && com.mediaviewer.ui.Dock.settingsRequest == null
+
     /** Where one of the dock's tabs was left: every page that was open in it,
      *  the post it was on and what that was scrolled through. */
     private inner class TabPlace {
@@ -1953,6 +1960,9 @@ class MainViewModel(
             _dmHiddenBehindFeed.value = dmsBehindFeed
             com.mediaviewer.ui.LocalOverlays.showSavedStacks(savedStacks)
             com.mediaviewer.ui.Dock.menuPage = menuPage
+            // (Home closes Settings, which can still be under what was open.)
+            if (menuPage == com.mediaviewer.ui.ProfileMenuItem.SETTINGS && screen == ScreenState.SETTINGS && !com.mediaviewer.ui.SettingsPages.showing)
+                com.mediaviewer.ui.Dock.settingsRequest = com.mediaviewer.ui.SettingsTab.SETTINGS
             grid()
             // (What was still being read then never arrived: it's asked for again.)
             val waiting = overlay?.tabStates.orEmpty().filterValues { it.loading }.keys
@@ -1973,6 +1983,7 @@ class MainViewModel(
 
     fun openDockTab(tab: com.mediaviewer.ui.DockTab) {
         if (!_bskyLoggedIn.value) return
+        if (menuPageIsGone()) { com.mediaviewer.ui.Dock.menuPage = null; com.mediaviewer.ui.Dock.tab = com.mediaviewer.ui.DockTab.HOME }
         val here = dockTabHere()
         if (tab == here) return
         tapHaptic()
@@ -4495,6 +4506,13 @@ class MainViewModel(
 
     // ── Init ──────────────────────────────────────────────────────────────────
     init {
+        // The app can be closed and opened again without its process ever
+        // ending (the scrobbler's notification access keeps it alive), and
+        // these are the process's: a page that was open then isn't now.
+        com.mediaviewer.ui.Dock.startOver()
+        com.mediaviewer.ui.LocalOverlays.showSavedStacks(false)
+        com.mediaviewer.ui.LocalOverlays.profileMenuOpen = false
+        com.mediaviewer.ui.LocalOverlays.othersMenu = null
         com.mediaviewer.util.UiToggles.devRepairReviewCovers = { repairReviewCovers() }
         // Feature (this session): a single collector, rather than touching
         // every one of this file's many `_screenState.value =
