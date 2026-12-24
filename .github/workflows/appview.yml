@@ -6,7 +6,7 @@ name: AppView
 # charge of moderation; left out, whoever Cloudflare knows of stays it.
 on:
   push:
-    branches: [main, claude/project-thread-v4teg2]
+    branches: [main]
     paths: [appview/**, .github/workflows/appview.yml]
   workflow_dispatch:
 
