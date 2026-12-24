@@ -378,7 +378,7 @@ private const val UNREACHED = "Couldn't reach Stellar"
 private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Transparency", liquidGlass, tint) {
     ModTabs(listOf("Actions", "Tags", "Terms of Service"), ModPages.openTab, tint) { ModPages.openTab = it }
     if (ModPages.openTab == 1) return@ModFrame TagsKept(liquidGlass, tint)
-    if (ModPages.openTab == 2) return@ModFrame ModList { items(STELLAR_TERMS) { ModCard(tint, liquidGlass) { TermsPartText(it) } } }
+    if (ModPages.openTab == 2) return@ModFrame ModList { items(STELLAR_TERMS) { ModCard(tint, liquidGlass) { TermsPart(it) } } }
     val scope = rememberCoroutineScope()
     val list = rememberActions("public") { Moderation.remote?.actions(it) ?: (emptyList<ModAction>() to null) }
     val votes = remember { mutableStateMapOf<Long, Boolean>() }
