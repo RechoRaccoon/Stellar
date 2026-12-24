@@ -1,9 +1,9 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
 // it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
-import { ADDING_UP, ASKED, Budget, LIVE, OLDER, metered } from "./budget.js";
+import { ADDING_UP, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
 import { POST, PROFILE, REVIEW, STELLAR, TAGS, eventOf, iconRow, postRow, reviewRow } from "./records.js";
-import { slowDown, takeUp } from "./pace.js";
+import { inTurn, slowDown, takeUp } from "./pace.js";
 import { dropAccounts, dropIcons, dropPosts, dropReviews, getState, nextAccounts, putState, saveIcons, savePosts, saveReviews, saveUsers } from "./store.js";
 import { readAgain, update, wait } from "./tags.js";
 
@@ -42,12 +42,13 @@ export class Reader extends DurableObject {
     ctx.blockConcurrencyWhile(async () => { this.budget = new Budget(await ctx.storage.get("today")); });
   }
 
-  /** The app asked something that cost this much. Whether more may be asked today. */
+  /** The app asked something that cost this much. What there's left today:
+   *  to ask, and to send. */
   async asked({ requests = 1, ...cost }) {
     this.budget.spend(cost);
-    this.budget.use({ requests, calls: 1 });
+    this.budget.use({ requests, calls: 1, sent: cost.rows_written ?? 0 });
     await this.keepBudget();
-    return this.budget.allows(ASKED);
+    return { ask: this.budget.allows(ASKED), send: this.budget.allows(SENT) };
   }
 
   keepBudget() {
@@ -92,7 +93,8 @@ export class Reader extends DurableObject {
     this.budget.use({ messages });
     let writes = 0;
     let until = events.at(-1)?.time;
-    const left = await slowDown(db, events, from && until ? (until - Number(from)) / 1e6 : 0, this.env.OWNER_DID);
+    const turn = await this.turns(db, events);
+    const left = await slowDown(db, turn, from && until ? (until - Number(from)) / 1e6 : 0, this.env.OWNER_DID);
     while (left.length) {
       const some = left.splice(0, CHUNK);
       writes += await this.keep(db, some);
@@ -107,6 +109,20 @@ export class Reader extends DurableObject {
     // reviews is read once more, bit by bit, for what was said meanwhile.)
     if (missed === "OutdatedCursor") await putState(db, "covers", "");
     return { changes: events.length, writes, waiting: left.length || undefined, missed };
+  }
+
+  /** [events] without what's too much of one account's for a day: that's read
+   *  later, from their own records, with the older ones. */
+  async turns(db, events) {
+    const { day } = this.budget.today(), kept = await this.ctx.storage.get("busy");
+    const had = new Map(kept?.day === day ? kept.had : []);
+    const { now, later } = inTurn(events, had);
+    // (Who said little isn't worth remembering.)
+    await this.ctx.storage.put("busy", { day, had: [...had].filter(([, n]) => n >= 20).slice(0, 1000) });
+    if (later.length)
+      await db.prepare(`INSERT INTO todo (did, coll) SELECT j.value->>'did', j.value->>'coll' FROM json_each(?1) j WHERE true
+        ON CONFLICT (did, coll) DO UPDATE SET cursor = '', tries = 0`).bind(JSON.stringify(later)).run();
+    return now;
   }
 
   /** Whose account was deleted: everything of theirs goes too. */

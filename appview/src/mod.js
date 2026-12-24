@@ -31,6 +31,7 @@
 //   POST /mod/trust               { did, yes, undo? }: a trusted tagger or not (any more)
 // The owner alone:
 //   POST /mod/invite              { did, role: "admin"|"trusted"|null }
+import { holdAccount } from "./guard.js";
 import { Refused, isDid, whoAsks } from "./auth.js";
 import { KINDS, link, unlink } from "./links.js";
 import { aiInPace } from "./pace.js";
@@ -384,5 +385,8 @@ export async function signed(name, request, env, look) {
   const me = await whoAsks(request, { me: env.SERVICE_DID, method: METHOD + name, look, now: env.now * 1000 });
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) throw wrong("The body isn't JSON");
-  return does(env, me, await roleOf(env, me, env.now), body);
+  const role = await roleOf(env, me, env.now);
+  await holdAccount(me, role, env);
+  env.who?.(me);
+  return does(env, me, role, body);
 }

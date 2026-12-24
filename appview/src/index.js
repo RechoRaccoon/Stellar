@@ -21,6 +21,7 @@ import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
+import { holdAddress, wrote } from "./guard.js";
 import { getState, putState } from "./store.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
@@ -50,8 +51,10 @@ export default {
       const mine = request.method === "POST" && url.pathname.startsWith("/mod/") ? url.pathname.slice(5) : null;
       const route = ROUTES[path], open = OPEN[path];
       if (!route && !open && !mine) return failed("Not found", 404);
+      await holdAddress(request, env);
       // (Whoever has to act on something can, even then.)
-      if (usedUp === today() && !ALWAYS.has(mine)) return failed("Back tomorrow", 503);
+      if ((usedUp === today() || (mine && sentUp === today())) && !ALWAYS.has(mine)) return failed("Back tomorrow", 503);
+      let who = null;
       const cost = { rows_read: 0, rows_written: 0 };
       const DB = metered(env.DB, (meta) => {
         cost.rows_read += meta?.rows_read ?? 0;
@@ -59,11 +62,12 @@ export default {
       });
       const now = Math.floor(Date.now() / 1000);
       try {
-        if (mine) return answerOne(await signed(mine, request, { ...env, DB, now }));
+        if (mine) return answerOne(await signed(mine, request, { ...env, DB, now, who: (did) => (who = did) }));
         if (open) return answer(await open(url.searchParams, { ...env, DB, now }), 60);
         return await route(url.searchParams, { ...env, DB }, request);
       } finally {
         // (Told after the answer, so nobody waits for it.)
+        if (who) wrote(who, cost.rows_written);
         tell(env, ctx, cost);
       }
     } catch (e) {
@@ -77,6 +81,8 @@ export default {
 
 /** The day whose budget for the app's questions is gone (see budget.js). */
 let usedUp = null;
+/** …and the one for what people send. */
+let sentUp = null;
 /** What this worker read while the reader couldn't be told (a row written counts
  *  as 50: a day has that many fewer of them). */
 let untold = 0;
@@ -85,9 +91,10 @@ function tell(env, ctx, cost) {
   const part = share(cost);
   if (!part) return;
   const day = today();
-  ctx.waitUntil(reader(env).asked(part).then((more) => {
+  ctx.waitUntil(reader(env).asked(part).then((left) => {
     untold = 0;
-    if (!more) usedUp = day;
+    if (!left.ask) usedUp = day;
+    if (!left.send) sentUp = day;
   }, () => {
     untold += part.rows_read + 50 * part.rows_written;
     if (untold > UNTOLD) usedUp = day;
