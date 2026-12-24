@@ -23,6 +23,12 @@ const QUIET_MS = 8_000;
 const BEHIND_MS = 20 * 60_000;
 /** How long one reading may take then. */
 const CATCH_UP_MS = 90_000;
+/** …and how long nothing may come before there's no more. */
+const STILL_MS = 60_000;
+/** What it surely looks through in that time (it's nearly five hours). */
+const SURE_MS = 3 * 3600_000;
+/** When nothing new came, the next reading starts this long before now. */
+const AGAIN_MS = 5 * 60_000;
 /** Accounts whose older records are read in one go (each is a request or
  *  more; the free plan stops at 50, and what one go writes can go over the
  *  day's budget). */
@@ -94,7 +100,8 @@ export class Reader extends DurableObject {
     for (const c of [REVIEW, STELLAR + "*"]) url.searchParams.append("collections", c);
     // (A little again of what was read: nothing is written twice for it.)
     if (from) url.searchParams.set("cursor", String(Number(from) - 2_000_000));
-    const { events, messages, missed } = await listen(url, from && Date.now() - Number(from) / 1000 > BEHIND_MS);
+    const began = Date.now(), back = from ? began - Number(from) / 1000 : 0;
+    const { events, messages, missed, silent } = await listen(url, back > BEHIND_MS);
     this.budget.use({ messages });
     let writes = 0;
     let until = events.at(-1)?.time;
@@ -108,6 +115,9 @@ export class Reader extends DurableObject {
         break;
       }
     }
+    // (Nothing more came all that time, so nobody said anything until now. If
+    // it stayed at the last record, a quiet hour would look like being behind.)
+    if (from && silent && !left.length && began - Number(until ?? from) / 1000 < SURE_MS) until = Math.max(until ?? 0, (began - AGAIN_MS) * 1000);
     // (Last: whatever failed is read again.)
     if (until) await putState(db, "cursor", until);
     // (Away longer than Jetstream looks back, a day and a half: whoever has
@@ -289,25 +299,27 @@ async function page(t) {
   return { t, events, next: got.records.length ? got.cursor : null };
 }
 
-/** Everything Jetstream has from its cursor until now. [behind]: that's a lot. */
+/** Everything Jetstream has from its cursor until now. [behind]: that's a lot.
+ *  silent: there was no more. */
 async function listen(url, behind) {
-  const most = behind ? CATCH_UP_MS : LISTEN_MS, silence = behind ? CATCH_UP_MS : QUIET_MS;
+  const most = behind ? CATCH_UP_MS : LISTEN_MS, silence = behind ? STILL_MS : QUIET_MS;
   const answer = await fetch(url, { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "xrpc.v1.json" } });
   const socket = answer.webSocket;
   if (!socket) throw new Error(`Jetstream answered ${answer.status}`);
   const events = [];
-  let missed, messages = 0;
+  let missed, messages = 0, silent = false;
   await new Promise((done) => {
     // (Nothing says that there's no more: it goes quiet.)
-    let quiet = setTimeout(done, silence);
-    const end = setTimeout(done, most);
+    const nothing = () => { silent = true; stop(); };
+    let quiet = setTimeout(nothing, silence);
+    const end = setTimeout(() => stop(), most);
     const stop = () => { clearTimeout(end); clearTimeout(quiet); done(); };
     socket.addEventListener("close", stop);
     socket.addEventListener("error", stop);
     socket.addEventListener("message", ({ data }) => {
       messages++;
       clearTimeout(quiet);
-      quiet = setTimeout(stop, silence);
+      quiet = setTimeout(nothing, silence);
       const event = typeof data === "string" ? eventOf(data) : null;
       if (event?.missed) missed = event.missed;
       if (!event?.coll) return;
@@ -317,5 +329,5 @@ async function listen(url, behind) {
     socket.accept();
   });
   try { socket.close(1000); } catch {}
-  return { events, messages, missed };
+  return { events, messages, missed, silent };
 }
