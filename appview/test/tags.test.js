@@ -5,7 +5,7 @@ import test from "node:test";
 import { dropAccounts } from "../src/store.js";
 import { link, unlink } from "../src/links.js";
 import { aiInPace, inPace, slowDown, takeUp } from "../src/pace.js";
-import { leftOut, named, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, takeIn, update, wait, weight } from "../src/tags.js";
+import { named, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, takeIn, update, wait, weight } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -116,27 +116,6 @@ test("what only an AI found is apart, until a person says it too", async () => {
   // Taken back, it's only the AI's again.
   await w.said(CAT, 0, null); await w.day();
   assert.deepEqual([await w.find("fox"), await ai("fox"), await w.names("fo")], [[], [uri(1), uri(0)], [{ tag: "fox", posts: 0, ai: 2, adds: ["canine"] }]]);
-});
-
-test("the one rule takes both, keeps no address, and ends with the wrong tag", async () => {
-  assert.ok(!leftOut(["cub", "forest"]) && !leftOut(["nude", "fox"]) && leftOut(["cub", "nude"]));
-  assert.ok(!leftOut(["young_adult", "sex"]) && !leftOut(["babyfur", "nude"]) && !leftOut(["club", "nude"]) && !leftOut(["cub", "essex", "analog"]));
-  assert.ok(leftOut(["adult/cub", "nude"]) && !leftOut(["male/male", "nude"]));
-  const w = world();
-  await w.author(0, ["cub", "forest"]);
-  await w.day();
-  assert.deepEqual(await w.find("forest"), [uri(0)]);
-  await w.said(BOB, 0, { add: ["nude"] });
-  await w.day();
-  assert.deepEqual(await w.find("forest"), []);
-  assert.deepEqual(await w.tags(0), []);
-  assert.equal(w.sql.prepare("SELECT count(*) n FROM tagged").get().n, 0);
-  assert.ok(!JSON.stringify(w.sql.prepare("SELECT * FROM apart").all()).includes(KEYS[0]));
-  await w.said(CAT, 0, { down: ["nude"] });
-  await w.said(OWNER, 0, { down: ["nude"] });
-  await w.day();
-  assert.deepEqual(await w.find("forest"), [uri(0)]);
-  assert.equal(w.sql.prepare("SELECT count(*) n FROM apart").get().n, 0);
 });
 
 test("who may not tag or vote isn't counted, until they may again", async () => {
@@ -253,19 +232,6 @@ test("a word every object has is only a word", async () => {
   assert.deepEqual((await w.tags(0)).sort(), [...odd].sort());
   for (const t of odd) { assert.equal(await link(w.db, { kind: "adds", tag: t, other: "x", by: OWNER, now: NOW }), undefined); assert.deepEqual(await w.find(t), [uri(0)]); assert.ok((await w.names(t.slice(0, 3))).length); }
   assert.deepEqual(await w.find("x"), [uri(0)]);
-});
-
-test("the one rule holds for what links add too, and ends with the link", async () => {
-  const w = world();
-  await w.author(0, ["cubby", "nude"]); await w.author(1, ["cubby", "tree"]);
-  await w.day();
-  await link(w.db, { kind: "is", tag: "cubby", other: "cub", by: OWNER, now: NOW });
-  assert.deepEqual(await w.find("nude"), []);
-  assert.deepEqual(await w.find("cub"), [uri(1)]);
-  assert.deepEqual((await search(w.db, { by: ANN })).posts, [uri(1)]);
-  assert.deepEqual(await w.tags(0), []);
-  await unlink(w.db, { id: 1, by: OWNER, now: NOW });
-  assert.deepEqual(await w.find("nude"), [uri(0)]);
 });
 
 test("who agreed with whom is counted, and since when", async () => {

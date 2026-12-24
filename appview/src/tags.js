@@ -71,24 +71,6 @@ function byPeople(said, who = {}) {
  *  just isn't shown them, and it costs nothing more. */
 const isAi = (t) => t[0] === "~", bare = (t) => (isAi(t) ? t.slice(1) : t);
 
-// ── The one rule ──
-//
-// A post whose tags say both that a character is a child and that it's sexual
-// isn't in the tag search, and its address isn't kept. It takes both. When a
-// tag that was wrong is voted off, the post is back with the next update.
-// Nothing else is left out, here or anywhere.
-
-const CHILD = /^(?:(?:cub|loli|shota|toddler|preteen|underage)(?:_.*|con)?|young(?:_(?!adults?$).*)?|(?:.*_)?(?:loli|shota)|child|children|kids?|baby|babies|infants?|toddlers|cubs|lolis|shotas|minors?|tweens?|teens?|teenagers?|little_(?:girl|boy)s?|(?:[0-9]|1[0-7])_?(?:yo|y_o|years?_old))$/;
-const SEXUAL = new RegExp(
-  "(?:^|[_():-])(?:sex|sexual|nsfw|explicit|porn|pornography|yiff|hentai|lewd|nude|nudity|naked|bottomless|topless|genitals?|genitalia|penis|penises|cock|dick|pussy|vagina|vaginal|vulva|clitoris|" +
-  "anus|anal|testicles|scrotum|nipples?|areola|erection|arousal|aroused|horny|masturbation|masturbating|orgasm|cum|cumshot|creampie|ejaculation|precum|semen|" +
-  "oral|fellatio|blowjob|cunnilingus|rimming|handjob|footjob|fingering|fucked|fucking|penetration|penetrating|penetrated|intercourse|threesome|gangbang|rape|molestation|" +
-  "dildo|vibrator|buttplug|condom|bdsm|bondage|fetish|kink|incest)(?:$|[_():-])|^(?:knotting|bulge|presenting|spread_legs)$");
-
-/** (e621 puts two in one, cub/adult, and says which with a word after it.) */
-const parts = (tag) => tag.split("/").map((t) => t.replace(/_\([^()]*\)$/, ""));
-export const leftOut = (tags) => { const all = tags.flatMap(parts); return all.some((t) => CHILD.test(t)) && all.some((t) => SEXUAL.test(t)); };
-
 // ── What comes in ──
 
 /** The most tags one person, or an AI, can say one post has. (A record can be
@@ -238,32 +220,29 @@ export async function update(db, now, ownerDid, posts = 1000) {
   const who = await about(db, [...new Set(found.flatMap(({ said }) => [...Object.keys(said.p ?? {}), ...[said.ob].filter(Boolean).map(String)]))], now, ownerDid);
 
   // What that makes of each post.
-  const keep = [], hide = [], noRow = [], noHid = [], moves = new Map(), good = new Map(), pairs = new Map();
+  const keep = [], noRow = [], noHid = [], moves = new Map(), good = new Map(), pairs = new Map();
   const move = (tag, id, on) => { const k = `${rowOf(tag, quarter(timeIn(id)))}/${tag}`; if (!moves.has(k)) moves.set(k, []); moves.get(k).push({ id, on }); };
   for (const { did, rkey, h, first, slot, row, hid, said, was, credit, agree } of found) {
     if (said.p && !Object.keys(said.p).length) delete said.p;
     const empty = !said.o && !said.i && !said.p;
-    const names = empty ? [] : tagsOf(said, who).map(([t]) => t), out = leftOut(names), people = byPeople(said, who);
+    const names = empty ? [] : tagsOf(said, who).map(([t]) => t), people = byPeople(said, who);
     const marked = [...names.filter((t) => people.has(t)), ...names.filter((t) => !people.has(t)).map((t) => `~${t}`)];
     for (const [of, sign] of [[credits(said, names), 1], [credit, -1]])
       for (const [p, [g, b]] of of) { const c = good.get(p) ?? [0, 0, 0]; good.set(p, [c[0] + sign * g, c[1] + sign * b, c[2] + sign]); }
     for (const [of, sign] of [[agreed(said), 1], [agree, -1]])
       for (const [pair, n] of of) pairs.set(pair, (pairs.get(pair) ?? 0) + sign * n);
-    const id = row?.id ?? (empty || out ? null : number({ first, slot }));
+    const id = row?.id ?? (empty ? null : number({ first, slot }));
     // (Over thirty posts made in one second can't be told apart: made up ones.)
-    if (id === null && !empty && !out) continue;
-    const shown = empty || out ? [] : marked;
+    if (id === null && !empty) continue;
+    const shown = empty ? [] : marked;
     const old = row ? was : [];
     for (const t of old) if (!shown.includes(t)) move(t, id, false);
     for (const t of shown) if (!old.includes(t)) move(t, id, true);
-    if (row && (empty || out)) noRow.push(row.id);
-    if (hid && (empty || !out)) noHid.push(h);
+    if (row && empty) noRow.push(row.id);
+    if (hid) noHid.push(h);
     if (empty) continue;
     const kept = { said: JSON.stringify(said), tags: !said.o && !said.p && names.join() === said.i.join() ? "" : JSON.stringify(marked) };
-    // (What's left out is kept without saying which post it was: only
-    // something new about that post finds it again.)
-    if (out) hide.push({ h, ...kept });
-    else keep.push({ id, did, rkey, ...kept });
+    keep.push({ id, did, rkey, ...kept });
   }
 
   // Each tag's posts, and how many it has.
@@ -289,7 +268,6 @@ export async function update(db, now, ownerDid, posts = 1000) {
     ...some(noHid, `DELETE FROM apart WHERE h IN (SELECT j.value ${each})`),
     ...some(keep, `INSERT INTO tagged (id, did, rkey, said, tags) SELECT ${["id", "did", "rkey", "said", "tags"].map(g)} ${each} WHERE true
       ON CONFLICT (id) DO UPDATE SET said = excluded.said, tags = excluded.tags WHERE said IS NOT excluded.said OR tags IS NOT excluded.tags`),
-    ...some(hide, `INSERT OR REPLACE INTO apart (h, said, tags) SELECT ${g("h")}, ${g("said")}, ${g("tags")} ${each}`),
     // (Only what changed is sent, and a tag with no posts left goes.)
     ...some([...packs].map(([k, posts]) => ({ k, posts })), `INSERT INTO packed (k, posts) SELECT ${g("k")}, json_patch('{}', j.value->'posts') ${each} WHERE true
       ON CONFLICT (k) DO UPDATE SET posts = (SELECT json_patch(packed.posts, j.value->'posts') ${each} WHERE j.value->>'k' = packed.k)`),
@@ -465,27 +443,11 @@ export async function search(db, { groups = [], not = [], by, cursor, ai }) {
   let end = Math.min(PAGE, found.length);
   while (end < found.length && end && timeIn(found[end]) === timeIn(found[end - 1])) end++;
   const shown = found.slice(0, end);
-  const rows = new Map((await db.prepare(`SELECT t.id, t.did, t.rkey${risky(l).size ? ", t.said, t.tags" : ""} ${each} JOIN tagged t ON t.id = j.value`).bind(JSON.stringify(shown)).all()).results.filter((r) => !outByLinks(l, r)).map((r) => [r.id, r]));
+  const rows = new Map((await db.prepare(`SELECT t.id, t.did, t.rkey ${each} JOIN tagged t ON t.id = j.value`).bind(JSON.stringify(shown)).all()).results.map((r) => [r.id, r]));
   return {
     posts: shown.map((id) => rows.get(id)).filter(Boolean).map(uriOf),
     cursor: found.length > end || (found.length && from >= 0) ? timeIn(shown.at(-1)) : undefined,
   };
-}
-
-/** Words that say one half of the one rule only through their links. */
-function risky(l) {
-  if (!l.risky) {
-    const half = (t) => parts(t).some((x) => CHILD.test(x) || SEXUAL.test(x));
-    l.risky = new Set([...new Set([...Object.keys(l.is), ...Object.keys(l.adds)])].filter((t) => l.says(t).slice(1).some(half)));
-  }
-  return l.risky;
-}
-/** The one rule, with what the links add. (Looked at when it's asked for, like
- *  the links themselves, so a wrong one leaves nothing behind.) */
-function outByLinks(l, row) {
-  if (!risky(l).size) return false;
-  const tags = tagsIn(row).map(bare);
-  return tags.some((t) => l.risky.has(t)) && leftOut(tags.flatMap((t) => l.says(t)));
 }
 
 const uriOf = (r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`;
@@ -495,7 +457,7 @@ const uriOf = (r) => `at://${r.did}/app.bsky.feed.post/${r.rkey}`;
 async function byAccount(db, l, groups, not, did, until) {
   const rows = (await db.prepare("SELECT id, did, rkey, said, tags FROM tagged WHERE did = ?1 AND rkey < ?2 ORDER BY rkey DESC LIMIT 500").bind(did, until >= 1e12 ? "~" : keyAt(until)).all()).results;
   const fits = (r) => { const has = new Set(tagsIn(r)); return groups.every((g) => g.some((t) => has.has(t))) && !not.some((t) => has.has(t)); };
-  return { posts: rows.filter((r) => fits(r) && !outByLinks(l, r)).map(uriOf), cursor: rows.length === 500 ? timeIn(rows.at(-1).id) : undefined };
+  return { posts: rows.filter(fits).map(uriOf), cursor: rows.length === 500 ? timeIn(rows.at(-1).id) : undefined };
 }
 
 /** The first key a post made at [at] (seconds) could have (timeOf's other way). */
@@ -517,7 +479,7 @@ function shownOf(l, row) {
 export async function tagsForAll(db, uris) {
   const keys = uris.map(postKey).filter(Boolean).map((k) => ({ did: k.split("/")[0], rkey: k.split("/")[1] })), l = await links(db);
   const { results } = await db.prepare(`SELECT t.did, t.rkey, t.said, t.tags ${each} JOIN tagged t ON t.did = j.value->>'did' AND t.rkey = j.value->>'rkey'`).bind(JSON.stringify(keys)).all();
-  return results.filter((r) => !outByLinks(l, r)).map((r) => ({ uri: uriOf(r), ...shownOf(l, r) }));
+  return results.map((r) => ({ uri: uriOf(r), ...shownOf(l, r) }));
 }
 
 /** What a post is tagged with, most agreed on first, then what those add
@@ -528,7 +490,7 @@ export async function tagsFor(db, uri, ai) {
   if (!key) return null;
   const [did, rkey] = key.split("/");
   const row = await db.prepare("SELECT said, tags FROM tagged WHERE did = ? AND rkey = ?").bind(did, rkey).first(), l = await links(db);
-  if (!row || outByLinks(l, row)) return { tags: [], from: {}, words: {}, posts: {} };
+  if (!row) return { tags: [], from: {}, words: {}, posts: {} };
   const shown = shownOf(l, row);
   return { ...shown, posts: Object.fromEntries([...await postsOf(db, l, shown.tags)].map(([t, n]) => [t, total(n, ai)])) };
 }
