@@ -102,8 +102,6 @@ class E621Repository {
     }
 
     private fun E621Post.toMediaItem(): MediaItem? {
-        // Never shown, whatever the account's own settings are.
-        if (rating != "s" && (tags.general + tags.species + tags.character + tags.meta).any { it == "young" }) return null
         val file  = files.original
         val url   = file.url ?: return null
         val thumb = files.preview.jpg ?: files.sample?.jpg ?: url
