@@ -87,6 +87,8 @@ object ThemeStore {
     /** A background is never kept bigger than this. */
     private const val BACKGROUND_SIDE = 1600
     private const val VIDEO_SIDE = 800
+    /** (Babyfur's stars: a pattern made smaller would have smaller things on it.) */
+    private const val ANIMATED_PIXELS = 600 * 1200
     private const val VIDEO_FPS = 10
     private const val VIDEO_SECONDS = 5.0
 
@@ -358,18 +360,28 @@ object ThemeStore {
         val background = files.background?.let { bytes ->
             val picture = if (!GifInfo.isAnimated(bytes)) bytes.decodeToImageBitmap()
                 else GifDecoder.frames(bytes, background = 0).first().let { com.mediaviewer.ui.theme.imageBitmapOf(it.canvas, it.width, it.height) }
+            // (A pattern as it is on a phone, not one piece of it blown up.)
+            if (t.tiled) return@let encodePng(patternOf(picture))
             val s = PREVIEW_SIDE.toFloat() / max(picture.width, picture.height)
             encodePng(if (s >= 1f) picture else scaled(shrunk(picture, PREVIEW_SIDE), (picture.width * s).roundToInt().coerceAtLeast(1), (picture.height * s).roundToInt().coerceAtLeast(1)))
         }
         icons to background
     }
 
+    /** Babyfur as a theme of one's own, with the very same files, to change or
+     *  publish like any other. There's one at most. */
+    val ownBabyfur: AppTheme? get() = made.firstOrNull { it.id == OWN_BABYFUR }
+    suspend fun makeBabyfurOwn(): AppTheme? {
+        if (ownBabyfur == null) install(babyfur, runCatching { filesOf(babyfur) }.getOrNull() ?: return null, OWN_BABYFUR)
+        return ownBabyfur
+    }
+    private const val OWN_BABYFUR = "own-babyfur"
+
     /** Keeps somebody's theme as one of yours, and wears it. It stays whatever
      *  becomes of theirs. Each file is opened first: one that can't be would
      *  only be found out when it's worn. */
-    suspend fun install(theme: AppTheme, files: Files): Boolean {
+    suspend fun install(theme: AppTheme, files: Files, now: String = com.mediaviewer.platform.currentTimeMillis().toString(36)): Boolean {
         val context = context ?: return false
-        val now = com.mediaviewer.platform.currentTimeMillis().toString(36)
         val t = theme.copy(
             id = now, sheet = if (files.sheet == null) "" else "icons-$now.png", icons = if (files.sheet == null) emptyList() else theme.icons,
             background = if (files.background == null) "" else "background-$now", font = if (files.font == null) "" else "font-$now"
@@ -391,6 +403,19 @@ object ThemeStore {
         select(now)
         return true
     }
+
+    private fun patternOf(piece: ImageBitmap): ImageBitmap {
+        val field = ImageBitmap(PREVIEW_SIDE * 3 / 4, PREVIEW_SIDE)
+        val s = com.mediaviewer.ui.ThemeBackground.TILE_SCALE * field.width / PHONE_WIDTH
+        val w = (piece.width * s).roundToInt().coerceAtLeast(1); val h = (piece.height * s).roundToInt().coerceAtLeast(1)
+        val small = scaled(shrunk(piece, max(w, h)), w, h)
+        val canvas = Canvas(field)
+        for (y in 0 until field.height step h) for (x in 0 until field.width step w)
+            canvas.drawImageRect(small, dstOffset = IntOffset(x, y), dstSize = IntSize(w, h), paint = Paint())
+        return field
+    }
+    /** In dp. */
+    private const val PHONE_WIDTH = 412f
 
     /** The dock's icons, which are the first of [SLOTS]. */
     val DOCK = SLOTS.take(5).map { it.id }
@@ -478,7 +503,7 @@ object ThemeStore {
     private fun backgroundFrom(bytes: ByteArray): ByteArray {
         if (GifInfo.isAnimated(bytes)) {
             val (w, h) = GifInfo.size(bytes)
-            if (max(w, h) <= VIDEO_SIDE) return bytes
+            if (w * h <= ANIMATED_PIXELS) return bytes
             // (It's decoded again and again while it plays: never bigger than it needs to be.)
             val (sw, sh) = EmojiMedia.fit(w, h, VIDEO_SIDE)
             val gif = GifWriter(sw, sh)

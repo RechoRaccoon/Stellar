@@ -1080,7 +1080,13 @@ internal fun SettingsPageContent(
             if (v3) On(SettingsGroup.APPEARANCE) {
                 val themes = com.mediaviewer.util.ThemeStore
                 val themeScope = androidx.compose.runtime.rememberCoroutineScope()
-                fun make(theme: com.mediaviewer.util.AppTheme?) { themeScope.launch { themes.edit(theme); LocalOverlays.themeMaker = theme?.id.orEmpty() } }
+                fun make(theme: com.mediaviewer.util.AppTheme?) {
+                    themeScope.launch {
+                        // (Babyfur is about to be published like anyone's, so it can be made one's own first.)
+                        val own = if (theme?.builtIn == true) themes.makeBabyfurOwn() ?: return@launch else theme
+                        themes.edit(own); LocalOverlays.themeMaker = own?.id.orEmpty()
+                    }
+                }
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
                         RowLabel("Themes", Modifier.weight(1f))
@@ -1093,7 +1099,7 @@ internal fun SettingsPageContent(
                         name = { theme, ink ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f, fill = false)) { ThemeName(theme, ink) }
-                                if (theme?.builtIn == false) {
+                                if (theme?.builtIn == false || (theme?.id == themes.BABYFUR && themes.ownBabyfur == null)) {
                                     val tapEdit = rememberHapticTap()
                                     Icon(
                                         Icons.Default.Edit, contentDescription = com.mediaviewer.i18n.tr("Edit"), tint = ink,
