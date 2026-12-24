@@ -31,7 +31,9 @@ const json = (part) => {
 /** The account's identity document. */
 async function fetchDocument(did) {
   const url = did.startsWith("did:web:") ? `https://${did.slice(8)}/.well-known/did.json` : `https://plc.directory/${did}`;
-  const r = await fetch(url, { headers: { "User-Agent": "stellar-appview" }, redirect: "error", signal: AbortSignal.timeout(5_000) });
+  // (Nobody is sent on to somewhere else: that's an answer that isn't ok. A
+  // Worker throws at redirect: "error", which Node knows.)
+  const r = await fetch(url, { headers: { "User-Agent": "stellar-appview" }, redirect: "manual", signal: AbortSignal.timeout(5_000) });
   if (!r.ok) { await r.body?.cancel(); throw new Refused("Couldn't look up the account"); }
   return r.json();
 }
