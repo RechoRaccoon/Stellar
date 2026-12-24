@@ -1270,6 +1270,7 @@ class MainViewModel(
         // (newest activity, unread counts), shown the moment it lands —
         // instead of only ever showing whatever was loaded at app start.
         refreshDmConvosQuick()
+        if (com.mediaviewer.util.UiToggles.v3Ui && _bskyLoggedIn.value) readFriends()
     }
 
     fun closeDmInbox() {
@@ -3601,6 +3602,8 @@ class MainViewModel(
         private const val SCAN_CONCURRENCY = 2
         private const val SCAN_STAGGER_MS = 350L
         /** How long after launch the reads nothing on the Hub needs wait. */
+        /** Chats read at the same time for From Friends (v3). */
+        private const val FRIENDS_AT_ONCE = 12
         private const val LAUNCH_SETTLE_MS = 4_000L
     }
 
@@ -4884,6 +4887,7 @@ class MainViewModel(
             _inboxItems.value = emptyList()
             inboxRaw = emptyList(); inboxCursor = null; inboxPostCache.clear()
             _dmConversations.value = emptyList(); dmFreshLoaded = false
+            friendsJob?.cancel(); friends = SavedFriends()
             _blockedAccounts.value = emptyList()
             com.mediaviewer.util.BlockedAccounts.clear()
             if (_appMode.value == AppMode.BLUESKY) {
@@ -7615,7 +7619,7 @@ class MainViewModel(
         }
     }
 
-    private fun openFriendsFeed(items: List<MediaItem>) {
+    private fun openFriendsFeed(items: List<MediaItem>, problem: String? = null) {
         _currentIndex.value = 0
         enterSpecialFeed("From Friends")
         if (items.isEmpty()) {
@@ -7623,7 +7627,7 @@ class MainViewModel(
             _authorFeedState.value = null
             _screenState.value = ScreenState.SETTINGS
             friendsFrom?.let { friendsFrom = null; it.comeBack() }
-            showToast("Feed Empty")
+            if (problem != null) _errorMessage.value = problem else showToast("Feed Empty")
         } else {
             feedCursor = null
             activeFeedMode = ActiveFeedMode.FRIENDS
@@ -7661,9 +7665,149 @@ class MainViewModel(
         showFriendsFeed()
     }
 
+    // v3 has no Hub to load these ahead for, and reading every chat back to
+    // the start takes long. So what was read is kept, on the device too: it's
+    // there at once, and only chats with something new in them are read again,
+    // as soon as the DMs are opened.
+
+    /** What friends sent you, newest first. */
+    @kotlinx.serialization.Serializable
+    private data class SavedFriends(
+        val did: String = "", val shared: List<BlueskyRepository.SharedInChat> = emptyList(),
+        /** By chat: how far it's been read, by when the last thing in it was. */
+        val read: Map<String, String> = emptyMap(),
+        /** The first of the posts themselves. */
+        val posts: List<MediaItem> = emptyList()
+    )
+    @kotlin.concurrent.Volatile private var friends = SavedFriends()
+    /** Which of its posts were asked for since they were last shown: the kept
+     *  ones may have been liked or changed meanwhile. */
+    @kotlin.concurrent.Volatile private var friendsFresh = emptySet<String>()
+    private val friendsLock = Mutex()
+    private var friendsJob: Job? = null
+    /** From Friends was opened: which load of it is on screen, and since when. */
+    private var friendsShown = -1
+    private var friendsShownAt = 0L
+
+    /** Reads what's new in the chats, if that isn't going on already. */
+    private fun readFriends() {
+        if (friendsJob?.isActive == true) return
+        val me = _bskyDid.value.ifBlank { return }
+        friendsJob = viewModelScope.launch(ioDispatcher) {
+            restoreFriends(me)
+            val (chats, blocked) = coroutineScope {
+                val c = async {
+                    val r = bskyRepo.listConvos(bskyToken, me)
+                    if (r.isFailure && isAuthError(r.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) bskyRepo.listConvos(bskyToken, me) else r
+                }
+                val b = async { bskyRepo.getBlockedDids(bskyToken) }
+                c.await() to b.await().getOrDefault(emptySet())
+            }
+            val waiting = chats.getOrDefault(_dmConversations.value).filter { it.convoId.isNotBlank() && it.member.did !in blocked }
+                .filter { c -> friends.read[c.convoId].let { it == null || c.lastActivityAt > it } }
+            // The newest messages of the chats that were busy last come first,
+            // then everyone's, then what's further back.
+            var problem = chats.exceptionOrNull()?.let { it.message ?: "unknown error" }
+            val further = ArrayList<Pair<DmConversation, String>>()
+            suspend fun read(some: List<Pair<DmConversation, String?>>, pages: Int) {
+                val since = friends.read
+                val got = coroutineScope {
+                    some.map { (c, from) -> async { c to bskyRepo.sharedInChat(bskyToken, me, c, pages, from, since[c.convoId].orEmpty()) } }.awaitAll()
+                }
+                if (me != _bskyDid.value) return
+                val done = HashMap<String, String>()
+                got.forEach { (c, r) ->
+                    if (!r.ok) problem = problem ?: "unknown error"
+                    else if (r.cursor != null && pages == 1) further += c to r.cursor
+                    else done[c.convoId] = c.lastActivityAt
+                }
+                addFriends(me, got.flatMap { it.second.shared }, done)
+                // (Closing the app halfway doesn't start all of it over.)
+                if (pages > 1) saveFriends()
+            }
+            waiting.chunked(FRIENDS_AT_ONCE).forEach { some -> read(some.map { it to null }, 1) }
+            further.toList().chunked(FRIENDS_AT_ONCE).forEach { some -> read(some, 9) }
+            if (me != _bskyDid.value) return@launch
+            if (friendsOnScreen && _mediaItems.value.isEmpty()) loadFriendsPosts(me)
+            if (waiting.isNotEmpty()) saveFriends()
+            withContext(Dispatchers.Main) {
+                if (!friendsOnScreen || _mediaItems.value.isNotEmpty()) return@withContext
+                openFriendsFeed(emptyList(), problem?.let { "Couldn't load DMs: $it" })
+            }
+        }
+    }
+
+    private suspend fun saveFriends() {
+        val now = friends
+        runCatching { prefs.setFriendsJson(com.mediaviewer.json.StellarJson.default.encodeToString(now.copy(posts = now.posts.take(40)))) }
+    }
+
+    private val friendsOnScreen: Boolean get() = activeFeedMode == ActiveFeedMode.FRIENDS && friendsShown == feedLoadGeneration
+
+    private suspend fun restoreFriends(me: String) = friendsLock.withLock {
+        if (friends.did == me) return@withLock
+        friends = runCatching { com.mediaviewer.json.StellarJson.default.decodeFromString<SavedFriends>(prefs.friendsJson.first()) }.getOrNull()
+            ?.takeIf { it.did == me } ?: SavedFriends(me)
+    }
+
+    /** [shared] was found, and the chats in [read] are read until then. */
+    private suspend fun addFriends(me: String, shared: List<BlueskyRepository.SharedInChat>, read: Map<String, String>) {
+        friendsLock.withLock {
+            // (A post that two friends sent is there once, for who sent it last.)
+            val all = (friends.shared + shared).sortedByDescending { it.sentAt }.distinctBy { it.uri }
+            friends = friends.copy(shared = all, read = friends.read + read)
+        }
+        loadFriendsPosts(me)
+    }
+
+    /** Gets the posts that aren't here yet, and shows them if From Friends is
+     *  open. (Until it is, no more than the first ones.) */
+    private suspend fun loadFriendsPosts(me: String) {
+        val have = friends.posts.associateBy { it.postUri }
+        val shown = friendsOnScreen
+        val missing = friends.shared.take(if (shown) Int.MAX_VALUE else 60).filter { s -> s.uri !in friendsFresh || have[s.uri].let { it == null || it.sentByConvoId != s.convoId || it.sentByMessage != s.text } }
+        val got = if (missing.isEmpty()) emptyList() else bskyRepo.sharedPosts(bskyToken, missing)
+        friendsLock.withLock {
+            if (friends.did != me) return
+            val byUri = (friends.posts + got).groupBy { it.postUri }.mapValues { (_, l) -> l.last() }
+            friends = friends.copy(posts = friends.shared.mapNotNull { byUri[it.uri] })
+            if (got.isNotEmpty()) friendsFresh = friendsFresh + missing.map { it.uri }
+        }
+        withContext(Dispatchers.Main) {
+            if (friendsOnScreen) showFriends()
+        }
+    }
+
+    private fun showFriends() {
+        val all = filterHidden(friends.posts)
+        val now = _mediaItems.value
+        // In their order while it's only just opened. After that nothing
+        // moves: what's new is after the rest until it's opened again.
+        val settled = now.isNotEmpty() && (_screenState.value != ScreenState.GRID || com.mediaviewer.platform.currentTimeMillis() - friendsShownAt > 4_000)
+        _mediaItems.value = if (!settled) all else { val there = now.mapTo(HashSet()) { it.id }; now + all.filter { it.id !in there } }
+        if (all.isNotEmpty()) _isLoading.value = false
+    }
+
+    private fun openFriendsV3() {
+        beginFriendsFeedLoad()
+        friendsShown = feedLoadGeneration
+        friendsShownAt = com.mediaviewer.platform.currentTimeMillis()
+        friendsFresh = friendsFresh - friends.shared.take(50).mapTo(HashSet()) { it.uri }
+        val me = _bskyDid.value
+        // (In memory already, if the DMs were open for a moment.)
+        if (friends.did == me) showFriends()
+        viewModelScope.launch(ioDispatcher) {
+            restoreFriends(me)
+            withContext(Dispatchers.Main) { if (friendsOnScreen) showFriends() }
+            readFriends()
+            loadFriendsPosts(me)
+        }
+    }
+
     fun showFriendsFeed() {
         clearHomeRowExplore()
         if (!_bskyLoggedIn.value) return
+        if (com.mediaviewer.util.UiToggles.v3Ui) { openFriendsV3(); return }
         val cached = _friendsFeedCache.value
         if (cached != null) {
             // Already warmed up in the background — opens instantly, no loading screen.

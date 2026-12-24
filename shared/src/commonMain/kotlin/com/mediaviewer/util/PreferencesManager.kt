@@ -142,6 +142,8 @@ object PrefKeys {
     val PROFILE_TAB_CACHE_JSON = stringPreferencesKey("profile_tab_cache_json_v3")
     /** v3: what the stacks showed last time (see MainViewModel.SavedStacks). */
     val STACKS_JSON = stringPreferencesKey("stacks_json")
+    /** v3: what From Friends showed last time (see MainViewModel.SavedFriends). */
+    val FRIENDS_JSON = stringPreferencesKey("friends_json")
 
     // Feature request #7: experimental 3-wide variant of the Pinterest-style
     // masonry used by the Posts tab's All/Images filters (default is 2
@@ -578,6 +580,10 @@ class PreferencesManager(private val context: PlatformContext) {
     }
 
     val stacksJson: Flow<String>                = context.appSettings.data.map { it[PrefKeys.STACKS_JSON] ?: "" }
+    val friendsJson: Flow<String>               = context.appSettings.data.map { it[PrefKeys.FRIENDS_JSON] ?: "" }
+    suspend fun setFriendsJson(json: String) {
+        context.appSettings.edit { prefs -> prefs[PrefKeys.FRIENDS_JSON] = json }
+    }
     suspend fun setStacksJson(json: String) {
         context.appSettings.edit { prefs -> prefs[PrefKeys.STACKS_JSON] = json }
     }
@@ -701,7 +707,7 @@ class PreferencesManager(private val context: PlatformContext) {
 
     private val accountStringKeys = listOf(
         PrefKeys.HISTORY_JSON, PrefKeys.HUB_REVIEWS_CACHE_JSON, PrefKeys.HUB_BLOGS_CACHE_JSON,
-        PrefKeys.HUB_MUTUALS_CACHE_JSON, PrefKeys.PROFILE_TAB_CACHE_JSON, PrefKeys.LAST_FEED_URI,
+        PrefKeys.HUB_MUTUALS_CACHE_JSON, PrefKeys.FRIENDS_JSON, PrefKeys.PROFILE_TAB_CACHE_JSON, PrefKeys.LAST_FEED_URI,
         PrefKeys.FOLLOWER_SCAN_CURSOR, PrefKeys.SELF_AVATAR_URL_CACHE
     )
     private val accountStringSetKeys = listOf(PrefKeys.SUBSCRIBED_REVIEW_DIDS, PrefKeys.SUBSCRIBED_BLOG_DIDS)
