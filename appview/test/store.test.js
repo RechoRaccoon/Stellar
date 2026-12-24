@@ -83,9 +83,9 @@ test("icons: only those that aren't round and still", async () => {
 
 test("a theme keeps what its card shows, however its record is written", () => {
   const cid = "bafkrei" + "a".repeat(52), blob = (mimeType) => ({ $type: "blob", ref: { $link: cid }, mimeType, size: 1 });
-  const row = themeRow("did:plc:a", RKEY, { name: "  Mossy ", fill: { vivid: 420, light: 5000 }, page: { vivid: 0.4 }, strength: 500, icons: ["mail", "cup", "like"], preview: { background: blob("image/png"), icons: blob("text/html") } });
+  const row = themeRow("did:plc:a", RKEY, { name: "  Mossy ", fill: { vivid: 420, light: 5000 }, page: { vivid: 0.4 }, strength: 500, icons: ["mail", "cup", "home"], preview: { background: blob("image/png"), icons: blob("text/html") } });
   assert.equal(row.name, "Mossy");
-  assert.deepEqual(JSON.parse(row.look), { fill: [420, 1000], background: cid, strength: 500, has: ["like", "mail"], count: 3 });
+  assert.deepEqual(JSON.parse(row.look), { fill: [420, 1000], background: cid, strength: 500, has: ["home", "mail"], count: 3 });
   assert.equal(themeRow("did:plc:a", RKEY, { name: " " }), null);
   assert.equal(themeRow("did:plc:a", "mine", { name: "Mossy" }), null);
 });

@@ -124,7 +124,7 @@ private fun BrowsePage(tint: Color) {
             items(ThemeBrowse.all, key = { it.uri }) { theme ->
                 val tap = rememberHapticTap()
                 Column(Modifier.background(v3Bar(tint)).border(1.dp, fill).clickable { tap(); ThemeBrowse.picked = theme }) {
-                    PublishedCard(theme, tint, Modifier.fillMaxWidth().aspectRatio(0.62f))
+                    PublishedCard(theme, tint, Modifier.fillMaxWidth().aspectRatio(0.75f))
                     ThemeWords(theme, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp))
                 }
             }
@@ -139,9 +139,9 @@ private fun BrowsePage(tint: Color) {
 
 /** What it looks like, square: whatever it's on has its own corners. */
 @Composable
-private fun PublishedCard(theme: AppView.Theme, tint: Color, modifier: Modifier, size: Float = 1.4f, every: Boolean = true, beside: Boolean = false) {
+private fun PublishedCard(theme: AppView.Theme, tint: Color, modifier: Modifier) {
     val look by produceState(ThemeCloud.lookAt(theme), theme) { value = ThemeCloud.look(theme) }
-    ThemeLook(remember(theme) { ThemeCloud.themeOf(theme) }, tint, look?.icons, look?.background, modifier, size, every, beside)
+    ThemePicture(remember(theme) { ThemeCloud.themeOf(theme) }, tint, look?.icons, look?.background, modifier)
 }
 
 /** Its name and whose it is. (Never translated.) */
@@ -168,7 +168,7 @@ private fun PickedTheme(theme: AppView.Theme, viewModel: MainViewModel, tint: Co
             .padding(top = rememberTopCutoutClearance()).windowInsetsPadding(WindowInsets.navBarSpace).padding(12.dp),
         contentAlignment = Alignment.Center
     ) {
-        PopupSheetSurface(liquidGlass = true, tint = tint, backdrop = null, modifier = Modifier.widthIn(max = if (wide) 460.dp else 380.dp).fillMaxWidth()) {
+        PopupSheetSurface(liquidGlass = true, tint = tint, backdrop = null, modifier = Modifier.widthIn(max = if (wide) 340.dp else 380.dp).fillMaxWidth()) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().padding(10.dp)) {
                     PopupCloseBubble(true, tint, null, ::close, Modifier.align(Alignment.CenterStart))
@@ -176,7 +176,7 @@ private fun PickedTheme(theme: AppView.Theme, viewModel: MainViewModel, tint: Co
                         if (who.handle.isNotBlank()) { tap(); ThemeBrowse.leave(); LocalOverlays.openProfile?.invoke(who) }
                     }, center = true)
                 }
-                PublishedCard(theme, tint, Modifier.fillMaxWidth().aspectRatio(if (wide) 2.4f else 0.76f), size = if (wide) 1.6f else 2f, beside = wide)
+                PublishedCard(theme, tint, Modifier.fillMaxWidth().aspectRatio(if (wide) 1.7f else 0.8f))
                 Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (ThemeCloud.mine(theme.uri)) UnpublishButton(theme.uri, tint, Modifier.weight(1f)) { ThemeBrowse.all.removeAll { it.uri == theme.uri }; close() }
                     else LocalPillButton("Report", true, tint, { close(); viewModel.openReportForTheme(who, theme.uri) }, Modifier.weight(1f), height = 44.dp)
@@ -212,7 +212,7 @@ internal fun ThemeOf(uri: String, tint: Color) {
     }
     theme?.let {
         Row(Modifier.border(1.dp, v3Fill(tint)).padding(1.dp), verticalAlignment = Alignment.CenterVertically) {
-            PublishedCard(it, tint, Modifier.height(120.dp).aspectRatio(0.9f), size = 0.8f, every = false)
+            PublishedCard(it, tint, Modifier.height(120.dp).aspectRatio(0.9f))
             PlainText(it.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp))
         }
     }

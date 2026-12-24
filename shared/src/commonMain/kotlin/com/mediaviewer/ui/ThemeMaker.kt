@@ -403,47 +403,53 @@ internal fun ThemeCard(theme: AppTheme, shown: Color) {
     val icons by produceState<ThemeStore.Icons?>(null, theme.id, theme.sheet) { value = ThemeStore.iconsOf(theme) }
     val shape = RoundedCornerShape(12.dp)
     val tint = ownSelfTint(shown)
-    ThemeLook(theme, shown, icons, null, Modifier.fillMaxWidth().aspectRatio(1.25f).clip(shape).border(1.dp, theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint), shape), 1f)
+    ThemeLook(theme, shown, icons, Modifier.fillMaxWidth().aspectRatio(1.25f).clip(shape).border(1.dp, theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint), shape))
 }
 
-/** What a theme looks like: its page, [background] on it if there is one here,
- *  with a few of its [icons] on it and on its bar. [size]: how much bigger
- *  than in Settings those are. [every]: with all of its icons under it, or
- *  [beside] it: [icons] is the one picture of them then. */
+/** What a theme looks like: its page, with a few of its [icons] on it and on its bar. */
 @Composable
-internal fun ThemeLook(theme: AppTheme, shown: Color, icons: ThemeStore.Icons?, background: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, size: Float, every: Boolean = false, beside: Boolean = false) {
-    val tint = ownSelfTint(shown)
-    val fill = theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint)
-    val page = theme.page?.let { themeShade(tint, it) } ?: Color(fill.red * 0.3f, fill.green * 0.3f, fill.blue * 0.3f)
-    val bar = theme.bar?.let { themeShade(tint, it) } ?: Color.Black
-    if (every && icons != null) {
-        val all = Modifier.drawBehind { drawImage(icons.sheet, dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium) }
-        val shape = icons.sheet.width.toFloat() / icons.sheet.height
-        if (beside) Row(modifier) {
-            ThemeLook(theme, shown, icons, background, Modifier.weight(1f).fillMaxHeight(), size)
-            // (As tall as the rest; a theme with only a few has them in the middle.)
-            Box(Modifier.weight(1f).fillMaxHeight().background(fill), contentAlignment = Alignment.Center) { Box(Modifier.aspectRatio(shape).then(all)) }
-        } else Column(modifier) {
-            ThemeLook(theme, shown, icons, background, Modifier.fillMaxWidth().weight(1f), size)
-            Box(Modifier.fillMaxWidth().aspectRatio(shape).background(fill).then(all))
-        }
-        return
-    }
-    Column(
-        modifier.clipToBounds().background(page).drawBehind { if (background != null) with(ThemeBackground) { draw(background, false, theme.strength, this@drawBehind.size) } },
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
+private fun ThemeLook(theme: AppTheme, shown: Color, icons: ThemeStore.Icons?, modifier: Modifier) {
+    val (_, page, bar) = shadesOf(theme, ownSelfTint(shown))
+    Column(modifier.background(page), verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            // (Over a picture they're on what the theme fills with its color, as they'd be in the app.)
-            ThemeStore.CARD.take(3).forEach {
-                if (background == null) CardIcon(icons, it, page, 18.dp * size)
-                else Box(Modifier.size(30.dp * size).background(fill, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { CardIcon(icons, it, fill, 18.dp * size) }
-            }
+            listOf("like", "save", "edit").forEach { CardIcon(icons, it, page, 18.dp) }
         }
-        Row(Modifier.fillMaxWidth().height(26.dp * size).background(bar), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            ThemeStore.CARD.drop(3).forEach { CardIcon(icons, it, bar, 14.dp * size) }
+        Row(Modifier.fillMaxWidth().height(26.dp).background(bar), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf("home", "chat", "mail").forEach { CardIcon(icons, it, bar, 14.dp) }
         }
     }
+}
+
+/** What a published one looks like: its [background] with every icon it has
+ *  over it ([ThemeStore.previewOf]'s one picture of them), and the dock. */
+@Composable
+internal fun ThemePicture(theme: AppTheme, shown: Color, icons: ThemeStore.Icons?, background: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
+    val (fill, page, bar) = shadesOf(theme, ownSelfTint(shown))
+    BoxWithConstraints(modifier.clipToBounds().background(page).drawBehind { if (background != null) with(ThemeBackground) { draw(background, false, theme.strength, size) } }) {
+        val dock = minOf(maxWidth * 0.17f, maxHeight * 0.17f)
+        if (icons != null) Box(
+            Modifier.fillMaxSize().padding(bottom = dock).padding(maxWidth * 0.03f).drawBehind {
+                // As big as fits, but a theme with only a few has them no bigger than six across.
+                val sheet = icons.sheet
+                val s = minOf(size.width / maxOf(sheet.width, icons.cell * 6), size.height / sheet.height)
+                val w = sheet.width * s; val h = sheet.height * s
+                drawImage(
+                    sheet, dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+                )
+            }
+        )
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dock).background(bar), verticalAlignment = Alignment.CenterVertically) {
+            ThemeStore.DOCK.forEach { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { CardIcon(icons, it, bar, dock * 0.52f) } }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = dock).fillMaxWidth().height(1.dp).background(fill))
+    }
+}
+
+/** What [theme] makes of [tint]: what's filled with it, its pages, and its bars. */
+private fun shadesOf(theme: AppTheme, tint: Color): Triple<Color, Color, Color> {
+    val fill = theme.fill?.let { themeShade(tint, it) } ?: v3PlainFill(tint)
+    return Triple(fill, theme.page?.let { themeShade(tint, it) } ?: Color(fill.red * 0.3f, fill.green * 0.3f, fill.blue * 0.3f), theme.bar?.let { themeShade(tint, it) } ?: Color.Black)
 }
 
 @Composable

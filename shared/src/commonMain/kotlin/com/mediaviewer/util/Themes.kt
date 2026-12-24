@@ -336,18 +336,22 @@ object ThemeStore {
     }
 
     /** What its card in Browse shows, small: every icon it has as one picture
-     *  that's drawn in one go ([previewAcross]; those of [CARD] come first), and
+     *  that's drawn in one go ([previewAcross]; those of the [DOCK] come first), and
      *  the background, standing still. The colors aren't in it: they're
      *  whoever's who looks at it. */
     suspend fun previewOf(t: AppTheme, files: Files): Pair<ByteArray?, ByteArray?> = withContext(Dispatchers.Default) {
         val icons = files.sheet?.let { Icons("", it.decodeToImageBitmap(), t.icons) }?.let { all ->
-            val order = CARD.filter { it in t.icons } + t.icons.filter { it !in CARD }
+            val order = SLOTS.map { it.id }.filter { it in t.icons }
             if (order.isEmpty()) return@let null
             val across = previewAcross(order.size)
             val rows = (order.size + across - 1) / across
             val sheet = ImageBitmap(across * CELL, rows * CELL)
             val canvas = Canvas(sheet)
-            order.forEachIndexed { i, id -> all.find(id)?.let { canvas.drawImageRect(all.sheet, it, IntSize(CELL, CELL), IntOffset(i % across * CELL, i / across * CELL), IntSize(CELL, CELL), Paint()) } }
+            order.forEachIndexed { i, id ->
+                // (What's left for the last row is in the middle of it.)
+                val aside = if (i / across == rows - 1) (rows * across - order.size) * CELL / 2 else 0
+                all.find(id)?.let { canvas.drawImageRect(all.sheet, it, IntSize(CELL, CELL), IntOffset(i % across * CELL + aside, i / across * CELL), IntSize(CELL, CELL), Paint()) }
+            }
             // (Halved on the way, or thin lines fall out.)
             encodePng(scaled(scaled(sheet, sheet.width / 2, sheet.height / 2), across * PREVIEW_CELL, rows * PREVIEW_CELL))
         }
@@ -388,12 +392,12 @@ object ThemeStore {
         return true
     }
 
-    /** The icons a theme's card shows. */
-    val CARD = listOf("like", "save", "edit", "home", "chat", "mail")
+    /** The dock's icons, which are the first of [SLOTS]. */
+    val DOCK = SLOTS.take(5).map { it.id }
     private const val PREVIEW_SIDE = 320
     const val PREVIEW_CELL = 48
     /** How many of [count] icons are next to each other in a preview. */
-    fun previewAcross(count: Int) = if (count > 48) 12 else if (count > 12) 8 else 6
+    fun previewAcross(count: Int) = if (count > 48) 12 else if (count > 12) 8 else count.coerceAtMost(6)
 
     // ── Pictures being picked ──
 
