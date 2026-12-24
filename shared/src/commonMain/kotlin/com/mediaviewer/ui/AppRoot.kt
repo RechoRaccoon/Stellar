@@ -167,7 +167,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val bskyDid                by viewModel.bskyDid.collectAsState()
     val dmInboxOpen            by viewModel.dmInboxOpen.collectAsState()
     val dmThread               by viewModel.dmThread.collectAsState()
-    val inboxUnreadCount       by viewModel.inboxUnreadCount.collectAsState()
+    val bskyUnreadCount        by viewModel.inboxUnreadCount.collectAsState()
+    val inboxUnreadCount       = bskyUnreadCount + com.mediaviewer.util.Moderation.unseen
     val inboxOpen              by viewModel.inboxOpen.collectAsState()
     val newChatState           by viewModel.newChatState.collectAsState()
     val composerOpen           by viewModel.composePostOpen.collectAsState()
@@ -702,6 +703,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val feedShareOpen = sendPopupTarget?.id?.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX + "feed:") == true
     // (The camera notch's open bubble blurs the app behind it too.)
     val localPopupShown = (com.mediaviewer.ui.LocalOverlays.popupOpen || feedShareOpen || com.mediaviewer.ui.NotchGeometry.expanded || PostSelection.moreMenuOpen) && liquidGlass
+    // (v3: dimmed behind the update popup, like a page is behind its own.)
+    val updateDim = androidx.compose.animation.core.animateFloatAsState(if (v3 && com.mediaviewer.util.AppUpdates.available != null) 1f else 0f, com.mediaviewer.ui.theme.motion(), label = "updateDim")
     val appLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val appBackdrop = remember(appLayer) { GlassBackdrop(appLayer) { androidx.compose.ui.geometry.Offset.Zero } }
     com.mediaviewer.ui.NotchGeometry.backdrop = appBackdrop
@@ -715,6 +718,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Clamp)
             } else null
         } else Modifier
+    ).then(
+        if (v3) Modifier.drawWithContent { drawContent(); if (updateDim.value > 0f) drawRect(Color.Black, alpha = 0.55f * updateDim.value) } else Modifier
     )) {
         // v3's dock, and every page above it. (The loading animations are
         // drawn over both.)
@@ -1427,9 +1432,14 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         if (inboxOpen) {
             val inboxItems by viewModel.inboxItems.collectAsState()
             val inboxLoading by viewModel.inboxLoading.collectAsState()
+            val inboxTab by viewModel.inboxTab.collectAsState()
+            val inboxEnded by viewModel.inboxEnded.collectAsState()
             com.mediaviewer.ui.InboxOverlay(
-                items = inboxItems,
-                loading = inboxLoading,
+                tab = inboxTab,
+                onTab = viewModel::openInboxTab,
+                items = inboxItems[inboxTab].orEmpty(),
+                loading = inboxTab in inboxLoading,
+                ended = inboxTab in inboxEnded,
                 liquidGlass = liquidGlass,
                 selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onLoadMore = viewModel::loadMoreInbox,

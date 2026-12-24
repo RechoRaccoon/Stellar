@@ -1,4 +1,20 @@
 {
+"Create Copy": "Criar cópia",
+"Remove this icon?": "Remover este ícone?",
+"How votes work": "Como funcionam os votos",
+"A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "Uma tag fica no post assim que alguém a adiciona. Adicioná-la ou votar a favor dá pontos, e votar contra os tira. Abaixo de 0, ela some.",
+"How many points each person has": "Quantos pontos cada pessoa tem",
+"Most people": "A maioria",
+"200 tags still there, less than 10% voted off": "200 tags ainda lá, menos de 10% removidas",
+"More than 30% voted off": "Mais de 30% removidas",
+"More than 60% voted off": "Mais de 60% removidas",
+"Trusted taggers": "Taggers confiáveis",
+"Admins and the owner": "Admins e a pessoa dona",
+"Tags from the post's author start with 2 points, and AI tags with 0.5.": "Tags do autor do post começam com 2 pontos, e as de IA com 0,5.",
+"For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.": "Por exemplo, alguém adiciona uma tag e ela tem 1 ponto. Um voto contra a deixa em 0, e ela fica. Um segundo a deixa em -1, e ela some.",
+"Votes are counted once a day. A tag that's gone comes back if enough people add it again.": "Os votos são contados uma vez por dia. Uma tag que sumiu volta se pessoas suficientes a adicionarem de novo.",
+"Removing a tag": "Remover uma tag",
+"Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.": "Toque na seta para baixo ao lado dela, embaixo de um post. Se só você a adicionou, ela é simplesmente retirada.",
 "What trusted taggers can do": "O que os taggers confiáveis podem fazer",
 "Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.": "Ligar tags: dar outro nome a uma tag, ou fazer com que ela adicione ou sugira outras. Também podem remover qualquer ligação.",
 "Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.": "Adicionar tags na velocidade que quiserem, à mão, em massa ou com IA. Todos podem adicionar tags em massa, mas elas contam na velocidade normal abaixo.",
@@ -2610,5 +2626,9 @@
 "Ban @{0}?": "Banir @{0}?",
 "Restrict @{0}?": "Restringir @{0}?",
 "Undone {0}": "Desfeito em {0}",
-"Until {0}": "Até {0}"
+"Until {0}": "Até {0}",
+"People I Follow": "Pessoas que sigo",
+"Follows": "Novos seguidores",
+"Post Alerts": "Alertas de posts",
+"From Stellar": "Do Stellar"
 }

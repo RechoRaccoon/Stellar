@@ -1,4 +1,20 @@
 {
+"Create Copy": "사본 만들기",
+"Remove this icon?": "이 아이콘을 삭제할까요?",
+"How votes work": "투표 방식",
+"A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "태그는 누군가 추가하는 즉시 게시물에 달립니다. 추가하거나 찬성하면 점수가 오르고, 반대하면 내려갑니다. 0보다 낮아지면 사라집니다.",
+"How many points each person has": "사람마다 가진 점수",
+"Most people": "대부분의 사람",
+"200 tags still there, less than 10% voted off": "태그 200개가 남아 있고 10% 미만 제거됨",
+"More than 30% voted off": "30% 넘게 제거됨",
+"More than 60% voted off": "60% 넘게 제거됨",
+"Trusted taggers": "신뢰받는 태거",
+"Admins and the owner": "관리자와 소유자",
+"Tags from the post's author start with 2 points, and AI tags with 0.5.": "게시물 작성자의 태그는 2점, AI 태그는 0.5점에서 시작합니다.",
+"For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.": "예: 누군가 태그를 추가하면 1점입니다. 반대 한 표면 0점이 되어 남고, 두 번째 반대표면 -1점이 되어 사라집니다.",
+"Votes are counted once a day. A tag that's gone comes back if enough people add it again.": "투표는 하루에 한 번 집계됩니다. 사라진 태그도 충분한 사람이 다시 추가하면 돌아옵니다.",
+"Removing a tag": "태그 제거",
+"Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.": "게시물 아래에서 태그 옆의 아래쪽 화살표를 탭하세요. 나만 추가한 태그라면 바로 취소됩니다.",
 "What trusted taggers can do": "신뢰받는 태거가 할 수 있는 일",
 "Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.": "태그 연결: 태그에 다른 이름을 붙이거나, 다른 태그를 추가하거나 제안하게 할 수 있습니다. 모든 연결을 제거할 수도 있습니다.",
 "Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.": "직접, 한꺼번에, 또는 AI로 원하는 만큼 빠르게 태그할 수 있습니다. 한꺼번에 태그하는 것은 누구나 할 수 있지만, 아래의 일반 속도로 집계됩니다.",
@@ -2610,5 +2626,9 @@
 "Ban @{0}?": "@{0} 님을 차단할까요?",
 "Restrict @{0}?": "@{0} 님을 제한할까요?",
 "Undone {0}": "{0}에 취소됨",
-"Until {0}": "{0}까지"
+"Until {0}": "{0}까지",
+"People I Follow": "내가 팔로우하는 사람",
+"Follows": "새 팔로워",
+"Post Alerts": "게시물 알림",
+"From Stellar": "Stellar에서"
 }

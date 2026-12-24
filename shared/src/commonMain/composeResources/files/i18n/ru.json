@@ -1,4 +1,20 @@
 {
+"Create Copy": "Создать копию",
+"Remove this icon?": "Убрать этот значок?",
+"How votes work": "Как работают голоса",
+"A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "Тег появляется на посте, как только его кто-то добавит. Добавление и голос «за» дают ему очки, голос «против» отнимает. Ниже 0 он исчезает.",
+"How many points each person has": "Сколько очков у каждого",
+"Most people": "Большинство",
+"200 tags still there, less than 10% voted off": "200 тегов на месте, убрано меньше 10%",
+"More than 30% voted off": "Убрано больше 30%",
+"More than 60% voted off": "Убрано больше 60%",
+"Trusted taggers": "Доверенные теггеры",
+"Admins and the owner": "Админы и владелец",
+"Tags from the post's author start with 2 points, and AI tags with 0.5.": "Теги автора поста начинают с 2 очков, теги ИИ с 0,5.",
+"For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.": "Например, кто-то добавил тег: у него 1 очко. Один голос против даёт 0, и он остаётся. Второй даёт -1, и он исчезает.",
+"Votes are counted once a day. A tag that's gone comes back if enough people add it again.": "Голоса считаются раз в день. Исчезнувший тег вернётся, если достаточно людей добавят его снова.",
+"Removing a tag": "Как убрать тег",
+"Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.": "Нажмите стрелку вниз рядом с ним под постом. Если его добавили только вы, он просто убирается.",
 "What trusted taggers can do": "Что могут доверенные теггеры",
 "Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.": "Связывать теги: дать тегу другое имя или сделать так, чтобы он добавлял или предлагал другие теги. Они также могут убрать любую связь.",
 "Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.": "Ставить теги с любой скоростью: вручную, массово или с ИИ. Массово ставить теги могут все, но учитываются они с обычной скоростью, указанной ниже.",
@@ -2610,5 +2626,9 @@
 "Ban @{0}?": "Забанить @{0}?",
 "Restrict @{0}?": "Ограничить @{0}?",
 "Undone {0}": "Отменено {0}",
-"Until {0}": "До {0}"
+"Until {0}": "До {0}",
+"People I Follow": "Мои подписки",
+"Follows": "Новые подписчики",
+"Post Alerts": "Уведомления о постах",
+"From Stellar": "От Stellar"
 }

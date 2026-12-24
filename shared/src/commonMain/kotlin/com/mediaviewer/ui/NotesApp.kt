@@ -61,6 +61,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -160,21 +162,35 @@ internal fun looksLikeMarkdown(text: String): Boolean =
                 Regex("""(^|\s)[*_][^*_\s][^*_]*[*_](\s|$|[.,!?])""").containsMatchIn(l)
         }
 
-/** Inline markdown: **bold**, *italic* / _italic_, `code`, ~~strike~~. */
-internal fun markdownInline(text: String): AnnotatedString = buildAnnotatedString {
+/** "[words](https://…)", or just an address. */
+private val markdownLink = Regex("""\[([^\]]+)\]\((https?://[^\s)]+)\)|https?://[^\s<>()]*[^\s<>().,;:!?*_]""")
+/** A list's row that's inside another one. */
+private val bulletLine = Regex("""^(\s*)[-*+] (.*)$""")
+
+/** Inline markdown: **bold**, *italic* / _italic_, `code`, ~~strike~~. Links
+ *  too with [onLink], which opens one. */
+internal fun markdownInline(text: String, onLink: ((String) -> Unit)? = null): AnnotatedString = buildAnnotatedString {
     var i = 0
+    fun inside(from: Int, end: Int) = markdownInline(text.substring(from, end), onLink)
     fun closing(token: String, from: Int): Int = text.indexOf(token, from).let { if (it > from) it else -1 }
     while (i < text.length) {
         val rest = text.length - i
+        val link = if (onLink != null && (text[i] == '[' || text[i] == 'h')) markdownLink.matchAt(text, i) else null
         when {
+            link != null && onLink != null -> {
+                val url = link.groupValues[2].ifEmpty { link.value }
+                pushLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { onLink(url) })
+                append(markdownInline(link.groupValues[1].ifEmpty { url.removePrefix("https://").removePrefix("http://") })); pop()
+                i = link.range.last + 1
+            }
             rest >= 4 && text.startsWith("**", i) && closing("**", i + 2) > 0 -> {
                 val end = closing("**", i + 2)
-                pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(markdownInline(text.substring(i + 2, end))); pop()
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(inside(i + 2, end)); pop()
                 i = end + 2
             }
             rest >= 4 && text.startsWith("~~", i) && closing("~~", i + 2) > 0 -> {
                 val end = closing("~~", i + 2)
-                pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)); append(markdownInline(text.substring(i + 2, end))); pop()
+                pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)); append(inside(i + 2, end)); pop()
                 i = end + 2
             }
             text[i] == '`' && closing("`", i + 1) > 0 -> {
@@ -185,7 +201,7 @@ internal fun markdownInline(text: String): AnnotatedString = buildAnnotatedStrin
             }
             (text[i] == '*' || text[i] == '_') && closing(text[i].toString(), i + 1) > 0 -> {
                 val end = closing(text[i].toString(), i + 1)
-                pushStyle(SpanStyle(fontStyle = FontStyle.Italic)); append(markdownInline(text.substring(i + 1, end))); pop()
+                pushStyle(SpanStyle(fontStyle = FontStyle.Italic)); append(inside(i + 1, end)); pop()
                 i = end + 1
             }
             else -> { append(text[i]); i++ }
@@ -200,7 +216,9 @@ internal fun MarkdownView(
     /** A checklist row was tapped (its line number in [body]). */
     onToggleCheck: ((lineIndex: Int) -> Unit)? = null,
     /** Where each line of [body] starts, down the page (in pixels). */
-    onLineTop: ((lineIndex: Int, y: Int) -> Unit)? = null
+    onLineTop: ((lineIndex: Int, y: Int) -> Unit)? = null,
+    /** Opens a link; without it they stay as they were written. */
+    onLink: ((url: String) -> Unit)? = null
 ) {
     val tap = rememberHapticTap()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -210,6 +228,7 @@ internal fun MarkdownView(
             val image = noteImageLine.find(line.trim())
             val check = checklistLine.find(line)
             val numbered = numberedLine.find(line)
+            val inner = if (onLink != null) bulletLine.find(line) else null
             when {
                 check != null -> {
                     val done = check.groupValues[2] != " "
@@ -230,7 +249,7 @@ internal fun MarkdownView(
                             if (done) Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.Black.copy(alpha = 0.8f), modifier = Modifier.size(13.dp))
                         }
                         Text(
-                            markdownInline(check.groupValues[3]),
+                            markdownInline(check.groupValues[3], onLink),
                             color = Color.White.copy(alpha = if (done) 0.5f else 0.95f), fontSize = 15.sp, lineHeight = 21.sp,
                             textDecoration = if (done) TextDecoration.LineThrough else null
                         )
@@ -238,29 +257,33 @@ internal fun MarkdownView(
                 }
                 numbered != null -> Row(Modifier.padding(start = (numbered.groupValues[1].length * 6).dp)) {
                     Text(numbered.groupValues[2] + ".", color = shadeText(tint, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
-                    Text(markdownInline(numbered.groupValues[3]), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                    Text(markdownInline(numbered.groupValues[3], onLink), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 image != null -> AsyncImage(
                     model = image.groupValues[1].let { if (it.startsWith("http")) it else LocalPlatform.parseUri(it) },
                     contentDescription = null, contentScale = ContentScale.FillWidth,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
                 )
+                inner != null -> Row(Modifier.padding(start = (inner.groupValues[1].length * 6).dp)) {
+                    Text("•", color = shadeText(tint, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
+                    Text(markdownInline(inner.groupValues[2], onLink), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                }
                 line.isBlank() -> Spacer(Modifier.height(6.dp))
-                line.startsWith("### ") -> Text(markdownInline(line.drop(4)), color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-                line.startsWith("## ") -> Text(markdownInline(line.drop(3)), color = Color.White, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
-                line.startsWith("# ") -> Text(markdownInline(line.drop(2)), color = Color.White, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                line.startsWith("### ") -> Text(markdownInline(line.drop(4), onLink), color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                line.startsWith("## ") -> Text(markdownInline(line.drop(3), onLink), color = Color.White, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
+                line.startsWith("# ") -> Text(markdownInline(line.drop(2), onLink), color = Color.White, fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                 line.startsWith("- ") || line.startsWith("* ") -> Row {
                     Text("•", color = shadeText(tint, 0.5f), fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 4.dp, end = 8.dp))
-                    Text(markdownInline(line.drop(2)), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                    Text(markdownInline(line.drop(2), onLink), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
                 }
                 line.startsWith("> ") -> Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                     Box(Modifier.width(3.dp).fillMaxSize().background(shade(tint, Color.White, 0.4f), RoundedCornerShape(2.dp)))
                     Text(
-                        markdownInline(line.drop(2)), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 21.sp,
+                        markdownInline(line.drop(2), onLink), color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, lineHeight = 21.sp,
                         fontStyle = FontStyle.Italic, modifier = Modifier.padding(start = 10.dp)
                     )
                 }
-                else -> Text(markdownInline(line), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
+                else -> Text(markdownInline(line, onLink), color = Color.White.copy(alpha = 0.95f), fontSize = 15.sp, lineHeight = 21.sp)
             }
             }
         }

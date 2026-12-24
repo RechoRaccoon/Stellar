@@ -397,7 +397,8 @@ data class BskyNotificationAuthor(
     val did: String = "",
     val handle: String = "",
     val displayName: String? = null,
-    val avatar: String? = null
+    val avatar: String? = null,
+    val viewer: BskyActorViewer? = null
 )
 @Serializable
 data class BskyNotification(

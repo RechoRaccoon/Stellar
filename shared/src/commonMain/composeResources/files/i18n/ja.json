@@ -1,4 +1,20 @@
 {
+"Create Copy": "コピーを作成",
+"Remove this icon?": "このアイコンを削除しますか？",
+"How votes work": "投票のしくみ",
+"A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "タグは誰かが付けるとすぐに投稿に付きます。付ける・賛成するとポイントが増え、反対すると減ります。0を下回ると消えます。",
+"How many points each person has": "それぞれの人のポイント",
+"Most people": "ほとんどの人",
+"200 tags still there, less than 10% voted off": "200個のタグが残り、外されたのは10%未満",
+"More than 30% voted off": "30%超が外された",
+"More than 60% voted off": "60%超が外された",
+"Trusted taggers": "信頼されたタガー",
+"Admins and the owner": "管理者とオーナー",
+"Tags from the post's author start with 2 points, and AI tags with 0.5.": "投稿者が付けたタグは2ポイント、AIタグは0.5ポイントから始まります。",
+"For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.": "例：誰かがタグを付けると1ポイント。反対が1票で0になり、残ります。2票目で-1になり、消えます。",
+"Votes are counted once a day. A tag that's gone comes back if enough people add it again.": "投票は1日1回数えられます。消えたタグも、十分な人が付け直せば戻ります。",
+"Removing a tag": "タグを外す",
+"Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.": "投稿の下で、タグの横の下矢印をタップします。付けたのが自分だけなら、そのまま取り消されます。",
 "What trusted taggers can do": "信頼されたタガーができること",
 "Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.": "タグのリンク：タグに別の名前を付けたり、ほかのタグを追加・提案させたりできます。どのリンクも削除できます。",
 "Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.": "手動でも、一括でも、AIでも、好きな速さでタグ付けできます。一括タグ付けは誰でもできますが、下の通常の速さで数えられます。",
@@ -2610,5 +2626,9 @@
 "Ban @{0}?": "@{0}をBANしますか？",
 "Restrict @{0}?": "@{0}を制限しますか？",
 "Undone {0}": "{0}に取り消し",
-"Until {0}": "{0}まで"
+"Until {0}": "{0}まで",
+"People I Follow": "フォロー中の人",
+"Follows": "新しいフォロワー",
+"Post Alerts": "投稿の通知",
+"From Stellar": "Stellarから"
 }

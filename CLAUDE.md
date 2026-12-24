@@ -186,6 +186,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **e621** posts can be in any feed: go by the post (`item.e621PostId`), never
    by the mode the app is in. A feed whose posts need an account that isn't
    there keeps its stack (`e621Cards`), and says so when it's opened.
+   **The Inbox has tabs** (`InboxTab`): Bluesky's own, by its names and in its
+   order, and From Stellar, for what Stellar itself says to someone (a
+   moderation action, an invitation), which All has too. A tab asks for
+   nothing until it's opened. From Stellar never asks the AppView itself: it's
+   what `Moderation.learnMe` and `check` were told anyway (`notes`).
    **DMs has Communities in it**: a row of your spaces at the top, your DMs
    first in it (`SpaceRow`), in Colibri's own shape (10px corners), not v3's.
    What's picked is shown underneath: the chats, or
@@ -283,8 +288,9 @@ changes none of them and has to stay exactly as it is.
 - **A color that's kept or worked with is the plain one** (`ownSelfTint`,
   `ProfileColors.own`); what's drawn goes through `v3Fill` / `v3SpaceColor`.
 - An icon that gets a picture is a slot in `ThemeStore.SLOTS`, by its Material
-  name. A new one needs a picture in the babyfur sheet
-  (`files/themes/babyfur/icons.webp`, 8 across, 144px each).
+  name. A theme without a picture for it shows Material's.
+- **Babyfur isn't built in**: it's the owner's own published theme. Its files are
+  only still here for whoever wore it before that (`ThemeStore.keepBabyfur`).
 - One `ThemeBackground` plays for every page at once. Nothing else animates it.
 - **Published themes** (`util/ThemeCloud.kt`, `ui/ThemeBrowse.kt`, `appview/src/themes.js`,
   LEXICON.md section 7) are public records of their maker's, with their files;
@@ -404,6 +410,8 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   bubbles (`TagPage`), and many posts are tagged on one page (`ManyTagsPage`).
   What only an AI found is labeled "AI", under everything people said, and is
   only a result with **AI Tag Results** on (Settings → Tagging, off by default).
+  A tag is shown as it's written, underscores too, and typed like on Create's
+  Tags page (`PostTags.asTyped`).
   Suggestions while typing are the AppView's own tags (`util/TagNames.kt`), never
   e621's list, but in the e621 tab. e621's posts can't be tagged.
 - **Linked tags** (`appview/src/links.js`) are applied when a question is
@@ -415,6 +423,10 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   decides; the app only knows which buttons to show. The owner's account is
   the Worker's secret `OWNER_DID`, never in the code. Anything that can be
   taken from someone asks `Moderation.stops(limit)` first, in v3 and v2.
+  An invitation is only ever told by the signed `me` (`Moderation.learnMe`), and
+  shows in the invited one's Inbox; every app asks that, so keep it rare.
+  The Tags tab of Transparency says how votes count (`weight`, `ROLES`, `tagsOf`
+  in `tags.js`): keep them the same.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or

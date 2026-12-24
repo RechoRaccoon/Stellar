@@ -342,7 +342,9 @@ fun SettingsSheet(
     // no risk of missing one across a file this size. Falls back to the
     // post color if there's no avatar yet (e.g. profile hasn't loaded).
     val dominantColor = rememberSelfTint(selfAvatarUrl, dominantColor)
-    var hubPage by remember { mutableStateOf(HubPage.MAIN) }
+    // (Drawn anew while Settings is open from your profile's menu, like when
+    // the phone turns dark, it's still Settings.)
+    var hubPage by remember { mutableStateOf(if (com.mediaviewer.util.UiToggles.v3Ui && Dock.menuPage == ProfileMenuItem.SETTINGS) HubPage.SETTINGS else HubPage.MAIN) }
     // Settings/Credits switch at the right end of the bottom bar — only
     // meaningful while the Settings page is showing, and always starts on
     // Settings.

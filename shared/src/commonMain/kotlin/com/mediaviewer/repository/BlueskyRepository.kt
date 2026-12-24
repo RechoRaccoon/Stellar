@@ -168,16 +168,20 @@ class BlueskyRepository {
         }
     }
 
+    private val stellarTokens = com.mediaviewer.platform.ConcurrentHashMap<String, Pair<String, Long>>()
+
     /** A token that proves to Stellar's AppView that it's this account asking,
-     *  for its method [name] alone. A new one each time, never kept: these are
-     *  rare, and one kept could be used for the wrong account after a switch. */
+     *  for its method [name] alone. One is good for a few minutes, so asking
+     *  the same thing again doesn't wait for another. */
     suspend fun stellarToken(pdsToken: String, did: String, name: String): Result<String> = runCatching {
+        val until = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+        stellarTokens["$did|$name"]?.let { (kept, exp) -> if (exp - 60 > until - 5 * 60) return@runCatching kept }
         ensureChatApi(did)
         val resp = chatApi.getServiceAuth(
             "Bearer $pdsToken", aud = com.mediaviewer.network.AppView.SERVICE, lxm = com.mediaviewer.network.AppView.METHOD + name,
-            exp = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+            exp = until
         )
-        resp.body()?.token ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
+        resp.body()?.token?.also { stellarTokens["$did|$name"] = it to until } ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
     }
 
     /** Runs [call] straight against a Bluesky service with a service-auth
@@ -246,8 +250,8 @@ class BlueskyRepository {
         resp.body()?.count ?: error("Unread count ${resp.code()}: ${errorBodyText(resp)}")
     }
 
-    suspend fun listNotifications(token: String, myDid: String, cursor: String? = null, limit: Int = 30): Result<BskyListNotificationsResponse> = runCatching {
-        val resp = viaAppView(token, myDid, "app.bsky.notification.listNotifications") { a, auth -> a.listNotifications(auth, limit, cursor) }
+    suspend fun listNotifications(token: String, myDid: String, cursor: String? = null, limit: Int = 30, reasons: List<String>? = null): Result<BskyListNotificationsResponse> = runCatching {
+        val resp = viaAppView(token, myDid, "app.bsky.notification.listNotifications") { a, auth -> a.listNotifications(auth, limit, cursor, reasons) }
         resp.body() ?: error("Notifications ${resp.code()}: ${errorBodyText(resp)}")
     }
 
@@ -271,7 +275,11 @@ class BlueskyRepository {
 
     // ── Starting chats ───────────────────────────────────────────────────────
 
-    suspend fun searchActorsTypeahead(token: String, myDid: String, q: String): Result<List<BskyActorBasic>> = runCatching {
+    /** Someone's handle as it's searched for: Bluesky finds nobody by "@name". */
+    private fun nameTyped(q: String) = q.trim().trimStart('@').trim()
+
+    suspend fun searchActorsTypeahead(token: String, myDid: String, typed: String): Result<List<BskyActorBasic>> = runCatching {
+        val q = nameTyped(typed).ifEmpty { return@runCatching emptyList() }
         val resp = viaAppView(token, myDid, "app.bsky.actor.searchActorsTypeahead") { a, auth -> a.searchActorsTypeahead(auth, q, 25) }
         val actors = resp.body()?.actors ?: error("Search ${resp.code()}: ${errorBodyText(resp)}")
         actors.forEach { com.mediaviewer.util.BlockedAccounts.noteViewer(it.did, it.viewer) }
@@ -2777,8 +2785,9 @@ class BlueskyRepository {
         } ?: emptyList()
     }
 
-    suspend fun searchActors(token: String, query: String, cursor: String? = null)
+    suspend fun searchActors(token: String, typed: String, cursor: String? = null)
         : Result<Pair<List<SearchAccountResult>, String?>> = runCatching {
+        val query = nameTyped(typed).ifEmpty { return@runCatching emptyList<SearchAccountResult>() to null }
         val resp = api.searchActors("Bearer $token", query, cursor = cursor)
         val body = resp.body() ?: error("Search actors ${resp.code()}")
         body.actors.forEach { com.mediaviewer.util.BlockedAccounts.noteViewer(it.did, it.viewer) }
@@ -3863,59 +3872,76 @@ class BlueskyRepository {
         // Never surface posts shared by an account the user has blocked.
         val blockedDids = getBlockedDids(token).getOrDefault(emptySet())
         val convos = convos.filter { it.member.did !in blockedDids }
-        data class Raw(val uri: String, val cid: String, val text: String, val sentAt: String, val author: AuthorInfo, val convoId: String)
-        val raw = com.mediaviewer.platform.synchronizedMutableList<Raw>()
+        val raw = com.mediaviewer.platform.synchronizedMutableList<SharedInChat>()
         coroutineScope {
             convos.map { convo ->
                 async {
                     gate?.acquire()
                     try {
-                    var cursor: String? = null
-                    var pages = 0
-                    do {
-                        val body = runCatching { viaChat(token, myDid, "chat.bsky.convo.getMessages") { a, auth -> a.getMessages(auth, convo.convoId, 50, cursor) } }
-                            .getOrNull()?.takeIf { it.isSuccessful }?.body()
-                        val related = body?.relatedProfiles?.associateBy { it.did }.orEmpty()
-                        body?.messages?.forEach { msg ->
-                            val senderDid = msg.sender?.did
-                            if (senderDid != null && (senderDid != myDid || includeSelfSent)) {
-                                val embedObj  = msg.embed?.takeIf { it.isJsonObject }?.asJsonObject
-                                val recordObj = embedObj?.getAsJsonObject("record")
-                                val uri = recordObj?.get("uri")?.takeIf { it.isJsonPrimitive }?.asString
-                                val cid = recordObj?.get("cid")?.takeIf { it.isJsonPrimitive }?.asString
-                                // "Sent by" names whoever actually sent the
-                                // message: the other person, or you (item 15 —
-                                // it used to always name the other person).
-                                val sender = if (senderDid == myDid) {
-                                    selfAuthor ?: AuthorInfo(did = myDid, handle = msg.sender?.did ?: myDid, displayName = "You", avatarUrl = null)
-                                } else if (convo.isGroup) {
-                                    // Group chats: whoever in the group sent it.
-                                    related[senderDid]?.toAuthorInfo()
-                                        ?: convo.groupMembers.firstOrNull { it.did == senderDid }
-                                        ?: AuthorInfo(did = senderDid, handle = senderDid, displayName = convo.member.displayName, avatarUrl = null)
-                                } else convo.member
-                                if (uri != null && cid != null) raw.add(Raw(uri, cid, msg.text, msg.sentAt, sender, convo.convoId))
-                            }
-                        }
-                        cursor = body?.cursor
-                        pages++
                         // Cap at 10 pages (~500 messages) per convo so this can't run forever
                         // on a very long-lived conversation, while still reaching well back
                         // in time for posts shared a while ago.
-                    } while (!cursor.isNullOrBlank() && pages < 10)
+                        raw += sharedInChat(token, myDid, convo, pages = 10, includeSelfSent = includeSelfSent, selfAuthor = selfAuthor).shared
                     } finally { gate?.release() }
                 }
             }.awaitAll()
         }
         if (raw.isEmpty()) return@runCatching emptyList()
+        sharedPosts(token, raw.sortedByDescending { it.sentAt })
+    }
 
-        val hydrated = mutableMapOf<String, BskyPost>()
-        raw.map { it.uri }.distinct().chunked(25).forEach { batch ->
-            runCatching { api.getPosts("Bearer $token", batch) }.getOrNull()?.takeIf { it.isSuccessful }?.body()
-                ?.posts?.forEach { hydrated[it.uri] = it }
+    /** A post somebody sent in a chat. */
+    @kotlinx.serialization.Serializable
+    data class SharedInChat(val uri: String = "", val text: String = "", val sentAt: String = "", val author: AuthorInfo = AuthorInfo(), val convoId: String = "")
+    /** [cursor]: where the messages before these are; [ok]: it could all be read. */
+    class ChatRead(val shared: List<SharedInChat>, val cursor: String?, val ok: Boolean)
+
+    /** The posts sent in [convo], newest first: [pages] of 50 messages from
+     *  [cursor] on, and none from before [since]. */
+    suspend fun sharedInChat(
+        token: String, myDid: String, convo: DmConversation, pages: Int, cursor: String? = null, since: String = "",
+        includeSelfSent: Boolean = false, selfAuthor: AuthorInfo? = null
+    ): ChatRead {
+        val out = ArrayList<SharedInChat>()
+        var next = cursor
+        repeat(pages) {
+            val body = runCatching { viaChat(token, myDid, "chat.bsky.convo.getMessages") { a, auth -> a.getMessages(auth, convo.convoId, 50, next) } }
+                .getOrNull()?.takeIf { it.isSuccessful }?.body() ?: return ChatRead(out, next, ok = false)
+            val related = body.relatedProfiles.orEmpty().associateBy { it.did }
+            body.messages.forEach { msg ->
+                val senderDid = msg.sender?.did
+                if (senderDid == null || (senderDid == myDid && !includeSelfSent)) return@forEach
+                val recordObj = msg.embed?.takeIf { it.isJsonObject }?.asJsonObject?.getAsJsonObject("record")
+                val uri = recordObj?.get("uri")?.takeIf { it.isJsonPrimitive }?.asString
+                val cid = recordObj?.get("cid")?.takeIf { it.isJsonPrimitive }?.asString
+                if (uri == null || cid == null) return@forEach
+                // "Sent by" names whoever actually sent the
+                // message: the other person, or you (item 15 —
+                // it used to always name the other person).
+                val sender = if (senderDid == myDid) {
+                    selfAuthor ?: AuthorInfo(did = myDid, handle = myDid, displayName = "You", avatarUrl = null)
+                } else if (convo.isGroup) {
+                    // Group chats: whoever in the group sent it.
+                    related[senderDid]?.toAuthorInfo()
+                        ?: convo.groupMembers.firstOrNull { it.did == senderDid }
+                        ?: AuthorInfo(did = senderDid, handle = senderDid, displayName = convo.member.displayName, avatarUrl = null)
+                } else convo.member
+                out += SharedInChat(uri, msg.text, msg.sentAt, sender, convo.convoId)
+            }
+            next = body.cursor?.takeIf { c -> c.isNotBlank() && (since.isEmpty() || body.messages.none { it.sentAt.isNotEmpty() && it.sentAt <= since }) }
+                ?: return ChatRead(out, null, ok = true)
         }
+        return ChatRead(out, next, ok = true)
+    }
 
-        raw.sortedByDescending { it.sentAt }.flatMap { r ->
+    /** The posts themselves, as many at once as can be asked for. */
+    suspend fun sharedPosts(token: String, shared: List<SharedInChat>): List<MediaItem> {
+        val hydrated = coroutineScope {
+            shared.map { it.uri }.distinct().chunked(25).map { batch ->
+                async { runCatching { api.getPosts("Bearer $token", batch) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.posts.orEmpty() }
+            }.awaitAll().flatten().associateBy { it.uri }
+        }
+        return shared.flatMap { r ->
             val post = hydrated[r.uri] ?: return@flatMap emptyList<MediaItem>()
             parseFeedItemSafe(BskyFeedItem(post = post)).map {
                 // A shared quote post parses as "<quoter> reposted: …"; here

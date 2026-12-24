@@ -608,12 +608,14 @@ class BlueskyApi(baseUrl: String = "https://bsky.social/", profile: HttpProfile 
     suspend fun listNotifications(
         token: String,
         limit: Int = 50,
-        cursor: String? = null
+        cursor: String? = null,
+        /** Only these kinds; null is every kind. */
+        reasons: List<String>? = null
     ): Response<BskyListNotificationsResponse> = call(
         "GET",
         "xrpc/app.bsky.notification.listNotifications",
         headers = listOf("Authorization" to token),
-        query = listOf("limit" to limit, "cursor" to cursor)
+        query = listOf("limit" to limit, "cursor" to cursor, "reasons" to reasons)
     )
     suspend fun updateNotificationsSeen(
         token: String,

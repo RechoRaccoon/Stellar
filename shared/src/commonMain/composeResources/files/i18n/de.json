@@ -1,4 +1,20 @@
 {
+"Create Copy": "Kopie erstellen",
+"Remove this icon?": "Dieses Icon entfernen?",
+"How votes work": "So funktionieren Stimmen",
+"A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.": "Ein Tag ist auf einem Post, sobald ihn jemand hinzufügt. Hinzufügen oder dafür stimmen gibt ihm Punkte, dagegen stimmen nimmt sie weg. Unter 0 ist er weg.",
+"How many points each person has": "Wie viele Punkte jede Person hat",
+"Most people": "Die meisten",
+"200 tags still there, less than 10% voted off": "200 Tags noch da, weniger als 10 % abgewählt",
+"More than 30% voted off": "Mehr als 30 % abgewählt",
+"More than 60% voted off": "Mehr als 60 % abgewählt",
+"Trusted taggers": "Vertrauenswürdige Tagger",
+"Admins and the owner": "Admins und der Besitzer",
+"Tags from the post's author start with 2 points, and AI tags with 0.5.": "Tags vom Autor des Posts beginnen mit 2 Punkten, KI-Tags mit 0,5.",
+"For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.": "Beispiel: Jemand fügt einen Tag hinzu, er hat also 1 Punkt. Eine Gegenstimme macht daraus 0, er bleibt. Eine zweite macht daraus -1, und er ist weg.",
+"Votes are counted once a day. A tag that's gone comes back if enough people add it again.": "Stimmen werden einmal am Tag gezählt. Ein verschwundener Tag kommt zurück, wenn genug Leute ihn wieder hinzufügen.",
+"Removing a tag": "Einen Tag entfernen",
+"Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.": "Tippe unter einem Post auf den Pfeil nach unten daneben. Hast nur du ihn hinzugefügt, wird er einfach zurückgenommen.",
 "What trusted taggers can do": "Was vertrauenswürdige Tagger können",
 "Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.": "Tags verknüpfen: einem Tag einen weiteren Namen geben oder ihn andere Tags hinzufügen oder vorschlagen lassen. Sie können auch jede Verknüpfung entfernen.",
 "Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.": "So schnell taggen, wie sie wollen, von Hand, viele Posts auf einmal oder mit KI. Viele Posts auf einmal taggen können alle, aber gezählt wird es im normalen Tempo unten.",
@@ -2610,5 +2626,9 @@
 "Ban @{0}?": "@{0} sperren?",
 "Restrict @{0}?": "@{0} einschränken?",
 "Undone {0}": "Rückgängig gemacht am {0}",
-"Until {0}": "Bis {0}"
+"Until {0}": "Bis {0}",
+"People I Follow": "Leute, denen ich folge",
+"Follows": "Neue Follower",
+"Post Alerts": "Beitragsbenachrichtigungen",
+"From Stellar": "Von Stellar"
 }
