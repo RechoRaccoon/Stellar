@@ -59,6 +59,8 @@ jobs:
           if [ -z "$OWNER_DID" ]; then echo "::notice::No STELLAR_OWNER_DID secret: the owner stays as it was"; exit 0; fi
           case "$OWNER_DID" in did:plc:*|did:web:*) ;; *) echo "::error::STELLAR_OWNER_DID should start with did:"; exit 1;; esac
           printf %s "$OWNER_DID" | $WRANGLER secret put OWNER_DID
+      - name: Does it check who signs?
+        run: sleep 15; node test/deployed.js "$url"
       - name: Is it answering, and reading?
         run: |
           for i in 1 2 3 4; do sleep 25; curl -sS --max-time 20 "$url/stats" && echo; done

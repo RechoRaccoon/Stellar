@@ -435,11 +435,21 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Line("Search only looks at them if you turn on AI Tag Results in Settings.")
         }
     }
-    // (What TRUST in appview/src/tags.js and BY_HAND in pace.js say.)
+    // (What TRUST and ROLES in appview/src/tags.js, "trusted" in mod.js and
+    // BY_HAND in pace.js say.)
     item {
         ModCard(tint, liquidGlass) {
-            Line("Trusted taggers", strong = true)
-            Line("They can link tags together. An admin approves them after 30 days, 500 tags on 100 posts with 95% still there, and 3 other people agreeing with them.")
+            Line("What trusted taggers can do", strong = true)
+            Line("Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.")
+            Line("Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.")
+            Line("Their tags and votes count 3 times as much as most people's.")
+        }
+    }
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("Becoming a trusted tagger", strong = true)
+            Line("An admin approves them after 30 days, 500 tags on 100 posts with 95% still there, and 3 other people agreeing with them. Stellar's owner can also invite anyone.")
+            Line("If more than 10% of what they tag after that is voted off, they lose all of this until an admin has looked at it. An admin can also remove them, and undo their links and bulk tags.")
         }
     }
     item {
