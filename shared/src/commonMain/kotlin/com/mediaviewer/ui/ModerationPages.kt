@@ -93,6 +93,8 @@ internal sealed interface ModPage {
     data class Notice(val action: Long) : ModPage
     /** Doing something about [who]. */
     data class Act(val who: AuthorInfo, val posts: List<String>, val report: Long?) : ModPage
+    /** What trusted taggers and admins decided about [post]'s tags. */
+    data class TagHistory(val post: String) : ModPage
     /** Everyone who gave [post] one tag, to pick whom to do something about. */
     data class Adders(val people: List<String>, val post: String) : ModPage
     /** How someone's tags did, and whether they're a trusted tagger. */
@@ -154,6 +156,7 @@ internal fun ModPagesHost(viewModel: MainViewModel, liquidGlass: Boolean, tint: 
                 is ModPage.Notice -> NoticePage(page.action, viewModel, liquidGlass, tint)
                 is ModPage.Tag -> androidx.compose.runtime.key(page.tag) { TagPage(page.tag, viewModel, liquidGlass, tint) }
                 is ModPage.ManyTags -> ManyTagsPage(page.posts, viewModel, liquidGlass, tint)
+                is ModPage.TagHistory -> TagHistoryPage(page.post, liquidGlass, tint)
                 is ModPage.Adders -> AddersPage(page, liquidGlass, tint)
                 is ModPage.Tagger -> TaggerPage(page.who, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
                 is ModPage.Act -> ActPage(page, viewModel, liquidGlass, rememberAuthorProfileTint(page.who.did, page.who.avatarUrl))
@@ -500,12 +503,6 @@ private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tin
     }
 }
 
-@Composable
-private fun Points(who: String, points: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Box(Modifier.weight(1f)) { Line(who) }
-    PlainText(points, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-}
-
 /** Where what somebody tags is kept, and who can see it. */
 @Composable
 private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
@@ -523,38 +520,33 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Line("Search only looks at them if you turn on AI Tag Results in Settings.")
         }
     }
-    // (What tagsOf, weight and ROLES in appview/src/tags.js say.)
+    // (What tagsOf and judge in appview/src/tags.js and born.js say.)
     item {
         ModCard(tint, liquidGlass) {
             Line("How votes work", strong = true)
-            Line("A tag is on a post as soon as someone adds it. Adding or liking it gives it points, and disliking it takes them away. Below 0, it's left out of search and shown as \"Not in search\" under the post.")
-            Line("How many points each person has", strong = true)
-            Points("Most people", "1")
-            Points("200 tags still there, less than 10% voted off", "2")
-            Points("More than 30% voted off", "0.5")
-            Points("More than 60% voted off", "0.25")
-            Points("Trusted taggers", "3")
-            Points("Admins and the owner", "5")
-            Line("Tags from the post's author start with 2 points, and AI tags with 0.5.")
-            Line("For example, someone adds a tag, so it has 1 point. One dislike makes it 0, and it stays in search. A second makes it -1, and it's out.")
-            Line("Votes are counted once a day. A tag is back in search once enough people like it. The numbers next to a tag are people, not points.")
+            Line("Accounts have to be at least a week old to tag or vote on tags.")
+            Line("A tag is on a post as soon as someone adds it, and adding it counts as a like. Every vote counts the same, whoever it's from. What only an AI found starts without a like.")
+            Line("A tag with more dislikes than likes is left out of search and shown as \"Not in search\" under the post. It's back in search once it doesn't have more dislikes any more.")
+            Line("Accounts on the same device share one vote on each tag of a post.")
+            Line("Votes are counted once a day.")
         }
     }
     item {
         ModCard(tint, liquidGlass) {
-            Line("Removing a tag", strong = true)
-            Line("Tap Delete on a tag you added yourself. Only trusted taggers, admins and the owner can remove someone else's tag from a post. It stays off until one of them puts it back.")
+            Line("Approved and removed tags", strong = true)
+            Line("Trusted taggers, admins and the owner can approve or remove a tag on any post. An approved tag stays in search and can't be voted on. A removed tag is off the post, and nobody can add it again until one of them allows it.")
+            Line("Admins and the owner can change any of these decisions. A trusted tagger can't change an admin's.")
+            Line("Tap Delete on a tag you added to take it back.")
         }
     }
-    // (What TRUST and ROLES in appview/src/tags.js, "trusted" in mod.js and
+    // (What TRUST in appview/src/tags.js, "trusted" in mod.js and
     // BY_HAND in pace.js say.)
     item {
         ModCard(tint, liquidGlass) {
             Line("What trusted taggers can do", strong = true)
             Line("Link tags: give a tag another name, or make it add or suggest other tags. They can also remove any link.")
-            Line("Remove a tag from a post, or put it back.")
+            Line("Approve or remove tags on any post.")
             Line("Tag as fast as they like, by hand, in bulk or with AI. Everyone can tag in bulk, but it counts at the normal speed below.")
-            Line("Their tags and votes count 3 times as much as most people's.")
         }
     }
     item {
@@ -849,6 +841,26 @@ private fun TaggerPage(who: AuthorInfo, viewModel: MainViewModel, liquidGlass: B
 // ── Doing something ──
 
 @Composable
+private fun TagHistoryPage(post: String, liquidGlass: Boolean, tint: Color) = ModFrame("History", liquidGlass, tint) {
+    val scope = rememberCoroutineScope()
+    var all by remember { mutableStateOf<List<com.mediaviewer.network.TagDecision>?>(null) }
+    LaunchedEffect(post) { scope.tryTo { all = Moderation.judged(post) } }
+    ModList {
+        if (all?.isEmpty() == true) nothing("Nothing here")
+        items(all.orEmpty()) { d ->
+            val who = rememberPerson(d.by)
+            ModCard(rememberAuthorProfileTint(who.did, who.avatarUrl), liquidGlass) {
+                PersonLine(who, d.at)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Line(if (d.ok == null) "Decision taken back" else if (d.ok) "Approved" else "Removed")
+                    PlainText(d.tag, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AddersPage(page: ModPage.Adders, liquidGlass: Boolean, tint: Color) = ModFrame("Added by", liquidGlass, tint) {
     ModList {
         items(page.people, key = { it }) { did ->
@@ -865,7 +877,8 @@ private val LENGTHS = listOf("Indefinitely" to null, "1 Day" to DAY, "1 Week" to
 
 @Composable
 private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Moderate", liquidGlass, tint) {
-    val who = page.who
+    // (Only the account's id is known when it's opened from a tag.)
+    val who = if (page.who.handle.isBlank()) rememberPerson(page.who.did) else page.who
     val scope = rememberCoroutineScope()
     var limits by remember { mutableStateOf(emptySet<ModLimit>()) }
     var length by remember { mutableIntStateOf(0) }
@@ -874,8 +887,9 @@ private fun ActPage(page: ModPage.Act, viewModel: MainViewModel, liquidGlass: Bo
     var busy by remember { mutableStateOf(false) }
     // (Spaces or lines between them.)
     val links = remember(link) { link.split(Regex("\\s+")).filter { it.isNotBlank() } }
-    val posts = remember(link) { links.mapNotNull { postOf(it, who) }.distinct() }
-    val allTheirs = links.all { postOf(it, who) != null }
+    // (What it was opened with is right: a tag of theirs is on someone else's post.)
+    val posts = remember(link, who) { links.mapNotNull { l -> l.takeIf { it in page.posts } ?: postOf(l, who) }.distinct() }
+    val allTheirs = links.all { it in page.posts || postOf(it, who) != null }
     val theme = isTheme(posts.singleOrNull())
     val edge = if (UiToggles.v3Ui) 12.dp else 0.dp
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

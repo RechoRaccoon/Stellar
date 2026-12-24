@@ -44,6 +44,7 @@ it through the account's PDS.
 | `com.rechoraccoon.stellar.emoji` | Custom emoji from before 2.14: still read and shown, converted to Bluemoji on request | Emoji |
 | `com.rechoraccoon.stellar.emojiLayout` | Emoji library arrangement: All order, folder order, per-folder order | Account (single record, key `self`) |
 | `com.rechoraccoon.stellar.post` | Marks a post as made in Stellar, with the tags its author put on it | Post (key: the post's own record key) |
+| `com.rechoraccoon.stellar.blog` | Marks a blog as made in Stellar, with its title and tags | Blog (key: the document's own record key) |
 | `com.rechoraccoon.stellar.theme` | A theme somebody published, with its pictures and font | Theme |
 
 ---
@@ -573,10 +574,19 @@ tags. The key is a timestamp.
 
 Stellar's AppView does it once a day (`appview/src/tags.js`):
 
-- A tag is there as soon as someone adds it. Votes are for a tag that's there:
-  it's hidden once more is said against it than for it.
-- The author's own tags (§5) count for two people, an AI's for half of one.
-  A person's word counts for more or less by how their own tags did.
+- A tag is there as soon as someone adds it. Every vote is one point, whoever's:
+  adding a tag is one for it (the author's own, §5, too), agreeing is one, and
+  disagreeing is one against. An AI's is none. A tag with more against it than for
+  it leaves the search, and is still under the post, to be voted back.
+- Trusted taggers, admins and the owner approve or remove a tag instead
+  (`POST /mod/judge`, in the AppView only). An approved one isn't voted on any
+  more, and a removed one stays off, whoever adds it. An admin's or the owner's
+  decision can only be changed by one of them.
+- What an account says is counted once it's a week old, by when it was really
+  made (the first entry in PLC's log; for a did:web, when Stellar first saw it).
+  Until then it waits (`born.js`).
+- `/tagged` says how each tag stands: `votes` (for and against), `low` (voted
+  out of the search), `approved` and `removed`.
 - `GET /posts?tag=a&tag=b|c&not=d&by=did` finds posts, newest first;
   `GET /tagged?uri=` gives a post's tags; `GET /tags?q=` the ones in use.
 - A post whose tags say both that a character is a child and that it's
@@ -629,7 +639,30 @@ its moderators took down. It has no files, only the ids of the previews.
 
 ---
 
-## 8. Integrating into your app
+## 8. Blogs — `com.rechoraccoon.stellar.blog`
+
+One for every blog written in Stellar. The blog itself is a standard.site
+document (`site.standard.document`), which any of its readers can show; this
+says which of those are Stellar's, and what's in them.
+
+- **Key:** the document's own, so either is found from the other.
+- **It follows the blog:** editing the blog writes it again, deleting it
+  deletes it. Blogs from before 3.0 have none until they're edited.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `$type` | string | Always `"com.rechoraccoon.stellar.blog"`. |
+| `document` | string (at-uri) | The blog. Always one by the same account; ignore a record where it isn't. |
+| `title` | string | The blog's title. |
+| `tags` | array of strings | Optional. At most 32, written like a post's (§5). The document has them too, in its own `tags`. |
+| `createdAt` | string | ISO 8601. |
+
+Stellar's AppView keeps the address, title, time and tags of each, for a
+search later. They aren't in the search for posts.
+
+---
+
+## 9. Integrating into your app
 
 To render Stellar customization for an account:
 
@@ -659,7 +692,7 @@ To render Stellar customization for an account:
    layout value as default. Never fail a whole profile, row, or
    folder over one field you don't recognize.
 
-## 9. Writing these records (for agents)
+## 10. Writing these records (for agents)
 
 1. Authenticate as the account (an OAuth session with `transition:generic`, or any full session) and
    use its PDS's XRPC endpoints.

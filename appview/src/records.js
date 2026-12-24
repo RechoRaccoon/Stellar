@@ -7,6 +7,7 @@ export const POST = STELLAR + "post";
 export const PROFILE = STELLAR + "profile";
 export const TAGS = STELLAR + "tags";
 export const THEME = STELLAR + "theme";
+export const BLOG = STELLAR + "blog";
 
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const ABC = "234567abcdefghijklmnopqrstuvwxyz";
@@ -112,4 +113,14 @@ export function postRow(did, rkey, v, now = Date.now()) {
   if (at === null || v?.post !== `at://${did}/app.bsky.feed.post/${rkey}`) return null;
   const tags = Array.isArray(v.tags) ? [...new Set(v.tags.slice(0, 32).map(cleanTag).filter(Boolean))] : [];
   return { did, rkey, at, tags };
+}
+
+/** A blog made in Stellar (LEXICON.md section 8): its title and tags. The blog
+ *  itself is a standard.site document under the same key. null: not a true one. */
+export function blogRow(did, rkey, v, now = Date.now()) {
+  const at = timeOf(rkey, now);
+  const title = typeof v?.title === "string" ? [...v.title.trim()].slice(0, 300).join("") : "";
+  if (at === null || !title || v.document !== `at://${did}/site.standard.document/${rkey}`) return null;
+  const tags = Array.isArray(v.tags) ? [...new Set(v.tags.slice(0, 32).map(cleanTag).filter(Boolean))] : [];
+  return { did, rkey, at, title, tags: JSON.stringify(tags) };
 }

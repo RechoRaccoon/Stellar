@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { meet, tagsFrom } from "../src/born.js";
 import { dropAccounts } from "../src/store.js";
 import { link, unlink } from "../src/links.js";
 import { aiInPace, inPace, slowDown, takeUp } from "../src/pace.js";
-import { addedBy, leftOut, named, postKey, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, takeIn, takeOff, update, wait, weight } from "../src/tags.js";
+import { addedBy, leftOut, named, postKey, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, tagsOf, takeIn, judge, judged, update, wait } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -27,7 +28,7 @@ function world() {
     sql, db, plans, said,
     author: (n, tags) => wait(db, [{ did: ANN, kind: "post", rkey: KEYS[n], v: tags }]),
     ai: (who, key, posts) => takeIn(db, who, key, { posts }),
-    day: async (now = NOW) => { while (!(await update(db, now, OWNER)).done); },
+    day: async (now = NOW) => { sql.exec("INSERT OR IGNORE INTO born (did, at) SELECT DISTINCT did, 0 FROM inbox WHERE did <> ''"); while (!(await update(db, now)).done); },
     tags: async (n) => (await tagsFor(db, uri(n))).tags,
     names: async (q) => (await named(db, q)).tags,
     find: async (...tags) => (await search(db, { groups: tags.map((t) => t.split("|")) })).posts,
@@ -126,7 +127,7 @@ test("a tag voted down stays listed, and one taken off is off until it's put bac
   assert.deepEqual([u.tags, u.low, u.votes.wolf, u.votes.tree, u.removed], [["tree"], ["wolf"], [1, 2], [2, 0], undefined]);
   assert.deepEqual(await w.find("wolf"), []);
   // Off at once under the post, and out of search with the next update.
-  await takeOff(w.db, CAT, key, ["tree"], true, NOW);
+  await judge(w.db, { did: CAT, admin: true }, key, ["tree"], false, NOW);
   u = await under();
   assert.deepEqual([u.tags, u.removed, await w.find("tree")], [[], ["tree"], [uri(0)]]);
   await w.day();
@@ -137,16 +138,23 @@ test("a tag voted down stays listed, and one taken off is off until it's put bac
   for (const who of [ANN, BOB, CAT]) await w.said(who, 0, null);
   await w.day(); await w.said(ANN, 0, { add: ["tree"] }); await w.day();
   assert.deepEqual(await w.find("tree"), []);
-  await takeOff(w.db, BOB, key, ["tree"], false, NOW + 1); await w.day();
+  await judge(w.db, { did: BOB, admin: true }, key, ["tree"], null, NOW + 1); await w.day();
   assert.deepEqual([await w.find("tree"), (await under()).removed], [[uri(0)], undefined]);
   assert.deepEqual([await addedBy(w.db, key, ["tree"]), await addedBy(w.db, key, ["wolf"])], [[ANN], []]);
   // Both on one day, and one that nobody counted yet.
-  await takeOff(w.db, ANN, key, ["tree"], true, NOW + 2); await takeOff(w.db, CAT, key, ["tree"], false, NOW + 3); await w.day();
+  await judge(w.db, { did: ANN, admin: true }, key, ["tree"], false, NOW + 2); await judge(w.db, { did: CAT, admin: true }, key, ["tree"], null, NOW + 3); await w.day();
   assert.deepEqual(await w.find("tree"), [uri(0)]);
-  await w.said(ANN, 1, { add: ["fox"] }); await takeOff(w.db, CAT, postKey(uri(1)), ["fox"], true, NOW); await w.day();
+  await w.said(ANN, 1, { add: ["fox"] }); await judge(w.db, { did: CAT, admin: true }, postKey(uri(1)), ["fox"], false, NOW); await w.day();
   assert.deepEqual([await w.find("fox"), (await tagsFor(w.db, uri(1))).removed], [[], ["fox"]]);
+  // Approved, no vote takes it out, also when nobody says it any more.
+  await judge(w.db, { did: CAT, admin: true }, key, ["wolf"], true, NOW);
+  assert.deepEqual([(await under()).approved, (await under()).tags.includes("wolf")], [["wolf"], true]);
+  await w.day();
+  assert.deepEqual(await w.find("wolf"), [uri(0)]);
+  assert.equal(await judge(w.db, { did: BOB, admin: false }, key, ["wolf"], false, NOW), "An admin decided on this tag");
+  assert.deepEqual((await judged(w.db, key))[0], { tag: "wolf", ok: true, by: CAT, at: NOW });
   // An AI's: off, and the others of its finds stay.
-  await w.ai(BOB, "k1", [{ uri: uri(1), tags: ["sky", "sea"] }]); await w.day(); await takeOff(w.db, CAT, postKey(uri(1)), ["sky"], true, NOW); await w.day();
+  await w.ai(BOB, "k1", [{ uri: uri(1), tags: ["sky", "sea"] }]); await w.day(); await judge(w.db, { did: CAT, admin: true }, postKey(uri(1)), ["sky"], false, NOW); await w.day();
   assert.deepEqual((await tagsFor(w.db, uri(1))).tags, ["sea"]);
 });
 
@@ -187,11 +195,26 @@ test("who may not tag or vote isn't counted, until they may again", async () => 
   assert.deepEqual(await w.find("spam"), [uri(0)]);
 });
 
-test("trust is earned", () => {
-  assert.equal(weight({}), 1);
-  assert.equal(weight({ good: 300, bad: 5 }), 2);
-  assert.equal(weight({ good: 2, bad: 20 }), 0.25);
-  assert.equal(weight({ good: 2, bad: 20, role: "admin" }), 5);
+test("everyone's word is one point, an AI's is none", () => {
+  const who = { 3: { not: new Set(["voting"]) } }, tags = (said) => tagsOf(said, who).map(([t]) => t);
+  assert.deepEqual(tagsOf({ o: ["a"], ob: 1, i: ["a", "b"], p: { 1: { a: ["a"] }, 2: { u: ["a", "b"] } } }), [["a", 2], ["b", 1]]);
+  assert.deepEqual([tags({ i: ["a"] }), tags({ i: ["a"], p: { 2: { d: ["a"] } } }), tags({ i: ["a"], p: { 3: { d: ["a"] } } })], [["a"], [], ["a"]]);
+  assert.deepEqual(tags({ o: ["a"], ob: 1, p: { 2: { d: ["a"] } } }), ["a"]);
+  // What was decided is so, whatever everyone says; the one rule still counts them all.
+  assert.deepEqual(tags({ p: { 1: { a: ["a", "b"] }, 2: { d: ["a"] }, 4: { d: ["a"] } }, k: { a: 1, b: 0, c: 1 } }), ["c", "a"]);
+});
+
+test("a new account's tags wait for a week", async () => {
+  const w = world(), day = 86400;
+  const ask = async (did) => { if (did === CAT) throw new Error("down"); return did === ANN ? 0 : NOW - 5 * day; };
+  await w.said(ANN, 0, { add: ["tree"] }); await w.said(BOB, 0, { add: ["fox"] }); await w.said(CAT, 0, { add: ["sky"] });
+  const go = async (now) => { while (await meet(w.db, now, 1, ask) && true); await meet(w.db, now, 20, ask); while (!(await update(w.db, now)).done); };
+  await go(NOW);
+  assert.deepEqual(await w.tags(0), ["tree"]);
+  assert.ok(await tagsFrom(w.db, BOB, NOW, ask) === NOW + 2 * day && await tagsFrom(w.db, CAT, NOW, ask) === null && await tagsFrom(w.db, ANN, NOW, ask) === 0);
+  await go(NOW + 2 * day);
+  assert.deepEqual(await w.tags(0), ["fox", "tree"]);
+  assert.equal(w.sql.prepare("SELECT did FROM inbox").all().length, 1);
 });
 
 test("a deleted account's posts are gone from the search", async () => {
@@ -351,7 +374,8 @@ test("everyone's turn comes, however much somebody else says", async () => {
   const w = world();
   await wait(w.db, Array.from({ length: 1500 }, (_, i) => ({ did: ANN, kind: "said", rkey: `${ANN}_x${i}`, v: { post: `at://${ANN}/app.bsky.feed.post/x${i}`, add: ["spam"] } })));
   await w.said(CAT, 0, { add: ["fox"] });
-  await update(w.db, NOW, OWNER);
+  w.sql.exec(`INSERT INTO born VALUES ('${ANN}', 0), ('${CAT}', 0)`);
+  await update(w.db, NOW);
   assert.deepEqual(await w.find("fox"), [uri(0)]);
 });
 

@@ -1,10 +1,11 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
 // it was left ten minutes ago, and then some of what was there before us.
+import { meet } from "./born.js";
 import { DurableObject } from "cloudflare:workers";
 import { ADDING_UP, AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
-import { POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, eventOf, iconRow, postRow, reviewRow, themeRow } from "./records.js";
+import { BLOG, POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, blogRow, eventOf, iconRow, postRow, reviewRow, themeRow } from "./records.js";
 import { inTurn, slowDown, takeUp } from "./pace.js";
-import { dropAccounts, dropIcons, dropPosts, dropReviews, dropThemes, getState, nextAccounts, putState, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
+import { dropAccounts, dropBlogs, dropIcons, dropPosts, dropReviews, dropThemes, getState, nextAccounts, putState, saveBlogs, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
 import { readAgain, update, wait } from "./tags.js";
 
 // (Its older address, /subscribe, also sends every account that changes on all
@@ -155,7 +156,7 @@ export class Reader extends DurableObject {
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
   async keep(db, events) {
     const last = new Map(events.map((e) => [`${e.did}/${e.coll}/${e.rkey}`, e]));
-    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], themes = [], noTheme = [], said = [], users = new Set();
+    const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], themes = [], noTheme = [], blogs = [], noBlog = [], said = [], users = new Set();
     for (const { did, coll, rkey, record } of last.values()) {
       if (coll === REVIEW) {
         const row = record && reviewRow(did, rkey, record);
@@ -172,12 +173,15 @@ export class Reader extends DurableObject {
       } else if (coll === THEME) {
         const row = record && themeRow(did, rkey, record);
         row ? themes.push(row) : noTheme.push({ did, rkey });
+      } else if (coll === BLOG) {
+        const row = record && blogRow(did, rkey, record);
+        row ? blogs.push(row) : noBlog.push({ did, rkey });
       } else if (coll === PROFILE && rkey === "self") {
         const row = record && iconRow(did, record);
         row ? icons.push(row) : noIcon.push(did);
       }
     }
-    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveThemes(db, themes)) + (await dropThemes(db, noTheme)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
+    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveThemes(db, themes)) + (await dropThemes(db, noTheme)) + (await saveBlogs(db, blogs)) + (await dropBlogs(db, noBlog)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
     for (const did of users) this.known.add(did);
     return writes;
   }
@@ -205,7 +209,10 @@ export class Reader extends DurableObject {
     const { results } = await db.prepare("SELECT DISTINCT did FROM actions WHERE until > ?1 AND until <= ?2").bind(last, now).all();
     if (results.length) await readAgain(db, results.map((r) => r.did));
     if (last < now - 3600 || !(await getState(db, "limits_until"))) await putState(db, "limits_until", now);
-    const did = await update(db, now, this.env.OWNER_DID);
+    // (A few at a time: the others are next.)
+    const met = await meet(db, now);
+    if (met) return { met };
+    const did = await update(db, now);
     if (did.done) await putState(db, "tags_day", day);
     return did;
   }
@@ -257,7 +264,7 @@ export class Reader extends DurableObject {
         accounts += dids.length;
         cursor = dids.length ? (list.cursor ?? "") : "";
         if (coll !== REVIEW) await saveUsers(db, dids, Date.now());
-        if ([REVIEW, POST, TAGS, THEME].includes(coll)) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
+        if ([REVIEW, POST, TAGS, THEME, BLOG].includes(coll)) await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT value, ?2 FROM json_each(?1)").bind(JSON.stringify(dids), coll).run();
       } while (cursor);
     }
     await putState(db, "listed", new Date().toISOString());

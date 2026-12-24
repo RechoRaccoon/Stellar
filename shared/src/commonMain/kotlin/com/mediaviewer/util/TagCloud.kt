@@ -138,6 +138,28 @@ object TagCloud {
     fun clean(typed: String): String? = typed.trim().removePrefix("#").lowercase().replace(Regex("\\s+"), "_")
         .takeIf { it.length in 1..64 && it[0] !in "-~@" && !it.startsWith("ai:") && !it.startsWith("user:") && it.none { c -> c.isISOControl() || c == '|' || c == '"' || c == '\\' } }
 
+    // ── Your other accounts ──
+    //
+    // One person has one word on a tag, however many accounts they have here.
+    // What each account on this device said is noted on it, as numbers, and
+    // never leaves it: nobody else learns whose accounts belong together.
+
+    private val heard = HashMap<String, HashSet<String>>()
+    private fun heardFrom(who: String): HashSet<String> = heard.getOrPut(who) { prefs?.getString("said:$who", null)?.split(' ')?.filter { it.isNotEmpty() }.orEmpty().toHashSet() }
+
+    private fun noteHere(uri: String, was: Said?, now: Said) = com.mediaviewer.platform.synchronizedCompat(heard) {
+        val of = did.ifBlank { return@synchronizedCompat }
+        fun numbers(s: Said?) = s?.let { it.add + it.up + it.down }.orEmpty().map { numberOf("$uri $it") }.toSet()
+        val old = numbers(was); val new = numbers(now)
+        val all = heardFrom(of)
+        val changed = all.removeAll(old - new)
+        if (all.addAll(new) || changed) prefs?.edit()?.putString("said:$of", all.joinToString(" "))?.apply()
+    }
+
+    /** Whether [who], another account here, added or voted on any of [words] on [uri]. */
+    fun saidHere(who: String, uri: String, words: Collection<String>): Boolean =
+        com.mediaviewer.platform.synchronizedCompat(heard) { val all = heardFrom(who); words.any { numberOf("$uri $it") in all } }
+
     // ── What you say ──
 
     private suspend fun known(uri: String): Said {
@@ -148,6 +170,7 @@ object TagCloud {
         return Said(set("add"), set("up"), set("down"), set("many")).also { said ->
             written[uri] = said
             withContext(Dispatchers.Main) { mine[uri] = said; before[uri] = said }
+            noteHere(uri, null, said)
         }
     }
 
@@ -167,7 +190,7 @@ object TagCloud {
         val of = did
         scope.launch {
             try {
-                lock.withLock { if (of == did) { val now = how(known(uri)); withContext(Dispatchers.Main) { mine[uri] = now } } }
+                lock.withLock { if (of == did) { val was = known(uri); val now = how(was); noteHere(uri, was, now); withContext(Dispatchers.Main) { mine[uri] = now } } }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 onError?.invoke("Couldn't save the tag: ${e.message ?: "unknown error"}")
                 return@launch
@@ -284,7 +307,7 @@ object TagCloud {
             val r = remote ?: return@withLock
             val of = did
             // (Who may not tag keeps what was found, for when they may again.)
-            if (of.isBlank() || r.did != of || currentTimeMillis() < notBefore || noSpace || Moderation.stops(ModLimit.TAGGING)) return@withLock
+            if (of.isBlank() || r.did != of || currentTimeMillis() < notBefore || noSpace || Moderation.tagsInMs > 0 || Moderation.stops(ModLimit.TAGGING)) return@withLock
             val some = LinkedHashMap<String, List<String>>()
             var letters = 0
             val key = foundLock.withLock {

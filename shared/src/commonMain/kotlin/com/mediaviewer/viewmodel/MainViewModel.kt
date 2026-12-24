@@ -8738,6 +8738,7 @@ class MainViewModel(
         override suspend fun appeals() = ask("appeals").appeals
         override suspend fun people() = ask("people").let { it.people to it.waiting }
         override suspend fun tagger(did: String) = ask("tagger") { put("did", kotlinx.serialization.json.JsonPrimitive(did)) }
+        override suspend fun judged(post: String) = ask("judged") { put("post", kotlinx.serialization.json.JsonPrimitive(post)) }.decisions
         override suspend fun addedBy(post: String, tags: List<String>) = ask("addedBy") {
             put("post", kotlinx.serialization.json.JsonPrimitive(post)); put("tags", kotlinx.serialization.json.JsonArray(tags.map { kotlinx.serialization.json.JsonPrimitive(it) }))
         }.added
@@ -8748,6 +8749,15 @@ class MainViewModel(
         override suspend fun search(name: String) = withContext(ioDispatcher) {
             bskyRepo.searchActorsTypeahead(bskyToken, _bskyDid.value, name).getOrThrow().map { AuthorInfo(did = it.did, handle = it.handle, displayName = it.displayName ?: it.handle, avatarUrl = it.avatar) }
         }
+    }
+
+    /** The same for tagging and voting on tags, which a new account can't yet either. */
+    private suspend fun stoppedFromTags(limit: com.mediaviewer.util.ModLimit = com.mediaviewer.util.ModLimit.TAGGING): Boolean {
+        val left = com.mediaviewer.util.Moderation.tagsInMs
+        if (left <= 0) return stoppedFrom(limit)
+        val days = left / 86_400_000L
+        showToast(com.mediaviewer.i18n.tr(if (days < 1) "Accounts less than a week old can't tag yet. Yours can in less than a day." else "Accounts less than a week old can't tag yet. Yours can in ${days + 1} days."))
+        return true
     }
 
     /** Says so, and is true, when this account may not do [limit] just now. */
@@ -9654,8 +9664,6 @@ class MainViewModel(
         }.sortedByDescending { it.first }.take(20).map { it.second to it.third }
     }
 
-    /** Your vote on one of its tags. (One only this device has isn't there to
-     *  be voted on yet: agreeing puts it there.) */
     /** Takes back a tag you added yourself. It's gone from here at once; when
      *  others added it too, it's back with the next count. */
     fun deleteOwnPostTag(tag: String) {
@@ -9664,6 +9672,21 @@ class MainViewModel(
         editCurrentPostTag(tag, null)
     }
 
+    /** The other account of yours on this device that had its say on any of
+     *  [words] on this post already, unless it's your own tag now. */
+    private suspend fun saidByAnother(uri: String, words: Collection<String>): StoredBskyAccount? {
+        val new = words.filter { it !in com.mediaviewer.util.TagCloud.mine[uri]?.add.orEmpty() && it !in com.mediaviewer.util.TagCloud.authored[uri].orEmpty() }
+        if (new.isEmpty()) return null
+        return _otherBskyAccounts.value.firstOrNull { other ->
+            other.did != _bskyDid.value && (com.mediaviewer.util.TagCloud.saidHere(other.did, uri, new) ||
+                // (What it posted it with counts too.)
+                uri.startsWith("at://${other.did}/") && runCatching { tagsOfPost(uri) }.getOrNull().orEmpty().any { it in new })
+        }
+    }
+    private fun sayAnother(other: StoredBskyAccount) = showToast(com.mediaviewer.i18n.tr("@${other.handle} already voted on this tag"))
+
+    /** Your vote on one of its tags. (One only this device has isn't there to
+     *  be voted on yet: agreeing puts it there.) */
     fun voteCurrentPostTag(tag: String, good: Boolean?) {
         val uri = _mediaItems.value.getOrNull(_currentIndex.value)?.postUri?.ifBlank { null } ?: return
         val clean = com.mediaviewer.util.TagCloud.clean(tag) ?: return
@@ -9671,7 +9694,8 @@ class MainViewModel(
         // (By another name on this post: it's those words the vote is about.)
         val said = com.mediaviewer.util.TagCloud.everyones[uri]?.words?.get(clean)
         viewModelScope.launch(ioDispatcher) {
-            if (stoppedFrom(com.mediaviewer.util.ModLimit.VOTING)) return@launch
+            if (stoppedFromTags(com.mediaviewer.util.ModLimit.VOTING)) return@launch
+            if (good != null) saidByAnother(uri, (said.orEmpty() + clean).distinct())?.let { sayAnother(it); return@launch }
             if (said != null) {
                 com.mediaviewer.util.TagCloud.change(uri) { s -> said.fold(s) { a, w -> if (good == false) a.removing(w).voting(w, false) else if (good == null && w in a.add) a.removing(w) else a.voting(w, good) } }
                 return@launch
@@ -9711,6 +9735,11 @@ class MainViewModel(
         val cleanNew = newTag?.let { com.mediaviewer.tagging.normalizeTypedTag(it) }?.takeIf { it.isNotBlank() }
         if (newTag != null && cleanNew == null) return
         if (oldTag == null && cleanNew == null) return
+        val decided = com.mediaviewer.util.TagCloud.everyones[item.postUri]
+        if (cleanNew != null && decided?.removed.orEmpty().any { it == cleanNew || cleanNew in decided?.words?.get(it).orEmpty() }) {
+            showToast(com.mediaviewer.i18n.tr("This tag was removed from this post"))
+            return
+        }
         // Shown first, saved behind it.
         fun applyLocally(tags: List<String>) {
             val list = _mediaItems.value.toMutableList()
@@ -9726,7 +9755,9 @@ class MainViewModel(
         })
         tapHaptic()
         viewModelScope.launch(ioDispatcher) {
-            if (stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) { withContext(Dispatchers.Main) { applyLocally(now) }; return@launch }
+            if (if (cleanNew != null) stoppedFromTags() else stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) { withContext(Dispatchers.Main) { applyLocally(now) }; return@launch }
+            val touched = listOfNotNull(cleanNew, oldTag).flatMap { listOf(it) + decided?.words?.get(it).orEmpty() }.distinct()
+            saidByAnother(item.postUri, touched)?.let { other -> sayAnother(other); withContext(Dispatchers.Main) { applyLocally(now) }; return@launch }
             shareTags(item.postUri, listOfNotNull(cleanNew), listOfNotNull(oldTag))
             cloudTags = cloudTags + (item.postUri to (cloudTags[item.postUri].orEmpty() - setOfNotNull(oldTag) + listOfNotNull(cleanNew)))
         }
@@ -9757,10 +9788,11 @@ class MainViewModel(
             if (next != now) { list[i] = list[i].copy(tags = next.joinToString(" ")); changed = true }
         }
         viewModelScope.launch(ioDispatcher) {
-            if (stoppedFrom(com.mediaviewer.util.ModLimit.TAGGING)) return@launch
+            if (stoppedFromTags()) return@launch
             if (changed) withContext(Dispatchers.Main) { _mediaItems.value = list }
             picked.forEach { item ->
-                shareTags(item.postUri, cleanAdds, cleanRemoves, many = picked.size > 1)
+                val adding = cleanAdds.filter { saidByAnother(item.postUri, listOf(it)) == null }; val removing = cleanRemoves.filter { saidByAnother(item.postUri, listOf(it)) == null }
+                shareTags(item.postUri, adding, removing, many = picked.size > 1)
                 cloudTags = cloudTags + (item.postUri to (cloudTags[item.postUri].orEmpty() - cleanRemoves.toSet() + cleanAdds).distinct())
             }
         }

@@ -451,6 +451,7 @@ fun CommentsSheet(
                                 val said = com.mediaviewer.util.TagCloud.mine[currentItem.postUri]
                                 // (What another tag adds goes with that one.)
                                 val own = tag !in com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.from.orEmpty()
+                                val approved = tag in com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.approved.orEmpty()
                                 TagRow(
                                     tag, liquidGlass, dominantColor, backdrop, onTagClick,
                                     onOpen = if (canEditTags) ({ ModPages.go(ModPage.Tag(tag)) }) else null,
@@ -458,7 +459,12 @@ fun CommentsSheet(
                                     onDoubleTap = if (canEditTags && own) ({ tagInput = tag.replace('_', ' '); tagToRename = tag }) else null,
                                     ai = tag in byAi,
                                     // (Not on one you added yourself.)
-                                    votes = canEditTags && own && said != null && tag !in said.add,
+                                    votes = canEditTags && own && said != null && tag !in said.add && (com.mediaviewer.util.Moderation.links || !approved),
+                                    approved = approved,
+                                    onDecide = if (!com.mediaviewer.util.Moderation.links) null else ({ ok ->
+                                        val words = com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.words?.get(tag).orEmpty()
+                                        tagScope.tryTo { judge(currentItem.postUri, tag, listOf(tag) + (words - tag), ok) }
+                                    }),
                                     onReport = if (tag in byAi) null else ({
                                         val words = com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.words?.get(tag) ?: listOf(tag)
                                         if (com.mediaviewer.util.Moderation.staff) tagScope.tryTo { moderateTag(currentItem.postUri, words) }
@@ -1025,6 +1031,9 @@ private fun TagRow(
     /** Whether it can be voted on, and your vote. */
     votes: Boolean = false,
     vote: Boolean? = null,
+    /** For trusted taggers and admins: approves it, removes it, or takes that back. */
+    onDecide: ((Boolean?) -> Unit)? = null,
+    approved: Boolean = false,
     /** Reports whoever added it, or for an admin does something about them. */
     onReport: (() -> Unit)? = null,
     /** Only an AI said so. */
@@ -1061,16 +1070,19 @@ private fun TagRow(
             }
         }
         if (votes) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End) {
+            // (Whoever decides on tags does that instead of voting.)
+            val decide = onDecide
             for (good in listOf(true, false)) {
-                val on = vote == good
+                val on = if (decide != null) good && approved else vote == good
                 val lit = if (on) dominantColor else Color.White
                 Box(
                     Modifier.fillMaxHeight().width(34.dp).v3LitCell(lit)
-                        .clickable { tap(); LocalOverlays.votePostTag?.invoke(tag, good.takeIf { !on }) },
+                        .clickable { tap(); if (decide != null) decide(good.takeIf { !on }) else LocalOverlays.votePostTag?.invoke(tag, good.takeIf { !on }) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        if (good) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, contentDescription = com.mediaviewer.i18n.tr(if (good) "Agree" else "Disagree"),
+                        if (decide != null) (if (good) Icons.Default.Check else Icons.Default.Delete) else if (good) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = com.mediaviewer.i18n.tr(if (decide != null) (if (good) "Approve" else "Remove") else if (good) "Agree" else "Disagree"),
                         tint = if (com.mediaviewer.util.UiToggles.v3Ui) v3LitIcon(lit) else Color.White.copy(alpha = if (on) 1f else 0.45f), modifier = Modifier.size(20.dp)
                     )
                 }

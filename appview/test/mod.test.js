@@ -39,7 +39,7 @@ function world() {
   });
   const DB = { prepare: statement, batch: async (l) => { for (const s of l) await s.run(); } };
   const people = { owner: person("a"), ann: person("b", p256), bob: person("c"), cat: person("d"), dan: person("e") };
-  const env = { DB, SERVICE_DID: ME, OWNER_DID: people.owner.did, now: NOW };
+  const env = { DB, SERVICE_DID: ME, OWNER_DID: people.owner.did, now: NOW, born: async () => 0 };
   const docs = Object.fromEntries(Object.values(people).map((p) => [p.did, p.doc]));
   const look = async (d) => docs[d] ?? {};
   const raw = (name, token, body = {}) => signed(name, new Request("https://x/", { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: JSON.stringify(body) }), env, look);
@@ -103,7 +103,7 @@ test("nobody but admins can do or see what's theirs", async () => {
   await w.as("owner", "invite", { did: w.people.dan.did, role: "trusted" });
   await w.as("dan", "join", { accept: true });
   assert.equal((await w.as("dan", "me")).role, "trusted");
-  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"], linking = ["link", "unlink", "takeOff"];
+  const everyones = ["me", "aiTags", "vote", "voted", "report", "appeal", "join"], linking = ["link", "unlink", "judge", "judged"];
   const theirs = Object.keys(SIGNED).filter((n) => ![...everyones, ...linking].includes(n));
   assert.deepEqual([...theirs, "unlink"].sort(), [...ALWAYS].sort());
   const body = { did: w.people.bob.did, ...BAN, action: 1, why: "x", appeal: 1, accept: true, answer: "x", report: 1, role: "admin" };
@@ -171,8 +171,17 @@ test("a reported tag is about whoever added it, and only admins learn who", asyn
   assert.deepEqual(reports.map((r) => [r.did, r.by, r.post, r.text]), [[bob.did, dan.did, post, "wolf: Spam\nfox: Rude"]]);
   await assert.rejects(w.as("dan", "report", { post, tags: ["sky"], text: "x" }), refused(400));
   assert.deepEqual(await w.as("ann", "addedBy", { post, tags: ["wolf"] }), { added: [bob.did] });
-  for (const [name, b] of [["addedBy", {}], ["takeOff", {}], ["takeOff", { back: true }]]) await assert.rejects(w.as("dan", name, { post, tags: ["wolf"], ...b }), refused(403));
-  await w.as("ann", "takeOff", { post, tags: ["wolf"] });
+  for (const [name, b] of [["addedBy", {}], ["judge", { ok: false }], ["judge", { ok: true }], ["judged", {}]]) await assert.rejects(w.as("dan", name, { post, tags: ["wolf"], ...b }), refused(403));
+  // An admin can change anyone's decision, a trusted tagger not an admin's.
+  await w.as("owner", "invite", { did: dan.did, role: "trusted" }); await w.as("dan", "join", { accept: true });
+  await w.as("dan", "judge", { post, tags: ["wolf"], ok: true });
+  await w.as("ann", "judge", { post, tags: ["wolf"], ok: false });
+  await assert.rejects(w.as("dan", "judge", { post, tags: ["wolf"], ok: true }), refused(403));
+  await w.as("owner", "judge", { post, tags: ["wolf"], ok: null });
+  await w.as("dan", "judge", { post, tags: ["wolf"], ok: false });
+  await assert.rejects(w.as("dan", "judge", { post, tags: ["wolf"] }), refused(400));
+  assert.deepEqual((await w.as("dan", "judged", { post })).decisions.map((d) => [d.tag, d.ok, d.by]),
+    [["wolf", false, dan.did], ["wolf", undefined, w.people.owner.did], ["wolf", false, w.people.ann.did], ["wolf", true, dan.did]]);
 });
 
 test("somebody else judges an appeal, and what was undone stays listed", async () => {
@@ -224,7 +233,7 @@ test("becoming an admin is always said yes to", async () => {
   await w.as("owner", "invite", { did: dan.did, role: "trusted" });
   await w.as("dan", "join", { accept: true });
   await w.as("owner", "invite", { did: dan.did, role: "admin" });
-  assert.deepEqual(await w.as("dan", "me"), { role: undefined, links: undefined, invite: "admin", actions: [] });
+  assert.deepEqual(await w.as("dan", "me"), { role: undefined, links: undefined, tagsFrom: undefined, invite: "admin", actions: [] });
   await w.as("dan", "join", { accept: false });
   assert.equal((await w.as("dan", "me")).invite, undefined);
 });

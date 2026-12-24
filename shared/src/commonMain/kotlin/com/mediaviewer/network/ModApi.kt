@@ -27,11 +27,14 @@ data class ModAction(
     @Serializable data class Appeal(val at: Long = 0, val decided: Long? = null, val accepted: Boolean? = null, val answer: String? = null)
 }
 
-@Serializable data class ModMe(val role: String? = null, /** May link tags. */ val links: Boolean = false, val invite: String? = null, val actions: List<ModAction> = emptyList())
+@Serializable data class ModMe(val role: String? = null, /** May link tags. */ val links: Boolean = false, val invite: String? = null,
+    /** Its account is too new: when it may tag (in seconds). */ val tagsFrom: Long? = null, val actions: List<ModAction> = emptyList())
 @Serializable data class ModReport(val id: Long = 0, val did: String = "", val post: String? = null, val by: String = "", val text: String = "", val at: Long = 0)
 /** [yours]: somebody else has to decide on it. */
 @Serializable data class ModAppeal(val id: Long = 0, val action: ModAction = ModAction(), val yours: Boolean = false)
 @Serializable data class ModPerson(val did: String = "", val role: String = "", val joined: Boolean = false, /** Their tags went bad: no linking until somebody looks. */ val paused: Boolean = false)
+/** [ok]: approved or removed; null: taken back. */
+@Serializable data class TagDecision(val tag: String = "", val ok: Boolean? = null, val by: String = "", val at: Long = 0)
 @Serializable data class ModVote(val action: Long = 0, val agree: Boolean = false)
 /** Whoever agreed with [tags] of someone's tags. */
 @Serializable data class ModAgreed(val did: String = "", val tags: Int = 0)
@@ -41,6 +44,7 @@ data class ModAction(
     val people: List<ModPerson> = emptyList(), val votes: List<ModVote> = emptyList(),
     /** Who could be a trusted tagger. */
     val waiting: List<String> = emptyList(),
+    val decisions: List<TagDecision> = emptyList(),
     /** Who added a tag. */
     val added: List<String> = emptyList(),
     // How someone's tags did.

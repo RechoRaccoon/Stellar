@@ -60,6 +60,7 @@ object Moderation {
         suspend fun appeals(): List<ModAppeal>
         suspend fun people(): Pair<List<ModPerson>, List<String>>
         suspend fun tagger(did: String): com.mediaviewer.network.ModAnswer
+        suspend fun judged(post: String): List<com.mediaviewer.network.TagDecision>
         suspend fun addedBy(post: String, tags: List<String>): List<String>
         suspend fun votes(actions: List<Long>): Map<Long, Boolean>
         suspend fun send(name: String, body: JsonObjectBuilder.() -> Unit)
@@ -89,6 +90,8 @@ object Moderation {
     val role: String? get() = me?.role
     /** Whether it may link tags. */
     val links: Boolean get() = me?.links == true
+    /** How long until this account is a week old and may tag; 0 once it may. */
+    val tagsInMs: Long get() = ((me?.tagsFrom ?: 0) * 1000 - currentTimeMillis()).coerceAtLeast(0)
     val staff: Boolean get() = role == "owner" || role == "admin"
 
     // What the lists of the Moderation page last had: there at once when it's
@@ -231,7 +234,7 @@ object Moderation {
                 keepNotes(found.actions)
                 if (!staff && people != null) { people = null; reports = null; appeals = null; prefs?.edit()?.remove("people:$of")?.apply() }
                 prefs?.edit()?.putString("meAt:$of", "$now")?.apply()
-                prefs?.edit()?.apply { if (found.role == null && found.invite == null) remove("me:$of") else putString("me:$of", com.mediaviewer.json.StellarJson.default.encodeToString(found.copy(actions = emptyList()))) }?.apply()
+                prefs?.edit()?.apply { if (found.role == null && found.invite == null && found.tagsFrom == null) remove("me:$of") else putString("me:$of", com.mediaviewer.json.StellarJson.default.encodeToString(found.copy(actions = emptyList()))) }?.apply()
             }
         }
     }
@@ -271,8 +274,10 @@ object Moderation {
     suspend fun report(did: String, post: String?, text: String) = send("report") { put("did", did); if (post != null) put("post", post); put("text", text) }
     /** A tag, by each name it was given: the AppView knows who by. */
     suspend fun reportTag(post: String, tags: List<String>, text: String) = send("report") { put("post", post); putJsonArray("tags") { tags.forEach { add(it) } }; put("text", text) }
-    /** Takes a tag off [post] for everyone, or puts it [back] ([links] only). */
-    suspend fun takeOff(post: String, tags: List<String>, back: Boolean) = send("takeOff") { put("post", post); putJsonArray("tags") { tags.forEach { add(it) } }; put("back", back) }
+    /** Approves a tag of [post], removes it, or takes that back ([links] only). */
+    suspend fun judge(post: String, tags: List<String>, ok: Boolean?) = send("judge") { put("post", post); putJsonArray("tags") { tags.forEach { add(it) } }; put("ok", ok) }
+    /** All of that about [post], newest first ([links] only). */
+    suspend fun judged(post: String) = (remote ?: error("Not signed in")).judged(post).also { all -> learn(all.map { it.by }) }
     /** Who gave [post] a tag (admins only). */
     suspend fun addedBy(post: String, tags: List<String>): List<String> = (remote ?: error("Not signed in")).addedBy(post, tags)
 

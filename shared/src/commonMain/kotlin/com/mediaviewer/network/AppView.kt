@@ -118,7 +118,8 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         val ai: List<String> = emptyList(),
         /** Voted down: still listed, but in no search. */
         val low: List<String> = emptyList(),
-        /** Taken off by a trusted tagger or an admin. */
+        /** Decided by a trusted tagger or an admin: there whatever the votes are, or off the post. */
+        val approved: List<String> = emptyList(),
         val removed: List<String> = emptyList(),
         /** How many people said or liked each, and how many disliked it. */
         val votes: Map<String, List<Int>> = emptyMap(),

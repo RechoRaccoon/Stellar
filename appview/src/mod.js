@@ -9,7 +9,7 @@
 //   GET  /limits?did=             what an account may not do right now
 //
 // Signed (each only with a token made for that one method, METHOD + its name):
-//   POST /mod/me                  what am I, and my own cases
+//   POST /mod/me                  what am I, from when on I may tag, and my own cases
 //   POST /mod/vote                { action, agree: true|false|null }
 //   POST /mod/voted               { actions: […] }: how I voted on these
 //   POST /mod/report              { did, post?, text }, or { post, tags, text }: a tag, whoever added it
@@ -19,7 +19,8 @@
 // Trusted taggers, admins and the owner:
 //   POST /mod/link                { kind: "is"|"adds"|"finds", tag, other } (links.js)
 //   POST /mod/unlink              { id }
-//   POST /mod/takeOff             { post, tags, back? }: a tag off a post for everyone, or on it again
+//   POST /mod/judge               { post, tags, ok: true|false|null }: a post's tag approved, removed, or neither any more
+//   POST /mod/judged              { post }: all of that about one post, and by whom
 // Admins and the owner:
 //   POST /mod/history             the actions, with who did them
 //   POST /mod/reports, /mod/appeals  what's waiting
@@ -34,11 +35,12 @@
 // The owner alone:
 //   POST /mod/invite              { did, role: "admin"|"trusted"|null }
 import { holdAccount } from "./guard.js";
+import { tagsFrom } from "./born.js";
 import { Refused, isDid, whoAsks } from "./auth.js";
 import { KINDS, link, unlink } from "./links.js";
 import { aiInPace } from "./pace.js";
 import { THEME, anyTag } from "./records.js";
-import { TRUST, addedBy, postKey, readAgain, slipped, takeIn, takeOff } from "./tags.js";
+import { TRUST, addedBy, postKey, readAgain, slipped, takeIn, judge, judged } from "./tags.js";
 
 export const METHOD = "com.rechoraccoon.stellar.mod.";
 /** What an account can be kept from. app: Stellar as a whole; publishing: all of
@@ -76,7 +78,7 @@ const tagOf = (b) => {
 
 /** How many posts one action can be about: enough for a spammer's. */
 const MAX_POSTS = 100;
-/** The posts an action is about ([b].post is how apps before build 47 say it). */
+/** The posts an action is about ([b].post is how apps before build 48 say it). */
 const postsOf = (b) => {
   const all = b.posts ?? [b.post];
   if (!Array.isArray(all)) throw wrong("posts isn't a list");
@@ -128,7 +130,7 @@ const PUBLIC = "a.id, a.did, a.limits, a.reason, a.post, a.at, a.until, a.undone
 const FROM = "FROM actions a LEFT JOIN appeals p ON p.id = (SELECT max(id) FROM appeals WHERE action = a.id)";
 
 const shown = (r) => ({
-  // (post: the first of them, for apps before build 47.)
+  // (post: the first of them, for apps before build 48.)
   id: r.id, did: r.did, limits: JSON.parse(r.limits), reason: r.reason, post: r.post?.split("\n")[0], posts: r.post?.split("\n"), at: r.at, until: r.until ?? undefined,
   agree: r.agree, disagree: r.disagree,
   undone: r.undone_at ? { at: r.undone_at, why: r.undone_why ?? undefined } : undefined,
@@ -183,7 +185,7 @@ export const SIGNED = {
     const invite = role === "owner" ? null : await DB.prepare("SELECT role FROM roles WHERE did = ? AND joined_at IS NULL").bind(me).first();
     // (What your appeal said is yours to read; who judged it isn't.)
     const { results } = await DB.prepare(`SELECT ${PUBLIC}, p.text AS appeal_text ${FROM} WHERE a.did = ?1 ORDER BY a.id DESC LIMIT ${PAGE}`).bind(me).all();
-    return { role: role ?? undefined, links: (await mayLink(env, me, role)) || undefined, invite: invite?.role, actions: results.map((r) => ({ ...shown(r), appeal_text: r.appeal_text ?? undefined })) };
+    return { role: role ?? undefined, links: (await mayLink(env, me, role)) || undefined, invite: invite?.role, tagsFrom: (await tagsFrom(DB, me, env.now, env.born)) || undefined, actions: results.map((r) => ({ ...shown(r), appeal_text: r.appeal_text ?? undefined })) };
   },
 
   vote: async ({ DB, now }, me, _, b) => {
@@ -246,10 +248,12 @@ export const SIGNED = {
   },
 
   // (Not moderation, but only for who may tag, and signed the same way.)
-  aiTags: async ({ DB, now }, me, role, b) => {
+  aiTags: async ({ DB, now, born }, me, role, b) => {
     const not = await limitsOf(DB, me, now);
     if (not.has("app") || not.has("tagging")) throw notYou();
-    const key = text(b.key, 100, "key");
+    const key = text(b.key, 100, "key"), from = await tagsFrom(DB, me, now, born);
+    if (from === null) throw new Refused("Later", 429);
+    if (from) throw new Refused("Your account is too new to tag", 403);
     if (!(await aiInPace(DB, me, Math.min(100, b.posts?.length ?? 0), now, await holds(DB, me, role)))) throw new Refused("Later", 429);
     await takeIn(DB, me, key, b);
     return {};
@@ -271,11 +275,20 @@ export const SIGNED = {
     return {};
   },
 
-  takeOff: async (env, me, role, b) => {
+  judge: async (env, me, role, b) => {
     if (!(await mayLink(env, me, role))) throw notYou();
     const { key, tags } = tagOf(b);
-    await takeOff(env.DB, me, key, tags, !b.back, env.now);
+    if (b.ok !== null && typeof b.ok !== "boolean") throw wrong("ok is missing");
+    const not = await judge(env.DB, { did: me, admin: role === "owner" || role === "admin" }, key, tags, b.ok, env.now);
+    if (not) throw new Refused(not, 403);
     return {};
+  },
+
+  judged: async (env, me, role, b) => {
+    if (!(await mayLink(env, me, role))) throw notYou();
+    const key = postKey(b.post);
+    if (!key) throw wrong("post is missing");
+    return { decisions: await judged(env.DB, key) };
   },
 
   history: async ({ DB }, _, role, b) => {

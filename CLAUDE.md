@@ -425,8 +425,19 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   taken from someone asks `Moderation.stops(limit)` first, in v3 and v2.
   An invitation is only ever told by the signed `me` (`Moderation.learnMe`), and
   shows in the invited one's Inbox; every app asks that, so keep it rare.
-  The Tags tab of Transparency says how votes count (`weight`, `ROLES`, `tagsOf`
-  in `tags.js`): keep them the same.
+  The Tags tab of Transparency says how votes count (`tagsOf` in `tags.js`), what
+  trusted taggers can do and how old an account has to be (`born.js`): keep them
+  the same.
+  Every vote is one point. Whoever may link approves or removes instead of voting
+  (`judge`), and the server alone checks who that is; who decided what
+  (`judged`) is only ever told to them.
+  Someone's accounts on one device vote on a tag once between them
+  (`TagCloud.saidHere`): only the device knows which belong together, never tell
+  the server.
+  The Moderate page takes up to 100 posts at once. What it's opened with may be
+  someone else's post (a tag's), what's typed in has to be theirs.
+- **Blogs** made in Stellar are in the AppView too (`blogs`, LEXICON.md section 8),
+  for a search later. Nothing shows them yet, and no post search has them.
 - Settings are device-local; only the lists in `PrivateSyncSections` sync.
 - PDS writes are debounced (`later(...)` in ProfileHome / PublicFolders) and
   counted against `PrivateSync.WriteBudget`; never write per keystroke or

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { cleanTag, eventOf, iconRow, postRow, reviewRow, themeRow, timeOf } from "../src/records.js";
-import { dropAccounts, dropIcons, dropPosts, dropReviews, dropThemes, nextAccounts, saveIcons, savePosts, saveReviews, saveThemes } from "../src/store.js";
+import { blogRow, cleanTag, eventOf, iconRow, postRow, reviewRow, themeRow, timeOf } from "../src/records.js";
+import { dropAccounts, dropBlogs, dropIcons, dropPosts, dropReviews, dropThemes, nextAccounts, saveBlogs, saveIcons, savePosts, saveReviews, saveThemes } from "../src/store.js";
 
 /** As much of D1 as store.js uses, on Node's own SQLite. */
 function database() {
@@ -121,4 +121,21 @@ test("accounts are gone through a few at a time", async () => {
   assert.deepEqual(await nextAccounts(d1, "", 3), ["did:a", "did:b", "did:c"]);
   assert.deepEqual(await nextAccounts(d1, "did:c", 3), ["did:d"]);
   assert.deepEqual(await nextAccounts(d1, "did:d", 3), []);
+});
+
+test("a blog is kept with its title and tags, and follows its record", async () => {
+  const db = database(), all = () => db.all("SELECT did, rkey, title, tags FROM blogs");
+  const row = (more) => blogRow("did:plc:a", RKEY, { document: `at://did:plc:a/site.standard.document/${RKEY}`, title: " My trip ", tags: ["Road Trip", "road_trip", "a|b", 5], ...more });
+  assert.equal(row({ document: `at://did:plc:b/site.standard.document/${RKEY}` }), null, "someone else's");
+  assert.equal(row({ title: "" }), null);
+  await saveBlogs(db, [row()]);
+  assert.deepEqual(all(), [{ did: "did:plc:a", rkey: RKEY, title: "My trip", tags: '["road_trip"]' }]);
+  assert.equal(await saveBlogs(db, [row()]), 0, "unchanged: nothing written");
+  await saveBlogs(db, [row({ title: "Our trip", tags: undefined })]);
+  assert.deepEqual(all().map((b) => [b.title, b.tags]), [["Our trip", "[]"]]);
+  await dropBlogs(db, [{ did: "did:plc:a", rkey: RKEY }]);
+  assert.equal(all().length, 0);
+  await saveBlogs(db, [row()]);
+  await dropAccounts(db, ["did:plc:a"]);
+  assert.equal(all().length, 0);
 });

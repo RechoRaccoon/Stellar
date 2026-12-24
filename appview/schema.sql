@@ -70,6 +70,14 @@ CREATE TABLE IF NOT EXISTS themes (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS themes_new ON themes (at);
 
+-- Blogs made in Stellar, with their tags (a list): for a search or a feed of
+-- them later. They're in no search for posts.
+CREATE TABLE IF NOT EXISTS blogs (
+  did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL, title TEXT NOT NULL, tags TEXT NOT NULL,
+  PRIMARY KEY (did, rkey)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS blogs_new ON blogs (at);
+
 -- Posts made in Stellar.
 CREATE TABLE IF NOT EXISTS posts (
   did TEXT NOT NULL, rkey TEXT NOT NULL, at INTEGER NOT NULL,
@@ -113,6 +121,17 @@ CREATE INDEX IF NOT EXISTS links_other ON links (other);
 -- said what; tags: what that makes, or nothing when it's just what an AI found
 -- (~tag: only an AI did).
 CREATE TABLE IF NOT EXISTS tagged (id INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, said TEXT NOT NULL, tags TEXT NOT NULL, UNIQUE (did, rkey));
+
+-- When an account was made (born.js).
+CREATE TABLE IF NOT EXISTS born (did TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
+
+-- What trusted taggers and admins decided about posts' tags. ok: 1 approved, 0
+-- removed, nothing: taken back. Who it was is only for them to see.
+CREATE TABLE IF NOT EXISTS decisions (
+  id INTEGER PRIMARY KEY, did TEXT NOT NULL, rkey TEXT NOT NULL, tag TEXT NOT NULL,
+  ok INTEGER, by TEXT NOT NULL, admin INTEGER NOT NULL, at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS decisions_on ON decisions (did, rkey);
 
 -- What was said of a post the one rule leaves out (tags.js), without which post
 -- that is: h can only be worked out from its address.
