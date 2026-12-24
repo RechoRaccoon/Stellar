@@ -3,10 +3,19 @@
 // memory only: no address is ever written down.
 import { Refused } from "./auth.js";
 
-/** Requests a day from one address. (A minute's are in wrangler.toml.) */
-export const ADDRESS_A_DAY = 3_000;
-/** Rows a day that what one account sends may write. */
-export const ACCOUNT_A_DAY = 2_000;
+// It's the pace that's held, not how much: whoever tags every post they see, all
+// day, is never told to stop. (Tags and votes on them don't come through here
+// at all: they're records of whoever made them, see pace.js.)
+
+/** Requests in a day after which an address goes on at a slower pace. (How fast
+ *  both are is in wrangler.toml.) */
+export const FAST_A_DAY = 3_000;
+/** Rows one address may have read for it in a day: half of what there is for
+ *  everyone, far more than anybody gets to by hand. */
+export const READ_A_DAY = 500_000;
+/** Rows a day that what one account sends may write. An AI tagging all day long,
+ *  as fast as it may, sends about 1,000 times, for two rows each. */
+export const ACCOUNT_A_DAY = 3_000;
 
 /** Counts by name, for a day. */
 export class Tally {
@@ -37,12 +46,13 @@ const slower = () => new Refused("Slow down", 429);
 /** [limit]: one of wrangler.toml's. (If it can't say, it's let through.) */
 const fast = async (limit, key) => (await limit?.limit({ key }).catch(() => null))?.success === false;
 
-const addresses = new Tally(), accounts = new Tally();
+const addresses = new Tally(), reads = new Tally(), accounts = new Tally();
 
 export async function holdAddress(request, env) {
   const address = addressOf(request);
   if (!address) return;
-  if (addresses.add(address, 1) > ADDRESS_A_DAY || (await fast(env.ADDRESS_LIMIT, address))) throw slower();
+  if (reads.add(address, 0) > READ_A_DAY || (await fast(env.ADDRESS_LIMIT, address))) throw slower();
+  if (addresses.add(address, 1) > FAST_A_DAY && (await fast(env.SLOW_LIMIT, address))) throw slower();
 }
 
 /** (Whoever moderates may go as fast as they need to.) */
@@ -51,4 +61,5 @@ export async function holdAccount(did, role, env) {
   if (accounts.add(did, 0) > ACCOUNT_A_DAY || (await fast(env.ACCOUNT_LIMIT, did))) throw slower();
 }
 
+export const read = (request, rows) => reads.add(addressOf(request), rows);
 export const wrote = (did, rows) => accounts.add(did, rows);

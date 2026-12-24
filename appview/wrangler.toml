@@ -38,3 +38,9 @@ simple = { limit = 120, period = 60 }
 name = "ACCOUNT_LIMIT"
 namespace_id = "1002"
 simple = { limit = 30, period = 60 }
+
+# …and an address that asked for a lot today already.
+[[ratelimits]]
+name = "SLOW_LIMIT"
+namespace_id = "1003"
+simple = { limit = 30, period = 60 }

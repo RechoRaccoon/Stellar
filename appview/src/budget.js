@@ -16,7 +16,7 @@ export const ADDING_UP = { read: 500_000, written: 11_000 };
 export const LIVE = { read: 600_000, written: 18_000, messages: 20_000, seconds: 3_600 };
 /** …and the app's questions aren't answered any more here. (The last 2,000
  *  written are for what people send: votes, reports, appeals…) */
-export const ASKED = { read: 1_000_000, written: 20_000, requests: 20_000, calls: 5_000 };
+export const ASKED = { read: 1_000_000, written: 20_000, requests: 50_000, calls: 8_000 };
 /** …and of what's written, what people send may be this much, so it never takes
  *  the reader's part. (sent: of written.) */
 export const SENT = { sent: 6_000 };

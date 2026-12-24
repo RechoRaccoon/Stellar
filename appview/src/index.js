@@ -23,7 +23,7 @@ import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
-import { holdAddress, wrote } from "./guard.js";
+import { holdAddress, read, wrote } from "./guard.js";
 import { getState, putState } from "./store.js";
 import { browse, themeAt } from "./themes.js";
 
@@ -71,6 +71,7 @@ export default {
       } finally {
         // (Told after the answer, so nobody waits for it.)
         if (who) wrote(who, cost.rows_written);
+        read(request, cost.rows_read);
         tell(env, ctx, cost);
       }
     } catch (e) {

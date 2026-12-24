@@ -1,15 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ACCOUNT_A_DAY, ADDRESS_A_DAY, Tally, addressOf, holdAccount, holdAddress, wrote } from "../src/guard.js";
+import { ACCOUNT_A_DAY, FAST_A_DAY, READ_A_DAY, Tally, addressOf, holdAccount, holdAddress, read, wrote } from "../src/guard.js";
 import { IN_A_DAY, IN_ONE_GO, inTurn } from "../src/pace.js";
 import { REVIEW, TAGS } from "../src/records.js";
 
 const from = (ip) => new Request("https://x/", { headers: { "CF-Connecting-IP": ip } });
 
-test("one address gets a day's worth, others aren't held up", async () => {
-  for (let i = 0; i < ADDRESS_A_DAY; i++) await holdAddress(from("1.1.1.1"), {});
-  await assert.rejects(holdAddress(from("1.1.1.1"), {}), { status: 429 });
-  await holdAddress(from("1.1.1.2"), {});
+test("one address goes slower after a lot, but never has to stop", async () => {
+  let room = true;
+  const env = { SLOW_LIMIT: { limit: async () => ({ success: room }) } };
+  for (let i = 0; i < FAST_A_DAY; i++) await holdAddress(from("1.1.1.1"), env);
+  room = false;
+  await assert.rejects(holdAddress(from("1.1.1.1"), env), { status: 429 });
+  await holdAddress(from("1.1.1.2"), env);
+  room = true;
+  for (let i = 0; i < FAST_A_DAY; i++) await holdAddress(from("1.1.1.1"), env);
+});
+
+test("one address can't have everything read for it", async () => {
+  read(from("1.1.1.4"), READ_A_DAY + 1);
+  await assert.rejects(holdAddress(from("1.1.1.4"), {}), { status: 429 });
+  await holdAddress(from("1.1.1.5"), {});
+});
+
+test("an address that's too fast is held, a limit that's broken holds nobody", async () => {
   const full = { ADDRESS_LIMIT: { limit: async () => ({ success: false }) } }, broken = { ADDRESS_LIMIT: { limit: async () => { throw new Error(); } } };
   await assert.rejects(holdAddress(from("1.1.1.3"), full), { status: 429 });
   await holdAddress(from("1.1.1.3"), broken);
