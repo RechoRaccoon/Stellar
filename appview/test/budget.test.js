@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ASKED, Budget, LIVE, OLDER, metered } from "../src/budget.js";
+import { ASKED, Budget, LIVE, OLDER, metered, share } from "../src/budget.js";
 
 const NIGHT = Date.parse("2026-12-24T00:00:00Z");
 
@@ -25,4 +25,24 @@ test("every question's cost is counted", async () => {
   await db.batch([db.prepare(""), db.prepare("").bind(2)]);
   assert.equal(b.today().read, 9);
   assert.equal(b.today().written, 3);
+});
+
+test("messages, running time and requests stop it too", () => {
+  for (const [what, cap] of [[{ messages: LIVE.messages }, LIVE], [{ seconds: LIVE.seconds }, LIVE], [{ requests: ASKED.requests }, ASKED], [{ calls: ASKED.calls }, ASKED]]) {
+    // (Kept by a version that didn't count these yet.)
+    const b = new Budget({ day: new Date().toISOString().slice(0, 10), read: 1, written: 1 });
+    assert.ok(b.allows(cap));
+    b.use(what);
+    assert.ok(!b.allows(cap));
+  }
+});
+
+test("one in ten tells for all ten, and a costly one always", () => {
+  let told = 0, calls = 0;
+  for (let i = 0; i < 1000; i++) {
+    const part = share({ rows_read: 600 }, i / 1000);
+    if (part) { calls++; told += part.rows_read; }
+  }
+  assert.deepEqual([calls, told], [100, 600_000]);
+  assert.deepEqual(share({ rows_read: 9000 }, 0.99), { rows_read: 9000, rows_written: 0, requests: 1 });
 });

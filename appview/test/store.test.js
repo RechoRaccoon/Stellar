@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { cleanTag, iconRow, postRow, reviewRow, timeOf } from "../src/records.js";
-import { dropAccounts, dropIcons, dropPosts, dropReviews, saveIcons, savePosts, saveReviews } from "../src/store.js";
+import { cleanTag, eventOf, iconRow, postRow, reviewRow, timeOf } from "../src/records.js";
+import { dropAccounts, dropIcons, dropPosts, dropReviews, nextAccounts, saveIcons, savePosts, saveReviews } from "../src/store.js";
 
 /** As much of D1 as store.js uses, on Node's own SQLite. */
 function database() {
@@ -79,4 +79,24 @@ test("icons: only those that aren't round and still", async () => {
   assert.deepEqual(db.all("SELECT * FROM icons"), [{ did: "did:plc:a", square: 1, video: null }]);
   await dropAccounts(db, ["did:plc:a"]);
   assert.equal(db.all("SELECT * FROM icons").length, 0);
+});
+
+test("a message of Jetstream's", () => {
+  const say = (type, more) => JSON.stringify({ $type: "message", payload: { $type: "network.bsky.jetstream.subscribeEvents#" + type, ...more } });
+  const it = { seq: 5, did: "did:plc:a", time: "2026-12-24T00:00:01.000002Z", rev: "r", operation: "create", collection: "x.y.z", rkey: "1", record: { a: 1 }, cid: "c" };
+  assert.deepEqual(eventOf(say("commit", it)), { time: Date.parse("2026-12-24T00:00:01Z") * 1000 + 2, did: "did:plc:a", coll: "x.y.z", rkey: "1", record: { a: 1 } });
+  assert.equal(eventOf(say("commit", { ...it, operation: "delete", record: undefined })).record, null);
+  assert.deepEqual(eventOf(say("info", { name: "OutdatedCursor" })), { missed: "OutdatedCursor" });
+  assert.equal(eventOf(say("account", it)), null);
+});
+
+test("accounts are gone through a few at a time", async () => {
+  const db = database(), all = db.all;
+  const of = (did, n) => Array.from({ length: n }, (_, i) => reviewRow(did, "r" + i, { title: "T" + i, createdAt: "2026-01-01T00:00:00Z" }));
+  await saveReviews(db, [...of("did:a", 3), ...of("did:c", 2), ...of("did:d", 1)]);
+  all("INSERT INTO users VALUES ('did:b', 1), ('did:c', 1)");
+  const d1 = { prepare: (sql) => ({ bind: (...a) => ({ all: async () => ({ results: all(sql, ...a) }) }) }) };
+  assert.deepEqual(await nextAccounts(d1, "", 3), ["did:a", "did:b", "did:c"]);
+  assert.deepEqual(await nextAccounts(d1, "did:c", 3), ["did:d"]);
+  assert.deepEqual(await nextAccounts(d1, "did:d", 3), []);
 });

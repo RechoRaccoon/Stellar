@@ -16,12 +16,12 @@
 //   GET  /stats
 //   …and moderation: see mod.js
 export { Reader } from "./reader.js";
-import { metered } from "./budget.js";
+import { UNTOLD, metered, share } from "./budget.js";
 import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
-import { getState } from "./store.js";
+import { getState, putState } from "./store.js";
 
 const HEADERS = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type, *" };
 const answer = (body, seconds = 60) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": `public, max-age=${seconds}` } });
@@ -38,7 +38,8 @@ const withTitle = ({ did, rkey, rating, spoiler, text, at, ...of }) => ({ ...rev
 
 export default {
   async scheduled(_, env, ctx) {
-    ctx.waitUntil(reader(env).tick());
+    // (Said where /stats looks, when it can't even be asked to.)
+    ctx.waitUntil(reader(env).tick().catch((e) => putState(env.DB, "report", JSON.stringify({ at: new Date().toISOString(), error: String(e) }))));
   },
 
   async fetch(request, env, ctx) {
@@ -63,8 +64,7 @@ export default {
         return await route(url.searchParams, { ...env, DB }, request);
       } finally {
         // (Told after the answer, so nobody waits for it.)
-        const day = today();
-        if (cost.rows_read || cost.rows_written) ctx.waitUntil(reader(env).asked(cost).then((more) => { if (!more) usedUp = day; }).catch(console.error));
+        tell(env, ctx, cost);
       }
     } catch (e) {
       if (e instanceof Refused) return failed(e.message, e.status);
@@ -77,6 +77,23 @@ export default {
 
 /** The day whose budget for the app's questions is gone (see budget.js). */
 let usedUp = null;
+/** What this worker read while the reader couldn't be told (a row written counts
+ *  as 50: a day has that many fewer of them). */
+let untold = 0;
+
+function tell(env, ctx, cost) {
+  const part = share(cost);
+  if (!part) return;
+  const day = today();
+  ctx.waitUntil(reader(env).asked(part).then((more) => {
+    untold = 0;
+    if (!more) usedUp = day;
+  }, () => {
+    untold += part.rows_read + 50 * part.rows_written;
+    if (untold > UNTOLD) usedUp = day;
+  }));
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 const reader = (env) => env.READER.get(env.READER.idFromName("one"));
@@ -177,11 +194,10 @@ const ROUTES = {
     return answer({ icons: results.map((r) => ({ did: r.did, square: !!r.square, video: r.video ?? undefined })) }, 300);
   },
 
-  "GET /stats": async (_, env) => {
-    const { DB } = env;
+  "GET /stats": async (_, { DB }) => {
     const n = JSON.parse((await getState(DB, "counts")) ?? "{}");
     const cursor = await getState(DB, "cursor");
     const report = JSON.parse((await getState(DB, "report")) ?? "null");
-    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report, today: await reader(env).today().catch((e) => ({ error: String(e) })) }, 30);
+    return answer({ ...n, read_until: cursor && new Date(Number(cursor) / 1000).toISOString(), report }, 30);
   },
 };
