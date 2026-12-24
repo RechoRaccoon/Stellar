@@ -204,12 +204,13 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
     @Composable
     fun Name() = Row(Modifier.fillMaxWidth().height(48.dp).background(v3Bar(tint)).border(1.dp, fill), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+            val (ink, inked) = com.mediaviewer.ui.theme.fieldInk(Color.White)
             BasicTextField(
                 value = name, onValueChange = { name = it.take(30) }, singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily),
-                cursorBrush = SolidColor(Color.White),
+                textStyle = TextStyle(color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily),
+                cursorBrush = SolidColor(ink),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().then(inked)
             )
             if (name.isEmpty()) Text("Name", color = Color.White.copy(alpha = 0.5f), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
