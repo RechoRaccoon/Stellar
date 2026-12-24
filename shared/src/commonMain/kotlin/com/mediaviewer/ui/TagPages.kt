@@ -61,6 +61,7 @@ import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.ui.theme.background
 import com.mediaviewer.util.DateText
 import com.mediaviewer.util.Moderation
+import com.mediaviewer.util.PostTags
 import com.mediaviewer.util.TagCloud
 import com.mediaviewer.util.TagNames
 import com.mediaviewer.util.UiToggles
@@ -71,7 +72,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A tag as it's read: with spaces, like words. */
-internal fun tagWords(tag: String) = tag.replace('_', ' ')
 private fun count(n: Int) = DateText.groupedInteger(n.toLong())
 
 /** How tall a row of a list of tags is. */
@@ -157,7 +157,7 @@ private fun TagLine(tag: String, added: Boolean, end: String?, tint: Color, stru
         if (added) { AddedMark(); Spacer(Modifier.width(6.dp)) }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             PlainText(
-                tagWords(tag), color = Color.White.copy(alpha = if (struck) 0.45f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                tag, color = Color.White.copy(alpha = if (struck) 0.45f else 1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (struck) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f, fill = false)
             )
             if (ai) AiLabel(tint, Modifier.padding(start = 8.dp))
@@ -203,7 +203,7 @@ internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppVie
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Column(Modifier.weight(1f)) {
-                    PlainText(tagWords(idea.tag), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PlainText(idea.tag, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     IdeaNote(idea, 12)
                 }
                 if (idea.posts > 0) PlainText(count(idea.posts), color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1)
@@ -216,8 +216,8 @@ internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppVie
 @Composable
 internal fun IdeaNote(idea: AppView.Tag, size: Int) {
     val other = (idea.names.firstOrNull() ?: idea.finds.firstOrNull())
-    if (other != null) PlainText("${tagWords(other)} → ${tagWords(idea.tag)}", color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    else if (idea.adds.isNotEmpty()) PlainText(tr("Also adds ${idea.adds.joinToString(", ") { tagWords(it) }}"), color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (other != null) PlainText("${other} → ${idea.tag}", color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    else if (idea.adds.isNotEmpty()) PlainText(tr("Also adds ${idea.adds.joinToString(", ")}"), color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** Where tags are typed in v3: the dock's own place, with what they could be
@@ -226,15 +226,15 @@ internal fun IdeaNote(idea: AppView.Tag, size: Int) {
 internal fun TagBar(tint: Color, sendLabel: String = "Add", named: Boolean = false, onSend: (() -> Unit)? = null, onAdd: (String) -> Unit) {
     var typed by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    // (Several at once, with commas between them.)
+    // (Several at once, with commas between them, and maybe a space after.)
     fun add(text: String) {
-        val words = text.split(',').mapNotNull { TagCloud.clean(it) }
+        val words = text.split(',').mapNotNull { TagCloud.clean(it.trim('_')) }
         if (words.isEmpty()) return
         typed = ""
         scope.launch { words.forEach { onAdd(TagNames.official(it)?.tag ?: it) } }
     }
     Column(Modifier.fillMaxWidth().background(v3Bar(tint)).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
-        TagIdeas(typed.substringAfterLast(','), tint) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
+        TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
         MessageInputBox(
             liquidGlass = true, tint = tint, backdrop = null, canSend = writing || onSend != null, sending = false,
@@ -251,7 +251,7 @@ internal fun TagBar(tint: Color, sendLabel: String = "Add", named: Boolean = fal
 
 @Composable
 private fun TagInput(value: String, onValue: (String) -> Unit, onDone: () -> Unit) = BasicTextField(
-    value, { onValue(it.lowercase()) }, singleLine = true, cursorBrush = SolidColor(Color.White),
+    value, { onValue(PostTags.asTyped(it)) }, singleLine = true, cursorBrush = SolidColor(Color.White),
     textStyle = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 15.sp)),
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
     keyboardActions = KeyboardActions(onDone = { onDone() }), modifier = Modifier.fillMaxWidth()
@@ -284,7 +284,7 @@ internal fun TagPage(asked: String, viewModel: MainViewModel, liquidGlass: Boole
     if (UiToggles.v3Ui) DockWears(tint)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().pageBlur(if (adding != null) 26.dp else 0.dp)) {
-        ModFrame(tagWords(tag), liquidGlass, tint, plain = true) {
+        ModFrame(tag, liquidGlass, tint, plain = true) {
             val tap = rememberHapticTap()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (posts.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -314,7 +314,7 @@ internal fun TagPage(asked: String, viewModel: MainViewModel, liquidGlass: Boole
                         words.forEach { link ->
                             val word = if (side.mine) link.other else link.tag
                             TagBubble(word, tint, liquidGlass, onRemove = if (!may) null else ({
-                                LocalOverlays.confirm = ConfirmRequest(tr("Unlink ${tagWords(word)}?"), "", "Unlink", tint, destructive = false) {
+                                LocalOverlays.confirm = ConfirmRequest(tr("Unlink ${word}?"), "", "Unlink", tint, destructive = false) {
                                     scope.tryTo { Moderation.unlink(link.id); changed() }.join()
                                 }
                             })) { if (side.kind == "adds") ModPages.go(ModPage.Tag(word)) }
@@ -341,7 +341,7 @@ private fun LinkPopup(tag: String, side: LinkSide, liquidGlass: Boolean, tint: C
     val word = TagCloud.clean(typed)
     var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
     LaunchedEffect(word) { if (word == null) { ideas = emptyList(); return@LaunchedEffect }; delay(80); ideas = TagNames.suggest(word, 4, all = true) }
-    val name = tagWords(tag); val other = word?.let { tagWords(it) }
+    val name = tag; val other = word
     val posts = ideas.firstOrNull { it.tag == word }?.posts ?: 0
     fun link(word: String) = scope.tryTo({ busy = it }) {
         if (side.mine) Moderation.link(side.kind, tag, word) else Moderation.link(side.kind, word, tag)
@@ -359,10 +359,10 @@ private fun LinkPopup(tag: String, side: LinkSide, liquidGlass: Boolean, tint: C
             LinkSide.FINDS -> tr("Typing $other will suggest $name.")
         },
         confirmLabel = "Link", liquidGlass = liquidGlass, tint = tint, backdrop = null, destructive = false, busy = busy,
-        input = typed, onInputChange = { typed = it.lowercase() }, inputPlaceholder = "Tag name", confirmEnabled = word != null && word != tag,
+        input = typed, onInputChange = { typed = PostTags.asTyped(it) }, inputPlaceholder = "Tag name", confirmEnabled = word != null && word != tag,
         onConfirm = { if (word != null && word != tag) link(word) }, onDismiss = onDismiss,
         extra = if (ideas.none { it.tag != word }) null else ({
-            TagFlow(Modifier.padding(top = 10.dp)) { ideas.filter { it.tag != word && it.tag != tag }.forEach { TagBubble(it.tag, tint, liquidGlass, posts = it.posts) { typed = tagWords(it.tag) } } }
+            TagFlow(Modifier.padding(top = 10.dp)) { ideas.filter { it.tag != word && it.tag != tag }.forEach { TagBubble(it.tag, tint, liquidGlass, posts = it.posts) { typed = it.tag } } }
         })
     )
 }
@@ -383,7 +383,7 @@ private fun TagBubble(tag: String, tint: Color, liquidGlass: Boolean, posts: Int
             .clickable { tap(); onClick() }.padding(start = 12.dp, end = if (onRemove != null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PlainText(tagWords(tag), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        PlainText(tag, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (posts != null) PlainText(count(posts), color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         if (onRemove != null) Box(Modifier.width(32.dp).fillMaxHeight().clickable { tap(); onRemove() }, contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Close, contentDescription = tr("Unlink"), tint = Color.White, modifier = Modifier.size(15.dp))

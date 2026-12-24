@@ -21,7 +21,7 @@ object AppVersion {
      * and Android's installer would see two releases with the same number
      * and never offer the newer one.
      */
-    const val BUILD = 37
+    const val BUILD = 39
 
     /** What the update check compares with a release's tag. */
     const val FULL = "$NAME-$BUILD"

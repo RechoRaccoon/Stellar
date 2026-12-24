@@ -2409,7 +2409,7 @@ private fun ProfileHeaderSection(
                 text = bio, linkColor = linkColor, onOpenMention = onOpenMention, onResolveActor = onResolveActor,
                 modifier = bioPlace
             )
-        } else if (loadingProfile) {
+        } else if (loadingProfile && !com.mediaviewer.util.UiToggles.v3Ui) {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
             }

@@ -17,7 +17,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.mediaviewer.network.toMediaType
 import com.mediaviewer.network.toRequestBody
 import com.mediaviewer.network.PlainHttp
@@ -146,7 +148,9 @@ class BlueskyRepository {
     private val serviceTokenMutex = Mutex()
 
     private suspend fun serviceToken(pdsToken: String, myDid: String, aud: String, lxm: String): String? {
-        val key = "$aud|$lxm"
+        // (Whose it is too: after switching accounts, the last one's would
+        // answer as that account for up to an hour.)
+        val key = "$myDid|$aud|$lxm"
         val now = com.mediaviewer.platform.currentTimeMillis()
         serviceTokens[key]?.takeIf { it.expiresAtMs - now > 2 * 60_000 }?.let { return it.token }
         if ((serviceTokenBackoff[key] ?: 0L) > now) return null
@@ -164,16 +168,20 @@ class BlueskyRepository {
         }
     }
 
+    private val stellarTokens = com.mediaviewer.platform.ConcurrentHashMap<String, Pair<String, Long>>()
+
     /** A token that proves to Stellar's AppView that it's this account asking,
-     *  for its method [name] alone. A new one each time, never kept: these are
-     *  rare, and one kept could be used for the wrong account after a switch. */
+     *  for its method [name] alone. One is good for a few minutes, so asking
+     *  the same thing again doesn't wait for another. */
     suspend fun stellarToken(pdsToken: String, did: String, name: String): Result<String> = runCatching {
+        val until = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+        stellarTokens["$did|$name"]?.let { (kept, exp) -> if (exp - 60 > until - 5 * 60) return@runCatching kept }
         ensureChatApi(did)
         val resp = chatApi.getServiceAuth(
             "Bearer $pdsToken", aud = com.mediaviewer.network.AppView.SERVICE, lxm = com.mediaviewer.network.AppView.METHOD + name,
-            exp = com.mediaviewer.platform.currentTimeMillis() / 1000 + 5 * 60
+            exp = until
         )
-        resp.body()?.token ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
+        resp.body()?.token?.also { stellarTokens["$did|$name"] = it to until } ?: error("Sign-in check ${resp.code()}: ${resp.errorBody()?.string()}")
     }
 
     /** Runs [call] straight against a Bluesky service with a service-auth
@@ -188,13 +196,47 @@ class BlueskyRepository {
             val r = runCatching { call(direct, "Bearer $st") }.getOrNull()
             if (r != null && r.code() != 401 && r.code() != 403) return r
             // Rejected (expired/revoked): drop it; the PDS route answers now.
-            serviceTokens.remove("$aud|$lxm")
+            serviceTokens.remove("$myDid|$aud|$lxm")
         }
         return call(fallback, "Bearer $pdsToken")
     }
 
     private suspend fun <T> viaAppView(pdsToken: String, myDid: String, lxm: String, call: suspend (BlueskyApi, String) -> com.mediaviewer.network.Response<T>) =
         viaService(pdsToken, myDid, "did:web:api.bsky.app", lxm, appViewDirect, api, call)
+
+    /** Gets what a profile needs to be read without the PDS ready, so there's
+     *  another way to it once the PDS is slow ([soonest]). One small request
+     *  each, once an hour. */
+    suspend fun readySecondWay(pdsToken: String, myDid: String) {
+        for (lxm in listOf("app.bsky.actor.getProfile", "app.bsky.feed.getAuthorFeed", "app.bsky.feed.getPosts")) serviceToken(pdsToken, myDid, "did:web:api.bsky.app", lxm)
+    }
+
+    /**
+     * What's on screen mustn't wait for one slow server. The PDS is asked, as
+     * for everything; when it fails or hasn't answered in [SECOND_WAY_MS],
+     * Bluesky's AppView is asked directly as well, and the first good answer
+     * is taken. Without a token for that (see [readySecondWay]) it's the PDS
+     * alone: getting one would mean waiting for that same server.
+     */
+    private suspend fun <T> soonest(
+        pdsToken: String, myDid: String, lxm: String, call: suspend (BlueskyApi, String) -> com.mediaviewer.network.Response<T>
+    ): com.mediaviewer.network.Response<T> = coroutineScope {
+        val st = serviceTokens["$myDid|did:web:api.bsky.app|$lxm"]?.takeIf { it.expiresAtMs > com.mediaviewer.platform.currentTimeMillis() + 60_000 }?.token
+            ?: return@coroutineScope call(api, "Bearer $pdsToken")
+        val pds = async { runCatching { call(api, "Bearer $pdsToken") } }
+        withTimeoutOrNull(SECOND_WAY_MS) { pds.await() }?.let { if (it.getOrNull()?.isSuccessful == true) return@coroutineScope it.getOrThrow() }
+        val direct = async { runCatching { call(appViewDirect, "Bearer $st") } }
+        val (first, other) = select {
+            direct.onAwait { it to pds }
+            // (Failed already: only the other one is worth waiting for.)
+            if (!pds.isCompleted) pds.onAwait { it to direct }
+        }
+        val good = first.takeIf { it.getOrNull()?.isSuccessful == true } ?: other.await().takeIf { it.getOrNull()?.isSuccessful == true }
+        // (Neither: what the PDS said, as an expired sign-in is told by it.)
+        val answer = good ?: pds.await()
+        pds.cancel(); direct.cancel()
+        answer.getOrThrow()
+    }
 
     private suspend fun <T> viaChat(pdsToken: String, myDid: String, lxm: String, call: suspend (BlueskyApi, String) -> com.mediaviewer.network.Response<T>): com.mediaviewer.network.Response<T> {
         ensureChatApi(myDid)
@@ -233,7 +275,11 @@ class BlueskyRepository {
 
     // ── Starting chats ───────────────────────────────────────────────────────
 
-    suspend fun searchActorsTypeahead(token: String, myDid: String, q: String): Result<List<BskyActorBasic>> = runCatching {
+    /** Someone's handle as it's searched for: Bluesky finds nobody by "@name". */
+    private fun nameTyped(q: String) = q.trim().trimStart('@').trim()
+
+    suspend fun searchActorsTypeahead(token: String, myDid: String, typed: String): Result<List<BskyActorBasic>> = runCatching {
+        val q = nameTyped(typed).ifEmpty { return@runCatching emptyList() }
         val resp = viaAppView(token, myDid, "app.bsky.actor.searchActorsTypeahead") { a, auth -> a.searchActorsTypeahead(auth, q, 25) }
         val actors = resp.body()?.actors ?: error("Search ${resp.code()}: ${errorBodyText(resp)}")
         actors.forEach { com.mediaviewer.util.BlockedAccounts.noteViewer(it.did, it.viewer) }
@@ -759,6 +805,10 @@ class BlueskyRepository {
         // several different third-party PDSs at once, each with its own
         // unknown limit.
         private const val SUBSCRIBED_FETCH_CONCURRENCY = 3
+
+        /** How long the PDS has to answer for what's on screen before the
+         *  same is asked for another way too. */
+        private const val SECOND_WAY_MS = 1_500L
         private const val SUBSCRIBED_FETCH_STAGGER_MS = 150L
     }
 
@@ -773,9 +823,24 @@ class BlueskyRepository {
 
     // ── Profile Overhaul ──────────────────────────────────────────────────────
 
-    suspend fun getFullProfile(token: String, did: String): Result<ProfileData> = runCatching {
-        val resp = api.getProfileDetailed("Bearer $token", did)
+    /** [myDid]: given for someone else's profile that's on screen, which is
+     *  then read whichever way is soonest ([soonest]). */
+    suspend fun getFullProfile(token: String, did: String, myDid: String? = null): Result<ProfileData> = runCatching {
+        val resp = if (myDid == null) api.getProfileDetailed("Bearer $token", did)
+            else soonest(token, myDid, "app.bsky.actor.getProfile") { a, auth -> a.getProfileDetailed(auth, did) }
         val body = resp.body() ?: error("Profile ${resp.code()}: ${resp.message()}")
+        profileOf(body).also { com.mediaviewer.util.BlockedAccounts.noteViewer(body.did, body.viewer) }
+    }
+
+    /** What anyone can see of a profile (its bio, banner, numbers), read
+     *  without signing in, so without the PDS: something to show while that
+     *  one is slow. Nothing in it says what you are to each other. */
+    suspend fun getPublicProfile(did: String): Result<ProfileData> = runCatching {
+        val resp = publicAppView.getProfileDetailed(null, did)
+        profileOf(resp.body() ?: error("Profile ${resp.code()}: ${resp.message()}")).copy(viewerKnown = false)
+    }
+
+    private fun profileOf(body: BskyProfileDetailed): ProfileData =
         ProfileData(
             author = AuthorInfo(
                 did = body.did, handle = body.handle,
@@ -803,8 +868,7 @@ class BlueskyRepository {
                 if (expires != null && expires <= com.mediaviewer.platform.currentTimeMillis()) return@runCatching null
                 st.embed?.external?.uri?.takeIf { it.isNotBlank() }
             }.getOrNull()
-        ).also { com.mediaviewer.util.BlockedAccounts.noteViewer(body.did, body.viewer) }
-    }
+        )
 
     /** Posts by URI as feed items (the Inbox opening the post it's about). */
     /** The post a reply belongs under (its thread's root), or null when
@@ -825,15 +889,20 @@ class BlueskyRepository {
      *  quote reposts, and replies/comments the account left under other posts
      *  are all excluded (posts_no_replies already drops replies; reason==null
      *  drops reposts; the embed-type check drops quote reposts). */
-    suspend fun getProfilePosts(token: String, did: String, cursor: String? = null, limit: Int = 50)
+    suspend fun getProfilePosts(token: String, did: String, cursor: String? = null, limit: Int = 50, myDid: String? = null)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getAuthorFeed("Bearer $token", did, limit, cursor, "posts_no_replies")
+        val resp = authorFeed(token, did, limit, cursor, myDid)
         val body = resp.body() ?: error("AuthorFeed ${resp.code()}")
         val ownPosts = body.feed.filter { item ->
             item.reason == null && item.post.embed?.type?.contains("record") != true
         }
         Pair(ownPosts.flatMap { parseFeedItemSafe(it) }, body.cursor)
     }
+
+    /** (With [myDid], whichever way is soonest: see [soonest].) */
+    private suspend fun authorFeed(token: String, did: String, limit: Int, cursor: String?, myDid: String?) =
+        if (myDid == null) api.getAuthorFeed("Bearer $token", did, limit, cursor, "posts_no_replies")
+        else soonest(token, myDid, "app.bsky.feed.getAuthorFeed") { a, auth -> a.getAuthorFeed(auth, did, limit, cursor, "posts_no_replies") }
 
     /** One of an account's own posts, as just its numbers and kind — what a
      *  sorted profile needs to know about every post without keeping them. */
@@ -892,9 +961,9 @@ class BlueskyRepository {
      *  to be deliberately excluded here (mirroring how getProfilePosts
      *  excludes them from the Posts/Media tabs), but they belong in Reposts
      *  too — they just weren't being matched by the reason-only filter. */
-    suspend fun getProfileReposts(token: String, did: String, cursor: String? = null, limit: Int = 50)
+    suspend fun getProfileReposts(token: String, did: String, cursor: String? = null, limit: Int = 50, myDid: String? = null)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getAuthorFeed("Bearer $token", did, limit, cursor, "posts_no_replies")
+        val resp = authorFeed(token, did, limit, cursor, myDid)
         val body = resp.body() ?: error("AuthorFeed ${resp.code()}")
         val reposted = body.feed.filter { item ->
             item.reason?.type?.contains("reasonRepost") == true ||
@@ -916,7 +985,8 @@ class BlueskyRepository {
             return@runCatching Pair(body.feed.flatMap { parseFeedItemSafe(it) }, body.cursor)
         }
         val authHeader = "Bearer $token".takeIf { token.isNotBlank() }
-        val listResp = api.listRecords(authHeader, targetDid, "app.bsky.feed.like", limit, cursor)
+        // (From their own server: yours may not have their records.)
+        val listResp = publicListRecords(targetDid, "app.bsky.feed.like", limit, cursor)
         val listBody = listResp.body() ?: error("ListRecords ${listResp.code()}")
         val uris = listBody.records.mapNotNull { rec ->
             rec.value?.takeIf { it.isJsonObject }?.asJsonObject
@@ -925,7 +995,10 @@ class BlueskyRepository {
         if (uris.isEmpty()) return@runCatching Pair(emptyList(), listBody.cursor)
         val posts = mutableListOf<BskyPost>()
         uris.chunked(25).forEach { batch ->
-            runCatching { api.getPosts(authHeader ?: "", batch) }.getOrNull()
+            runCatching {
+                if (authHeader == null || viewerDid.isBlank()) api.getPosts(authHeader ?: "", batch)
+                else soonest(token, viewerDid, "app.bsky.feed.getPosts") { a, auth -> a.getPosts(auth, batch) }
+            }.getOrNull()
                 ?.takeIf { it.isSuccessful }?.body()?.posts?.let { posts.addAll(it) }
         }
         Pair(posts.flatMap { parseFeedItemSafe(BskyFeedItem(post = it)) }, listBody.cursor)
@@ -2712,8 +2785,9 @@ class BlueskyRepository {
         } ?: emptyList()
     }
 
-    suspend fun searchActors(token: String, query: String, cursor: String? = null)
+    suspend fun searchActors(token: String, typed: String, cursor: String? = null)
         : Result<Pair<List<SearchAccountResult>, String?>> = runCatching {
+        val query = nameTyped(typed).ifEmpty { return@runCatching emptyList<SearchAccountResult>() to null }
         val resp = api.searchActors("Bearer $token", query, cursor = cursor)
         val body = resp.body() ?: error("Search actors ${resp.code()}")
         body.actors.forEach { com.mediaviewer.util.BlockedAccounts.noteViewer(it.did, it.viewer) }

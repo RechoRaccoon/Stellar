@@ -359,6 +359,14 @@ private class Actions(val ask: suspend (Long?) -> Pair<List<ModAction>, Long?>) 
     }
 }
 
+/** The lists of actions, as they last were: there at once when they're opened again. */
+private val keptActions = HashMap<String, Actions>()
+@Composable
+private fun rememberActions(name: String, ask: suspend (Long?) -> Pair<List<ModAction>, Long?>): Actions {
+    val key = "$name:${LocalOverlays.selfDid}"
+    return remember(key) { keptActions.getOrPut(key) { Actions(ask) } }
+}
+
 private const val UNREACHED = "Couldn't reach Stellar"
 
 // ── Transparency ──
@@ -370,7 +378,7 @@ private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tin
     // (The terms are still to be written.)
     if (ModPages.openTab != 0) return@ModFrame
     val scope = rememberCoroutineScope()
-    val list = remember { Actions { Moderation.remote?.actions(it) ?: (emptyList<ModAction>() to null) } }
+    val list = rememberActions("public") { Moderation.remote?.actions(it) ?: (emptyList<ModAction>() to null) }
     val votes = remember { mutableStateMapOf<Long, Boolean>() }
     val asked = remember { HashSet<Long>() }
     LaunchedEffect(ModPages.changes) { list.more(again = true); Moderation.check(force = true) }
@@ -418,6 +426,12 @@ private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tin
     }
 }
 
+@Composable
+private fun Points(who: String, points: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Box(Modifier.weight(1f)) { Line(who) }
+    PlainText(points, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+}
+
 /** Where what somebody tags is kept, and who can see it. */
 @Composable
 private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
@@ -433,6 +447,29 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Line("They're saved in a private Space in your account, for posts you like and posts you view. Stellar's server adds them to everyone's tags without keeping who they came from.")
             Line("AI tagging is off for accounts without Spaces.")
             Line("Search only looks at them if you turn on AI Tag Results in Settings.")
+        }
+    }
+    // (What tagsOf, weight and ROLES in appview/src/tags.js say.)
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("How votes work", strong = true)
+            Line("A tag is on a post as soon as someone adds it. Adding it or voting for it gives it points, and voting against it takes them away. Below 0, it's gone.")
+            Line("How many points each person has", strong = true)
+            Points("Most people", "1")
+            Points("200 tags still there, less than 10% voted off", "2")
+            Points("More than 30% voted off", "0.5")
+            Points("More than 60% voted off", "0.25")
+            Points("Trusted taggers", "3")
+            Points("Admins and the owner", "5")
+            Line("Tags from the post's author start with 2 points, and AI tags with 0.5.")
+            Line("For example, someone adds a tag, so it has 1 point. One vote against makes it 0, and it stays. A second makes it -1, and it's gone.")
+            Line("Votes are counted once a day. A tag that's gone comes back if enough people add it again.")
+        }
+    }
+    item {
+        ModCard(tint, liquidGlass) {
+            Line("Removing a tag", strong = true)
+            Line("Tap the down arrow next to it under a post. If you're the only one who added it, it's just taken back.")
         }
     }
     // (What TRUST and ROLES in appview/src/tags.js, "trusted" in mod.js and
@@ -493,16 +530,18 @@ private fun ModerationPage(viewModel: MainViewModel, liquidGlass: Boolean, tint:
     }
 }
 
-/** What [ask] answers, asked again whenever something was done. Null until
- *  then; [second] is true if it couldn't be reached. */
+/** [kept], which [ask] asks for again whenever something was done. True: it
+ *  couldn't be, and says so if there's an old one to show. */
 @Composable
-private fun <T> rememberAsked(ask: suspend () -> List<T>): Pair<List<T>?, Boolean> {
-    var found by remember { mutableStateOf<List<T>?>(null) }
+private fun <T> rememberAsked(kept: () -> List<T>?, ask: suspend () -> Unit): Pair<List<T>?, Boolean> {
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(ModPages.changes) {
-        try { found = ask(); failed = false } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+        try { ask(); failed = false } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            failed = true
+            if (kept() != null) showPlatformToast(tr(e.message ?: UNREACHED))
+        }
     }
-    return found to failed
+    return kept() to failed
 }
 
 private fun <T> LazyListScope.orNothing(asked: Pair<List<T>?, Boolean>) {
@@ -512,7 +551,7 @@ private fun <T> LazyListScope.orNothing(asked: Pair<List<T>?, Boolean>) {
 @Composable
 private fun ReportsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
     val scope = rememberCoroutineScope()
-    val asked = rememberAsked<ModReport> { Moderation.remote?.reports().orEmpty().also { all -> Moderation.learn(all.flatMap { listOf(it.did, it.by) }) } }
+    val asked = rememberAsked({ Moderation.reports }) { Moderation.askReports() }
     ModList {
         items(asked.first.orEmpty(), key = { it.id }) { report ->
             val who = rememberPerson(report.did)
@@ -525,7 +564,7 @@ private fun ReportsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
                 ByLine("Reported by", report.by)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LocalPillButton("Moderate", liquidGlass, color, { ModPages.go(ModPage.Act(who, report.post, report.id)) }, Modifier.weight(1f))
-                    LocalPillButton("Dismiss", liquidGlass, color, { scope.tryTo({ busy = it }) { Moderation.close(report.id); ModPages.changes++ } }, Modifier.weight(1f), enabled = !busy)
+                    LocalPillButton("Dismiss", liquidGlass, color, { scope.tryTo({ busy = it }) { Moderation.close(report.id); Moderation.reports = Moderation.reports?.filter { it.id != report.id }; ModPages.changes++ } }, Modifier.weight(1f), enabled = !busy)
                 }
             }
         }
@@ -535,7 +574,7 @@ private fun ReportsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
 
 @Composable
 private fun AppealsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
-    val asked = rememberAsked<ModAppeal> { Moderation.remote?.appeals().orEmpty().also { all -> Moderation.learn(all.flatMap { listOfNotNull(it.action.did, it.action.by) }) } }
+    val asked = rememberAsked({ Moderation.appeals }) { Moderation.askAppeals() }
     ModList {
         items(asked.first.orEmpty(), key = { it.id }) { appeal ->
             val who = rememberPerson(appeal.action.did)
@@ -546,6 +585,7 @@ private fun AppealsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
                 if (appeal.yours) Line("Somebody else has to decide on this one")
                 else WriteAndSend("Reason", listOf("Accept", "Decline"), liquidGlass, color) { i, text ->
                     Moderation.decide(appeal.id, accept = i == 0, answer = text)
+                    Moderation.appeals = Moderation.appeals?.filter { it.id != appeal.id }
                     ModPages.changes++
                 }
             }
@@ -556,7 +596,7 @@ private fun AppealsTab(viewModel: MainViewModel, liquidGlass: Boolean) {
 
 @Composable
 private fun HistoryTab(viewModel: MainViewModel, liquidGlass: Boolean) {
-    val list = remember { Actions { Moderation.remote?.history(it) ?: (emptyList<ModAction>() to null) } }
+    val list = rememberActions("history") { Moderation.remote?.history(it) ?: (emptyList<ModAction>() to null) }
     LaunchedEffect(ModPages.changes) { list.more(again = true) }
     var undoing by remember { mutableStateOf<Long?>(null) }
     ModList {
@@ -580,15 +620,8 @@ private fun HistoryTab(viewModel: MainViewModel, liquidGlass: Boolean) {
 
 @Composable
 private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
-    val scope = rememberCoroutineScope()
     val owner = Moderation.role == "owner"
-    var waiting by remember { mutableStateOf<List<String>>(emptyList()) }
-    val asked = rememberAsked<ModPerson> {
-        val (all, ready) = Moderation.remote?.people() ?: (emptyList<ModPerson>() to emptyList())
-        waiting = ready
-        Moderation.learn(all.map { it.did } + ready)
-        all
-    }
+    val asked = rememberAsked({ Moderation.people }) { Moderation.askPeople() }
     var adding by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<AuthorInfo>>(emptyList()) }
@@ -598,9 +631,18 @@ private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
         delay(250)
         try { found = Moderation.remote?.search(query.trim()).orEmpty() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
-    fun give(did: String, role: String?) = scope.tryTo {
-        Moderation.invite(did, role)
-        picked = null; adding = false; query = ""; ModPages.changes++
+    /** Shown as done at once, and taken back if it couldn't be. */
+    fun give(did: String, role: String?) {
+        val before = Moderation.people
+        val was = before?.firstOrNull { it.did == did }
+        // (Being an admin is always asked first, see "invite" in mod.js.)
+        val now = role?.let { ModPerson(did, it, joined = was?.joined == true && (it != "admin" || was.role == "admin")) }
+        Moderation.people = before.orEmpty().let { all -> if (now == null) all.filter { it.did != did } else if (was != null) all.map { if (it.did == did) now else it } else all + now }
+        picked = null; adding = false; query = ""
+        Moderation.doing.tryTo {
+            try { Moderation.invite(did, role) } catch (e: Exception) { Moderation.people = before; throw e }
+            ModPages.changes++
+        }
     }
     @Composable
     fun Person(who: AuthorInfo, role: String?, joined: Boolean, paused: Boolean = false) {
@@ -630,7 +672,7 @@ private fun PeopleTab(liquidGlass: Boolean, tint: Color) {
         if (adding) items(found.filter { f -> people.none { it.did == f.did } }, key = { "found${it.did}" }) { Person(it, null, false) }
         else {
             // Whose tags say they could be a trusted tagger.
-            items(waiting, key = { "ready$it" }) { did ->
+            items(Moderation.waiting, key = { "ready$it" }) { did ->
                 val who = rememberPerson(did)
                 ModCard(rememberAuthorProfileTint(did, who.avatarUrl), liquidGlass) { PersonLine(who, null, end = { Line("Ready to be trusted") }) { ModPages.go(ModPage.Tagger(who)) } }
             }
@@ -648,7 +690,8 @@ private fun TaggerPage(who: AuthorInfo, viewModel: MainViewModel, liquidGlass: B
     val t by produceState<com.mediaviewer.network.ModAnswer?>(null, who.did, ModPages.changes) {
         value = try { Moderation.remote?.tagger(who.did)?.also { a -> Moderation.learn(a.agreed.map { it.did }) } } catch (e: CancellationException) { throw e } catch (e: Exception) { showPlatformToast(tr(e.message ?: UNREACHED)); null }
     }
-    val people by produceState<List<ModPerson>>(emptyList(), ModPages.changes) { value = try { Moderation.remote?.people()?.first.orEmpty() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+    LaunchedEffect(ModPages.changes) { try { Moderation.askPeople() } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+    val people = Moderation.people.orEmpty()
     val recent by produceState<List<Pair<String, List<String>>>>(emptyList(), who.did) { value = viewModel.lastTagged(who.did) }
     val now = people.firstOrNull { it.did == who.did && it.role == "trusted" }
     var busy by remember { mutableStateOf(false) }
@@ -675,13 +718,13 @@ private fun TaggerPage(who: AuthorInfo, viewModel: MainViewModel, liquidGlass: B
             if (a.links.isNotEmpty()) item {
                 ModCard(tint, liquidGlass) {
                     Line("Links", strong = true)
-                    a.links.take(50).forEach { l -> Words("${tagWords(l.tag)} ${if (l.kind == "is") "=" else if (l.kind == "adds") "+" else "→"} ${tagWords(l.other)}") }
+                    a.links.take(50).forEach { l -> Words("${l.tag} ${if (l.kind == "is") "=" else if (l.kind == "adds") "+" else "→"} ${l.other}") }
                 }
             }
             items(recent, key = { it.first }) { (uri, tags) ->
                 ModCard(tint, liquidGlass) {
                     PostOf(uri, viewModel, liquidGlass, tint)
-                    Words(tags.joinToString(", ") { tagWords(it) })
+                    Words(tags.joinToString(", "))
                 }
             }
         }

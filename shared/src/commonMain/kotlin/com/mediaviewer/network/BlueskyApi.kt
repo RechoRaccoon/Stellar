@@ -390,7 +390,7 @@ class BlueskyApi(baseUrl: String = "https://bsky.social/", profile: HttpProfile 
     // Profile Overhaul: full profileViewDetailed (banner, bio, counts) —
     // same endpoint as getProfile above, different response shape.
     suspend fun getProfileDetailed(
-        token: String,
+        token: String?,
         actor: String
     ): Response<BskyProfileDetailed> = call(
         "GET",

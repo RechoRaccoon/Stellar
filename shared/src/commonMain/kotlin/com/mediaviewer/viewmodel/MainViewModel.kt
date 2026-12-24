@@ -723,12 +723,15 @@ class MainViewModel(
             get() = inner.value
             set(next) {
                 val did = next?.author?.did
-                next?.profile?.let { seen.remove(did); seen[did.orEmpty()] = it; if (seen.size > SEEN_MAX) seen.remove(seen.keys.first()) }
-                val known = if (next == null || next.profile != null) null
-                    else inner.value?.takeIf { it.author.did == did }?.profile ?: seen[did]
+                next?.profile?.takeIf { it.viewerKnown }?.let { seen.remove(did); seen[did.orEmpty()] = it; if (seen.size > SEEN_MAX) seen.remove(seen.keys.first()) }
+                // (One with only what anyone can see never takes the place of
+                // the whole one, and is better than none.)
+                val had = inner.value?.takeIf { it.author.did == did }?.profile
+                val known = if (next == null || next.profile?.viewerKnown == true) null
+                    else had?.takeIf { it.viewerKnown } ?: seen[did] ?: had.takeIf { next.profile == null }
                 // (Its name and picture too: whatever opened it may only
                 // have had an older or shorter version of them.)
-                inner.value = if (next != null && known != null) next.copy(profile = known, author = known.author, loadingProfile = false) else next
+                inner.value = if (next != null && known != null) next.copy(profile = known, author = known.author, loadingProfile = next.loadingProfile && !known.viewerKnown) else next
             }
 
         /** The profiles opened since launch: opening one again shows its bio,
@@ -1418,6 +1421,8 @@ class MainViewModel(
                             if (tick > 0 && it > before) announceInboxActivity(it - before)
                         }
                     }
+                    // (An invitation, a few times a day at most.)
+                    com.mediaviewer.util.Moderation.learnMe(every = 6 * 60 * 60_000L)
                     // The chat list's unread counts: right at app start, then
                     // every 2 minutes (new messages in between are counted
                     // live by the DM poll) — so the DMs badge is right
@@ -3461,7 +3466,7 @@ class MainViewModel(
                     while (true) {
                         val o = _profileOverlay.value
                         if (o == null || o.author.did != author.did) break
-                        if (o.profile != null) return@withTimeoutOrNull o.author.isFollowing
+                        if (o.profile?.viewerKnown == true) return@withTimeoutOrNull o.author.isFollowing
                         delay(150)
                     }
                     null
@@ -5667,10 +5672,27 @@ class MainViewModel(
         author: AuthorInfo, tab: ProfileTab,
         isRefresh: Boolean = false, onProfileFetched: () -> Unit = {}
     ) {
+        val me = _bskyDid.value.takeIf { it != author.did }
+        if (me != null) {
+            viewModelScope.launch(ioDispatcher) { bskyRepo.readySecondWay(bskyToken, me) }
+            // Taking long: what anyone can see of it is there meanwhile.
+            viewModelScope.launch(ioDispatcher) {
+                delay(2_500)
+                fun waiting() = _profileOverlay.value?.takeIf { it.author.did == author.did && it.profile == null }
+                if (waiting() == null) return@launch
+                val seen = bskyRepo.getPublicProfile(author.did).getOrNull() ?: return@launch
+                withContext(Dispatchers.Main) {
+                    waiting()?.let {
+                        val who = seen.author.copy(isFollowing = it.author.isFollowing, followingUri = it.author.followingUri)
+                        _profileOverlay.value = it.copy(profile = seen.copy(author = who), author = who)
+                    }
+                }
+            }
+        }
         viewModelScope.launch(ioDispatcher) {
             // (A request that never answers mustn't hold the loading screen
             // up: it's given 15 seconds, then tried once more.)
-            suspend fun fetch() = kotlinx.coroutines.withTimeoutOrNull(15_000) { bskyRepo.getFullProfile(bskyToken, author.did) }
+            suspend fun fetch() = kotlinx.coroutines.withTimeoutOrNull(15_000) { bskyRepo.getFullProfile(bskyToken, author.did, me) }
                 ?: Result.failure(IllegalStateException("Profile timed out"))
             var result = fetch()
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message)) {
@@ -5681,7 +5703,7 @@ class MainViewModel(
             // replaced it.
             // (Read and written in one step on the main thread, so nothing
             // written meanwhile is lost.)
-            withContext(Dispatchers.Main) {
+            suspend fun show() = withContext(Dispatchers.Main) {
                 val curNow = _profileOverlay.value
                 if (curNow != null && curNow.author.did == author.did) {
                     result.onSuccess { data ->
@@ -5691,7 +5713,19 @@ class MainViewModel(
                     }
                 }
             }
+            show()
             onProfileFetched()
+            // It couldn't be read: asked for again for as long as it's open,
+            // less and less often, so it never has to be opened again.
+            var wait = 3_000L
+            while (result.isFailure && wait <= 60_000L) {
+                delay(wait)
+                wait *= 2
+                if (_profileOverlay.value?.author?.did != author.did || _profileOverlay.value?.profile?.viewerKnown == true) break
+                result = fetch()
+                if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) result = fetch()
+                if (result.isSuccess) show()
+            }
         }
 
         // (v3 opens on the stacks: only what they show is read.)
@@ -6536,10 +6570,11 @@ class MainViewModel(
             // one tab with a client-side sub-filter row (see
             // ProfileOverlay's PostKindFilter), the fetch keeps everything
             // unfiltered, exactly like Reposts/Likes already did.
+            val me = _bskyDid.value.takeIf { it != did }
             suspend fun fetchPage(cursor: String?) = when (tab) {
-                ProfileTab.POSTS   -> bskyRepo.getProfilePosts(bskyToken, did, cursor, if (preview && cursor == null) 10 else 50)
+                ProfileTab.POSTS   -> bskyRepo.getProfilePosts(bskyToken, did, cursor, if (preview && cursor == null) 10 else 50, me)
                 // (Mostly other posts, that the reposts are picked out of.)
-                ProfileTab.REPOSTS -> bskyRepo.getProfileReposts(bskyToken, did, cursor, 50)
+                ProfileTab.REPOSTS -> bskyRepo.getProfileReposts(bskyToken, did, cursor, 50, me)
                 ProfileTab.LIKES   -> bskyRepo.getProfileLikes(bskyToken, _bskyDid.value, did, cursor, if (preview && cursor == null) 6 else 50)
                 else -> error("unreachable")
             }
@@ -7123,7 +7158,8 @@ class MainViewModel(
 
     fun toggleProfileFollow() {
         val cur = _profileOverlay.value ?: return
-        val profile = cur.profile ?: return
+        // (Not known yet if you follow them already.)
+        val profile = cur.profile?.takeIf { it.viewerKnown } ?: return
         if (profile.blocksYou) { showToast("This user has you blocked"); return }
         val author = profile.author
         val willFollow = !author.isFollowing
