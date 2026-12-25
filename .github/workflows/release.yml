@@ -1,0 +1,235 @@
+name: Release Stellar
+
+# Publishes an official GitHub Release from the Android, Desktop, and iOS
+# CI artifacts of one main commit. Run by hand (Actions → Release Stellar
+# → Run workflow) after those three builds have succeeded for that commit.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v3.0.0.0-49"
+        required: true
+        type: string
+      title:
+        description: "Release title, e.g. Stellar v3.0.0.0"
+        required: true
+        type: string
+      commit_sha:
+        description: "Main commit SHA whose CI artifacts to package and tag"
+        required: true
+        type: string
+      notes_file:
+        description: "Path to markdown release notes file in repo"
+        required: true
+        default: .github/release-notes/v3.0.0.0.md
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    name: Package and publish
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      TITLE: ${{ inputs.title }}
+      COMMIT_SHA: ${{ inputs.commit_sha }}
+      NOTES_FILE: ${{ inputs.notes_file }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find successful Android, Desktop, and iOS builds
+        id: builds
+        run: |
+          set -euo pipefail
+
+          if [ ! -f "$NOTES_FILE" ]; then
+            echo "::error::Release notes file not found: $NOTES_FILE"
+            exit 1
+          fi
+
+          # Accept a short SHA; the Actions API matches the full one.
+          FULL_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${COMMIT_SHA}" --jq .sha)
+          echo "Packaging CI artifacts for $FULL_SHA"
+          echo "full_sha=$FULL_SHA" >> "$GITHUB_OUTPUT"
+
+          lookup_run() {
+            local workflow_file="$1"
+            local label="$2"
+            local json success_id running
+            json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow_file}/runs?head_sha=${FULL_SHA}&per_page=50")
+            success_id=$(printf '%s' "$json" | jq -r '
+              [.workflow_runs[] | select(.status == "completed" and .conclusion == "success")]
+              | sort_by(.created_at) | reverse | .[0].id // empty
+            ')
+            if [ -n "$success_id" ]; then
+              echo "$success_id"
+              return 0
+            fi
+            running=$(printf '%s' "$json" | jq -r '
+              [.workflow_runs[] | select(.status != "completed")]
+              | if length == 0 then empty
+                else map("\(.status) run \(.id)") | join(", ")
+                end
+            ')
+            if [ -n "$running" ]; then
+              echo "$label ($workflow_file) is still running for $FULL_SHA: $running"
+            else
+              echo "$label ($workflow_file) has no completed successful run for $FULL_SHA"
+            fi
+            return 1
+          }
+
+          problems=()
+          android_id=""
+          desktop_id=""
+          ios_id=""
+
+          if ! android_id=$(lookup_run build.yml "Android"); then
+            problems+=("$android_id")
+            android_id=""
+          fi
+          if ! desktop_id=$(lookup_run desktop.yml "Desktop"); then
+            problems+=("$desktop_id")
+            desktop_id=""
+          fi
+          if ! ios_id=$(lookup_run ios.yml "iOS"); then
+            problems+=("$ios_id")
+            ios_id=""
+          fi
+
+          if [ "${#problems[@]}" -gt 0 ]; then
+            echo "::error::Cannot publish $TAG: one or more build workflows are missing or still running for $FULL_SHA"
+            for p in "${problems[@]}"; do
+              echo "::error::$p"
+            done
+            exit 1
+          fi
+
+          echo "Android run: $android_id"
+          echo "Desktop run: $desktop_id"
+          echo "iOS run: $ios_id"
+          echo "android_run_id=$android_id" >> "$GITHUB_OUTPUT"
+          echo "desktop_run_id=$desktop_id" >> "$GITHUB_OUTPUT"
+          echo "ios_run_id=$ios_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download CI artifacts
+        env:
+          ANDROID_RUN_ID: ${{ steps.builds.outputs.android_run_id }}
+          DESKTOP_RUN_ID: ${{ steps.builds.outputs.desktop_run_id }}
+          IOS_RUN_ID: ${{ steps.builds.outputs.ios_run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/android artifacts/desktop artifacts/ios
+          gh run download "$ANDROID_RUN_ID" --dir artifacts/android
+          gh run download "$DESKTOP_RUN_ID" --dir artifacts/desktop
+          gh run download "$IOS_RUN_ID" --dir artifacts/ios
+          echo "Downloaded artifacts:"
+          find artifacts -type f | sort
+
+      - name: Collect the six release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets extracted
+
+          # Artifacts are usually already unzipped by `gh run download`. If a
+          # nested .zip still wraps an installer, unpack it and search again.
+          unpack_nested_zips() {
+            local zip dest
+            while IFS= read -r -d '' zip; do
+              dest="extracted/$(basename "$zip" .zip)-$RANDOM"
+              mkdir -p "$dest"
+              unzip -q -o "$zip" -d "$dest"
+            done < <(find artifacts extracted -type f -name '*.zip' -print0)
+          }
+
+          find_file() {
+            local name="$1"
+            find artifacts extracted -type f -name "$name" | head -n 1
+          }
+
+          copy_asset() {
+            local dest="$1"
+            shift
+            local candidate src=""
+            for candidate in "$@"; do
+              src=$(find_file "$candidate")
+              if [ -n "$src" ]; then
+                break
+              fi
+            done
+            if [ -z "$src" ]; then
+              unpack_nested_zips
+              for candidate in "$@"; do
+                src=$(find_file "$candidate")
+                if [ -n "$src" ]; then
+                  break
+                fi
+              done
+            fi
+            if [ -z "$src" ]; then
+              echo "::error::Could not find $dest in the downloaded artifacts (looked for: $*)"
+              return 1
+            fi
+            cp "$src" "release-assets/$dest"
+            echo "Packed $dest from $src"
+          }
+
+          missing=0
+          copy_asset Stellar.apk Stellar.apk || missing=1
+          # iOS CI uploads Stellar-unsigned.ipa; previous releases ship it as Stellar.ipa.
+          copy_asset Stellar.ipa Stellar.ipa Stellar-unsigned.ipa || missing=1
+          copy_asset Stellar-Windows.exe Stellar-Windows.exe || missing=1
+          copy_asset Stellar-Windows.msi Stellar-Windows.msi || missing=1
+          copy_asset Stellar-macOS-AppleSilicon.dmg Stellar-macOS-AppleSilicon.dmg || missing=1
+          copy_asset Stellar-macOS-Intel.dmg Stellar-macOS-Intel.dmg || missing=1
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::One or more release assets were missing from the CI artifacts"
+            find artifacts extracted -type f | sort
+            exit 1
+          fi
+
+      - name: Verify release assets
+        run: |
+          set -euo pipefail
+          ls -lh release-assets/
+          missing=0
+          for f in \
+            Stellar.apk \
+            Stellar.ipa \
+            Stellar-Windows.exe \
+            Stellar-Windows.msi \
+            Stellar-macOS-AppleSilicon.dmg \
+            Stellar-macOS-Intel.dmg
+          do
+            path="release-assets/$f"
+            if [ ! -f "$path" ]; then
+              echo "::error::Missing release asset: $f"
+              missing=1
+            elif [ ! -s "$path" ]; then
+              echo "::error::Release asset is empty: $f"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          FULL_SHA: ${{ steps.builds.outputs.full_sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; refusing to overwrite it"
+            exit 1
+          fi
+          gh release create "$TAG" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$FULL_SHA" \
+            --title "$TITLE" \
+            --notes-file "$NOTES_FILE"
