@@ -133,8 +133,9 @@ CREATE TABLE IF NOT EXISTS decisions (
 );
 CREATE INDEX IF NOT EXISTS decisions_on ON decisions (did, rkey);
 
--- What was said of a post the one rule leaves out (tags.js), without which post
--- that is: h can only be worked out from its address.
+-- What was said of a post that was kept without its address (tags.js). The next
+-- update that sees that post again puts it back in "tagged" and drops this row.
+-- h can only be worked out from the post's address.
 CREATE TABLE IF NOT EXISTS apart (h TEXT PRIMARY KEY, said TEXT NOT NULL, tags TEXT NOT NULL) WITHOUT ROWID;
 
 -- A 64th of all tags, and their posts of three months: {tag: ids}. (How: tags.js.)
