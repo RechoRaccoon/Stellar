@@ -110,7 +110,7 @@ object ThemeStore {
         ThemeSlot("note", "StickyNote2", "Notes", "EditNote"), ThemeSlot("quote", "FormatQuote"), ThemeSlot("up", "ArrowUpward", "KeyboardArrowUp"),
         ThemeSlot("down", "ArrowDownward"), ThemeSlot("next", "ArrowForward", "ArrowOutward"), ThemeSlot("right", "ChevronRight", "KeyboardArrowRight"),
         ThemeSlot("left", "ChevronLeft", "KeyboardArrowLeft"), ThemeSlot("drop", "KeyboardArrowDown", "ArrowDropDown"),
-        ThemeSlot("follow", "PersonAdd", "GroupAdd"), ThemeSlot("following", "HowToReg"), ThemeSlot("group", "Group", "Groups"),
+        ThemeSlot("follow", "PersonAdd", "GroupAdd"), ThemeSlot("following", "HowToReg"), ThemeSlot("mutual", "MutualFollow"), ThemeSlot("group", "Group", "Groups"),
         ThemeSlot("person_search", "PersonSearch"), ThemeSlot("open", "OpenInNew"), ThemeSlot("sound", "VolumeUp", "VolumeDown"), ThemeSlot("mute", "VolumeOff"),
         ThemeSlot("sort", "SwapVert"), ThemeSlot("storage", "Storage", "Memory"), ThemeSlot("halfstar", "StarHalf"), ThemeSlot("qr", "QrCode2"),
         ThemeSlot("info", "Info"), ThemeSlot("gif", "Gif"), ThemeSlot("align_left", "FormatAlignLeft"), ThemeSlot("align_center", "FormatAlignCenter"),

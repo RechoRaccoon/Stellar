@@ -1640,7 +1640,7 @@ fun ProfileOverlay(
                         Box(Modifier.tipAnchor("profile.follow").graphicsLayer { alpha = if (canFollow) 1f else 0.4f }) {
                             ProfileBackBubble(
                                 liquidGlass = liquidGlass, tint = blended, backdrop = backdrop,
-                                image = if (author.isFollowing) Icons.Default.HowToReg else Icons.Default.PersonAdd,
+                                image = followGlyph(author.isFollowing, author.isMutual || profile?.followedByMe == true),
                                 label = if (author.isFollowing) "Unfollow" else "Follow"
                             ) { if (canFollow) onToggleFollow() }
                         }
@@ -1699,7 +1699,7 @@ fun ProfileOverlay(
                 (titleImdb != null && r.imdbId == titleImdb) ||
                     (titleImdb == null && r.mediaTitle.equals(title.title, ignoreCase = true))
             }
-            // (v3: in the order they came, people you follow first; the one it
+            // (v3: mutuals, then friends of friends, then everyone else; the one it
             // was opened from before them all, so it stays the one picked.)
             val withPreselected = if (v3) listOfNotNull(state.openTitlePreselectedReview) + matched.filter { it.review.uri != state.openTitlePreselectedReview?.review?.uri }
             else (state.openTitlePreselectedReview?.let { pre ->

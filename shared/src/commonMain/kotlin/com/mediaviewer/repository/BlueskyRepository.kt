@@ -849,7 +849,8 @@ class BlueskyRepository {
                 displayName = body.displayName?.takeIf { it.isNotBlank() } ?: body.handle,
                 avatarUrl = body.avatar,
                 followingUri = body.viewer?.following,
-                isFollowing = body.viewer?.following != null
+                isFollowing = body.viewer?.following != null,
+                followedBy = body.viewer?.followedBy != null
             ),
             bannerUrl = body.banner,
             description = body.description ?: "",
@@ -1690,11 +1691,65 @@ class BlueskyRepository {
                 resp?.takeIf { it.isSuccessful }?.body()?.profiles.orEmpty().map {
                     it.did to AuthorInfo(
                         did = it.did, handle = it.handle, displayName = it.displayName?.takeIf { n -> n.isNotBlank() } ?: it.handle, avatarUrl = it.avatar,
-                        followingUri = it.viewer?.following, isFollowing = it.viewer?.following != null
+                        followingUri = it.viewer?.following, isFollowing = it.viewer?.following != null,
+                        followedBy = it.viewer?.followedBy != null
                     )
                 }
             }
         }.awaitAll().flatten().toMap()
+    }
+
+    /** Session cache: whether [did] is a mutual of one of your mutuals. */
+    private val friendOfFriend = com.mediaviewer.platform.ConcurrentHashMap<String, Boolean>()
+    private val friendOfFriendGate = Semaphore(5)
+
+    /**
+     * True when [did] is a mutual of at least one of your [mutuals]: someone
+     * you both follow who follows them, and whom they follow back.
+     * Looked up once per DID for the session.
+     */
+    suspend fun isFriendOfFriend(token: String, did: String, mutuals: Set<String>): Boolean {
+        friendOfFriend[did]?.let { return it }
+        if (token.isBlank() || did.isBlank()) return false
+        return friendOfFriendGate.withPermit {
+            friendOfFriend[did]?.let { return@withPermit it }
+            val found = lookupFriendOfFriend(token, did, mutuals)
+            if (found != null) friendOfFriend[did] = found
+            found == true
+        }
+    }
+
+    /** null: the lookup failed, so it isn't cached. */
+    private suspend fun lookupFriendOfFriend(token: String, did: String, mutuals: Set<String>): Boolean? {
+        // People you follow who follow [did], kept when they are your mutuals.
+        val mutualFollowers = LinkedHashSet<String>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val resp = runCatching { retryOnce { api.getKnownFollowers("Bearer $token", did, 100, cursor) } }.getOrNull()
+                ?: return null
+            if (!resp.isSuccessful) return null
+            val body = resp.body() ?: return null
+            body.followers.forEach { person ->
+                // Known followers are already people you follow; mutuals also follow you.
+                if (person.did in mutuals || (mutuals.isEmpty() && person.viewer?.followedBy != null))
+                    mutualFollowers += person.did
+            }
+            cursor = body.cursor
+            pages++
+        } while (!cursor.isNullOrBlank() && pages < 3 && mutualFollowers.size < 30)
+        if (mutualFollowers.isEmpty()) return false
+        val resp = runCatching { retryOnce { api.getRelationships("Bearer $token", did, mutualFollowers.take(30)) } }.getOrNull()
+            ?: return null
+        if (!resp.isSuccessful) return null
+        val rels = resp.body()?.getAsJsonArray("relationships") ?: return null
+        for (el in rels) {
+            val o = runCatching { el.asJsonObject }.getOrNull() ?: continue
+            val following = o.get("following")
+            // actor is [did]: following means they follow that mutual back.
+            if (following != null && !following.isJsonNull) return true
+        }
+        return false
     }
 
     suspend fun getLiveNowStreams(token: String, dids: List<String>): Result<List<BlueskyLiveNowStream>> = runCatching {
@@ -3084,7 +3139,8 @@ class BlueskyRepository {
                 people.map { p ->
                     AuthorInfo(
                         did = p.did, handle = p.handle, displayName = p.displayName?.ifBlank { null } ?: p.handle,
-                        avatarUrl = p.avatar, followingUri = p.viewer?.following, isFollowing = p.viewer?.following != null
+                        avatarUrl = p.avatar, followingUri = p.viewer?.following, isFollowing = p.viewer?.following != null,
+                        followedBy = p.viewer?.followedBy != null
                     )
                 } to next?.takeIf { people.isNotEmpty() }
             }
@@ -4108,7 +4164,8 @@ class BlueskyRepository {
         val by = item.reason?.by ?: return media
         val reposter = AuthorInfo(
             did = by.did, handle = by.handle, displayName = by.displayName?.takeIf { it.isNotBlank() } ?: by.handle,
-            avatarUrl = by.avatar, followingUri = by.viewer?.following, isFollowing = by.viewer?.following != null
+            avatarUrl = by.avatar, followingUri = by.viewer?.following, isFollowing = by.viewer?.following != null,
+            followedBy = by.viewer?.followedBy != null
         )
         val at = item.reason.indexedAt?.takeIf { it.isNotBlank() } ?: item.post.indexedAt
         return media.map { it.copy(sentByAuthor = reposter, sentByMessage = "", sentByIsRepost = true, repostedAt = at) }
@@ -4458,7 +4515,8 @@ class BlueskyRepository {
             did = body.did, handle = body.handle,
             displayName = body.displayName?.takeIf { it.isNotBlank() } ?: body.handle,
             avatarUrl = body.avatar,
-            followingUri = body.viewer?.following, isFollowing = body.viewer?.following != null
+            followingUri = body.viewer?.following, isFollowing = body.viewer?.following != null,
+            followedBy = body.viewer?.followedBy != null
         )
     }
 
@@ -6471,7 +6529,8 @@ class BlueskyRepository {
             displayName  = post.author.displayName ?: post.author.handle,
             avatarUrl    = post.author.avatar,
             followingUri = post.author.viewer?.following,
-            isFollowing  = post.author.viewer?.following != null
+            isFollowing  = post.author.viewer?.following != null,
+            followedBy   = post.author.viewer?.followedBy != null
         )
         val text = post.record.text ?: ""
         // Feature request #8: shared across every MediaItem this post
@@ -6700,7 +6759,8 @@ class BlueskyRepository {
                             displayName = quotedAuthorRaw.displayName ?: quotedAuthorRaw.handle,
                             avatarUrl = quotedAuthorRaw.avatar,
                             followingUri = quotedAuthorRaw.viewer?.following,
-                            isFollowing = quotedAuthorRaw.viewer?.following != null
+                            isFollowing = quotedAuthorRaw.viewer?.following != null,
+                            followedBy = quotedAuthorRaw.viewer?.followedBy != null
                         )
                         val quotedEmbed = quoted.embeds?.firstOrNull()
                         // Bug fix (root cause confirmed this session — see

@@ -3754,9 +3754,10 @@ private fun TimelineTopBar(
                     .clickable { tap(); onToggleFollow() },
                 contentAlignment = Alignment.Center
             ) {
-                Crossfade(author.isFollowing, animationSpec = motion(), label = "follow") { following ->
+                val mutual = author.isMutual
+                Crossfade(author.isFollowing to mutual, animationSpec = motion(), label = "follow") { (following, isMutual) ->
                     Icon(
-                        if (following) Icons.Default.HowToReg else Icons.Default.PersonAdd,
+                        followGlyph(following, isMutual),
                         contentDescription = com.mediaviewer.i18n.tr(if (following) "Unfollow" else "Follow"), tint = Color.White, modifier = Modifier.size(24.dp)
                     )
                 }

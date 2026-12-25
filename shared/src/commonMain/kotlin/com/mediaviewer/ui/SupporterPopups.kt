@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -516,11 +518,18 @@ private fun CreateFolderSheet(
 ) {
     val tap = rememberHapticTap()
     val cell = 52.dp
+    val layoutCell = 36.dp
     BackHandler(onBack = onCancel)
+    // safeDrawing already includes the keyboard: padding for it twice left a
+    // large gap above the keys. Closed, the sheet stays centered; open, it
+    // sits just above the keyboard.
+    val keyboardUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onCancel)
-            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(20.dp),
-        contentAlignment = Alignment.Center
+            .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
+            .imePadding()
+            .padding(horizontal = 20.dp, vertical = if (keyboardUp) 8.dp else 20.dp),
+        contentAlignment = if (keyboardUp) Alignment.BottomCenter else Alignment.Center
     ) {
         PopupSheetSurface(
             liquidGlass = false, tint = tint, backdrop = null,
@@ -563,10 +572,10 @@ private fun CreateFolderSheet(
                         )
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(36.dp).background(v3Bar(tint)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().height(36.dp).background(v3Bar(tint)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     Text("Folder Layout", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(Modifier.fillMaxWidth().height(layoutCell), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                     listOf("grid" to "Grid", "vertical" to "Vertical", "horizontal" to "Horizontal").forEach { (id, label) ->
                         val on = layout == id
                         Box(
@@ -1071,12 +1080,12 @@ fun FolderPrivacyToggle(public: Boolean, tint: Color, modifier: Modifier = Modif
 @Composable
 fun FolderLayoutChoice(layout: String, onPick: (String) -> Unit) {
     val options = listOf("grid", "vertical", "horizontal")
-    Text("Folder Layout", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+    Text("Folder Layout", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp))
     ConnectedChoice(
         options = listOf(ChoiceOption("Grid"), ChoiceOption("Vertical"), ChoiceOption("Horizontal")),
         selected = options.indexOf(layout).coerceAtLeast(0),
         onSelect = { onPick(options[it]) },
-        modifier = Modifier.fillMaxWidth(), height = 38.dp, fill = true
+        modifier = Modifier.fillMaxWidth(), height = 32.dp, fill = true
     )
 }
 

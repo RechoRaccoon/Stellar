@@ -111,7 +111,7 @@ private val SLOT_ICONS: Map<String, Pair<String, ImageVector>> = mapOf(
     "addto" to ("Add To" to Icons.AutoMirrored.Filled.PlaylistAdd), "archive" to ("Archive" to Icons.Default.Inventory2), "note" to ("Notes" to Icons.Default.StickyNote2),
     "quote" to ("Quote" to Icons.Default.FormatQuote), "up" to ("Up" to Icons.Default.ArrowUpward), "down" to ("Down" to Icons.Default.ArrowDownward),
     "next" to ("Next" to Icons.AutoMirrored.Filled.ArrowForward), "right" to ("Right" to Icons.Default.ChevronRight), "left" to ("Left" to Icons.Default.ChevronLeft),
-    "drop" to ("Expand" to Icons.Default.KeyboardArrowDown), "follow" to ("Follow" to Icons.Default.PersonAdd), "following" to ("Following" to Icons.Default.HowToReg),
+    "drop" to ("Expand" to Icons.Default.KeyboardArrowDown), "follow" to ("Follow" to Icons.Default.PersonAdd), "following" to ("Following" to Icons.Default.HowToReg), "mutual" to ("Mutual" to MutualFollowIcon),
     "group" to ("Group" to Icons.Default.Group), "person_search" to ("People" to Icons.Default.PersonSearch), "open" to ("Open" to Icons.AutoMirrored.Filled.OpenInNew),
     "sound" to ("Volume" to Icons.AutoMirrored.Filled.VolumeUp), "mute" to ("Mute" to Icons.AutoMirrored.Filled.VolumeOff), "sort" to ("Sort" to Icons.Default.SwapVert),
     "storage" to ("Storage" to Icons.Default.Storage), "halfstar" to ("Half a star" to Icons.Default.StarHalf), "qr" to ("QR Code" to Icons.Default.QrCode2),
