@@ -212,6 +212,9 @@ fun NewPostScreen(
                     )
                 )
             }
+            // (The body is there from the start, so "Write your blog" shows
+            // under the title and tagline without a tap.)
+            if (size == 1) add(BlogEditorRow(nextBlogRowId()))
         }
     }
     var row by remember { mutableStateOf(0) }
@@ -298,11 +301,13 @@ fun NewPostScreen(
         refocus++
     }
 
-    /** Writing in row [i]: one left empty is gone. */
+    /** Writing in row [i]: one left empty is gone. The first body row stays,
+     *  so "Write your blog" is still there after leaving it. */
     fun selectRow(i: Int) {
         val keep = rows.getOrNull(i)?.id ?: return
         val title = rows.first().id
         rows.removeAll { it.id != keep && it.id != title && it.kind != BlogRowKind.IMAGE && it.text.text.isEmpty() }
+        if (rows.size == 1) rows.add(BlogEditorRow(nextBlogRowId()))
         row = rows.indexOfFirst { it.id == keep }.coerceAtLeast(0)
     }
 
@@ -329,6 +334,8 @@ fun NewPostScreen(
         val text = rows[at].text.text
         val before = rows[at - 1]
         if (before.kind == BlogRowKind.IMAGE || at == 1 && text.isNotEmpty()) return false
+        // (The last body row stays: it's where "Write your blog" is.)
+        if (rows.size == 2) return false
         val from = before.text.text.length
         rows[at - 1] = before.copy(text = TextFieldValue(before.text.text + text, TextRange(from)))
         rows.removeAt(at)
@@ -561,7 +568,11 @@ fun NewPostScreen(
                             if (blog) BlogRows(
                                 tint, selfProfile, rows, row, description, onDescription = { description = it }, fieldOf = ::field,
                                 onSelect = { closeMenus(); selectRow(it) }, onWrite = ::writeRow, onJoin = ::joinRow,
-                                onRemove = { i -> rows.removeAt(i); row = (i - 1).coerceAtLeast(0) }
+                                onRemove = { i ->
+                                    rows.removeAt(i)
+                                    if (rows.size == 1) rows.add(BlogEditorRow(nextBlogRowId()))
+                                    row = (i - 1).coerceAtLeast(0)
+                                }
                             ) else {
                                 parts.forEachIndexed { i, part ->
                                     key(part.id) {
@@ -764,7 +775,7 @@ private fun BlogRows(
                 ) {
                     GrowingTextField(
                         value = r.text, onValueChange = { onWrite(r.id, it) },
-                        placeholder = if (i == 0) "Title" else if (i == 1 && rows.size == 2 || i == selected) "Write your blog…" else "",
+                        placeholder = if (i == 0) "Title" else if (i == 1 || i == selected) "Write your blog…" else "",
                         onFocus = { onSelect(at) }, focusRequester = fieldOf(r.id),
                         textStyle = TextStyle(color = Color.White, fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = weight, textAlign = align)
                     )
