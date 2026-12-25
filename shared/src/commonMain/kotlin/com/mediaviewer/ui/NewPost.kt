@@ -11,7 +11,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.AddCircleOutline
@@ -617,7 +616,7 @@ fun NewPostScreen(
                                         LeafletAlign.END -> Icons.AutoMirrored.Filled.FormatAlignRight
                                     }, "Change alignment", enabled = row > 0
                                 ) { rows[row] = here.copy(align = LeafletAlign.entries[(here.align.ordinal + 1) % LeafletAlign.entries.size]) }
-                            } else if (editPost == null) CreateKey(tint, Icons.Default.FontDownload, "Textshot", enabled = !hasMedia, on = shot) { closeMenus(); flipShot() }
+                            } else if (editPost == null) CreateKey(tint, TextshotIcon, "Textshot", enabled = !hasMedia, on = shot, size = 24) { closeMenus(); flipShot() }
                             Spacer(Modifier.weight(1f))
                             if (!blog) {
                                 if (!shot) LettersLeft(tint, part.text.text.length, POST_CHAR_LIMIT)

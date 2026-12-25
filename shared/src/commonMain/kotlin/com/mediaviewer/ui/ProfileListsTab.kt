@@ -361,7 +361,7 @@ fun ListMembersDialog(
 }
 
 /** The pink "Supporter" label in a profile's stats row, with a highlight
- *  that sweeps across it on a loop. Tapping opens Settings' support page. */
+ *  that sweeps across it on a loop. Tapping overlays the support page. */
 @Composable
 fun SupporterBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val tap = rememberHapticTap()

@@ -71,6 +71,8 @@ object LocalOverlays {
     /** A quoted post (its URI) the Timeline's quote repost asked to open in front. */
     var openQuotedPostUri by mutableStateOf<String?>(null)
     var bookmarkFolderFor by mutableStateOf<MediaItem?>(null)
+    /** A profile's "Supporter" label: the Support page, over whatever is open. */
+    var supportPageOpen by mutableStateOf(false)
     /** Selection mode's Save: several posts filed at once, in the order picked. */
     var bookmarkFolderForMany by mutableStateOf<List<MediaItem>?>(null)
     /** The profile whose note is being written. */
@@ -184,6 +186,7 @@ object LocalOverlays {
         editHistoryFor = null
         bookmarkFolderFor = null
         bookmarkFolderForMany = null
+        supportPageOpen = false
         profileNoteFor = null
         editFolder = null
         followList = null

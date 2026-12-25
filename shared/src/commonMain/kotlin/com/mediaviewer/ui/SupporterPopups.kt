@@ -8,8 +8,11 @@ import com.mediaviewer.ui.compat.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +21,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
@@ -33,8 +40,10 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
+import com.mediaviewer.i18n.tr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -68,7 +78,9 @@ import com.mediaviewer.platform.LocalPlatform
 import com.mediaviewer.ui.compat.ActivityResultContracts
 import com.mediaviewer.ui.compat.LocalContext
 import com.mediaviewer.ui.compat.PickVisualMediaRequest
+import com.mediaviewer.ui.compat.BackHandler
 import com.mediaviewer.ui.compat.rememberLauncherForActivityResult
+import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.util.BookmarkFolder
 import com.mediaviewer.util.DateText
 import com.mediaviewer.util.LocalData
@@ -213,6 +225,10 @@ private fun Modifier.popupMark(v2: Modifier.() -> Modifier) = if (com.mediaviewe
 @Composable
 fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onClose: () -> Unit) {
     if (items.isEmpty()) return
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        BookmarkStacksOverlay(items, liquidGlass, tint, onClose)
+        return
+    }
     val item = items.first()
     val context = LocalContext.current
     val tap = rememberHapticTap()
@@ -370,6 +386,163 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
         } else {
             LocalPillButton("New Folder", liquidGlass, tint, { creating = true }, Modifier.fillMaxWidth())
         }
+    }
+}
+
+/**
+ * v3: Save opens this instead of a folder list. Bookmarks and each folder
+ * are stacks, like Saved Posts; a tap files the post there (or takes it out).
+ */
+@Composable
+private fun BookmarkStacksOverlay(items: List<MediaItem>, liquidGlass: Boolean, tint: Color, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val tap = rememberHapticTap()
+    val scope = rememberCoroutineScope()
+    val folders = LocalData.bookmarkFolders
+    val flow = LocalOverlays.feedStacks
+    val stacks = if (flow != null) { val s by flow.collectAsState(); s } else emptyMap()
+    val wide = rememberLandscapeWidthDp() > 0
+    var creating by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var cover by remember { mutableStateOf<String?>(null) }
+    var makePublic by remember { mutableStateOf(false) }
+    var layout by remember { mutableStateOf("grid") }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            cover = withContext(ioDispatcher) { LocalPlatform.importMedia(context, uri, "covers")?.toString() }
+        }
+    }
+    fun thumbOf(m: MediaItem) = m.thumbUrl.ifBlank { m.mediaUrl }
+    val filed = items.all { m -> folders.any { m.postUri in it.posts } }
+    var inBookmarks by remember(items.map { it.postUri }) {
+        mutableStateOf(items.all { it.isBookmarked && !LocalData.isInAnyBookmarkFolder(it.postUri) })
+    }
+    fun placed(toBookmarks: Boolean) {
+        inBookmarks = toBookmarks
+        items.forEach { LocalOverlays.onPlaceBookmark?.invoke(it, toBookmarks) }
+    }
+    fun toggleAll(folderId: String, allIn: Boolean) {
+        for (m in items) {
+            val isIn = LocalData.bookmarkFolders.firstOrNull { it.id == folderId }?.posts?.contains(m.postUri) == true
+            if (isIn == allIn) LocalData.toggleInBookmarkFolder(folderId, m.postUri, thumbOf(m))
+        }
+    }
+    BackHandler(onBack = onClose)
+    Box(Modifier.fillMaxSize().blockClicksBehind()) {
+        SpaceSky(tint, Modifier.matchParentSize())
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(if (wide) 4 else 2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = rememberTopCutoutClearance(), bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth().height(BACK_BUBBLE_SIZE), contentAlignment = Alignment.Center) {
+                    Text("Add To", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+            items(listOf(null) + folders, key = { SAVED_STACK + it?.id.orEmpty() }) { folder ->
+                val uri = SAVED_STACK + folder?.id.orEmpty()
+                val state = stacks[uri]
+                val posts = state?.posts.orEmpty()
+                val on = if (folder == null) inBookmarks && !filed else items.all { it.postUri in folder.posts }
+                StackButton(
+                    ProfileStack(
+                        key = uri, name = folder?.name ?: "Bookmarks", shape = StackShape.SQUARE,
+                        cards = postCards(posts, liquidGlass),
+                        loading = state == null || (state.loading && posts.isEmpty()), failed = state?.failed == true && posts.isEmpty(),
+                        named = true, opensEmpty = true,
+                        mark = when {
+                            on -> Icons.Default.Check
+                            folder != null -> if (folder.public) Icons.Default.Public else Icons.Default.Lock
+                            else -> Icons.Default.Bookmark
+                        },
+                        load = { LaunchedEffect(uri, folder?.posts) { LocalOverlays.loadFeedStack?.invoke(uri, true) } },
+                        onRetry = { LocalOverlays.loadFeedStack?.invoke(uri, true) },
+                        onOpen = {
+                            if (folder == null) {
+                                if (!on) placed(true)
+                                else { inBookmarks = false; items.forEach { LocalOverlays.onPlaceBookmark?.invoke(it, false) } }
+                            } else {
+                                toggleAll(folder.id, on)
+                                placed(false)
+                            }
+                        }
+                    ),
+                    tint, Modifier.animateItem(placementSpec = motion()), fly = false
+                )
+            }
+            item(key = "new") {
+                Column(Modifier.fillMaxWidth()) {
+                    AddFolderStack(tint) { creating = true }
+                    Text("New Folder", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp))
+                }
+            }
+        }
+        Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = rememberTopCutoutClearance())) {
+            ProfileBackBubble(liquidGlass, tint, backdrop = null, onClick = onClose)
+        }
+        if (creating) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { creating = false }, contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.fillMaxWidth().background(v3Bar(tint)).clickable(interactionSource = null, indication = null) {}.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(11.dp))
+                            .background(sunken(0.3f))
+                            .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
+                            .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val c = cover
+                        if (c != null) AsyncImage(
+                            model = LocalPlatform.parseUri(c), contentDescription = "Cover", contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        ) else Icon(Icons.Default.Image, contentDescription = "Pick a cover", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    LocalTextField(name, { name = it.take(60) }, "Folder name", tint, Modifier.weight(1f), capitalization = KeyboardCapitalization.Words)
+                    Spacer(Modifier.width(6.dp))
+                    FolderPrivacyToggle(makePublic, tint) { makePublic = !makePublic }
+                }
+                FolderLayoutChoice(layout) { layout = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LocalPillButton("Cancel", liquidGlass, tint, { creating = false; name = ""; cover = null; makePublic = false; layout = "grid" }, Modifier.weight(1f))
+                    LocalPillButton(
+                        "Create", liquidGlass, tint,
+                        {
+                            val made = LocalData.createBookmarkFolder(name, cover, public = makePublic, layout = layout)
+                            toggleAll(made.id, false)
+                            placed(false)
+                            creating = false; name = ""; cover = null; makePublic = false; layout = "grid"
+                        },
+                        Modifier.weight(1f), enabled = name.isNotBlank()
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A stack like the others, filled, with a plus: make a folder. */
+@Composable
+private fun AddFolderStack(tint: Color, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val cards = remember(tint) {
+        List(STACKED) { i ->
+            StackCard("add-folder:$i") {
+                Box(Modifier.fillMaxSize().background(v3Fill(tint)), contentAlignment = Alignment.Center) {
+                    if (i == 0) Icon(Icons.Default.Add, contentDescription = tr("New Folder"), tint = Color.White, modifier = Modifier.size(56.dp))
+                }
+            }
+        }
+    }
+    val stack = ProfileStack("add-folder", "", StackShape.SQUARE, cards, loading = false, failed = false) {}
+    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
+        for (depth in cards.indices) StackedCard(stack, depth, tint, front, line = v3Dark(tint))
+        Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null) { tap(); onClick() })
     }
 }
 

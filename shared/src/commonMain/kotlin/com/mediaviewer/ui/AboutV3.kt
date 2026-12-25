@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaviewer.i18n.Text
@@ -46,7 +48,11 @@ internal fun AboutV3(tint: Color) {
             Person("Rose (SomeDudeGT)", "Stellar logo, GitHub builds", Color(0xFFE0245E), Modifier.weight(1f))
         }
         Part("Agents")
-        Names(listOf("Claude Opus 5.6", "Claude Opus 5.5", "Claude Sonnet", "Muse by Meta (RJ)"), if (wide) 4 else 2, tint)
+        Names(
+            listOf("Grok Bot", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Sonnet", "Muse by Meta (RJ)"),
+            if (wide) 4 else 2, tint,
+            struck = setOf("Claude Opus 5.6", "Claude Opus 5.5", "Claude Sonnet", "Muse by Meta (RJ)")
+        )
         Part("AT Protocol")
         Credits(
             listOf(
@@ -91,10 +97,11 @@ internal fun AboutV3(tint: Color) {
 
 @Composable
 private fun Person(name: String, part: String, color: Color, modifier: Modifier) = Column(
-    modifier.fillMaxHeight().border(1.dp, color).padding(horizontal = 12.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally
+    modifier.fillMaxHeight().border(1.dp, color).padding(horizontal = 6.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally
 ) {
-    Text(part, color = FAINT, fontSize = 12.sp, textAlign = TextAlign.Center)
-    com.mediaviewer.ui.theme.PlainText(name, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+    // (Each half of the row is narrow: the role stays on one line, the name on the next.)
+    Text(part, color = FAINT, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+    com.mediaviewer.ui.theme.PlainText(name, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false, modifier = Modifier.padding(top = 3.dp))
 }
 
 @Composable
@@ -103,13 +110,16 @@ private fun Part(name: String) =
 
 /** Things that are only a name: cells, [across] to a line, sharing their lines. */
 @Composable
-private fun Names(names: List<String>, across: Int, tint: Color) = Column(Modifier.fillMaxWidth().background(v3Fill(tint)).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+private fun Names(names: List<String>, across: Int, tint: Color, struck: Set<String> = emptySet()) = Column(Modifier.fillMaxWidth().background(v3Fill(tint)).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
     names.chunked(across).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             // (The last line's cells share all of it.)
             row.forEach { name ->
                 Box(Modifier.weight(1f).height(44.dp).background(v3Bar(tint)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                    com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                    com.mediaviewer.ui.theme.PlainText(
+                        name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2,
+                        textDecoration = if (name in struck) TextDecoration.LineThrough else null
+                    )
                 }
             }
         }

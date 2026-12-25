@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import com.mediaviewer.ui.compat.BackHandler
 import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -144,6 +145,19 @@ internal fun SupporterBenefitsPanel(tint: Color, modifier: Modifier = Modifier, 
                     Text(benefit, color = Color.White.copy(alpha = 0.92f), fontSize = size, lineHeight = line, fontWeight = FontWeight.Medium)
                 }
             }
+        }
+    }
+}
+
+/** The Support page over whatever is open (a profile's "Supporter" label). */
+@Composable
+internal fun SupportPageOverlay(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Box(Modifier.fillMaxSize().blockClicksBehind()) {
+        SpaceSky(tint, Modifier.matchParentSize())
+        Column(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance())) {
+            SettingsHeader("Support Recho", liquidGlass, tint, backdrop, onBack)
+            SupportPageContent(liquidGlass = liquidGlass, tint = tint)
         }
     }
 }

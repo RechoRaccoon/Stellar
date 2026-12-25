@@ -2687,8 +2687,12 @@ private fun PostContent(
                         },
                         onLikeCenter = { likeButtonCenterRoot = it },
                         onRepost = {
-                            if (authorBlocksViewer) onToggleRepost()
-                            else { repostMenuExpanded = !repostMenuExpanded; if (repostMenuExpanded) moreMenuExpanded = false }
+                            moreMenuExpanded = false
+                            onToggleRepost()
+                        },
+                        onQuoteRepost = {
+                            moreMenuExpanded = false
+                            if (!authorBlocksViewer) onQuoteRepost()
                         },
                         onRepostBounds = { origin, size -> repostButtonOrigin = origin; repostButtonSize = size },
                         onBookmark = onToggleBookmark, onShare = onSendPost,
@@ -3772,7 +3776,7 @@ private val TIMELINE_BUTTON = 48.dp
 private fun TimelineButtons(
     item: MediaItem, appMode: AppMode, tint: Color, interactionsBlocked: Boolean, moreOpen: Boolean, repostOpen: Boolean,
     onLike: () -> Unit, onLikeCenter: (Offset) -> Unit,
-    onRepost: () -> Unit, onRepostBounds: (Offset, IntSize) -> Unit,
+    onRepost: () -> Unit, onQuoteRepost: () -> Unit, onRepostBounds: (Offset, IntSize) -> Unit,
     onBookmark: () -> Unit, onShare: () -> Unit, onMore: () -> Unit, onMoreBounds: (Offset, IntSize) -> Unit,
     onVote: (Int) -> Unit, onDownload: () -> Unit, onUnblock: () -> Unit,
     /** What's on the back of the buttons, for More. */
@@ -3802,7 +3806,8 @@ private fun TimelineButtons(
                 TimelineButton(ButtonMove.RISE, Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, onIcon = Icons.Filled.Bookmark, tip = "tl.save", onClick = onBookmark),
                 TimelineButton(
                     ButtonMove.TURN, Icons.Default.Repeat, "Repost", on = item.isReposted || item.isQuoteReposted, open = repostOpen, openIcon = Icons.Default.Close,
-                    tip = "tl.repost", enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onRepostBounds(it.positionInRoot(), it.size) }, onClick = onRepost
+                    tip = "tl.repost", enabled = !interactionsBlocked, place = Modifier.onGloballyPositioned { onRepostBounds(it.positionInRoot(), it.size) },
+                    onLongClick = onQuoteRepost, onClick = onRepost
                 ),
                 TimelineButton(
                     ButtonMove.SPIN, Icons.Outlined.FavoriteBorder, "Like", on = item.isLiked, onIcon = Icons.Filled.Favorite, tip = "tl.like",
@@ -3835,7 +3840,8 @@ internal class TimelineButton(
     val open: Boolean = false, val openIcon: ImageVector? = null,
     /** Nothing to turn on: it plays on every press. */
     val eachPress: Boolean = false,
-    val tip: String? = null, val enabled: Boolean = true, val place: Modifier = Modifier, val onClick: () -> Unit
+    val tip: String? = null, val enabled: Boolean = true, val place: Modifier = Modifier,
+    val onLongClick: (() -> Unit)? = null, val onClick: () -> Unit
 )
 
 /** How long after the one under it each button turns around. */
@@ -3847,6 +3853,7 @@ private const val FLIP_AFTER = 38L
  * around to its other side, one after the other from the bottom, and where
  * there are more on the back they all move up to let the rest in from below.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun FlippingButtons(
     front: List<TimelineButton>, back: List<BubbleAction>, open: Boolean, onClose: () -> Unit, tint: Color, still: Boolean,
@@ -3889,6 +3896,7 @@ internal fun FlippingButtons(
             val pressed by press.collectIsPressedAsState()
             val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "timelineButton")
             val act by rememberUpdatedState(button?.onClick ?: {})
+            val held by rememberUpdatedState(button?.onLongClick)
             // (Nothing on the side that's showing: there's no button there.)
             val there = if (open) action != null else button != null
             Box(
@@ -3899,13 +3907,22 @@ internal fun FlippingButtons(
                         cameraDistance = 14f * density
                     }
                     .then(button?.place ?: Modifier)
-                    .clickable(interactionSource = press, indication = null, enabled = there) {
-                        tap()
-                        if (open) {
-                            if (spot == 0 || action == null) onClose()
-                            else { if (!action.keepOpen) onClose(); action.onClick() }
-                        } else if (button != null && button.eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else act()
-                    }
+                    .then(
+                        if (!open && held != null) Modifier.combinedClickable(
+                            interactionSource = press, indication = null, enabled = there,
+                            onClick = {
+                                tap()
+                                if (button != null && button.eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else act()
+                            },
+                            onLongClick = { tap(); held?.invoke() }
+                        ) else Modifier.clickable(interactionSource = press, indication = null, enabled = there) {
+                            tap()
+                            if (open) {
+                                if (spot == 0 || action == null) onClose()
+                                else { if (!action.keepOpen) onClose(); action.onClick() }
+                            } else if (button != null && button.eachPress && !still) { presses++; scope.launch { delay(FLIP_SEEN); act() } } else act()
+                        }
+                    )
             ) {
                 if (button != null) Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
@@ -4892,11 +4909,11 @@ private fun ActionRow(
                 ActionButton(if (item.isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     if (item.isBookmarked) activeTint else Color.White, null, onToggleBookmark)
                 }
-                // Repost opens a small menu: Quote Repost above, Repost below.
+                // Tap: a normal repost. Hold: a quote repost.
                 Box(Modifier.tipAnchor("tl.repost").onGloballyPositioned { onRepostButtonBounds(it.positionInRoot(), it.size) }) {
-                ActionButton(if (repostMenuExpanded) Icons.Default.Close else Icons.Default.Repeat,
+                ActionButton(Icons.Default.Repeat,
                     if (interactionsBlocked) blockedTint else if (item.isReposted || item.isQuoteReposted) activeTint else Color.White, null,
-                    if (interactionsBlocked) onToggleRepost else onToggleRepostMenu)
+                    onClick = onToggleRepost, onLongClick = if (interactionsBlocked) null else onQuoteRepost)
                 }
                 // Add To (lists), where Quote Repost used to be.
                 Box(Modifier.tipAnchor("tl.quote")) {
@@ -4922,8 +4939,8 @@ private fun ActionRow(
                 horizontalArrangement = if (LocalCompactActionRow.current) Arrangement.SpaceBetween else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically) {
                 val activeTint = vividAccent(dominantColor)
-                ActionButton(Icons.Default.ArrowUpward, if (item.e621UserVote == 1) activeTint else Color.White, null) { onE621Vote(1) }
-                ActionButton(Icons.Default.ArrowDownward, if (item.e621UserVote == -1) activeTint else Color.White, null) { onE621Vote(-1) }
+                ActionButton(Icons.Default.ArrowUpward, if (item.e621UserVote == 1) activeTint else Color.White, null, onClick = { onE621Vote(1) })
+                ActionButton(Icons.Default.ArrowDownward, if (item.e621UserVote == -1) activeTint else Color.White, null, onClick = { onE621Vote(-1) })
                 ActionButton(if (item.isBookmarked) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     if (item.isBookmarked) activeTint else Color.White, null, onToggleBookmark)
                 ActionButton(Icons.Default.Download, if (item.isDownloaded) activeTint else Color.White, null, onDownload)
@@ -5129,13 +5146,17 @@ private fun GifActionButton(onClick: () -> Unit, tint: Color = Color.White) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ActionButton(icon: ImageVector, tint: Color, label: String? = null, onClick: () -> Unit) {
+private fun ActionButton(icon: ImageVector, tint: Color, label: String? = null, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val tap = rememberHapticTap()
     val compact = LocalCompactActionRow.current
+    val press = remember { MutableInteractionSource() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
-        modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { tap(); onClick() })
-            .padding(horizontal = if (compact) ACTION_COMPACT_PAD else 8.dp, vertical = 10.dp)) {
+        modifier = Modifier.then(
+            if (onLongClick != null) Modifier.combinedClickable(interactionSource = press, indication = null, onClick = { tap(); onClick() }, onLongClick = { tap(); onLongClick() })
+            else Modifier.clickable(interactionSource = press, indication = null, onClick = { tap(); onClick() })
+        ).padding(horizontal = if (compact) ACTION_COMPACT_PAD else 8.dp, vertical = 10.dp)) {
         Icon(icon, contentDescription = null, tint = v3LitIcon(tint), modifier = Modifier.v3LitCell(tint).size(26.dp).padding(if (v3LitIcon(tint) != tint) 3.dp else 0.dp))
         if (label != null) Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
