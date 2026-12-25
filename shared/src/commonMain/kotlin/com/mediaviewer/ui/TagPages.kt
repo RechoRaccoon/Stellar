@@ -121,14 +121,8 @@ private const val APPROVED = "Approved"
  *  the votes again. [names]: each one it was given. */
 internal suspend fun judge(post: String, tag: String, names: List<String>, ok: Boolean?) {
     Moderation.judge(post, names, ok)
-    // (Here at once, though search has it tomorrow.)
-    val all = TagCloud.everyones[post] ?: AppView.TaggedAnswer()
-    val now = all.copy(approved = all.approved - tag, removed = all.removed - tag)
-    TagCloud.everyones[post] = when (ok) {
-        true -> now.copy(approved = now.approved + tag, tags = (now.tags + tag).distinct(), low = now.low - tag)
-        false -> now.copy(removed = now.removed + tag, tags = now.tags - tag, low = now.low - tag, from = now.from.filterValues { it != tag })
-        null -> now.copy(tags = (now.tags + tag).distinct())
-    }
+    // (Here at once, though GET /tagged can still be the old cached answer.)
+    TagCloud.noteJudged(post, tag, ok)
 }
 
 /** The way to everything that was decided about this post's tags. */
@@ -195,10 +189,6 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
             all?.removed.orEmpty().filter { t -> t !in hidden && (may || said?.add.orEmpty().any { it == t || it in all?.words?.get(t).orEmpty() }) }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, false, REMOVED) }
     }
     LazyColumn(modifier.fillMaxSize()) {
-        if (may && canEdit) item(key = " history") { HistoryRow(tint) { ModPages.go(ModPage.TagHistory(uri)) } }
-        if (tags.isEmpty()) item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Text("no tags", color = Color.White, fontSize = 14.sp) }
-        }
         items(tags, key = { it.tag }) { t ->
             val up = said != null && t.words.any { it in said.up }
             val down = said != null && t.words.any { it in said.down }
@@ -233,6 +223,7 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
                 }
             }
         }
+        if (may && canEdit) item(key = " history") { HistoryRow(tint) { ModPages.go(ModPage.TagHistory(uri)) } }
     }
 }
 
@@ -273,7 +264,7 @@ private fun AddedMark(size: Int = 16) =
     Icon(Icons.AutoMirrored.Filled.KeyboardReturn, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(size.dp).graphicsLayer { scaleX = -1f })
 
 /** Tags for what's being typed, out of all there are, right above where it's
- *  typed: by which other name one was found, and what comes with it. */
+ *  typed: by which other name one was found. */
 @Composable
 internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppView.Tag) -> Unit) {
     var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
@@ -305,12 +296,11 @@ internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppVie
     }
 }
 
-/** "wolfy → wolf", or what else it adds. */
+/** "wolfy → wolf": another name it was found by. Linked adds stay off this list. */
 @Composable
 internal fun IdeaNote(idea: AppView.Tag, size: Int) {
     val other = (idea.names.firstOrNull() ?: idea.finds.firstOrNull())
     if (other != null) PlainText("${other} → ${idea.tag}", color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    else if (idea.adds.isNotEmpty()) PlainText(tr("Also adds ${idea.adds.joinToString(", ")}"), color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** Where tags are typed in v3: the dock's own place, with what they could be

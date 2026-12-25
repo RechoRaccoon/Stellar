@@ -15,6 +15,7 @@ class TagCloudAiTest {
         TagCloud.everyones.clear()
         TagCloud.mine.clear()
         TagCloud.here.clear()
+        TagCloud.clearJudged()
         UiToggles.updateAiTagResults(false)
     }
 

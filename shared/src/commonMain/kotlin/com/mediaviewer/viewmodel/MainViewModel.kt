@@ -3696,6 +3696,8 @@ class MainViewModel(
      *  only started posting reviews/blogs after the last scan.
      */
     fun startFollowerScan(resume: Boolean = true) {
+        // (v3 has no Hub rows for these, and its title pages ask the AppView.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) return
         if (followerScanJob?.isActive == true) return
         val myDid = _bskyDid.value
         if (myDid.isBlank()) return
@@ -6923,8 +6925,8 @@ class MainViewModel(
      *  unfollowed from the profile after its posts were loaded), so the
      *  post's Follow button says Following straight away. */
     private fun withProfileFollow(author: AuthorInfo, items: List<MediaItem>): List<MediaItem> = items.map {
-        if (it.author.did == author.did && (it.author.isFollowing != author.isFollowing || it.author.followingUri != author.followingUri))
-            it.copy(author = it.author.copy(isFollowing = author.isFollowing, followingUri = author.followingUri))
+        if (it.author.did == author.did && (it.author.isFollowing != author.isFollowing || it.author.followingUri != author.followingUri || it.author.followedBy != author.followedBy))
+            it.copy(author = it.author.copy(isFollowing = author.isFollowing, followingUri = author.followingUri, followedBy = author.followedBy))
         else it
     }
 
@@ -7127,17 +7129,48 @@ class MainViewModel(
                 appView.reviews(title.mediaCategory, title.identifiersJson, title.title, title.releaseDate.take(4).ifBlank { null }).body()
             }.getOrNull() ?: return@collectLatest
             val people = bskyRepo.getAuthorInfos(bskyToken, answer.reviews.map { it.did })
+            val me = _bskyDid.value
+            var mutuals = _dmConversations.value.filter { it.isMutual }.mapTo(HashSet()) { it.member.did }
+            if (mutuals.isEmpty() && bskyToken.isNotBlank() && me.isNotBlank()) {
+                mutuals = bskyRepo.getMutuals(bskyToken, me).getOrDefault(emptyList()).mapTo(HashSet()) { it.did }
+            }
             val reviews = answer.reviews.mapNotNull { r ->
                 // (Someone who can't be looked up is gone, or was taken down.)
-                val author = people[r.did] ?: return@mapNotNull null
+                val raw = people[r.did] ?: return@mapNotNull null
                 if (com.mediaviewer.util.BlockedAccounts.isHidden(r.did)) return@mapNotNull null
+                val author = if (raw.did in mutuals) raw.copy(isFollowing = true, followedBy = true) else raw
                 FriendPopfeedReview(author, PopfeedReview(
                     uri = r.uri, mediaTitle = title.title, ratingOutOf5 = (r.rating ?: 0f) / 2f, reviewText = r.text.orEmpty(),
                     createdAt = com.mediaviewer.util.isoStringOf(r.at * 1000), mediaCategory = title.mediaCategory, identifiersJson = title.identifiersJson
                 ))
-            }.sortedWith(compareByDescending<FriendPopfeedReview> { it.author.isFollowing || it.author.did == _bskyDid.value }.thenByDescending { it.review.createdAt })
-            val now = _profileOverlay.value ?: return@collectLatest
-            if (now.openTitle?.id == title.id) _profileOverlay.value = now.copy(openTitleReviews = reviews)
+            }
+            val friendsOfFriends = HashSet<String>()
+            fun show(list: List<FriendPopfeedReview>) {
+                val now = _profileOverlay.value ?: return
+                if (now.openTitle?.id == title.id) {
+                    _profileOverlay.value = now.copy(
+                        openTitleReviews = com.mediaviewer.util.TitleReviewOrder.sorted(list, me, mutuals, friendsOfFriends)
+                    )
+                }
+            }
+            show(reviews)
+            // Friends of friends: asked of Bluesky, a few at a time, then the list is sorted again.
+            val pending = reviews.map { it.author.did }.distinct().filter { did ->
+                did != me && did !in mutuals && reviews.none { it.author.did == did && it.author.isMutual }
+            }
+            if (pending.isEmpty() || bskyToken.isBlank()) return@collectLatest
+            val fofLock = Mutex()
+            coroutineScope {
+                pending.map { did ->
+                    async {
+                        if (!bskyRepo.isFriendOfFriend(bskyToken, did, mutuals)) return@async
+                        fofLock.withLock {
+                            friendsOfFriends += did
+                            show(reviews)
+                        }
+                    }
+                }.awaitAll()
+            }
         }
     }
 
@@ -9718,7 +9751,8 @@ class MainViewModel(
     /** Which tags each of [items] has, for all of them at once, and whether only
      *  an AI found it: just what was said, not what that adds. */
     suspend fun tagsOfAll(items: List<MediaItem>): Map<String, Map<String, Boolean>> = withContext(ioDispatcher) {
-        val found = items.map { it.postUri }.chunked(100).flatMap { some -> runCatching { appView.taggedAll(some).body()?.posts }.getOrNull().orEmpty() }.associateBy { it.uri }
+        val found = items.map { it.postUri }.chunked(100).flatMap { some -> runCatching { appView.taggedAll(some).body()?.posts }.getOrNull().orEmpty() }
+            .associate { it.uri to com.mediaviewer.util.TagCloud.withJudged(it.uri, it) }
         items.associate { item ->
             val all = found[item.postUri]
             val said = com.mediaviewer.util.TagCloud.mine[item.postUri]

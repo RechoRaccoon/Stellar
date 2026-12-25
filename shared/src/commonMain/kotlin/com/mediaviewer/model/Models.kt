@@ -242,8 +242,12 @@ data class AuthorInfo(
     val displayName: String = "",
     val avatarUrl: String? = null,
     val followingUri: String? = null,
-    val isFollowing: Boolean = false
-)
+    val isFollowing: Boolean = false,
+    /** They follow you: with [isFollowing], the two of you are mutuals. */
+    val followedBy: Boolean = false
+) {
+    val isMutual: Boolean get() = isFollowing && followedBy
+}
 
 @Serializable
 data class CommentItem(

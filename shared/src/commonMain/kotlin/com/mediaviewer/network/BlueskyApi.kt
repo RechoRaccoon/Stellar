@@ -516,6 +516,29 @@ class BlueskyApi(baseUrl: String = "https://bsky.social/", profile: HttpProfile 
         headers = listOf("Authorization" to token),
         query = listOf("actor" to actor, "limit" to limit, "cursor" to cursor)
     )
+    /** People you follow who also follow [actor]. */
+    suspend fun getKnownFollowers(
+        token: String,
+        actor: String,
+        limit: Int = 100,
+        cursor: String? = null
+    ): Response<BskyGetFollowersResponse> = call(
+        "GET",
+        "xrpc/app.bsky.graph.getKnownFollowers",
+        headers = listOf("Authorization" to token),
+        query = listOf("actor" to actor, "limit" to limit, "cursor" to cursor)
+    )
+    /** Public follow relationships from [actor] to each of [others] (30 at most). */
+    suspend fun getRelationships(
+        token: String,
+        actor: String,
+        others: List<String>
+    ): Response<com.mediaviewer.json.JsonObject> = call(
+        "GET",
+        "xrpc/app.bsky.graph.getRelationships",
+        headers = listOf("Authorization" to token),
+        query = listOf("actor" to actor, "others" to others)
+    )
     // Accounts the current user is blocking — used to filter them out of DMs / From Friends.
     suspend fun getBlocks(
         token: String,
