@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -2695,7 +2696,17 @@ internal fun AboutPageContent() {
             Line("Rose (SomeDudeGT)", "designing and creating the Stellar logo, and help with publishing builds on GitHub", rose)
 
             Header("Agents")
-            Small("Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet, and Muse by Meta (RJ).")
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.SemiBold)) { append("Grok Bot") }
+                    withStyle(SpanStyle(color = dim)) { append(", ") }
+                    withStyle(SpanStyle(color = dim, textDecoration = TextDecoration.LineThrough)) {
+                        append("Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet, and Muse by Meta (RJ)")
+                    }
+                    withStyle(SpanStyle(color = dim)) { append(".") }
+                },
+                fontSize = 11.sp, lineHeight = 15.sp
+            )
 
             Header("AT Protocol")
             Line("Bluesky", "accounts, posts and feeds")

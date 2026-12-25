@@ -10000,6 +10000,11 @@ class MainViewModel(
             }
         } else {
             val wasBookmarked = item.isBookmarked
+            // v3: tapping Save asks which folder, without saving first.
+            if (com.mediaviewer.util.UiToggles.v3Ui && item.postUri.isNotBlank()) {
+                com.mediaviewer.ui.LocalOverlays.bookmarkFolderFor = item
+                return
+            }
             // Tapping a saved post's bookmark opens its folders instead of
             // unsaving it: they may want it in another folder too, or out of
             // just one (unsaving is a tap away in there).
