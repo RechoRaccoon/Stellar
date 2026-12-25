@@ -1691,7 +1691,8 @@ internal fun SettingsPageContent(
             }
             }
             if (anyLoggedIn) {
-                On(SettingsGroup.DATA) {
+                // (v2's Hub rows. v3 reads reviews from the AppView, and has no Hub.)
+                if (!com.mediaviewer.util.UiToggles.v3Ui) On(SettingsGroup.DATA) {
                 if (bskyLoggedIn) {
                     // Runs the follower scan from scratch — for picking up accounts
                     // that started posting reviews/blogs after the last scan, or
@@ -2005,12 +2006,12 @@ internal fun SettingsPageContent(
                     }
                 }
                 SettingsBubble(liquidGlass, tint, backdrop) {
+                    if (!com.mediaviewer.util.UiToggles.v3Ui) {
                     BubbleRow {
                         RowLabel("Show Scan Bubble in Hub", Modifier.weight(1f))
                         CompactSwitch(com.mediaviewer.util.UiToggles.devForceScanBubble) { com.mediaviewer.util.UiToggles.updateDevForceScanBubble(it) }
                     }
                     BubbleDivider()
-                    if (!com.mediaviewer.util.UiToggles.v3Ui) {
                     BubbleRow {
                         RowLabel("Preview Loading Animation", Modifier.weight(1f))
                         PillButton("Play", { com.mediaviewer.util.UiToggles.devLoadingPreview = true })

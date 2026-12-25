@@ -3696,6 +3696,8 @@ class MainViewModel(
      *  only started posting reviews/blogs after the last scan.
      */
     fun startFollowerScan(resume: Boolean = true) {
+        // (v3 has no Hub rows for these, and its title pages ask the AppView.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) return
         if (followerScanJob?.isActive == true) return
         val myDid = _bskyDid.value
         if (myDid.isBlank()) return
