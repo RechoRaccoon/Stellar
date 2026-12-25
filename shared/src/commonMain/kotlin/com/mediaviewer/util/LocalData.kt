@@ -695,6 +695,28 @@ object LocalData {
     /** Folders, the one a post was added to most recently first. */
     val bookmarkFolders: List<BookmarkFolder> get() = folderSlot.value.sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
 
+    /** URIs known to be in Bluesky's own Bookmarks this session. Folders
+     *  are kept separately, so a post can be in both. */
+    private var blueskyBookmarks by mutableStateOf<Set<String>>(emptySet())
+
+    fun isBlueskyBookmarked(postUri: String): Boolean = postUri.isNotBlank() && postUri in blueskyBookmarks
+
+    fun noteBlueskyBookmark(postUri: String, on: Boolean) {
+        if (postUri.isBlank()) return
+        blueskyBookmarks = if (on) blueskyBookmarks + postUri else blueskyBookmarks - postUri
+    }
+
+    fun noteBlueskyBookmarks(uris: Collection<String>) {
+        val add = uris.filter { it.isNotBlank() }
+        if (add.isEmpty()) return
+        blueskyBookmarks = blueskyBookmarks + add
+    }
+
+    /** Whether Save should show Bookmarks as picked: known Bluesky
+     *  bookmarks, or a post saved only there (not filed in a folder). */
+    fun shownInBookmarks(postUri: String, isBookmarked: Boolean): Boolean =
+        isBlueskyBookmarked(postUri) || (isBookmarked && !isInAnyBookmarkFolder(postUri))
+
     fun createBookmarkFolder(name: String, cover: String?, public: Boolean = false, layout: String = "grid"): BookmarkFolder {
         val folder = BookmarkFolder(id = newId(), name = name.trim().take(60), cover = cover, createdAt = currentTimeMillis(), public = public, layout = layout)
         folderSlot.save(prefs, folderSlot.value + folder)

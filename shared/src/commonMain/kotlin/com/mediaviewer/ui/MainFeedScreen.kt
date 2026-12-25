@@ -3846,6 +3846,8 @@ internal class TimelineButton(
 
 /** How long after the one under it each button turns around. */
 private const val FLIP_AFTER = 38L
+/** How long the last button's spin takes to settle, so More can be tapped again. */
+private const val FLIP_SETTLE = 560L
 
 /**
  * The column itself: [front], bottom one first, and on their backs what More
@@ -3870,9 +3872,22 @@ internal fun FlippingButtons(
     val backs = if (back.isEmpty()) emptyList() else listOf(close) + back.asReversed()
     val up = (backs.size - front.size).coerceAtLeast(0)
     val step = TIMELINE_BAR + 1.dp
+    val spots = maxOf(front.size + up, backs.size)
+    // (Spam on More used to cancel the flip mid-way and leave it stuck.)
+    var flipping by remember { mutableStateOf(false) }
+    var primed by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (!primed) { primed = true; return@LaunchedEffect }
+        flipping = true
+        try {
+            if (!still) delay((spots - 1).coerceAtLeast(0) * FLIP_AFTER + FLIP_SETTLE)
+        } finally {
+            flipping = false
+        }
+    }
     // (Always as tall as the front: what's above it stays where it is.)
     Box(Modifier.width(TIMELINE_BUTTON).height(step * front.size - 1.dp).tipAnchor("tl.actions"), contentAlignment = Alignment.BottomCenter) {
-        for (spot in 0 until maxOf(front.size + up, backs.size)) key(spot) {
+        for (spot in 0 until spots) key(spot) {
             // [spot]: where it is once they're turned, from the bottom.
             val button = front.getOrNull(spot - up)
             val action = backs.getOrNull(spot)
@@ -3884,6 +3899,11 @@ internal fun FlippingButtons(
                 delay(spot * FLIP_AFTER)
                 runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) }
                 turn.animateTo(to, Motion.spin())
+            }
+            // (The lock ended: land on the side that's showing, even if a
+            // cancelled spin left it halfway.)
+            LaunchedEffect(flipping) {
+                if (!flipping && primed) turn.snapTo(if (open) 1f else 0f)
             }
             // (Its back is only there once it can be seen, or the post has come to
             // rest: with it, a post being swiped to had twice as many buttons
@@ -3898,7 +3918,7 @@ internal fun FlippingButtons(
             val act by rememberUpdatedState(button?.onClick ?: {})
             val held by rememberUpdatedState(button?.onLongClick)
             // (Nothing on the side that's showing: there's no button there.)
-            val there = if (open) action != null else button != null
+            val there = (if (open) action != null else button != null) && !flipping
             Box(
                 Modifier.zIndex(if (playing) 1f else 0f).size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(button?.tip)
                     .graphicsLayer {

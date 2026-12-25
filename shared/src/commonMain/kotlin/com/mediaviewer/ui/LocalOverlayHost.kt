@@ -153,6 +153,7 @@ fun LocalOverlayHost(
         LocalOverlays.openMutualBlog = viewModel::openMutualBlog
         LocalOverlays.openMutualReview = viewModel::openMutualReview
         LocalOverlays.onPlaceBookmark = viewModel::placeBookmark
+        LocalOverlays.onRefreshSaved = viewModel::refreshSaved
         LocalOverlays.onOpenTagged = viewModel::openTaggedPage
         LocalOverlays.onOpenTaggingQueue = viewModel::openTaggingQueueView
         LocalOverlays.downloadProfileMedia = viewModel::downloadProfileMedia
