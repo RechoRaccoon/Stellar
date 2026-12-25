@@ -601,8 +601,6 @@ Stellar's AppView does it once a day (`appview/src/tags.js`):
   out of the search), `approved` and `removed`.
 - `GET /posts?tag=a&tag=b|c&not=d&by=did` finds posts, newest first;
   `GET /tagged?uri=` gives a post's tags; `GET /tags?q=` the ones in use.
-- A post whose tags say both that a character is a child and that it's
-  sexual isn't in the search.
 - What only an AI found is kept apart (`~tag` in the packed rows) until a person
   adds or agrees with it. `/posts`, `/tag` and the numbers in `/tagged` leave it
   out unless `ai=1` is asked for. `/tagged` always has it, last, and names it in
