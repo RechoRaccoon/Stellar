@@ -28,3 +28,7 @@ captures/
 /iosApp/iosApp.xcworkspace
 /appview/node_modules
 /appview/.wrangler
+
+# Python tools
+**/__pycache__/
+*.pyc
