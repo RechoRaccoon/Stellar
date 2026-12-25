@@ -51,12 +51,10 @@
 "Couldn't unpublish the theme": "无法取消发布主题",
 "Couldn't install the theme": "无法安装主题",
 "Your account can't publish themes right now": "你的账号目前不能发布主题",
-"Search only looks at them if you turn on AI Tag Results in Settings.": "只有在设置中开启“AI 标签结果”后，搜索才会使用它们。",
 "Tagging speed": "添加标签的速度",
 "There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.": "添加标签的数量没有限制。速度超过每分钟约 10 个帖子的标签会稍后计入。",
 "1 Post": "1 个帖子",
 "{0} Posts": "{0} 个帖子",
-"AI Tag Results": "AI 标签结果",
 "Add tags": "添加标签",
 "Added by": "由这些标签添加",
 "Agreed with by 1 person": "1 人同意",
@@ -2663,5 +2661,7 @@
 "Batches": "批次",
 "This isn't a Stellar AI tag dataset": "这不是 Stellar AI 标签数据集",
 "This isn't a dataset file": "这不是数据集文件",
-"Waiting to retry…": "正在等待重试…"
+"Waiting to retry…": "正在等待重试…",
+"Show AI Tag Result": "显示 AI 标签结果",
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "只有在设置中开启“显示 AI 标签结果”后，搜索和帖子的标签页才会显示它们。"
 }

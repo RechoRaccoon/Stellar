@@ -196,7 +196,7 @@ internal fun settingIcon(name: String): ImageVector? = when (name) {
     "Pictures" -> Icons.Default.GridView
     "Text Posts" -> Icons.Default.Article
     "Tag Datasets" -> Icons.Default.Storage
-    "AI Tag Results" -> Icons.Default.AutoAwesome
+    "Show AI Tag Result" -> Icons.Default.AutoAwesome
     "Download On-Device Tagging Model" -> Icons.Default.Memory
     "Blocked Accounts" -> Icons.Default.Block
     "Scan Following for Blogs/Reviews", "Scanning Who You Follow…" -> Icons.Default.PersonSearch

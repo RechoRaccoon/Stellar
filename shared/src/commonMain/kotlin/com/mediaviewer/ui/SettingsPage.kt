@@ -1594,7 +1594,7 @@ internal fun SettingsPageContent(
 
             SettingsBubble(liquidGlass, tint, backdrop) {
                 BubbleRow {
-                    RowLabel("AI Tag Results", Modifier.weight(1f))
+                    RowLabel("Show AI Tag Result", Modifier.weight(1f))
                     CompactSwitch(com.mediaviewer.util.UiToggles.aiTagResults) { com.mediaviewer.util.UiToggles.updateAiTagResults(it) }
                 }
             }

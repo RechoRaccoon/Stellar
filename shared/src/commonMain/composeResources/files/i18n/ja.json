@@ -51,12 +51,10 @@
 "Couldn't unpublish the theme": "テーマの公開をやめられませんでした",
 "Couldn't install the theme": "テーマをインストールできませんでした",
 "Your account can't publish themes right now": "このアカウントは現在テーマを公開できません",
-"Search only looks at them if you turn on AI Tag Results in Settings.": "設定で「AIタグの結果」をオンにした場合だけ検索に使われます。",
 "Tagging speed": "タグ付けの速さ",
 "There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.": "タグ付けの数に制限はありません。1分に約10件の投稿より速く付けたタグは、あとで数えられます。",
 "1 Post": "投稿1件",
 "{0} Posts": "投稿{0}件",
-"AI Tag Results": "AIタグの結果",
 "Add tags": "タグを追加",
 "Added by": "これを追加するタグ",
 "Agreed with by 1 person": "1人が同意",
@@ -2663,5 +2661,7 @@
 "Batches": "バッチ",
 "This isn't a Stellar AI tag dataset": "これはStellarのAIタグデータセットではありません",
 "This isn't a dataset file": "これはデータセットファイルではありません",
-"Waiting to retry…": "再試行を待っています…"
+"Waiting to retry…": "再試行を待っています…",
+"Show AI Tag Result": "AIタグの結果を表示",
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "設定で「AIタグの結果を表示」をオンにした場合だけ、検索と投稿のタグページに出ます。"
 }

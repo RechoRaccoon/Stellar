@@ -51,12 +51,10 @@
 "Couldn't unpublish the theme": "Impossibile ritirare il tema",
 "Couldn't install the theme": "Impossibile installare il tema",
 "Your account can't publish themes right now": "Il tuo account non può pubblicare temi al momento",
-"Search only looks at them if you turn on AI Tag Results in Settings.": "La ricerca li considera solo se attivi \"Risultati dei tag IA\" nelle impostazioni.",
 "Tagging speed": "Velocità dei tag",
 "There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.": "Non c'è limite a quanto puoi taggare. Oltre circa 10 post al minuto, i tag vengono contati più tardi.",
 "1 Post": "1 post",
 "{0} Posts": "{0} post",
-"AI Tag Results": "Risultati dei tag IA",
 "Add tags": "Aggiungi tag",
 "Added by": "Aggiunto da",
 "Agreed with by 1 person": "1 persona è d'accordo",
@@ -2663,5 +2661,7 @@
 "Batches": "Batch",
 "This isn't a Stellar AI tag dataset": "Questo non è un dataset di tag IA di Stellar",
 "This isn't a dataset file": "Questo non è un file di dataset",
-"Waiting to retry…": "In attesa di riprovare…"
+"Waiting to retry…": "In attesa di riprovare…",
+"Show AI Tag Result": "Mostra il risultato dei tag IA",
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "La ricerca e la pagina Tag di un post li mostrano solo se attivi \"Mostra il risultato dei tag IA\" nelle impostazioni."
 }

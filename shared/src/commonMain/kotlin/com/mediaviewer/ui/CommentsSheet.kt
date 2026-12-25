@@ -432,7 +432,8 @@ fun CommentsSheet(
                 } else if (showTags && currentItem != null) {
                     // Per request: tags shown alphabetically, what only an AI found last.
                     val byAi = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.onlyAi(currentItem.postUri) else emptySet()
-                    val tags = currentItem.tags.split(" ").filter { it.isNotBlank() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
+                    val hidden = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.hiddenAi(currentItem.postUri) else emptySet()
+                    val tags = currentItem.tags.split(" ").filter { it.isNotBlank() && it !in hidden }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
                     // (The Tags page follows Gradient Buttons; the comments don't.)
                     androidx.compose.runtime.CompositionLocalProvider(LocalKeepGlass provides false) {
                     LazyColumn(

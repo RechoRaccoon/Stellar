@@ -100,13 +100,26 @@ object TagCloud {
     /** By post: what the AI on this device just found in it, before everyone has it. */
     val here = mutableStateMapOf<String, Set<String>>()
 
-    /** The tags of [uri] nobody but an AI has said: labeled, and under the others. */
+    /** The tags of [uri] nobody but an AI has said: labeled, and under the others.
+     *  Includes ones voted out of search, ones taken off, and ones that only
+     *  came with an AI-only tag. */
     fun onlyAi(uri: String): Set<String> {
         val all = everyones[uri]; val said = mine[uri]
         val ai = all?.ai.orEmpty().toSet()
-        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty()
-        return (ai + here[uri].orEmpty()).filter { t -> t !in people && all?.words?.get(t).orEmpty().none { it in people } }.toSet()
+        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty() + all?.approved.orEmpty()
+        fun unspoken(t: String) = t !in people && all?.words?.get(t).orEmpty().none { it in people }
+        val shown = (ai + here[uri].orEmpty()).filter(::unspoken)
+        // (Voted down or taken off, they're not in [ai] any more: nobody liked
+        // them, so they were only ever an AI's.)
+        val aside = (all?.low.orEmpty() + all?.removed.orEmpty()).filter { t ->
+            unspoken(t) && all?.votes?.get(t)?.getOrNull(0) == 0
+        }
+        return (shown + aside).toSet()
     }
+
+    /** AI-only tags of [uri] that stay off the post's Tags page while
+     *  Show AI Tag Result is off. */
+    fun hiddenAi(uri: String): Set<String> = if (UiToggles.aiTagResults) emptySet() else onlyAi(uri)
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Mutex()

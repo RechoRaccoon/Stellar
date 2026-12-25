@@ -517,7 +517,7 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
             Line("AI tags", strong = true)
             Line("They're saved in a private Space in your account, for posts you like and posts you view. Stellar's server adds them to everyone's tags without keeping who they came from.")
             Line("AI tagging is off for accounts without Spaces.")
-            Line("Search only looks at them if you turn on AI Tag Results in Settings.")
+            Line("Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.")
         }
     }
     // (What tagsOf and judge in appview/src/tags.js and born.js say.)
