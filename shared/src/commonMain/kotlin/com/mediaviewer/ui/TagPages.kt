@@ -264,7 +264,7 @@ private fun AddedMark(size: Int = 16) =
     Icon(Icons.AutoMirrored.Filled.KeyboardReturn, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(size.dp).graphicsLayer { scaleX = -1f })
 
 /** Tags for what's being typed, out of all there are, right above where it's
- *  typed: by which other name one was found, and what comes with it. */
+ *  typed: by which other name one was found. */
 @Composable
 internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppView.Tag) -> Unit) {
     var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
@@ -296,12 +296,11 @@ internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppVie
     }
 }
 
-/** "wolfy → wolf", or what else it adds. */
+/** "wolfy → wolf": another name it was found by. Linked adds stay off this list. */
 @Composable
 internal fun IdeaNote(idea: AppView.Tag, size: Int) {
     val other = (idea.names.firstOrNull() ?: idea.finds.firstOrNull())
     if (other != null) PlainText("${other} → ${idea.tag}", color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    else if (idea.adds.isNotEmpty()) PlainText(tr("Also adds ${idea.adds.joinToString(", ")}"), color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** Where tags are typed in v3: the dock's own place, with what they could be

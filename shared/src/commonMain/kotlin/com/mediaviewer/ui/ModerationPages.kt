@@ -9,6 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import com.mediaviewer.ui.compat.mousePager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -212,6 +215,21 @@ private fun ModCells(labels: List<String>, on: (Int) -> Boolean, tint: Color, ac
 private fun ModTabs(labels: List<String>, selected: Int, tint: Color, onSelect: (Int) -> Unit) {
     if (UiToggles.v3Ui) EdgeCells(labels, selected, tint, onSelect = onSelect)
     else { ModCells(labels, { it == selected }, tint, labels.size, onSelect); Spacer(Modifier.height(10.dp)) }
+}
+
+/** Tabs stay in sync with a sideways swipe; each page still scrolls on its own. */
+@Composable
+private fun ColumnScope.ModTabPager(
+    labels: List<String>, tab: Int, tint: Color, onTab: (Int) -> Unit,
+    content: @Composable (Int) -> Unit
+) {
+    val pager = rememberPagerState(initialPage = tab.coerceIn(0, labels.lastIndex)) { labels.size }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager.currentPage) { if (tab != pager.currentPage) onTab(pager.currentPage) }
+    ModTabs(labels, pager.currentPage, tint) { i -> scope.launch { pager.animateScrollToPage(i) } }
+    HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().mousePager(pager)) { page ->
+        Box(Modifier.fillMaxSize()) { content(page) }
+    }
 }
 
 private val CARD_PADDING = 12.dp
@@ -451,9 +469,17 @@ private const val UNREACHED = "Couldn't reach Stellar"
 
 @Composable
 private fun TransparencyPage(viewModel: MainViewModel, liquidGlass: Boolean, tint: Color) = ModFrame("Transparency", liquidGlass, tint) {
-    ModTabs(listOf("Actions", "Tags", "Terms of Service"), ModPages.openTab, tint) { ModPages.openTab = it }
-    if (ModPages.openTab == 1) return@ModFrame TagsKept(liquidGlass, tint)
-    if (ModPages.openTab == 2) return@ModFrame ModList { items(STELLAR_TERMS) { ModCard(tint, liquidGlass) { TermsPart(it) } } }
+    ModTabPager(listOf("Actions", "Tags", "Terms of Service"), ModPages.openTab, tint, { ModPages.openTab = it }) { page ->
+        when (page) {
+            1 -> TagsKept(liquidGlass, tint)
+            2 -> ModList { items(STELLAR_TERMS) { ModCard(tint, liquidGlass) { TermsPart(it) } } }
+            else -> TransparencyActions(viewModel, liquidGlass)
+        }
+    }
+}
+
+@Composable
+private fun TransparencyActions(viewModel: MainViewModel, liquidGlass: Boolean) {
     val scope = rememberCoroutineScope()
     val list = rememberActions("public") { Moderation.remote?.actions(it) ?: (emptyList<ModAction>() to null) }
     val votes = remember { mutableStateMapOf<Long, Boolean>() }
@@ -610,12 +636,13 @@ private fun ModerationPage(viewModel: MainViewModel, liquidGlass: Boolean, tint:
         }
     }
     if (!Moderation.staff) return@ModFrame
-    ModTabs(listOf("Reports", "Appeals", "History", "People"), ModPages.adminTab, tint) { ModPages.adminTab = it }
-    when (ModPages.adminTab) {
-        0 -> ReportsTab(viewModel, liquidGlass)
-        1 -> AppealsTab(viewModel, liquidGlass)
-        2 -> HistoryTab(viewModel, liquidGlass)
-        else -> PeopleTab(liquidGlass, tint)
+    ModTabPager(listOf("Reports", "Appeals", "History", "People"), ModPages.adminTab, tint, { ModPages.adminTab = it }) { page ->
+        when (page) {
+            0 -> ReportsTab(viewModel, liquidGlass)
+            1 -> AppealsTab(viewModel, liquidGlass)
+            2 -> HistoryTab(viewModel, liquidGlass)
+            else -> PeopleTab(liquidGlass, tint)
+        }
     }
 }
 
