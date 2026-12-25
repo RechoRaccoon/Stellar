@@ -220,9 +220,11 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
                         RowButton(Icons.Default.ThumbUp, "Like", up, tint, likes) { LocalOverlays.votePostTag?.invoke(t.tag, if (up) null else true) }
                         RowButton(Icons.Default.ThumbDown, "Dislike", down, tint, dislikes) { LocalOverlays.votePostTag?.invoke(t.tag, if (down) null else false) }
                     }
-                    // (Nobody added what only an AI found.)
-                    if (yours && !may) Unit
-                    else if (yours || t.ai) Spacer(Modifier.width(ROW_BUTTON))
+                    // (Nobody added what only an AI found. Whoever decides already
+                    // has Approve and Remove, so they don't get a Report beside them.)
+                    if (may) Unit
+                    else if (yours) Unit
+                    else if (t.ai) Spacer(Modifier.width(ROW_BUTTON))
                     else if (Moderation.staff) RowButton(Icons.Default.Shield, "Moderate", false, tint) { scope.tryTo { moderateTag(uri, t.words) } }
                     else RowButton(Icons.Default.Flag, "Report", false, tint) { LocalOverlays.reportPostTag?.invoke(names) }
                 }

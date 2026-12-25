@@ -181,7 +181,9 @@ internal fun postCards(posts: List<MediaItem>, liquidGlass: Boolean): List<Stack
 internal fun StackButton(
     stack: ProfileStack, tint: Color, modifier: Modifier, held: () -> Boolean = { false },
     /** Whether it's been scrolled near enough to be read. */
-    near: () -> Boolean = { true }
+    near: () -> Boolean = { true },
+    /** Opening a stack flies its cards to the page. Filing a post into one stays here. */
+    fly: Boolean = true
 ) {
     val close = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (!close.value) androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow(near).collect { if (it) close.value = true } }
@@ -194,7 +196,7 @@ internal fun StackButton(
     val off = edited && edit == null
     val shown by androidx.compose.animation.core.animateFloatAsState(if (stack.loading && !stack.named && !edited) 0f else 1f, com.mediaviewer.ui.theme.motion(), label = "stackShown")
     // (Let go of after being held: that wasn't a tap.)
-    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty && !(stack.opensEmpty && !stack.failed)) stack.onRetry() else StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) }
+    fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty && !(stack.opensEmpty && !stack.failed)) stack.onRetry() else if (fly) StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) else stack.onOpen() }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
         modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && (edit != null || !stack.loading && (!empty || stack.failed || stack.opensEmpty))) { tapped() }
@@ -271,7 +273,7 @@ internal fun StackPicture(cards: List<StackCard>, tint: Color, modifier: Modifie
 }
 
 @Composable
-private fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier, line: Color = v3Fill(tint)) {
+internal fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier, line: Color = v3Fill(tint)) {
     val lie = stack.shape
     val card = stack.cards[depth]
     val shape = RoundedCornerShape(12.dp)

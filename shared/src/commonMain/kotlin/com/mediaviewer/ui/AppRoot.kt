@@ -1289,10 +1289,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     },
                     onResolveActor    = { did -> viewModel.profileCard(did)?.handle },
                     loadingScreenDone = pixelController.phase == PixelPhase.HIDDEN,
-                    onOpenSupportPage = {
-                        com.mediaviewer.util.UiToggles.supportPageRequest++
-                        viewModel.closeAllProfilesForSettings()
-                    },
+                    onOpenSupportPage = { com.mediaviewer.ui.LocalOverlays.supportPageOpen = true },
                     onSelectTab       = viewModel::selectProfileTab,
                     onOpenStack       = viewModel::openProfileStack,
                     onLoadStack       = { viewModel.loadProfileStack(it) },

@@ -388,6 +388,9 @@ fun LocalOverlayHost(
     FadingPopupHost(LocalOverlays.bookmarkFolderFor, Modifier.zIndex(10.6f)) { item ->
         BookmarkFolderPopup(item, liquidGlass, postTint(), backdrop, onClose = { LocalOverlays.bookmarkFolderFor = null })
     }
+    if (LocalOverlays.supportPageOpen) Box(Modifier.fillMaxSize().zIndex(10.85f)) {
+        SupportPageOverlay(liquidGlass, tint, backdrop, onBack = { LocalOverlays.supportPageOpen = false })
+    }
     // (Selection mode's Save: every picked post at once.)
     FadingPopupHost(LocalOverlays.bookmarkFolderForMany, Modifier.zIndex(10.6f)) { items ->
         BookmarkFolderPopup(items, liquidGlass, tint, backdrop, onClose = { LocalOverlays.bookmarkFolderForMany = null; PostSelection.clear() })
