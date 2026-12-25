@@ -440,14 +440,7 @@ fun CommentsSheet(
                         Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)
                     ) {
-                        if (tags.isEmpty()) {
-                            // Editable: just the Add Tag button, at the top.
-                            if (!canEditTags) item {
-                                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("no tags", color = DimGray, fontSize = 14.sp)
-                                }
-                            }
-                        } else {
+                        if (tags.isNotEmpty()) {
                             items(tags, key = { it }) { tag ->
                                 val said = com.mediaviewer.util.TagCloud.mine[currentItem.postUri]
                                 // (What another tag adds goes with that one.)

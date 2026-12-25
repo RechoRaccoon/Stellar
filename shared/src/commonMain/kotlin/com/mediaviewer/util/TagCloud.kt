@@ -77,6 +77,13 @@ object TagCloud {
     /** By post: what everyone's tags make, for the ones looked at. */
     val everyones = mutableStateMapOf<String, com.mediaviewer.network.AppView.TaggedAnswer>()
 
+    /** GET /tagged is cached at the edge for a minute, so a judge that just
+     *  succeeded can come back as the old answer. These hold the decision
+     *  until that cache catches up, or [JUDGED_TTL_MS] has passed. */
+    internal const val JUDGED_TTL_MS = 75_000L
+    private data class Judged(val ok: Boolean?, val at: Long)
+    private val judged = HashMap<Pair<String, String>, Judged>()
+
     /** By post: what you'd said of it when it was looked at, which everyone's
      *  numbers have already. */
     val before = mutableStateMapOf<String, Said>()
@@ -139,6 +146,7 @@ object TagCloud {
         scope.launch {
             lock.withLock { written.clear() }
             withContext(Dispatchers.Main) { mine.clear(); everyones.clear(); here.clear(); authored.clear(); deleted.clear(); before.clear() }
+            com.mediaviewer.platform.synchronizedCompat(judged) { judged.clear() }
             shareLater(FIRST_MS)
         }
     }
@@ -192,9 +200,52 @@ object TagCloud {
         if (remote == null || keyOf(uri) == null) return emptyList()
         val said = try { lock.withLock { known(uri) } } catch (e: CancellationException) { throw e } catch (_: Exception) { Said() }
         val all = try { remote?.tags(uri) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-        if (all != null) withContext(Dispatchers.Main) { everyones[uri] = all }
-        return (all?.tags.orEmpty() + said.add).distinct() - said.down
+        if (all != null) withContext(Dispatchers.Main) { everyones[uri] = withJudged(uri, all) }
+        val shown = everyones[uri]
+        return (shown?.tags.orEmpty() + said.add).distinct() - said.down
     }
+
+    /** After POST /mod/judge succeeds: remember it, and put it on the cached answer. */
+    fun noteJudged(post: String, tag: String, ok: Boolean?) {
+        com.mediaviewer.platform.synchronizedCompat(judged) { judged[post to tag] = Judged(ok, currentTimeMillis()) }
+        val all = everyones[post] ?: com.mediaviewer.network.AppView.TaggedAnswer(uri = post)
+        everyones[post] = applyOne(all, tag, ok)
+    }
+
+    /** [answer] from GET /tagged, with any still-fresh local judge laid on top.
+     *  An override goes once the answer already has it, or its time is up. */
+    fun withJudged(uri: String, answer: com.mediaviewer.network.AppView.TaggedAnswer): com.mediaviewer.network.AppView.TaggedAnswer {
+        val now = currentTimeMillis()
+        val keep = ArrayList<Pair<String, Boolean?>>()
+        com.mediaviewer.platform.synchronizedCompat(judged) {
+            val mine = judged.entries.filter { it.key.first == uri }.map { it.key to it.value }
+            for ((key, value) in mine) {
+                if (now - value.at > JUDGED_TTL_MS || matches(answer, key.second, value.ok)) judged.remove(key)
+                else keep += key.second to value.ok
+            }
+        }
+        return keep.fold(answer) { acc, (tag, ok) -> applyOne(acc, tag, ok) }
+    }
+
+    private fun matches(answer: com.mediaviewer.network.AppView.TaggedAnswer, tag: String, ok: Boolean?) = when (ok) {
+        true -> tag in answer.approved && tag !in answer.removed
+        false -> tag in answer.removed
+        null -> tag !in answer.approved && tag !in answer.removed
+    }
+
+    private fun applyOne(all: com.mediaviewer.network.AppView.TaggedAnswer, tag: String, ok: Boolean?): com.mediaviewer.network.AppView.TaggedAnswer {
+        val now = all.copy(approved = all.approved - tag, removed = all.removed - tag)
+        return when (ok) {
+            true -> now.copy(approved = now.approved + tag, tags = (now.tags + tag).distinct(), low = now.low - tag)
+            false -> now.copy(removed = now.removed + tag, tags = now.tags - tag, low = now.low - tag, from = now.from.filterValues { it != tag })
+            null -> now.copy(tags = (now.tags + tag).distinct())
+        }
+    }
+
+    internal fun clearJudged() = com.mediaviewer.platform.synchronizedCompat(judged) { judged.clear() }
+
+    internal fun judgedAt(post: String, tag: String, ok: Boolean?, at: Long) =
+        com.mediaviewer.platform.synchronizedCompat(judged) { judged[post to tag] = Judged(ok, at) }
 
     /** Changes what you say of [uri]: there at once, written a moment later, so
      *  a few taps are one write. */

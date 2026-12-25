@@ -9749,7 +9749,8 @@ class MainViewModel(
     /** Which tags each of [items] has, for all of them at once, and whether only
      *  an AI found it: just what was said, not what that adds. */
     suspend fun tagsOfAll(items: List<MediaItem>): Map<String, Map<String, Boolean>> = withContext(ioDispatcher) {
-        val found = items.map { it.postUri }.chunked(100).flatMap { some -> runCatching { appView.taggedAll(some).body()?.posts }.getOrNull().orEmpty() }.associateBy { it.uri }
+        val found = items.map { it.postUri }.chunked(100).flatMap { some -> runCatching { appView.taggedAll(some).body()?.posts }.getOrNull().orEmpty() }
+            .associate { it.uri to com.mediaviewer.util.TagCloud.withJudged(it.uri, it) }
         items.associate { item ->
             val all = found[item.postUri]
             val said = com.mediaviewer.util.TagCloud.mine[item.postUri]
