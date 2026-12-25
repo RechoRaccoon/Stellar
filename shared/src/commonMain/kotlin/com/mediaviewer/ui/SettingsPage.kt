@@ -1879,6 +1879,14 @@ internal fun SettingsPageContent(
         if (com.mediaviewer.util.UiToggles.devToolsUnlocked) {
             On(SettingsGroup.DEV) {
             CollapsibleSection("Dev Tools", tint) {
+                // Owner, admin, and trusted taggers: send an exported AI
+                // dataset through the same path as the on-device tagger.
+                androidx.compose.runtime.LaunchedEffect(Unit) { com.mediaviewer.util.Moderation.learnMe() }
+                if (com.mediaviewer.util.AiTagDatasetImport.allowed()) {
+                    SettingsBubble(liquidGlass, tint, backdrop) {
+                        AiTagDatasetImportContent(tint)
+                    }
+                }
                 // The local-data ownership check's latest word (see
                 // LocalData.resolveLegacyData): what it found on this
                 // device and what it did. A developer diagnostic — it

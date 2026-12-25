@@ -87,6 +87,9 @@ kotlin {
             languageSettings.optIn("kotlin.io.encoding.ExperimentalEncodingApi")
             languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi")
         }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
         commonMain.dependencies {
             // Compose Multiplatform 1.8.2 = androidx Compose 1.8.x /
             // Material3 1.3.x on Android.

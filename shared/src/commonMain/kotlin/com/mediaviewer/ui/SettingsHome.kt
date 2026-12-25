@@ -206,6 +206,7 @@ internal fun settingIcon(name: String): ImageVector? = when (name) {
     "Convert Legacy Stellar Emoji to Moji.blue" -> Icons.Default.Autorenew
     "Export App Data" -> Icons.Default.Upload
     "Import App Data" -> Icons.Default.FileDownload
+    "Import AI Tag Dataset" -> Icons.Default.FileDownload
     "Check for Updates" -> Icons.Default.SystemUpdate
     "Version" -> Icons.Default.Info
     "Frame Rate Cap" -> Icons.Default.ShutterSpeed

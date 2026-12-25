@@ -8397,6 +8397,27 @@ class MainViewModel(
             }
             override suspend fun tags(uri: String) = withContext(ioDispatcher) { appView.tagged(uri).body() }
         }
+        com.mediaviewer.util.AiTagDatasetImport.init(platform.context)
+        com.mediaviewer.util.AiTagDatasetImport.remote = object : com.mediaviewer.util.AiTagDatasetImport.Remote {
+            override val did: String get() = _bskyDid.value
+            override suspend fun putPrivately(space: String, rkey: String, record: Map<String, Any>) {
+                com.mediaviewer.util.TagCloud.remote?.putPrivately(space, rkey, record) ?: error("Not ready")
+            }
+            override suspend fun count(key: String, posts: List<Map<String, Any>>) {
+                val token = withBskySession { bskyRepo.stellarToken(it, _bskyDid.value, "aiTags") }.getOrThrow()
+                val body = kotlinx.serialization.json.buildJsonObject {
+                    put("key", kotlinx.serialization.json.JsonPrimitive(key))
+                    put("posts", com.mediaviewer.json.StellarJson.default.parseToJsonElement(com.mediaviewer.json.anyToJsonString(posts)))
+                }
+                val resp = withContext(ioDispatcher) { appView.mod("aiTags", token, body) }
+                if (resp.isSuccessful) return
+                val message = resp.errorBody()?.string()?.let { runCatching { com.mediaviewer.json.StellarJson.default.decodeFromString<com.mediaviewer.network.ModError>(it).error }.getOrNull() }?.ifBlank { null }
+                    ?: "Couldn't reach Stellar (${resp.code()})"
+                val retry = resp.headers()["Retry-After"]?.trim()?.toLongOrNull()?.times(1000)
+                throw com.mediaviewer.util.AiTagDatasetImport.CallFailed(resp.code(), retry, message)
+            }
+            override fun read(uri: com.mediaviewer.platform.PlatformUri) = platform.readTextFromUri(uri)
+        }
         com.mediaviewer.util.TagNames.ask = { start -> runCatching { withContext(ioDispatcher) { appView.tags(start).body() } }.getOrNull() }
         com.mediaviewer.util.TagCloud.onError = { showToast(it) }
         com.mediaviewer.tagging.AiTaggers.onTagged = { item, tags ->
