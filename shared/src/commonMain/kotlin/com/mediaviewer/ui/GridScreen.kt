@@ -311,7 +311,7 @@ fun GridScreen(
     val pulls = v3 && (savedPostsPage || historyPage)
     val pull = rememberPullRefresh(on = pulls && !PostSelection.active, refreshing = LocalOverlays.shownRefreshing) { LocalOverlays.refreshShown?.invoke() }
     val latestPulls by rememberUpdatedState(pulls)
-    val sorts = if (!v3 || !(folderTools || historyPage)) null else SortChoices(SAVED_SORTS, LocalOverlays.savedSort) { i ->
+    val sorts = if (!v3 || !(folderTools || historyPage)) null else sortMenu(SAVED_SORTS, LocalOverlays.savedSort) { i ->
         LocalOverlays.setSavedSort?.invoke(i)
         gridScope.launch { gridState.scrollToItem(0) }
     }
@@ -772,7 +772,8 @@ fun GridScreen(
                     anchorOriginRoot = bounds.first,
                     anchorSize = bounds.second,
                     containerRootOrigin = origin,
-                    actions = options.mapIndexed { i, (label, icon) ->
+                    actions = sortMenuOrder(options).map { i ->
+                        val (label, icon) = options[i]
                         BubbleAction(label, icon = icon, iconTint = if (i == LocalOverlays.savedSort) accent else null) {
                             if (i != LocalOverlays.savedSort) {
                                 LocalOverlays.setSavedSort?.invoke(i)

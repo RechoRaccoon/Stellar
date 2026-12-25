@@ -284,6 +284,8 @@ object LocalOverlays {
     var reducedAnimations by mutableStateOf(false)
     /** See MainViewModel.placeBookmark. */
     var onPlaceBookmark: ((com.mediaviewer.model.MediaItem, Boolean) -> Unit)? = null
+    /** See MainViewModel.refreshSaved. */
+    var onRefreshSaved: ((com.mediaviewer.model.MediaItem) -> Unit)? = null
 }
 
 /** Which list [LocalOverlays.followList] shows: [did]'s followers, or the

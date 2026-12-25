@@ -1008,7 +1008,7 @@ fun ProfileOverlay(
                             onHome = { ProfileHomeTab.showing[author.did] = it },
                             customizing = if (isOwn && homeAvailable) ProfileHomeTab.customizing[author.did] == true else null,
                             onCustomize = { ProfileHomeTab.customizing[author.did] = it },
-                            sort = if (!v3) null else SortChoices(PROFILE_SORTS, state.postSort) { i ->
+                            sort = if (!v3) null else sortMenu(PROFILE_SORTS, state.postSort) { i ->
                                 onSetProfileSort(i)
                                 coroutineScope.launch { listState.scrollToItem(0) }
                             }
@@ -1506,7 +1506,8 @@ fun ProfileOverlay(
                         anchorOriginRoot = Offset(sortAt.first.x, pill.first.y),
                         anchorSize = sortAt.second,
                         containerRootOrigin = rootOrigin,
-                        actions = options.mapIndexed { i, (label, icon) ->
+                        actions = sortMenuOrder(options).map { i ->
+                            val (label, icon) = options[i]
                             BubbleAction(label, icon = icon, iconTint = if (i == state.postSort) accent else null) {
                                 if (i != state.postSort) {
                                     onSetProfileSort(i)

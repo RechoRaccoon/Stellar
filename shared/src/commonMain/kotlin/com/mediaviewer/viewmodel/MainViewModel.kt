@@ -401,6 +401,9 @@ class MainViewModel(
             }
             if (generation == feedLoadGeneration) result.onSuccess { (items, cursor) ->
                 feedCursor = cursor?.takeIf { it.isNotBlank() }
+                if (activeFeedMode == ActiveFeedMode.SAVES && _bookmarkFolderId.value == null) {
+                    com.mediaviewer.util.LocalData.noteBlueskyBookmarks(items.map { it.postUri })
+                }
                 _mediaItems.value = appendNew(_mediaItems.value, filterHidden(items))
             }.onFailure { _errorMessage.value = it.message }
             isLoadingMore = false
@@ -1127,6 +1130,7 @@ class MainViewModel(
                 feedCursor = cursor
                 activeFeedMode = ActiveFeedMode.SAVES
                 activeFeedActorDid = null
+                com.mediaviewer.util.LocalData.noteBlueskyBookmarks(items.map { it.postUri })
                 putShown(filterHidden(items))
                 // Opens in Explore (grid) mode, like From Friends.
                 if (!quiet) _screenState.value = ScreenState.GRID
@@ -5504,7 +5508,7 @@ class MainViewModel(
             com.mediaviewer.util.BlockedAccounts.isHidden(it.author.did) || com.mediaviewer.util.BlockedAccounts.isHidden(it.sentByAuthor?.did)
         }
         val shown = if (_hideTextOnlyPosts.value) unblocked.filterNot { it.isTextOnly } else unblocked
-        // A post filed in a bookmark folder is saved, though it's no longer
+        // A post filed in a bookmark folder is saved, even when it isn't
         // in Bluesky's own Bookmarks (see placeBookmark).
         val filed = com.mediaviewer.util.LocalData.postsInBookmarkFolders()
         return if (filed.isEmpty()) shown else shown.map { if (!it.isBookmarked && it.postUri in filed) it.copy(isBookmarked = true) else it }
@@ -7441,7 +7445,9 @@ class MainViewModel(
                 for (page in 0 until 4) {
                     suspend fun read(): Result<Pair<List<MediaItem>, String?>> = when {
                         uri == BlueskyRepository.FOLLOWING_FEED_URI -> bskyRepo.getTimeline(bskyToken, cursor, 10)
-                        uri == SAVED_STACK -> bskyRepo.getBookmarkedPosts(bskyToken, cursor)
+                        uri == SAVED_STACK -> bskyRepo.getBookmarkedPosts(bskyToken, cursor).onSuccess { (items, _) ->
+                            com.mediaviewer.util.LocalData.noteBlueskyBookmarks(items.map { it.postUri })
+                        }
                         uri.startsWith(SAVED_STACK) -> {
                             // (A few more than it shows: some may be gone.)
                             val uris = com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == uri.removePrefix(SAVED_STACK) }?.posts.orEmpty().take(9)
@@ -13179,18 +13185,16 @@ class MainViewModel(
     // ── Bookmark folders (local) ────────────────────────────────────────
 
     /**
-     * Where a saved post lives: Bluesky's own Bookmarks (the default), or
-     * one or more of your folders, never both — filing it in a folder takes
-     * it out of Bookmarks. [toBookmarks] true = into Bookmarks (out of every
-     * folder); false = it was just filed or unfiled (LocalData is already
-     * updated): out of Bookmarks while it's in a folder, unsaved once it's
-     * in none.
+     * Bluesky's own Bookmarks, independent of folders: a post can be in
+     * Bookmarks, in folders, or both. [toBookmarks] true adds it there;
+     * false takes it out. Folders are left as they are. It's still saved
+     * while it's in a folder.
      */
     fun placeBookmark(item: MediaItem, toBookmarks: Boolean) {
         if (!_bskyLoggedIn.value || item.postUri.isBlank()) return
         val local = com.mediaviewer.util.LocalData
-        val filed = !toBookmarks && local.isInAnyBookmarkFolder(item.postUri)
-        if (toBookmarks) local.removeFromAllBookmarkFolders(item.postUri)
+        local.noteBlueskyBookmark(item.postUri, toBookmarks)
+        val filed = local.isInAnyBookmarkFolder(item.postUri)
         val saved = toBookmarks || filed
         updateItem(item) { it.copy(isBookmarked = saved) }
         viewModelScope.launch(ioDispatcher) {
@@ -13201,11 +13205,20 @@ class MainViewModel(
                 var r = bskyRepo.removeBookmark(bskyToken, item.postUri)
                 if (r.isFailure && isAuthError(r.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) r = bskyRepo.removeBookmark(bskyToken, item.postUri)
             }
-            // Showing Bookmarks: a post filed away leaves the list.
-            if (activeFeedMode == ActiveFeedMode.SAVES && _bookmarkFolderId.value == null && filed) withContext(Dispatchers.Main) {
+            // Showing Bookmarks: a post taken out of them leaves the list.
+            if (activeFeedMode == ActiveFeedMode.SAVES && _bookmarkFolderId.value == null && !toBookmarks) withContext(Dispatchers.Main) {
                 _mediaItems.value = _mediaItems.value.filterNot { it.postUri == item.postUri }
             }
         }
+    }
+
+    /** After a folder add or remove: still saved while it's in Bookmarks
+     *  or any folder. Bookmarks themselves are left as they are. */
+    fun refreshSaved(item: MediaItem) {
+        if (item.postUri.isBlank()) return
+        val local = com.mediaviewer.util.LocalData
+        val saved = local.isBlueskyBookmarked(item.postUri) || local.isInAnyBookmarkFolder(item.postUri)
+        updateItem(item) { it.copy(isBookmarked = saved) }
     }
     /** Saved Posts → the folder being shown (null = every saved post). */
     private val _bookmarkFolderId = MutableStateFlow<String?>(null)

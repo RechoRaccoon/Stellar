@@ -162,6 +162,21 @@ internal fun EdgeCells(
 /** What a Sort cell drops down: its choices, and which one it is now. */
 class SortChoices(val options: List<Pair<String, ImageVector>>, val selected: Int, val onPick: (Int) -> Unit)
 
+/** Newest first in the menu. The sort numbers themselves stay as they were. */
+internal fun sortMenu(options: List<Pair<String, ImageVector>>, selected: Int, onPick: (Int) -> Unit): SortChoices {
+    val newest = options.indexOfFirst { it.first == "Newest" }
+    if (newest <= 0) return SortChoices(options, selected, onPick)
+    val order = listOf(newest) + options.indices.filter { it != newest }
+    return SortChoices(order.map { options[it] }, order.indexOf(selected).coerceAtLeast(0)) { onPick(order[it]) }
+}
+
+/** The same order, as indices into [options], for a v2 bubble list. */
+internal fun sortMenuOrder(options: List<Pair<String, ImageVector>>): List<Int> {
+    val newest = options.indexOfFirst { it.first == "Newest" }
+    if (newest <= 0) return options.indices.toList()
+    return listOf(newest) + options.indices.filter { it != newest }
+}
+
 /** The last cell of a row of filters: Sort, with its choices in a list that
  *  drops down from it. */
 @Composable

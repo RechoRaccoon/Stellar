@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
@@ -183,7 +184,9 @@ internal fun StackButton(
     /** Whether it's been scrolled near enough to be read. */
     near: () -> Boolean = { true },
     /** Opening a stack flies its cards to the page. Filing a post into one stays here. */
-    fly: Boolean = true
+    fly: Boolean = true,
+    /** Save overlay: a big check over the stack while this folder is picked. */
+    picked: Boolean = false
 ) {
     val close = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (!close.value) androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow(near).collect { if (it) close.value = true } }
@@ -230,6 +233,11 @@ internal fun StackButton(
                     StackMark(if (stack.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (stack.hidden) "Show" else "Hide", stack.hidden, tint, Modifier.align(Alignment.TopStart), hide)
                 }
                 stack.onRemove?.let { remove -> StackMark(Icons.Default.Close, "Delete", false, tint, Modifier.align(Alignment.TopEnd), remove) }
+            }
+            // (Over the cards, under the tap: the privacy mark stays by the name.)
+            if (picked) Box(Modifier.fillMaxSize().zIndex(2f), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(56.dp))
             }
         }
         Row(

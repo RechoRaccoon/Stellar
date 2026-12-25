@@ -113,7 +113,6 @@ private fun Part(name: String) =
 private fun Names(names: List<String>, across: Int, tint: Color, struck: Set<String> = emptySet()) = Column(Modifier.fillMaxWidth().background(v3Fill(tint)).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
     names.chunked(across).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            // (The last line's cells share all of it.)
             row.forEach { name ->
                 Box(Modifier.weight(1f).height(44.dp).background(v3Bar(tint)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                     com.mediaviewer.ui.theme.PlainText(
@@ -122,6 +121,8 @@ private fun Names(names: List<String>, across: Int, tint: Color, struck: Set<Str
                     )
                 }
             }
+            // (An odd last card keeps the others' width; the rest of the row stays empty.)
+            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
