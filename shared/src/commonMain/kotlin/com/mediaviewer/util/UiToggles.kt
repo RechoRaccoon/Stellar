@@ -98,7 +98,8 @@ object UiToggles {
         private set
     /** Settings → Media Tagging → Tag Media When Viewed: every post looked
      *  at in Timeline mode is tagged (like Tag Media When Liked). */
-    /** Posts that only an AI found a tag in are results for it too. */
+    /** Settings → Tagging → "Show AI Tag Result": posts that only an AI found
+     *  a tag in are results for it, and those tags are listed under the post. */
     var aiTagResults by mutableStateOf(false)
         private set
     var tagWhenViewed by mutableStateOf(false)

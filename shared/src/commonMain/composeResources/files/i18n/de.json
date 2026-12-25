@@ -51,12 +51,10 @@
 "Couldn't unpublish the theme": "Das Design konnte nicht zurückgezogen werden",
 "Couldn't install the theme": "Das Design konnte nicht installiert werden",
 "Your account can't publish themes right now": "Dein Konto kann gerade keine Designs veröffentlichen",
-"Search only looks at them if you turn on AI Tag Results in Settings.": "Die Suche berücksichtigt sie nur, wenn du „Ergebnisse von KI-Tags“ in den Einstellungen einschaltest.",
 "Tagging speed": "Tagging-Tempo",
 "There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.": "Du kannst so viel taggen, wie du willst. Tags, die schneller als bei etwa 10 Posts pro Minute kommen, werden später gezählt.",
 "1 Post": "1 Post",
 "{0} Posts": "{0} Posts",
-"AI Tag Results": "Ergebnisse von KI-Tags",
 "Add tags": "Tags hinzufügen",
 "Added by": "Hinzugefügt durch",
 "Agreed with by 1 person": "1 Person stimmt zu",
@@ -2663,5 +2661,7 @@
 "Batches": "Batches",
 "This isn't a Stellar AI tag dataset": "Das ist kein Stellar-KI-Tag-Datensatz",
 "This isn't a dataset file": "Das ist keine Datensatzdatei",
-"Waiting to retry…": "Warten auf erneuten Versuch…"
+"Waiting to retry…": "Warten auf erneuten Versuch…",
+"Show AI Tag Result": "KI-Tag-Ergebnis anzeigen",
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "Suche und die Tags-Seite eines Posts zeigen sie nur, wenn du „KI-Tag-Ergebnis anzeigen“ in den Einstellungen einschaltest."
 }

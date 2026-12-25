@@ -408,7 +408,8 @@ Once v3 is finished, versions go back to `A.B.C.D`, set in `AppVersion.NAME`:
   Under a post they're a list of rows (`PostTagList`), a tag's own page has
   bubbles (`TagPage`), and many posts are tagged on one page (`ManyTagsPage`).
   What only an AI found is labeled "AI", under everything people said, and is
-  only a result with **AI Tag Results** on (Settings → Tagging, off by default).
+  only shown with **Show AI Tag Result** on (Settings → Tagging, off by default):
+  search, and a post's Tags page.
   A tag is shown as it's written, underscores too, and typed like on Create's
   Tags page (`PostTags.asTyped`).
   Suggestions while typing are the AppView's own tags (`util/TagNames.kt`), never

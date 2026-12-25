@@ -51,12 +51,10 @@
 "Couldn't unpublish the theme": "Не удалось снять тему с публикации",
 "Couldn't install the theme": "Не удалось установить тему",
 "Your account can't publish themes right now": "Сейчас ваш аккаунт не может публиковать темы",
-"Search only looks at them if you turn on AI Tag Results in Settings.": "Поиск учитывает их, только если включить «Результаты по тегам ИИ» в настройках.",
 "Tagging speed": "Скорость тегирования",
 "There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.": "Количество тегов не ограничено. Теги, добавленные быстрее чем примерно на 10 постов в минуту, учитываются позже.",
 "1 Post": "1 пост",
 "{0} Posts": "Постов: {0}",
-"AI Tag Results": "Результаты по тегам ИИ",
 "Add tags": "Добавить теги",
 "Added by": "Добавляется тегами",
 "Agreed with by 1 person": "Согласен 1 человек",
@@ -2663,5 +2661,7 @@
 "Batches": "Пакеты",
 "This isn't a Stellar AI tag dataset": "Это не набор ИИ-тегов Stellar",
 "This isn't a dataset file": "Это не файл набора",
-"Waiting to retry…": "Ожидание повторной попытки…"
+"Waiting to retry…": "Ожидание повторной попытки…",
+"Show AI Tag Result": "Показывать результат тега ИИ",
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "Поиск и страница тегов поста показывают их, только если включить «Показывать результат тега ИИ» в настройках."
 }

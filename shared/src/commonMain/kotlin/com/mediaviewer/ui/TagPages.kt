@@ -174,22 +174,25 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
     val all = TagCloud.everyones[uri]
     val said = TagCloud.mine[uri]
     val byAi = TagCloud.onlyAi(uri)
+    // (Off, what only an AI found stays off this list, implied and voted-down ones too.)
+    val hidden = TagCloud.hiddenAi(uri)
     val gone = TagCloud.deleted[uri].orEmpty()
     val scope = rememberCoroutineScope()
     val may = Moderation.links
-    val tags = remember(item.tags, all, said, byAi, gone, may) {
+    val showAi = UiToggles.aiTagResults
+    val tags = remember(item.tags, all, said, byAi, hidden, gone, may, showAi) {
         val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
         val from = all?.from.orEmpty()
         // (What you said is there at once, though everyone else has it tomorrow.)
         val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
-        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { (it !in gone || said != null && it in said.add || it in all?.approved.orEmpty()) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
+        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden && (it !in gone || said != null && it in said.add || it in all?.approved.orEmpty()) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
         val added = LinkedHashMap<String, String>()
-        from.forEach { (t, by) -> if (t !in there && by !in gone) added[t] = by }
-        said?.add.orEmpty().forEach { by -> TagNames.addedBy(by).forEach { t -> if (t !in there && t !in added) added[t] = names[by] ?: by } }
+        from.forEach { (t, by) -> if (t !in there && t !in hidden && by !in gone && by !in hidden) added[t] = by }
+        said?.add.orEmpty().forEach { by -> TagNames.addedBy(by).forEach { t -> if (t !in there && t !in added && t !in hidden) added[t] = names[by] ?: by } }
         there.flatMap { t -> listOf(ShownTag(t, null, all?.words?.get(t) ?: listOf(t), all?.posts?.get(t), t in byAi && t !in all?.approved.orEmpty(), APPROVED.takeIf { t in all?.approved.orEmpty() })) + added.filter { it.value == t }.keys.sorted().map { ShownTag(it, t, listOf(it), all?.posts?.get(it), t in byAi) } } +
             // (Voted down, it can still be voted back. Taken off, only who can decide on it sees it.)
-            all?.low.orEmpty().filter { it !in gone }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, it in byAi, LOW) } +
-            all?.removed.orEmpty().filter { t -> may || said?.add.orEmpty().any { it == t || it in all?.words?.get(t).orEmpty() } }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, false, REMOVED) }
+            all?.low.orEmpty().filter { it !in gone && it !in hidden }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, it in byAi, LOW) } +
+            all?.removed.orEmpty().filter { t -> t !in hidden && (may || said?.add.orEmpty().any { it == t || it in all?.words?.get(t).orEmpty() }) }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, false, REMOVED) }
     }
     LazyColumn(modifier.fillMaxSize()) {
         if (may && canEdit) item(key = " history") { HistoryRow(tint) { ModPages.go(ModPage.TagHistory(uri)) } }
@@ -502,7 +505,8 @@ internal fun ManyTagsPage(posts: List<MediaItem>, viewModel: MainViewModel, liqu
     val counts = remember(on) { on.orEmpty().values.flatMap { it.keys }.groupingBy { it }.eachCount() }
     // (Nobody but an AI said it of any of them.)
     val byAi = remember(on) { counts.keys.filter { t -> on.orEmpty().values.none { it[t] == false } }.toSet() }
-    val tags = remember(counts, new) { new + counts.keys.filter { it !in new }.sortedWith(compareBy<String> { it in byAi }.thenByDescending { counts[it] }.thenBy { it }) }
+    val showAi = UiToggles.aiTagResults
+    val tags = remember(counts, new, byAi, showAi, plus) { new + counts.keys.filter { it !in new && (showAi || it in plus || it !in byAi) }.sortedWith(compareBy<String> { it in byAi }.thenByDescending { counts[it] }.thenBy { it }) }
     BackHandler { ModPages.back() }
     DockWears(tint)
     DockGivesWay(true) { reach ->

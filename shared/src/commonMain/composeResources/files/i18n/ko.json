@@ -51,12 +51,10 @@
 "Couldn't unpublish the theme": "테마 게시를 취소하지 못했습니다",
 "Couldn't install the theme": "테마를 설치하지 못했습니다",
 "Your account can't publish themes right now": "지금은 이 계정으로 테마를 게시할 수 없습니다",
-"Search only looks at them if you turn on AI Tag Results in Settings.": "설정에서 'AI 태그 결과'를 켠 경우에만 검색에 사용됩니다.",
 "Tagging speed": "태그 속도",
 "There's no limit on how much you can tag. Tags added faster than about 10 posts a minute are counted later.": "태그 수에는 제한이 없습니다. 분당 게시물 약 10개보다 빠르게 단 태그는 나중에 집계됩니다.",
 "1 Post": "게시물 1개",
 "{0} Posts": "게시물 {0}개",
-"AI Tag Results": "AI 태그 결과",
 "Add tags": "태그 추가",
 "Added by": "이 태그를 추가하는 태그",
 "Agreed with by 1 person": "1명이 동의함",
@@ -2663,5 +2661,7 @@
 "Batches": "배치",
 "This isn't a Stellar AI tag dataset": "Stellar AI 태그 데이터세트가 아니에요",
 "This isn't a dataset file": "데이터세트 파일이 아니에요",
-"Waiting to retry…": "다시 시도하기를 기다리는 중…"
+"Waiting to retry…": "다시 시도하기를 기다리는 중…",
+"Show AI Tag Result": "AI 태그 결과 표시",
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "설정에서 'AI 태그 결과 표시'를 켠 경우에만 검색과 게시물의 태그 페이지에 표시됩니다."
 }
