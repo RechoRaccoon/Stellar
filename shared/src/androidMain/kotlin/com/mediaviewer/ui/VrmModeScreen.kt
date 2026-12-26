@@ -14,7 +14,9 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
@@ -1375,11 +1377,33 @@ internal fun VrmCameraTracking(
     /** Longest side of the bitmap handed to MediaPipe. 0 = leave the camera size. */
     maxInferSide: Int = 0,
     onFrame: (uprightWidth: Int, uprightHeight: Int) -> Unit = { _, _ -> },
-    onCameraError: (String) -> Unit = {}
+    onCameraError: (String) -> Unit = {},
+    /** v3 Cam: bind a hardware PreviewView as well as ImageAnalysis. */
+    showPreview: Boolean = false,
+    previewVisible: Boolean = false,
+    analysisWidth: Int = 640,
+    analysisHeight: Int = 480,
+    /** v2 still rotates the bitmap on the CPU. v3 hands rotation to MediaPipe. */
+    rotateOnCpu: Boolean = true
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = androidx.compose.ui.platform.LocalView.current
+    val previewView = remember(showPreview) {
+        if (!showPreview) null
+        else PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
+    val currentPreviewVisible by androidx.compose.runtime.rememberUpdatedState(previewVisible)
+    if (previewView != null) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { previewView },
+            modifier = Modifier.fillMaxSize(),
+            update = { it.alpha = if (currentPreviewVisible) 1f else 0f }
+        )
+    }
     // Only touched from the analyzer thread.
     val lastSubmittedMs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     // Read on the analyzer thread, written from composition — so changing
@@ -1457,7 +1481,7 @@ internal fun VrmCameraTracking(
             .setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .setResolutionStrategy(
                 androidx.camera.core.resolutionselector.ResolutionStrategy(
-                    android.util.Size(640, 480),
+                    android.util.Size(analysisWidth, analysisHeight),
                     androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                 )
             )
@@ -1468,6 +1492,13 @@ internal fun VrmCameraTracking(
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setTargetRotation(view.display?.rotation ?: android.view.Surface.ROTATION_0)
             .build()
+        val preview = if (previewView != null) {
+            Preview.Builder()
+                .setResolutionSelector(resolutionSelector)
+                .setTargetRotation(view.display?.rotation ?: android.view.Surface.ROTATION_0)
+                .build()
+                .also { it.setSurfaceProvider(previewView.surfaceProvider) }
+        } else null
         analysis.setAnalyzer(trackingExecutor) { imageProxy ->
             val nowMs = SystemClock.uptimeMillis()
             // A positive interval caps submissions (v2 Fast tracking). 0 means
@@ -1483,18 +1514,26 @@ internal fun VrmCameraTracking(
             val lastStamp = lastSubmittedMs.get()
             if (stampMs <= lastStamp) stampMs = lastStamp + 1
             lastSubmittedMs.set(stampMs)
-            val upright: Bitmap = try {
-                imageProxy.use { proxy -> proxyToUprightBitmap(proxy, tightBufferHolder, rowScratchHolder, frameBitmaps) }
+            var rotationDegrees = 0
+            val decoded: Bitmap = try {
+                imageProxy.use { proxy ->
+                    rotationDegrees = proxy.imageInfo.rotationDegrees
+                    if (rotateOnCpu) proxyToUprightBitmap(proxy, tightBufferHolder, rowScratchHolder, frameBitmaps)
+                    else proxyToRawBitmap(proxy, tightBufferHolder, rowScratchHolder, frameBitmaps)
+                }
             } catch (t: Throwable) {
                 android.util.Log.e("VrmModeScreen", "Frame conversion failed", t)
                 return@setAnalyzer
             }
-            val infer = scaleForInference(upright, inferSide.get(), frameBitmaps)
+            val infer = scaleForInference(decoded, inferSide.get(), frameBitmaps)
             val mpImage = BitmapImageBuilder(infer).build()
-            // Rotation 0: the bitmap is already upright (see note above).
+            // v2: rotation 0 because the bitmap is already upright.
+            // v3: MediaPipe applies [rotationDegrees] itself, so the CPU
+            // never draws a rotated copy of every camera frame.
             // uptimeMillis, not currentTimeMillis — LIVE_STREAM mode rejects
             // timestamps that ever go backwards, and wall-clock time can.
             // Each detector only gets the frame if its previous one is done.
+            val inferRotation = if (rotateOnCpu) 0 else rotationDegrees
             try {
                 val face = currentFaceHelper
                 val hands = currentHandHelper
@@ -1503,8 +1542,8 @@ internal fun VrmCameraTracking(
                     android.util.Log.i("VrmModeScreen", "Face tracking fell behind — rebuilding the face landmarker")
                     if (face.rebuild()) gate.reset(TrackerGate.FACE)
                 }
-                if (face != null && gate.tryAcquire(TrackerGate.FACE, stampMs)) face.detectAsync(mpImage, 0, stampMs)
-                if (hands != null && currentHandsEnabled() && gate.tryAcquire(TrackerGate.HAND, stampMs)) hands.detectAsync(mpImage, 0, stampMs)
+                if (face != null && gate.tryAcquire(TrackerGate.FACE, stampMs)) face.detectAsync(mpImage, inferRotation, stampMs)
+                if (hands != null && currentHandsEnabled() && gate.tryAcquire(TrackerGate.HAND, stampMs)) hands.detectAsync(mpImage, inferRotation, stampMs)
                 // Pose: every frame while it's in use (Upper Body, or standing
                 // in for a hidden face), a couple of times a second while the
                 // head fallback just needs to stay locked on (see poseMode).
@@ -1515,18 +1554,23 @@ internal fun VrmCameraTracking(
                 }
                 if (runPose && pose != null && gate.tryAcquire(TrackerGate.POSE, stampMs)) {
                     lastPoseMs.set(stampMs)
-                    pose.detectAsync(mpImage, 0, stampMs)
+                    pose.detectAsync(mpImage, inferRotation, stampMs)
                 }
             } finally {
                 // Pixels were copied inside detectAsync; free the wrapper.
                 runCatching { mpImage.close() }
             }
-            currentOnFrame(infer.width, infer.height)
+            val sideways = inferRotation == 90 || inferRotation == 270
+            currentOnFrame(if (sideways) infer.height else infer.width, if (sideways) infer.width else infer.height)
         }
         analysisHolder[0] = analysis
         runCatching {
             provider.unbindAll()
-            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+            if (preview != null) {
+                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+            } else {
+                provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+            }
         }.onFailure {
             android.util.Log.e("VrmModeScreen", "Could not bind CameraX ImageAnalysis", it)
             onCameraError("Camera bind failed: ${it.message}")
@@ -1598,11 +1642,11 @@ internal fun scaleForInference(src: Bitmap, maxSide: Int, bitmaps: FrameBitmaps)
     return out
 }
 
-/** RGBA_8888 ImageProxy → upright ARGB_8888 Bitmap. Handles padded rows
- *  (rowStride > width*4), which the old straight copyPixelsFromBuffer did
- *  not, then rotates by the frame's rotationDegrees so the face is upright
- *  before MediaPipe ever sees it. Runs on the tracking thread only. */
-internal fun proxyToUprightBitmap(
+/** RGBA_8888 ImageProxy → ARGB_8888 Bitmap, still in the sensor's
+ *  orientation. Handles padded rows (rowStride > width*4). v3 Cam hands
+ *  this to MediaPipe with the frame's rotationDegrees instead of rotating
+ *  on the CPU. Runs on the tracking thread only. */
+internal fun proxyToRawBitmap(
     proxy: androidx.camera.core.ImageProxy,
     tightBufferHolder: Array<java.nio.ByteBuffer?>,
     rowScratchHolder: Array<ByteArray?>,
@@ -1641,6 +1685,22 @@ internal fun proxyToUprightBitmap(
         tight.rewind()
         raw.copyPixelsFromBuffer(tight)
     }
+    return raw
+}
+
+/** RGBA_8888 ImageProxy → upright ARGB_8888 Bitmap. Handles padded rows
+ *  (rowStride > width*4), which the old straight copyPixelsFromBuffer did
+ *  not, then rotates by the frame's rotationDegrees so the face is upright
+ *  before MediaPipe ever sees it. Runs on the tracking thread only. */
+internal fun proxyToUprightBitmap(
+    proxy: androidx.camera.core.ImageProxy,
+    tightBufferHolder: Array<java.nio.ByteBuffer?>,
+    rowScratchHolder: Array<ByteArray?>,
+    bitmaps: FrameBitmaps
+): Bitmap {
+    val raw = proxyToRawBitmap(proxy, tightBufferHolder, rowScratchHolder, bitmaps)
+    val width = proxy.width
+    val height = proxy.height
     val rotation = proxy.imageInfo.rotationDegrees
     if (rotation == 0) return raw
     val sideways = rotation == 90 || rotation == 270

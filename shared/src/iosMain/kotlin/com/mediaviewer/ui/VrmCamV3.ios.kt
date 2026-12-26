@@ -35,12 +35,16 @@ import com.mediaviewer.ui.compat.ActivityResultContracts
 import com.mediaviewer.ui.compat.rememberLauncherForActivityResult
 import com.mediaviewer.util.VrmLibrary
 import com.mediaviewer.util.VrmModel
+import com.mediaviewer.platform.IosFaceBridge
+import com.mediaviewer.vrm.VrmCamView
 import com.mediaviewer.vrm.VrmRecorder
 import com.mediaviewer.vrm.VrmSceneOptions
 import com.mediaviewer.vrm.VrmStage
 import com.mediaviewer.vrm.VrmTake
 import com.mediaviewer.vrm.VrmTelFrame
 import com.mediaviewer.vrm.VrmTrackMode
+import androidx.compose.ui.graphics.graphicsLayer
+import platform.UIKit.UIView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
@@ -93,7 +97,7 @@ internal fun VrmCamV3Ios(
     var modelBusy by remember { mutableStateOf(false) }
     var hasAvatar by remember { mutableStateOf(false) }
     var trackMode by remember { mutableStateOf(VrmTrackMode.fromName(prefs.getString("vrm_cam_mode", VrmTrackMode.UPPER_BODY.name))) }
-    var debugPreview by remember { mutableStateOf(false) }
+    var camView by remember { mutableStateOf(VrmCamView.AVATAR) }
     var recording by remember { mutableStateOf(false) }
     var elapsedS by remember { mutableIntStateOf(0) }
     var recordStartMs by remember { mutableLongStateOf(0L) }
@@ -122,6 +126,8 @@ internal fun VrmCamV3Ios(
             com.mediaviewer.vrm.AvatarRetargeter.smoothingScale = previousSmoothing
             stage.onCamSample = null
             runCatching { audioRig?.stop() }
+            runCatching { IosFaceBridge.tracker?.setPreviewEnabled(false) }
+            stage.setSeeThrough(false)
             stage.release()
         }
     }
@@ -138,17 +144,16 @@ internal fun VrmCamV3Ios(
             visionIntervalMs = 16
         )
         stage.armIk = trackMode.wantsHands
+        // v3 Cam always rests an arm whose hand isn't tracked.
+        stage.armsNeedHands = true
         stage.setSmoothing(0.55)
     }
 
-    LaunchedEffect(recording, exporting, debugPreview) {
-        stage.setMaxFps(
-            when {
-                exporting -> fps.coerceIn(24, 60)
-                debugPreview -> 15
-                else -> 60
-            }
-        )
+    LaunchedEffect(recording, exporting, camView) {
+        stage.setMaxFps(if (exporting) fps.coerceIn(24, 60) else 60)
+        val seeThrough = !exporting && camView.showsCamera
+        stage.setSeeThrough(seeThrough)
+        runCatching { IosFaceBridge.tracker?.setPreviewEnabled(seeThrough) }
     }
 
     LaunchedEffect(selectedId, models) {
@@ -240,7 +245,7 @@ internal fun VrmCamV3Ios(
         val current = take ?: return
         exporting = true
         exportProgress = 0f
-        debugPreview = false
+        camView = VrmCamView.AVATAR
         scope.launch {
             stage.stopTracking()
             stage.replaying = true
@@ -287,7 +292,7 @@ internal fun VrmCamV3Ios(
         recording = recording,
         elapsedS = elapsedS,
         trackMode = trackMode,
-        debugPreview = debugPreview,
+        camView = camView,
         canRecord = hasAvatar,
         exporting = exporting,
         exportProgress = exportProgress,
@@ -302,7 +307,7 @@ internal fun VrmCamV3Ios(
         status = status ?: if (!hasAvatar) "Choose a VRM avatar" else null,
         onClose = onClose,
         onTrackMode = { trackMode = it },
-        onDebugPreview = { debugPreview = it },
+        onCamView = { camView = it },
         onRecord = { if (recording) stopTake() else startTake() },
         onExportOpen = { if (take != null) exportOpen = true else status = "Record something first" },
         onExportClose = { if (!exporting) exportOpen = false },
@@ -315,15 +320,25 @@ internal fun VrmCamV3Ios(
         onAddModel = { picker.launch(arrayOf("public.item")) },
         preview = {
             Box(Modifier.fillMaxSize().onSizeChanged { stage.setViewSize(it.width, it.height) }) {
+                val preview = remember { IosFaceBridge.tracker?.previewView() as? UIView }
+                if (preview != null && camView.showsCamera && !exporting) {
+                    UIKitView(
+                        factory = { preview },
+                        modifier = Modifier.fillMaxSize(),
+                        properties = UIKitInteropProperties(interactionMode = null)
+                    )
+                }
                 // Keep the SceneKit view mounted. Removing it stopped the
                 // render loop and, with it, live posing; tracking itself
                 // now logs from ARKit/Vision callbacks either way.
                 UIKitView(
                     factory = { stage.view },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        alpha = if (camView.showsAvatar || exporting) 1f else 0f
+                    },
                     properties = UIKitInteropProperties(interactionMode = null)
                 )
-                if (debugPreview && !exporting) {
+                if (camView.showsLandmarks && !exporting) {
                     IosCamDebugPreview(stage, Modifier.fillMaxSize())
                 }
             }
@@ -342,8 +357,21 @@ private fun IosCamDebugPreview(stage: VrmStage, modifier: Modifier) {
     }
     val s = sample
     Canvas(modifier) {
-        drawRect(Color.Black)
-        fun at(x: Float, y: Float) = Offset((1f - x) * size.width, (1f - y) * size.height)
+        val aspect = (s?.aspect ?: 0.75f).coerceIn(0.2f, 5f)
+        fun at(x: Float, y: Float): Offset {
+            val mx = 1f - x
+            val my = 1f - y
+            val viewAspect = if (size.height > 0f) size.width / size.height else aspect
+            return if (aspect > viewAspect) {
+                val shown = viewAspect / aspect
+                val left = (1f - shown) / 2f
+                Offset(((mx - left) / shown) * size.width, my * size.height)
+            } else {
+                val shown = aspect / viewAspect
+                val top = (1f - shown) / 2f
+                Offset(mx * size.width, ((my - top) / shown) * size.height)
+            }
+        }
         if (s != null) {
             var i = 0
             while (i + 2 < s.body.size) {

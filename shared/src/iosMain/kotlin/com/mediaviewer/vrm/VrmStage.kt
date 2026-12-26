@@ -313,6 +313,7 @@ class VrmStage {
     // ── background ──
 
     private var backgroundColor: UIColor = UIColor.blackColor
+    private var seeThrough = false
     private var mediaPath: String? = null
     private var mediaAspect = 0f
     private var player: AVQueuePlayer? = null
@@ -321,8 +322,28 @@ class VrmStage {
     fun setBackground(red: Float, green: Float, blue: Float) {
         val color = UIColor.colorWithRed(red.toDouble(), green = green.toDouble(), blue = blue.toDouble(), alpha = 1.0)
         backgroundColor = color
-        view.setBackgroundColor(color)
-        if (mediaPath == null) scene.background.setContents(color)
+        if (!seeThrough) {
+            view.setBackgroundColor(color)
+            if (mediaPath == null) scene.background.setContents(color)
+        }
+    }
+
+    /**
+     * Overlay / Debug: the SceneKit view lets the live selfie show through.
+     * The session stays mounted; only the clear colour and opacity change.
+     */
+    fun setSeeThrough(on: Boolean) {
+        if (seeThrough == on) return
+        seeThrough = on
+        if (on) {
+            view.setOpaque(false)
+            view.setBackgroundColor(UIColor.clearColor)
+            scene.background.setContents(UIColor.clearColor)
+        } else {
+            view.setOpaque(true)
+            view.setBackgroundColor(backgroundColor)
+            if (mediaPath == null) scene.background.setContents(backgroundColor)
+        }
     }
 
     /**
@@ -337,7 +358,7 @@ class VrmStage {
         mediaPath = path
         mediaAspect = 0f
         if (path == null) {
-            scene.background.setContents(backgroundColor)
+            scene.background.setContents(if (seeThrough) UIColor.clearColor else backgroundColor)
             scene.background.setContentsTransform(identity())
             return
         }
@@ -803,7 +824,8 @@ class VrmStage {
                     body = if (mode.wantsPose) body else null,
                     trackLegs = mode.wantsLegs,
                     hands = hands,
-                    armIk = mode.wantsHands
+                    armIk = mode.wantsHands,
+                    armBodySides = if (mode.wantsHands) hands.keys else null
                 )
             )
             AvatarRetargeter.applyExpressions(l.target, l.vrm, sample.blendshapes, remapBlink = false)

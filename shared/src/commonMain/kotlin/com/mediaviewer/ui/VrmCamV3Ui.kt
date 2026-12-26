@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
@@ -42,12 +43,13 @@ import com.mediaviewer.ui.theme.background
 import com.mediaviewer.util.VrmModel
 import com.mediaviewer.util.rememberHapticTap
 import com.mediaviewer.vrm.VrmCamExport
+import com.mediaviewer.vrm.VrmCamView
 import com.mediaviewer.vrm.VrmTrackMode
 
 /**
  * v3 VRM Cam chrome: stars, Back, Export, the preview, tracking mode,
- * record, and the debug-preview toggle. Platform screens fill [preview]
- * with the avatar or the tracking camera.
+ * record, and the view toggle (Avatar / Overlay / Debug). Platform screens
+ * fill [preview] with the avatar, the live selfie, or both.
  */
 @Composable
 fun VrmCamV3Chrome(
@@ -55,7 +57,7 @@ fun VrmCamV3Chrome(
     recording: Boolean,
     elapsedS: Int,
     trackMode: VrmTrackMode,
-    debugPreview: Boolean,
+    camView: VrmCamView,
     canRecord: Boolean,
     exporting: Boolean,
     exportProgress: Float,
@@ -70,7 +72,7 @@ fun VrmCamV3Chrome(
     status: String?,
     onClose: () -> Unit,
     onTrackMode: (VrmTrackMode) -> Unit,
-    onDebugPreview: (Boolean) -> Unit,
+    onCamView: (VrmCamView) -> Unit,
     onRecord: () -> Unit,
     onExportOpen: () -> Unit,
     onExportClose: () -> Unit,
@@ -138,10 +140,14 @@ fun VrmCamV3Chrome(
             )
             Row(Modifier.fillMaxWidth().height(56.dp).background(v3Bar(tint))) {
                 CamTool(
-                    label = if (debugPreview) "Avatar" else "Debug",
-                    icon = if (debugPreview) Icons.Default.Videocam else Icons.Default.Visibility,
-                    on = debugPreview, tint = tint, modifier = Modifier.weight(1f)
-                ) { onDebugPreview(!debugPreview) }
+                    label = camView.label,
+                    icon = when (camView) {
+                        VrmCamView.AVATAR -> Icons.Default.Videocam
+                        VrmCamView.OVERLAY -> Icons.Default.Layers
+                        VrmCamView.DEBUG -> Icons.Default.Visibility
+                    },
+                    on = camView != VrmCamView.AVATAR, tint = tint, modifier = Modifier.weight(1f)
+                ) { onCamView(camView.next()) }
                 Box(Modifier.width(1.dp).height(56.dp).background(v3Fill(tint)))
                 CamTool(
                     label = if (recording) "Stop" else "Record",
@@ -254,10 +260,10 @@ internal fun formatCamClock(totalSeconds: Int): String {
 fun VrmCamV3Unavailable(tint: Color, onClose: () -> Unit, message: String) {
     VrmCamV3Chrome(
         tint = tint, recording = false, elapsedS = 0, trackMode = VrmTrackMode.FACE,
-        debugPreview = false, canRecord = false, exporting = false, exportProgress = 0f,
+        camView = VrmCamView.AVATAR, canRecord = false, exporting = false, exportProgress = 0f,
         exportOpen = false, fileName = "", fps = 30, customFps = "", bitrate = 8_000_000,
         models = emptyList(), selectedModelId = null, modelBusy = false, status = message,
-        onClose = onClose, onTrackMode = {}, onDebugPreview = {}, onRecord = {},
+        onClose = onClose, onTrackMode = {}, onCamView = {}, onRecord = {},
         onExportOpen = {}, onExportClose = {}, onFileName = {}, onFps = {}, onCustomFps = {},
         onBitrate = {}, onExport = {}, onSelectModel = {}, onAddModel = {},
         preview = {}

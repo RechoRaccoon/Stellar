@@ -44,4 +44,16 @@ class VrmTelemetryTest {
         assertTrue(!VrmTrackMode.UPPER_BODY.wantsLegs)
         assertTrue(VrmTrackMode.FULL_BODY.wantsLegs)
     }
+
+    @Test
+    fun camViewCyclesAvatarOverlayDebug() {
+        assertEquals(VrmCamView.OVERLAY, VrmCamView.AVATAR.next())
+        assertEquals(VrmCamView.DEBUG, VrmCamView.OVERLAY.next())
+        assertEquals(VrmCamView.AVATAR, VrmCamView.DEBUG.next())
+        assertTrue(!VrmCamView.AVATAR.showsCamera)
+        assertTrue(VrmCamView.OVERLAY.transparentAvatar)
+        assertTrue(VrmCamView.OVERLAY.showsAvatar)
+        assertTrue(VrmCamView.DEBUG.showsLandmarks)
+        assertTrue(!VrmCamView.DEBUG.showsAvatar)
+    }
 }

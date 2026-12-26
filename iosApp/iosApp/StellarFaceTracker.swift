@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import ARKit
+import SceneKit
 import Vision
 import ImageIO
 import Shared
@@ -18,6 +19,10 @@ import Shared
 final class StellarFaceTracker: NSObject, IosFaceTracker, ARSessionDelegate {
     private var session: ARSession?
     private var listener: IosFaceListener?
+    /// v3 Cam Overlay / Debug: ARSCNView sharing the tracking session, so
+    /// the selfie is the same picture ARKit is already capturing.
+    private var preview: ARSCNView?
+    private var previewEnabled = false
 
     // What Vision should look for, and how (set from Kotlin, main thread).
     private var visionBody = false
@@ -59,14 +64,36 @@ final class StellarFaceTracker: NSObject, IosFaceTracker, ARSessionDelegate {
         session.delegate = self
         self.session = session
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        preview?.session = session
+        preview?.isHidden = !previewEnabled
     }
 
     func stop() {
+        preview?.isHidden = true
         session?.pause()
         session?.delegate = nil
         session = nil
         listener = nil
         focalSent = 0
+    }
+
+    func previewView() -> Any? {
+        if let preview = preview { return preview }
+        let view = ARSCNView(frame: .zero)
+        view.automaticallyUpdatesLighting = false
+        view.scene = SCNScene()
+        view.isHidden = !previewEnabled
+        if let session = session { view.session = session }
+        preview = view
+        return view
+    }
+
+    func setPreviewEnabled(enabled: Bool) {
+        previewEnabled = enabled
+        preview?.isHidden = !enabled
+        if enabled, let session = session {
+            preview?.session = session
+        }
     }
 
     func setVision(body: Bool, hands: Bool, orientation: Int32, intervalMs: Int32) {

@@ -51,6 +51,8 @@ internal class VrmCamPipeline : VrmFrameHook {
         private set
     @Volatile var lastPoseTs = 0L
         private set
+    /** Smoothed face-landmarker delay, for the Debug HUD. */
+    val faceLatencyMs: Float get() = faceLatencyMsInternal
 
     fun onFace(r: FaceLandmarkerResult) { face = r; lastFaceTs = r.timestampMs(); faceSeq.incrementAndGet() }
     fun onHand(r: HandLandmarkerResult) { hand = r; lastHandTs = r.timestampMs(); handSeq.incrementAndGet() }
@@ -65,17 +67,17 @@ internal class VrmCamPipeline : VrmFrameHook {
         }
     }
 
-    @Volatile private var faceLatencyMs = 0f
+    @Volatile private var faceLatencyMsInternal = 0f
     @Volatile private var lastFaceRebuildMs = 0L
     fun noteFaceLatency(timestampMs: Long) {
         val lat = (SystemClock.uptimeMillis() - timestampMs).coerceAtLeast(0L).toFloat()
-        faceLatencyMs = if (faceLatencyMs <= 0f) lat else faceLatencyMs * 0.85f + lat * 0.15f
+        faceLatencyMsInternal = if (faceLatencyMsInternal <= 0f) lat else faceLatencyMsInternal * 0.85f + lat * 0.15f
     }
     fun shouldRebuildFace(nowMs: Long): Boolean {
         if (lastFaceRebuildMs != 0L && nowMs - lastFaceRebuildMs < 15_000L) return false
-        if (faceLatencyMs < FACE_LAG_REBUILD_MS) return false
+        if (faceLatencyMsInternal < FACE_LAG_REBUILD_MS) return false
         lastFaceRebuildMs = nowMs
-        faceLatencyMs = 0f
+        faceLatencyMsInternal = 0f
         return true
     }
 
@@ -116,6 +118,10 @@ internal class VrmCamPipeline : VrmFrameHook {
     private val rightArmGate = VrmPartGate()
     private val leftLegGate = VrmPartGate()
     private val rightLegGate = VrmPartGate()
+    /** v3 Cam always rests an arm whose hand isn't tracked, matching v2's
+     *  "Arms need hands" setting. A short grace keeps a flickering hand
+     *  from dropping the arm. */
+    private val handSeenMs = HashMap<String, Long>()
 
     var blendshapes: Map<String, Float> = emptyMap()
         private set
@@ -203,6 +209,8 @@ internal class VrmCamPipeline : VrmFrameHook {
             val rawHands = if (mode.wantsHands) avatarHands(h, if (mode.wantsPose) p else null, f, w, ht, handFilters) else emptyMap()
             hands = gateHands(rawHands)
             previewHands = smoothPreviewHands(h)
+            val now = SystemClock.uptimeMillis()
+            for (side in hands.keys) handSeenMs[side] = now
         }
 
         confidence = VrmPartConfidence(
@@ -323,7 +331,7 @@ internal class VrmCamPipeline : VrmFrameHook {
                     trackLegs = mode.wantsLegs,
                     hands = hands,
                     armIk = mode.wantsHands,
-                    armBodySides = null
+                    armBodySides = armSidesNow()
                 )
             )
         }
@@ -357,12 +365,23 @@ internal class VrmCamPipeline : VrmFrameHook {
                 body = if (mode.wantsPose) bodyMap else null,
                 trackLegs = mode.wantsLegs,
                 hands = handsMap,
-                armIk = mode.wantsHands
+                armIk = mode.wantsHands,
+                armBodySides = if (mode.wantsHands) handsMap.keys else null
             )
         )
         framing = sample.framing?.takeIf { it.size >= 5 }?.let {
             AvatarFraming(it[0], it[1], it[2], it[3].toInt(), it[4].toInt())
         }
+    }
+
+    private fun armSidesNow(): Set<String>? {
+        if (!mode.wantsPose || !mode.wantsHands) return null
+        val now = SystemClock.uptimeMillis()
+        return handSeenMs.filterValues { now - it <= HAND_GRACE_MS }.keys
+    }
+
+    companion object {
+        private const val HAND_GRACE_MS = 300L
     }
 }
 
