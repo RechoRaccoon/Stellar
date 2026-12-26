@@ -206,6 +206,15 @@ interface IosFaceTracker {
      * how often to look. Both false = Vision rests.
      */
     fun setVision(body: Boolean, hands: Boolean, orientation: Int, intervalMs: Int)
+
+    /**
+     * v3 Cam Overlay / Debug: a view of the same ARKit camera picture
+     * tracking already uses. Null when this phone can't show one.
+     */
+    fun previewView(): Any? = null
+
+    /** Starts or stops drawing camera frames into [previewView]. */
+    fun setPreviewEnabled(enabled: Boolean) {}
 }
 
 object IosFaceBridge {

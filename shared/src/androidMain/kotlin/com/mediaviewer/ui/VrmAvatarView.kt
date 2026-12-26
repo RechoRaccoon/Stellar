@@ -134,7 +134,10 @@ fun VrmAvatarView(
     /** Photo/video capture of the rendered avatar. */
     captureController: VrmCaptureController? = null,
     /** Scales every light (0.4 … 1.6); 1 = the tuned default. */
-    lightLevel: Float = 1f
+    lightLevel: Float = 1f,
+    /** v3 Cam Overlay: clear the Filament view so a camera preview behind
+     *  it shows through. The session stays mounted either way. */
+    transparentBackground: Boolean = false
 ) {
     var session by remember { mutableStateOf<ViewerSession?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -246,9 +249,12 @@ fun VrmAvatarView(
         s.onMain { s.applyHiddenParts(it.engine, hiddenParts) }
     }
 
-    LaunchedEffect(session, backgroundTint) {
+    LaunchedEffect(session, backgroundTint, transparentBackground) {
         val s = session ?: return@LaunchedEffect
-        s.onMain { applyBackgroundColor(it, s, backgroundTint) }
+        s.onMain {
+            applyCamTransparency(it, s, transparentBackground)
+            if (!transparentBackground) applyBackgroundColor(it, s, backgroundTint)
+        }
     }
 
     // Picture / video background (see VrmBackgroundQuad). A picture is
@@ -342,13 +348,14 @@ fun VrmAvatarView(
         }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
+            update = { view -> view.isOpaque = !transparentBackground },
             factory = { ctx ->
                 runCatching { Utils.init() }.onFailure { Log.e(TAG, "Filament Utils.init() failed", it) }
                 // TextureView, not SurfaceView: it composites like a normal
                 // View, so the glass buttons over it can blur the avatar
                 // behind them (a SurfaceView's pixels never reach Compose's
                 // backdrop layer). It also z-orders reliably with overlays.
-                val surfaceView = TextureView(ctx).apply { isOpaque = true }
+                val surfaceView = TextureView(ctx).apply { isOpaque = !transparentBackground }
                 val newSession = ViewerSession()
                 newSession.surfaceView = surfaceView
                 // MUST be added before ModelViewer(surfaceView) — listeners
@@ -385,7 +392,8 @@ fun VrmAvatarView(
                 runCatching {
                     viewer.view.ambientOcclusionOptions = viewer.view.ambientOcclusionOptions.apply { enabled = false }
                 }.onFailure { Log.e(TAG, "Couldn't turn off SSAO", it) }
-                applyBackgroundColor(viewer, newSession, backgroundTint)
+                applyCamTransparency(viewer, newSession, transparentBackground)
+                if (!transparentBackground) applyBackgroundColor(viewer, newSession, backgroundTint)
                 newSession.startFrameLoop()
                 session = newSession
                 surfaceView
@@ -1290,6 +1298,30 @@ private fun videoFrameBitmap(view: android.view.TextureView): android.graphics.B
     val w = if (aspect >= 1f) 640 else (640 * aspect).toInt().coerceAtLeast(16)
     val h = if (aspect >= 1f) (640 / aspect).toInt().coerceAtLeast(16) else 640
     return android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+}
+
+/** Overlay: Filament clears to transparent so the camera TextureView behind
+ *  it is visible. Off: opaque again. Does not recreate the engine. */
+private fun applyCamTransparency(viewer: ModelViewer, session: ViewerSession, transparent: Boolean) {
+    session.surfaceView?.isOpaque = !transparent
+    runCatching {
+        viewer.view.blendMode = if (transparent) {
+            com.google.android.filament.View.BlendMode.TRANSLUCENT
+        } else {
+            com.google.android.filament.View.BlendMode.OPAQUE
+        }
+        val clear = viewer.renderer.clearOptions
+        clear.clear = true
+        clear.clearColor = if (transparent) floatArrayOf(0f, 0f, 0f, 0f) else floatArrayOf(0f, 0f, 0f, 1f)
+        viewer.renderer.clearOptions = clear
+        if (transparent) {
+            val skybox = Skybox.Builder().color(0f, 0f, 0f, 0f).build(viewer.engine)
+            val old = session.skybox
+            viewer.scene.skybox = skybox
+            session.skybox = skybox
+            if (old != null) viewer.engine.destroySkybox(old)
+        }
+    }.onFailure { Log.e(TAG, "Could not switch Filament transparency", it) }
 }
 
 /** Solid-color skybox = flat background. Destroys the previous one. */

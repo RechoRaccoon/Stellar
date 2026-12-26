@@ -7,6 +7,8 @@ import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mediaviewer.ui.theme.PlainText
 import androidx.core.content.ContextCompat
 import com.mediaviewer.platform.PrivateFiles
 import com.mediaviewer.platform.sharedPreferences
@@ -35,6 +41,7 @@ import com.mediaviewer.util.VrmLibrary
 import com.mediaviewer.util.VrmModel
 import com.mediaviewer.util.VrmParser
 import com.mediaviewer.vrm.VrmCamMic
+import com.mediaviewer.vrm.VrmCamView
 import com.mediaviewer.vrm.VrmTake
 import com.mediaviewer.vrm.VrmTelFrame
 import com.mediaviewer.vrm.VrmTrackMode
@@ -76,7 +83,7 @@ internal fun VrmCamV3Android(
     var parsed by remember { mutableStateOf<com.mediaviewer.util.VrmData?>(null) }
 
     var trackMode by remember { mutableStateOf(VrmTrackMode.fromName(prefs.getString("vrm_cam_mode", VrmTrackMode.UPPER_BODY.name))) }
-    var debugPreview by remember { mutableStateOf(false) }
+    var camView by remember { mutableStateOf(VrmCamView.AVATAR) }
     var recording by remember { mutableStateOf(false) }
     var elapsedS by remember { mutableIntStateOf(0) }
     var recordStartMs by remember { mutableLongStateOf(0L) }
@@ -284,9 +291,9 @@ internal fun VrmCamV3Android(
         if (vrmBytes == null) return
         exporting = true
         exportProgress = 0f
-        debugPreview = false
+        camView = VrmCamView.AVATAR
         scope.launch {
-            // Give the avatar a moment to load if debug preview had it unmounted.
+            // Give the avatar a moment to load if Debug had it hidden.
             val waitUntil = SystemClock.elapsedRealtime() + 4_000
             while (captureController.session == null && SystemClock.elapsedRealtime() < waitUntil) delay(50)
             val outFps = (if (fps > 0) fps else customFps.toIntOrNull() ?: 30).coerceIn(1, 120)
@@ -346,7 +353,7 @@ internal fun VrmCamV3Android(
         recording = recording,
         elapsedS = elapsedS,
         trackMode = trackMode,
-        debugPreview = debugPreview,
+        camView = camView,
         canRecord = vrmBytes != null && helpersReady && hasCamera,
         exporting = exporting,
         exportProgress = exportProgress,
@@ -365,7 +372,7 @@ internal fun VrmCamV3Android(
         },
         onClose = onClose,
         onTrackMode = { trackMode = it },
-        onDebugPreview = { debugPreview = it },
+        onCamView = { camView = it },
         onRecord = { if (recording) stopTake() else startTake() },
         onExportOpen = { if (take != null) exportOpen = true else status = "Record something first" },
         onExportClose = { if (!exporting) exportOpen = false },
@@ -378,7 +385,7 @@ internal fun VrmCamV3Android(
         onAddModel = { picker.launch(arrayOf("*/*")) },
         preview = {
             Box(Modifier.fillMaxSize()) {
-                // Keep the camera bound across Debug toggles. Unmounting
+                // Keep the camera bound across view toggles. Unmounting
                 // VrmCameraTracking unbinds CameraX and drops the analyzer.
                 if (hasCamera && trackersReady && faceHelper != null && !exporting) {
                     VrmCameraTracking(
@@ -393,7 +400,12 @@ internal fun VrmCamV3Android(
                         frameIntervalMs = 0L,
                         maxInferSide = 480,
                         onFrame = { w, h -> pipeline.onCameraFrame(w, h) },
-                        onCameraError = { status = it }
+                        onCameraError = { status = it },
+                        showPreview = true,
+                        previewVisible = camView.showsCamera,
+                        analysisWidth = 480,
+                        analysisHeight = 360,
+                        rotateOnCpu = false
                     )
                 }
                 // Keep Filament alive while Debug is showing. Tearing the
@@ -401,7 +413,9 @@ internal fun VrmCamV3Android(
                 // until the avatar finished loading again.
                 if (vrmBytes != null) {
                     VrmAvatarView(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            alpha = if (camView.showsAvatar || exporting) 1f else 0f
+                        },
                         vrmBytes = vrmBytes,
                         parsedVrmData = parsed,
                         backgroundTint = tint,
@@ -409,15 +423,12 @@ internal fun VrmCamV3Android(
                         frameHook = if (exporting) replayHook else pipeline,
                         followTracking = true,
                         springBones = true,
-                        maxFps = when {
-                            exporting -> fps.coerceIn(24, 60)
-                            debugPreview -> 15
-                            else -> 60
-                        },
-                        captureController = captureController
+                        maxFps = if (exporting) fps.coerceIn(24, 60) else 60,
+                        captureController = captureController,
+                        transparentBackground = camView.transparentAvatar && !exporting
                     )
                 }
-                if (debugPreview && !exporting) {
+                if (camView.showsLandmarks && !exporting) {
                     VrmCamDebugPreview(pipeline, trackMode, Modifier.fillMaxSize())
                 }
             }
@@ -430,33 +441,70 @@ private fun VrmCamDebugPreview(pipeline: VrmCamPipeline, mode: VrmTrackMode, mod
     val faceColor = Color(0xFF7CFFB2)
     val handColor = Color(0xFF6FD3FF)
     val poseColor = Color(0xFFFFD166)
-    Canvas(modifier) {
+    Box(modifier) {
+    Canvas(Modifier.fillMaxSize()) {
         pipeline.uiTick.intValue
         val w = size.width
         val h = size.height
-        drawRect(Color.Black)
-        fun px(x: Float, y: Float) = Offset((1f - x) * w, y * h)
-        for (p in pipeline.previewFace) drawCircle(faceColor, 1.6f, px(p[0], p[1]))
+        val frame = pipeline.frameSize.value
+        val imgW = frame.width.toFloat().coerceAtLeast(1f)
+        val imgH = frame.height.toFloat().coerceAtLeast(1f)
+        fun px(x: Float, y: Float) = fillCropPoint(1f - x, y, imgW, imgH, w, h)
+        // Raw landmarks, not the smoothed preview copies: Debug is for
+        // seeing whether tracking is locked to the live camera.
+        val face = pipeline.face?.faceLandmarks()?.firstOrNull()
+        if (face != null) for (p in face) drawCircle(faceColor, 1.6f, px(p.x(), p.y()))
         if (mode.wantsHands) {
-            for (hand in pipeline.previewHands) {
+            val hands = pipeline.hand?.landmarks().orEmpty()
+            for (hand in hands) {
                 var i = 0
                 while (i < HAND_CONNECTIONS.size) {
                     val a = hand.getOrNull(HAND_CONNECTIONS[i]); val b = hand.getOrNull(HAND_CONNECTIONS[i + 1])
-                    if (a != null && b != null) drawLine(handColor, px(a[0], a[1]), px(b[0], b[1]), strokeWidth = 2f)
+                    if (a != null && b != null) drawLine(handColor, px(a.x(), a.y()), px(b.x(), b.y()), strokeWidth = 2f)
                     i += 2
                 }
             }
         }
         if (mode.wantsPose) {
-            val body = pipeline.previewPose
-            var i = 0
-            while (i < POSE_CONNECTIONS.size) {
-                val a = body.getOrNull(POSE_CONNECTIONS[i]); val b = body.getOrNull(POSE_CONNECTIONS[i + 1])
-                if (a != null && b != null && a[2] >= 0.35f && b[2] >= 0.35f) {
-                    drawLine(poseColor, px(a[0], a[1]), px(b[0], b[1]), strokeWidth = 3f)
+            val body = pipeline.pose?.landmarks()?.firstOrNull()
+            if (body != null) {
+                var i = 0
+                while (i < POSE_CONNECTIONS.size) {
+                    val a = body.getOrNull(POSE_CONNECTIONS[i]); val b = body.getOrNull(POSE_CONNECTIONS[i + 1])
+                    val av = a?.visibility()?.orElse(1f) ?: 0f
+                    val bv = b?.visibility()?.orElse(1f) ?: 0f
+                    if (a != null && b != null && av >= 0.35f && bv >= 0.35f) {
+                        drawLine(poseColor, px(a.x(), a.y()), px(b.x(), b.y()), strokeWidth = 3f)
+                    }
+                    i += 2
                 }
-                i += 2
             }
         }
+    }
+    PlainText(
+        "${pipeline.faceLatencyMs.toInt()} ms",
+        color = Color.White,
+        fontSize = 12.sp,
+        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+    )
+    }
+}
+
+/** Maps a 0…1 landmark onto a FILL_CENTER camera preview. */
+private fun fillCropPoint(
+    x: Float, y: Float,
+    imgW: Float, imgH: Float,
+    viewW: Float, viewH: Float
+): Offset {
+    val imgAspect = imgW / imgH
+    val viewAspect = viewW / viewH
+    return if (imgAspect > viewAspect) {
+        val shown = viewAspect / imgAspect
+        val left = (1f - shown) / 2f
+        Offset(((x - left) / shown) * viewW, y * viewH)
+    } else {
+        val shown = imgAspect / viewAspect
+        val top = (1f - shown) / 2f
+        Offset(x * viewW, ((y - top) / shown) * viewH)
     }
 }
