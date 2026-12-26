@@ -133,7 +133,8 @@ private val SLOT_ICONS: Map<String, Pair<String, ImageVector>> = mapOf(
     "disc" to ("Album" to Icons.Default.Album), "calc" to ("Calculator" to Icons.Default.Calculate), "erase" to ("Backspace" to Icons.AutoMirrored.Filled.Backspace),
     "minus" to ("Remove" to Icons.Default.Remove), "verified" to ("Verified" to Icons.Default.Verified), "still" to ("Reduced Animations" to Icons.Default.MotionPhotosOff),
     "square" to ("Square" to Icons.Default.CropSquare), "update" to ("Update" to Icons.Default.SystemUpdate), "quill" to ("Quote Repost" to QuillIcon),
-    "textshot" to ("Textshot" to TextshotIcon)
+    "textshot" to ("Textshot" to TextshotIcon),
+    "vrmcam" to ("VRM Cam" to VrmCamIcon), "editor" to ("Editor" to FilmRollIcon)
 )
 
 /**

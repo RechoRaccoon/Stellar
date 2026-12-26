@@ -106,7 +106,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * v3's Create page. First what to make, as stacks (NewPostStacks.kt), then
+ * v3's Create page. First what to make (Post, Blog, VRM Cam, Editor), then
  * the page for it: what will be posted, as it will look, written right there.
  * Back and Post are at its top, what can be put in it in the dock's place. There are no modes. A post is whatever
  * is put in it, and one that has media goes by the Tags page (TagsPage.kt) on
@@ -151,7 +151,8 @@ fun NewPostScreen(
     /** False while another dock tab is in front: what's written is kept. */
     showing: Boolean,
     tagsOf: suspend (String) -> List<String>?,
-    onClose: () -> Unit, onSubmit: (ComposePostDraft) -> Unit
+    onClose: () -> Unit, onSubmit: (ComposePostDraft) -> Unit,
+    onOpenVrm: () -> Unit = {}, onOpenEditor: () -> Unit = {}
 ) {
     val tint = rememberSelfTint(selfProfile?.avatarUrl, dominantColor)
     val context = LocalContext.current
@@ -536,7 +537,7 @@ fun NewPostScreen(
             }, label = "newPost"
         ) { page ->
             when (page) {
-                0 -> CreateChoices(tint) { kind = it; refocus++ }
+                0 -> CreateChoices(tint, onPick = { kind = it; refocus++ }, onVrmCam = onOpenVrm, onEditor = onOpenEditor)
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },

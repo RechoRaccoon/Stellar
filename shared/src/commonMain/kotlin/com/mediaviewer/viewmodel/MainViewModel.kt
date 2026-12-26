@@ -2306,15 +2306,33 @@ class MainViewModel(
     fun openVrmMode() {
         // Off unless Dev Tools → Enable Camera/VRM Features is on.
         if (!com.mediaviewer.util.UiToggles.devCameraVrm) return
+        openVrmCam()
+    }
+    /** v3 Create's VRM Cam: the same page as [openVrmMode], without the
+     *  Dev Tools gate, so the VRM overhaul can take this over as it is. */
+    fun openVrmCam() {
         closeAllPagesForCapture(keepComposer = false)
         // Opened from the posting page's notch bubble: VRM mode replaces the
         // posting page rather than stacking on top of it (a capture taken in
         // VRM mode comes back through its own review page into a fresh
         // composer anyway). A post that's mid-upload keeps uploading.
         if (_composePostOpen.value) resetComposeState()
+        _editorOpen.value = false
         _vrmModeOpen.value = true
     }
     fun closeVrmMode() { _vrmModeOpen.value = false }
+
+    // v3 Create's Editor. The page itself is EditorScreen; later work fills it in.
+    private val _editorOpen = MutableStateFlow(false)
+    val editorOpen: StateFlow<Boolean> = _editorOpen
+    fun openEditor() {
+        closeAllPagesForCapture(keepComposer = false)
+        if (_composePostOpen.value) resetComposeState()
+        _vrmModeOpen.value = false
+        _cameraModeOpen.value = false
+        _editorOpen.value = true
+    }
+    fun closeEditor() { _editorOpen.value = false }
 
     // The notch bubble's "Camera" page (CameraModeScreen): VRM mode's page
     // with the real camera. Opened over the posting page it stacks on top

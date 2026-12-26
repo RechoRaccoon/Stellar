@@ -184,6 +184,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val initialComposeVideoUri by viewModel.initialComposeVideoUri.collectAsState()
     val vrmModeOpen            by viewModel.vrmModeOpen.collectAsState()
     val cameraModeOpen         by viewModel.cameraModeOpen.collectAsState()
+    val editorOpen             by viewModel.editorOpen.collectAsState()
     val capturePreview         by viewModel.capturePreview.collectAsState()
     // Item 12 follow-up: DM-thread "shared posts" feed loading overlay.
     val dmFeedLoadingOverlay   by viewModel.dmFeedLoadingOverlay.collectAsState()
@@ -727,7 +728,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // underneath whatever another dock tab brings up.)
         val settingsOnTop = com.mediaviewer.ui.SettingsPages.showing && screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false &&
             !inboxOpen && !dmInboxOpen && !searchOpen && !(composePostOpen && !composeTucked)
-        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null && !settingsOnTop
+        val dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && !editorOpen && capturePreview == null && !settingsOnTop
         val dockEdge = com.mediaviewer.ui.rememberDockEdge()
         if (dockShown) {
             // The color of the page or post that's on top. (The rest of the
@@ -852,7 +853,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // (Keyboard shortcuts only while nothing's open over the timeline.)
             shortcutsEnabled          = (profileOverlay == null || profileOverlay?.hidden == true) && !searchOpen &&
                 !dmInboxOpen && !inboxOpen && !composePostOpen && sendPopupTarget == null && quoteRepostTarget == null &&
-                reviewComposeTarget == null && !vrmModeOpen && !cameraModeOpen && !taggingOverlayOpen && !tutorialOpen &&
+                reviewComposeTarget == null && !vrmModeOpen && !cameraModeOpen && !editorOpen && !taggingOverlayOpen && !tutorialOpen &&
                 LocalOverlays.launchApp == null && com.mediaviewer.ui.ModPages.open == null && !com.mediaviewer.ui.ThemeBrowse.open && LocalOverlays.feedBuilder == null && LocalOverlays.editHistoryFor == null &&
                 com.mediaviewer.ui.Tips.tour == null,
             availableFeeds            = availableFeeds,
@@ -1061,7 +1062,9 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 editBlog       = blogEditDraft,
                 tagsOf         = viewModel::tagsOfPost,
                 onClose        = viewModel::closeComposePost,
-                onSubmit       = viewModel::submitComposePost
+                onSubmit       = viewModel::submitComposePost,
+                onOpenVrm      = viewModel::openVrmCam,
+                onOpenEditor   = viewModel::openEditor
             ) else com.mediaviewer.ui.ComposePostScreen(
                 showing        = !composeTucked,
                 selfProfile    = selfProfile?.author,
@@ -1098,6 +1101,14 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                     else viewModel.closeVrmMode()
                 }
             )
+        }
+
+        if (editorOpen) {
+            val editorTint = run {
+                val selfAvatar = selfProfile?.author?.avatarUrl
+                com.mediaviewer.ui.rememberSelfTint(selfAvatar, currentDominantColor)
+            }
+            com.mediaviewer.ui.EditorScreen(tint = editorTint, onClose = viewModel::closeEditor)
         }
 
         if (cameraModeOpen) {
@@ -1714,7 +1725,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             val profileVisible = profileOverlay?.let { !it.hidden && profileRevealArmed } == true
             // The posting page always gets a working notch (it may have been
             // opened on top of Search/DMs, whose flags stay set underneath).
-            val notchInteractive = !vrmModeOpen && !cameraModeOpen && (composePostOpen || (
+            val notchInteractive = !vrmModeOpen && !cameraModeOpen && !editorOpen && (composePostOpen || (
                 !searchOpen && !dmInboxOpen && !inboxOpen && !taggingOverlayOpen && playingLive == null &&
                     (profileVisible || screenState == ScreenState.SETTINGS)))
             val openProfile = profileOverlay
@@ -1723,7 +1734,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             // (Nothing's in its color, and no picture is read for it, while
             // neither of the two that wear it is on.)
             val notchTint = if (!com.mediaviewer.util.UiToggles.devCameraVrm && !com.mediaviewer.util.UiToggles.debugOverlay) Color.Transparent
-            else if (vrmModeOpen || cameraModeOpen || composePostOpen) {
+            else if (vrmModeOpen || cameraModeOpen || editorOpen || composePostOpen) {
                 val selfAvatar = selfProfile?.author?.avatarUrl
                 com.mediaviewer.ui.rememberSelfTint(selfAvatar, currentDominantColor)
             } else if (dmInboxOpen && !dmHiddenBehindFeed) {
@@ -1826,7 +1837,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             savedFeedUris = savedFeedUris,
             backdrop = if (liquidGlass) appBackdrop else null,
             hubShowing = screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false,
-            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && capturePreview == null &&
+            dockShown = v3 && bskyLoggedIn && !vrmModeOpen && !cameraModeOpen && !editorOpen && capturePreview == null &&
                 !(com.mediaviewer.ui.SettingsPages.showing && screenState == ScreenState.SETTINGS && profileOverlay?.hidden != false &&
                     !inboxOpen && !dmInboxOpen && !searchOpen && !(composePostOpen && !composeTucked))
         )
@@ -1937,15 +1948,14 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         androidx.compose.runtime.SideEffect { com.mediaviewer.ui.Tips.blocked = onboardingShown || !settled }
         val profileShowing = profileOverlay?.let { !it.hidden && !it.loadingProfile } == true
         val tipScreen: String? = when {
-            !settled || onboardingShown -> null
+            // (v3 has none of the first-time walkthroughs.)
+            v3 || !settled || onboardingShown -> null
             vrmModeOpen -> com.mediaviewer.ui.TipTours.VRM
             cameraModeOpen -> com.mediaviewer.ui.TipTours.CAMERA
             composePostOpen -> com.mediaviewer.ui.TipTours.COMPOSE
-            searchOpen && !v3 -> com.mediaviewer.ui.TipTours.SEARCH
-            profileShowing && !v3 -> com.mediaviewer.ui.TipTours.PROFILE
+            searchOpen -> com.mediaviewer.ui.TipTours.SEARCH
+            profileShowing -> com.mediaviewer.ui.TipTours.PROFILE
             profileOverlay?.hidden == false -> null
-            // (The rest of the tours point at v2's bars and the Hub.)
-            v3 -> null
             screenState == ScreenState.SETTINGS -> if (com.mediaviewer.ui.Tips.hubMainShowing) com.mediaviewer.ui.TipTours.HUB else null
             screenState == ScreenState.FEED -> com.mediaviewer.ui.TipTours.TIMELINE
             screenState == ScreenState.GRID -> com.mediaviewer.ui.TipTours.EXPLORE
@@ -1965,7 +1975,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             !visualizerLandscape || !settled || onboardingShown -> null
             !com.mediaviewer.platform.PlatformFeature.AUDIO_VISUALIZER.isAvailable -> null
             !com.mediaviewer.util.UiToggles.audioVisualizer || com.mediaviewer.util.LocalData.batterySaverActive -> null
-            vrmModeOpen || cameraModeOpen || composePostOpen || searchOpen || dmInboxOpen || inboxOpen -> null
+            vrmModeOpen || cameraModeOpen || editorOpen || composePostOpen || searchOpen || dmInboxOpen || inboxOpen -> null
             profileShowing -> "profile"
             profileOverlay?.hidden == false -> null
             screenState == ScreenState.SETTINGS -> if (v3) null else "hub"
@@ -1981,7 +1991,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             },
             modifier = Modifier.zIndex(25f)
         )
-        com.mediaviewer.ui.TipOverlay(tint = selfProfileTint, modifier = Modifier.zIndex(30f))
+        if (!v3) com.mediaviewer.ui.TipOverlay(tint = selfProfileTint, modifier = Modifier.zIndex(30f))
     }
     }
 
