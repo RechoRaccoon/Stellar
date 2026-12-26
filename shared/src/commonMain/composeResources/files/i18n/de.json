@@ -2664,5 +2664,20 @@
 "This isn't a dataset file": "Das ist keine Datensatzdatei",
 "Waiting to retry…": "Warten auf erneuten Versuch…",
 "Show AI Tag Result": "KI-Tag-Ergebnis anzeigen",
-"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "Suche und die Tags-Seite eines Posts zeigen sie nur, wenn du „KI-Tag-Ergebnis anzeigen“ in den Einstellungen einschaltest."
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "Suche und die Tags-Seite eines Posts zeigen sie nur, wenn du „KI-Tag-Ergebnis anzeigen“ in den Einstellungen einschaltest.",
+"Bitrate": "Bitrate",
+"Camera permission is needed": "Kamerazugriff wird benötigt",
+"Choose a VRM avatar": "Wähle einen VRM-Avatar",
+"Couldn't start export": "Export konnte nicht gestartet werden",
+"Debug": "Debug",
+"Downloading trackers…": "Tracker werden geladen…",
+"Export failed": "Export fehlgeschlagen",
+"File name": "Dateiname",
+"Record something first": "Nimm zuerst etwas auf",
+"Rendering {0}%": "Rendern {0}%",
+"The avatar file is missing": "Die Avatar-Datei fehlt",
+"VRM Cam needs the phone's camera tracking.": "VRM Cam braucht die Kameraverfolgung des Telefons.",
+"Record": "Aufnehmen",
+"Stop": "Stopp",
+"Custom": "Benutzerdefiniert"
 }

@@ -2664,5 +2664,20 @@
 "This isn't a dataset file": "これはデータセットファイルではありません",
 "Waiting to retry…": "再試行を待っています…",
 "Show AI Tag Result": "AIタグの結果を表示",
-"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "設定で「AIタグの結果を表示」をオンにした場合だけ、検索と投稿のタグページに出ます。"
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "設定で「AIタグの結果を表示」をオンにした場合だけ、検索と投稿のタグページに出ます。",
+"Bitrate": "ビットレート",
+"Camera permission is needed": "カメラの許可が必要です",
+"Choose a VRM avatar": "VRMアバターを選んでください",
+"Couldn't start export": "書き出しを開始できませんでした",
+"Debug": "デバッグ",
+"Downloading trackers…": "トラッカーをダウンロード中…",
+"Export failed": "書き出しに失敗しました",
+"File name": "ファイル名",
+"Record something first": "先に録画してください",
+"Rendering {0}%": "レンダリング {0}%",
+"The avatar file is missing": "アバターファイルがありません",
+"VRM Cam needs the phone's camera tracking.": "VRM Cam にはスマホのカメラトラッキングが必要です。",
+"Record": "録画",
+"Stop": "停止",
+"Custom": "カスタム"
 }

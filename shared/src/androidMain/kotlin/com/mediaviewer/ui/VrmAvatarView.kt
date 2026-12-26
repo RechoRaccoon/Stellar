@@ -1567,7 +1567,9 @@ class VrmCaptureController {
         context: android.content.Context,
         withAudio: Boolean,
         pitchSemitones: Float = 0f,
-        withOverlays: Boolean = false
+        withOverlays: Boolean = false,
+        fps: Int = 30,
+        bitrate: Int = 8_000_000
     ): Boolean {
         val s = session ?: return false
         val v = s.viewer ?: return false
@@ -1589,8 +1591,8 @@ class VrmCaptureController {
                 r.setOutputFile(file.absolutePath)
                 r.setVideoEncoder(android.media.MediaRecorder.VideoEncoder.H264)
                 r.setVideoSize(w, h)
-                r.setVideoFrameRate(30)
-                r.setVideoEncodingBitRate(8_000_000)
+                r.setVideoFrameRate(fps.coerceIn(1, 120))
+                r.setVideoEncodingBitRate(bitrate.coerceAtLeast(500_000))
                 if (audio) {
                     r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
                     r.setAudioSamplingRate(44_100)
