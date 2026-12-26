@@ -9709,8 +9709,9 @@ class MainViewModel(
      *  person navigates away before the (local, near-instant, but still
      *  async) DB query resolves. */
     private fun attachAiTagsToCurrentItem() {
-        val item = _mediaItems.value.getOrNull(_currentIndex.value) ?: return
-        refreshPostTagsFromDataset(item.postUri)
+        // (Ask everyone for this post's tags, AI ones included: they aren't on
+        // the Bluesky post itself, and cloudTags is empty until that's done.)
+        loadCurrentPostTags()
     }
 
     /** A Bluesky post's tags come from the tagged dataset (the AI's plus
@@ -9739,8 +9740,11 @@ class MainViewModel(
     @kotlin.concurrent.Volatile private var foundTags: Map<String, List<String>> = emptyMap()
 
     /** A post's tags, as far as they were asked for, but for the ones you took off. */
-    private fun tagsShown(postUri: String): List<String> =
-        cloudTags[postUri].orEmpty() - com.mediaviewer.util.TagCloud.mine[postUri]?.down.orEmpty()
+    private fun tagsShown(postUri: String): List<String> {
+        val all = com.mediaviewer.util.TagCloud.everyones[postUri]
+        return (cloudTags[postUri].orEmpty() + all?.tags.orEmpty() + all?.ai.orEmpty() + com.mediaviewer.util.TagCloud.here[postUri].orEmpty()).distinct() -
+            com.mediaviewer.util.TagCloud.mine[postUri]?.down.orEmpty()
+    }
 
     /** The Tags page of the post on screen was opened. */
     fun loadCurrentPostTags() {
@@ -9772,11 +9776,13 @@ class MainViewModel(
         val found = items.map { it.postUri }.chunked(100).flatMap { some -> runCatching { appView.taggedAll(some).body()?.posts }.getOrNull().orEmpty() }
             .associate { it.uri to com.mediaviewer.util.TagCloud.withJudged(it.uri, it) }
         items.associate { item ->
-            val all = found[item.postUri]
-            val said = com.mediaviewer.util.TagCloud.mine[item.postUri]
-            val people = all?.tags.orEmpty().toSet() - all?.ai.orEmpty().toSet() + said?.add.orEmpty() + said?.up.orEmpty()
-            val byAi = all?.ai.orEmpty().toSet() + foundTags[item.postUri].orEmpty() - people
-            item.postUri to ((all?.tags.orEmpty().filter { it !in all?.from.orEmpty() } + tagsShown(item.postUri).filter { t -> t !in all?.from.orEmpty() && all?.words.orEmpty().values.none { t in it } } + said?.add.orEmpty()).toSet() - said?.down.orEmpty()).associateWith { it in byAi }
+            item.postUri to com.mediaviewer.util.TagCloud.tagsForEditor(
+                found[item.postUri],
+                com.mediaviewer.util.TagCloud.mine[item.postUri],
+                foundTags[item.postUri].orEmpty().toSet(),
+                tagsShown(item.postUri),
+                com.mediaviewer.util.TagCloud.authored[item.postUri].orEmpty(),
+            )
         }
     }
 
