@@ -167,6 +167,7 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
     val uri = item.postUri
     val all = TagCloud.everyones[uri]
     val said = TagCloud.mine[uri]
+    val localAi = TagCloud.here[uri]
     val byAi = TagCloud.onlyAi(uri)
     // (Off, what only an AI found stays off this list, implied and voted-down ones too.)
     val hidden = TagCloud.hiddenAi(uri)
@@ -174,11 +175,12 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
     val scope = rememberCoroutineScope()
     val may = Moderation.links
     val showAi = UiToggles.aiTagResults
-    val tags = remember(item.tags, all, said, byAi, hidden, gone, may, showAi) {
+    val tags = remember(item.tags, all, said, localAi, byAi, hidden, gone, may, showAi) {
         val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
         val from = all?.from.orEmpty()
-        // (What you said is there at once, though everyone else has it tomorrow.)
-        val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
+        // (What you said is there at once, though everyone else has it tomorrow.
+        // AI tags too: /tagged names them in [ai], and this device's finds in [here].)
+        val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty() + localAi.orEmpty() + all?.ai.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
         val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden && (it !in gone || said != null && it in said.add || it in all?.approved.orEmpty()) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
         val added = LinkedHashMap<String, String>()
         from.forEach { (t, by) -> if (t !in there && t !in hidden && by !in gone && by !in hidden) added[t] = by }
@@ -520,7 +522,8 @@ internal fun ManyTagsPage(posts: List<MediaItem>, viewModel: MainViewModel, liqu
                     items(tags, key = { "tag$it" }) { t ->
                         val have = counts[t] ?: 0
                         TagLine(t, false, if (have == n) "all $n" else "$have of $n", tint, struck = t in minus, ai = t in byAi && t !in plus, onClick = null) {
-                            RowButton(Icons.Default.Add, "Add", t in plus, tint, enabled = have < n) { minus -= t; plus = if (t in plus) plus - t else plus + t }
+                            // (An AI-only tag is on the post, but not as a person's: + still adds it.)
+                            RowButton(Icons.Default.Add, "Add", t in plus, tint, enabled = TagCloud.canAddHuman(on.orEmpty(), t, n)) { minus -= t; plus = if (t in plus) plus - t else plus + t }
                             RowButton(Icons.Default.Remove, "Remove", t in minus, tint, enabled = have > 0) { plus -= t; minus = if (t in minus) minus - t else minus + t }
                         }
                     }
@@ -530,7 +533,7 @@ internal fun ManyTagsPage(posts: List<MediaItem>, viewModel: MainViewModel, liqu
                     viewModel.editTags(posts, plus.toList(), minus.toList())
                     PostSelection.clear()
                     ModPages.back()
-                })) { t -> if (t !in tags) new = listOf(t) + new; minus -= t; if ((counts[t] ?: 0) < n) plus += t }
+                })) { t -> if (t !in tags) new = listOf(t) + new; minus -= t; if (TagCloud.canAddHuman(on.orEmpty(), t, n)) plus += t }
             }
         }
     }

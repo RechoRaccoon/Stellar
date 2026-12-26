@@ -119,6 +119,25 @@ test("what only an AI found is apart, until a person says it too", async () => {
   assert.deepEqual([await w.find("fox"), await ai("fox"), await w.names("fo")], [[], [uri(1), uri(0)], [{ tag: "fox", posts: 0, ai: 2, adds: ["canine"] }]]);
 });
 
+test("a person adding a tag an AI found makes it a person's", async () => {
+  const w = world();
+  await w.ai(BOB, "1", [{ uri: uri(0), tags: ["male", "vrchat"] }]);
+  await w.day();
+  let under = await tagsFor(w.db, uri(0));
+  assert.deepEqual([under.tags, under.ai], [["male", "vrchat"], ["male", "vrchat"]]);
+  // Adding it by hand: the same name is a person's, the other stays the AI's.
+  await w.said(CAT, 0, { add: ["male"] });
+  await w.day();
+  under = await tagsFor(w.db, uri(0));
+  assert.ok(under.tags.includes("male"));
+  assert.ok(!(under.ai ?? []).includes("male"));
+  assert.ok((under.ai ?? []).includes("vrchat"));
+  const all = await tagsForAll(w.db, [uri(0)]);
+  assert.ok(!(all[0].ai ?? []).includes("male"));
+  assert.ok((all[0].ai ?? []).includes("vrchat"));
+  assert.deepEqual(await w.find("male"), [uri(0)]);
+});
+
 test("a tag voted down stays listed, and one taken off is off until it's put back", async () => {
   const w = world(), key = postKey(uri(0)), under = () => tagsFor(w.db, uri(0));
   await w.said(ANN, 0, { add: ["wolf", "tree"] }); await w.said(BOB, 0, { down: ["wolf"], up: ["tree"] }); await w.said(CAT, 0, { down: ["wolf"] });

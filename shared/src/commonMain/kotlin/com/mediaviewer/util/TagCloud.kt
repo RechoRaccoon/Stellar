@@ -113,7 +113,8 @@ object TagCloud {
     fun onlyAi(uri: String): Set<String> {
         val all = everyones[uri]; val said = mine[uri]
         val ai = all?.ai.orEmpty().toSet()
-        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty() + all?.approved.orEmpty()
+        // (A person's word wins: what you added or agreed with, and what you posted it with.)
+        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty() + authored[uri].orEmpty() + all?.approved.orEmpty()
         fun unspoken(t: String) = t !in people && all?.words?.get(t).orEmpty().none { it in people }
         val shown = (ai + here[uri].orEmpty()).filter(::unspoken)
         // (Voted down or taken off, they're not in [ai] any more: nobody liked
@@ -127,6 +128,47 @@ object TagCloud {
     /** AI-only tags of [uri] that stay off the post's Tags page while
      *  Show AI Tag Result is off. */
     fun hiddenAi(uri: String): Set<String> = if (UiToggles.aiTagResults) emptySet() else onlyAi(uri)
+
+    /** Tags to list under [uri]: everyone's, what only an AI found, what this
+     *  device just found, and [itemTags]. AI-only ones stay off while Show AI
+     *  Tag Result is off; a person's add of the same name still shows. */
+    fun tagsOnPost(uri: String, itemTags: Collection<String> = emptyList()): List<String> {
+        val all = everyones[uri]; val said = mine[uri]
+        val hidden = hiddenAi(uri)
+        val from = all?.from.orEmpty()
+        val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
+        val own = (itemTags + said?.add.orEmpty() + said?.down.orEmpty() + here[uri].orEmpty() + all?.ai.orEmpty())
+            .filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
+        return (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden }
+    }
+
+    /** One post's tags for the many-posts editor: true if only an AI found
+     *  that one. A person's add or vote, and what the author posted it with,
+     *  make it a person's even while everyone still has the AI's. */
+    fun tagsForEditor(
+        all: com.mediaviewer.network.AppView.TaggedAnswer?,
+        said: Said?,
+        localAi: Set<String> = emptySet(),
+        shown: Collection<String> = emptyList(),
+        authored: Set<String> = emptySet(),
+    ): Map<String, Boolean> {
+        val people = all?.tags.orEmpty().toSet() - all?.ai.orEmpty().toSet() + said?.add.orEmpty() + said?.up.orEmpty() + authored
+        val byAi = all?.ai.orEmpty().toSet() + localAi - people
+        val from = all?.from.orEmpty()
+        val words = all?.words.orEmpty()
+        return ((all?.tags.orEmpty().filter { it !in from } + all?.ai.orEmpty() + localAi + shown.filter { t -> t !in from && words.values.none { t in it } } + said?.add.orEmpty()).toSet() - said?.down.orEmpty())
+            .associateWith { it in byAi }
+    }
+
+    /** How many of [on] (each post's [tagsForEditor]) have [tag] as a person's.
+     *  An AI-only tag doesn't count: it can still be added by hand. */
+    fun humanHave(on: Map<String, Map<String, Boolean>>, tag: String): Int =
+        on.values.count { it[tag] == false }
+
+    /** A person can still put [tag] on these [posts]: some don't have it as a
+     *  person's yet, even if every one of them has it from an AI. */
+    fun canAddHuman(on: Map<String, Map<String, Boolean>>, tag: String, posts: Int): Boolean =
+        humanHave(on, tag) < posts
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val lock = Mutex()
@@ -202,7 +244,9 @@ object TagCloud {
         val all = try { remote?.tags(uri) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         if (all != null) withContext(Dispatchers.Main) { everyones[uri] = withJudged(uri, all) }
         val shown = everyones[uri]
-        return (shown?.tags.orEmpty() + said.add).distinct() - said.down
+        // (AI tags are on the post too: /tagged always has them, and this
+        // device's finds are in [here] before everyone else does.)
+        return (shown?.tags.orEmpty() + shown?.ai.orEmpty() + here[uri].orEmpty() + said.add).distinct() - said.down
     }
 
     /** After POST /mod/judge succeeds: remember it, and put it on the cached answer. */

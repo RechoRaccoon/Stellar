@@ -343,7 +343,10 @@ fun CommentsSheet(
     var tagToRename by remember(currentItem?.id) { mutableStateOf<String?>(null) }
     var addingTag by remember(currentItem?.id) { mutableStateOf(false) }
     var tagInput by remember { mutableStateOf("") }
-    LaunchedEffect(currentItem?.postUri, showTags) { if (showTags && canEditTags) LocalOverlays.loadPostTags?.invoke() }
+    // (Load as soon as Tags is open, and again if Show AI Tag Result is turned on
+    // while it's open: AI tags have to be asked for, they aren't on the post.)
+    val showAi = com.mediaviewer.util.UiToggles.aiTagResults
+    LaunchedEffect(currentItem?.postUri, showTags, canEditTags, showAi) { if (showTags && (canEditTags || currentItem?.e621PostId == null)) LocalOverlays.loadPostTags?.invoke() }
 
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     DockGivesWay(v3 && (!showTags || canEditTags) && !closing && !sideList && ModPages.open == null) { reach ->
@@ -432,8 +435,11 @@ fun CommentsSheet(
                 } else if (showTags && currentItem != null) {
                     // Per request: tags shown alphabetically, what only an AI found last.
                     val byAi = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.onlyAi(currentItem.postUri) else emptySet()
-                    val hidden = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.hiddenAi(currentItem.postUri) else emptySet()
-                    val tags = currentItem.tags.split(" ").filter { it.isNotBlank() && it !in hidden }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
+                    // (Read so a load, a local find, or Show AI Tag Result turning on redraws the list.)
+                    val all = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.everyones[currentItem.postUri] else null
+                    val localAi = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.here[currentItem.postUri] else null
+                    val said = if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.mine[currentItem.postUri] else null
+                    val tags = (if (currentItem.e621PostId == null) com.mediaviewer.util.TagCloud.tagsOnPost(currentItem.postUri, currentItem.tags.split(" ")) else currentItem.tags.split(" ").filter { it.isNotBlank() }).sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
                     // (The Tags page follows Gradient Buttons; the comments don't.)
                     androidx.compose.runtime.CompositionLocalProvider(LocalKeepGlass provides false) {
                     LazyColumn(
