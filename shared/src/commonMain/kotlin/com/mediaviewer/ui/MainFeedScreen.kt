@@ -2536,8 +2536,9 @@ private fun PostContent(
             ) {
             LandscapeBarScale(landscape) {
             Column(
-                // (Sideways, the visualizer runs along the whole bottom of the
-                // window and steps up onto this — see AudioVisualizerSkyline.)
+                // (v2 sideways: the visualizer runs along the whole bottom of the
+                // window and steps up onto this — see AudioVisualizerSkyline.
+                // v3 draws its own row on the text bar, portrait and landscape.)
                 modifier = if (landscape && !com.mediaviewer.util.UiToggles.v3Ui) Modifier.width(landscapeClusterWidth(appMode, liquidGlass)).visualizerFloor("feed.cluster." + item.id, "feed")
                     else Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -2547,10 +2548,14 @@ private fun PostContent(
                 fun Visualizer() {
                 // The visualizer takes up no layout space at all (drawn upward
                 // from a zero-height slot), so turning it on never moves anything.
-                if (!landscape && (com.mediaviewer.util.UiToggles.audioVisualizer && !com.mediaviewer.util.LocalData.batterySaverActive)) {
+                // v3 keeps this row in landscape too, sitting on the text bar;
+                // v2 landscape uses the window-wide skyline instead.
+                if ((!landscape || v3) && (com.mediaviewer.util.UiToggles.audioVisualizer && !com.mediaviewer.util.LocalData.batterySaverActive)) {
                     val barsColor = if (liquidGlass) dominantColor else rememberDominantColor(glassBackdropUrl)
                     AudioVisualizerBars(
                         color = barsColor,
+                        // (Landscape's text bar is narrower: keep each bar as wide as portrait's.)
+                        matchTimelineBarWidth = landscape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .layout { measurable, constraints ->
@@ -2558,7 +2563,9 @@ private fun PostContent(
                                 val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                                 layout(placeable.width, 0) { placeable.place(0, -placeable.height) }
                             }
-                            .padding(horizontal = 20.dp)
+                            // v3: from the text bar's left edge, stopping before
+                            // its top-right corner (12.dp). v2 keeps the old inset.
+                            .then(if (v3) Modifier.padding(end = 12.dp) else Modifier.padding(horizontal = 20.dp))
                     )
                 }
                 }
