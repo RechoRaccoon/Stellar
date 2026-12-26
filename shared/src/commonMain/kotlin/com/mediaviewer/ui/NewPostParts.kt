@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.ui.theme.ink
 import androidx.compose.runtime.Composable
@@ -78,15 +79,19 @@ import kotlinx.coroutines.withContext
 
 /* The pieces of v3's Create page (NewPost.kt). */
 
-/** What there is to make: two squares, side by side. */
+/** What there is to make: Post, Blog and Editor, as squares. */
 @Composable
 internal fun CreateChoices(tint: Color, onPick: (CreateKind) -> Unit) {
     val tap = rememberHapticTap()
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance()), contentAlignment = Alignment.Center) {
         // (No taller than there's room for, on its side.)
-        val wide = minOf(maxWidth, (maxHeight - 40.dp) * 2)
+        val wide = minOf(maxWidth, (maxHeight - 40.dp) * 3)
         Row(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = PROFILE_EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(Triple(CreateKind.POST, "Post", Icons.Rounded.Image), Triple(CreateKind.BLOG, "Blog", Icons.Rounded.AutoStories)).forEach { (kind, name, icon) ->
+            listOf(
+                Triple(CreateKind.POST, "Post", Icons.Rounded.Image),
+                Triple(CreateKind.BLOG, "Blog", Icons.Rounded.AutoStories),
+                Triple(CreateKind.EDITOR, "Editor", Icons.Rounded.Movie),
+            ).forEach { (kind, name, icon) ->
                 BoxWithConstraints(
                     Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(v3Fill(tint)).clickable { tap(); onPick(kind) },
                     contentAlignment = Alignment.Center

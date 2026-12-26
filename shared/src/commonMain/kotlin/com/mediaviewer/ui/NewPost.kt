@@ -129,7 +129,7 @@ internal data class PostPart(
     val isEmpty get() = text.text.isBlank() && !hasMedia
 }
 
-internal enum class CreateKind { POST, BLOG }
+internal enum class CreateKind { POST, BLOG, EDITOR }
 
 /** What's being asked about over the page. */
 private sealed interface Asking {
@@ -528,7 +528,7 @@ fun NewPostScreen(
     ) {
         SpaceSky(tint, Modifier.matchParentSize())
         AnimatedContent(
-            if (tagging) 2 else if (kind != null) 1 else 0,
+            if (tagging) 2 else if (kind == CreateKind.EDITOR) 3 else if (kind != null) 1 else 0,
             transitionSpec = {
                 // (On to the next page from the right, back to the right.)
                 val way = if (targetState > initialState) 1 else -1
@@ -537,6 +537,7 @@ fun NewPostScreen(
         ) { page ->
             when (page) {
                 0 -> CreateChoices(tint) { kind = it; refocus++ }
+                3 -> EditorScreen(tint, showing, onClose = { kind = null })
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },

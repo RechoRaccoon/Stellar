@@ -11,7 +11,7 @@ package com.mediaviewer
  * keeps offering the update it already is.
  */
 object AppVersion {
-    const val NAME = "3.1.0.0"
+    const val NAME = "3.2.0.0"
 
     /**
      * Which build of [NAME] this is. While v3 is being finished every
@@ -21,7 +21,7 @@ object AppVersion {
      * and Android's installer would see two releases with the same number
      * and never offer the newer one.
      */
-    const val BUILD = 49
+    const val BUILD = 50
 
     /** What the update check compares with a release's tag. */
     const val FULL = "$NAME-$BUILD"
