@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS posts (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS posts_new ON posts (at);
 
--- ── Tags (tags.js), added up once a day. ──
+-- ── Tags (tags.js), added up through the day. ──
 
 -- What people said that isn't added up yet: a record, or that it's gone (no v).
 CREATE TABLE IF NOT EXISTS inbox (did TEXT NOT NULL, kind TEXT NOT NULL, rkey TEXT NOT NULL, v TEXT, PRIMARY KEY (did, kind, rkey)) WITHOUT ROWID;

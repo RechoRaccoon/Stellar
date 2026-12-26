@@ -1,21 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered, share } from "../src/budget.js";
+import { ADDING_FOUND, ADDING_HOURLY, ADDING_UP, AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered, share } from "../src/budget.js";
 
 const NIGHT = Date.parse("2026-12-24T00:00:00Z");
 
-test("older records stop first, then new ones, and midnight UTC starts over", () => {
+test("older records stop first, then AI tags, then people's, then new ones, and midnight UTC starts over", () => {
   const b = new Budget(null, NIGHT - 1000);
   const spend = (rows_written, rows_read = 0) => b.spend({ rows_written, rows_read }, NIGHT - 1000);
-  const open = (now = NIGHT - 1000) => [OLDER, LIVE, ASKED].map((cap) => b.allows(cap, now));
-  assert.deepEqual(open(), [true, true, true]);
+  const open = (now = NIGHT - 1000) => [OLDER, ADDING_FOUND, ADDING_HOURLY, ADDING_UP, LIVE, ASKED].map((cap) => b.allows(cap, now));
+  assert.deepEqual(open(), [true, true, true, true, true, true]);
   spend(OLDER.written);
-  assert.deepEqual(open(), [false, true, true]);
-  spend(LIVE.written - OLDER.written);
-  assert.deepEqual(open(), [false, false, true]);
+  assert.deepEqual(open(), [false, true, true, true, true, true]);
+  spend(ADDING_FOUND.written - OLDER.written);
+  assert.deepEqual(open(), [false, false, true, true, true, true]);
+  spend(ADDING_HOURLY.written - ADDING_FOUND.written);
+  assert.deepEqual(open(), [false, false, false, true, true, true]);
+  spend(ADDING_UP.written - ADDING_HOURLY.written);
+  assert.deepEqual(open(), [false, false, false, false, true, true]);
+  spend(LIVE.written - ADDING_UP.written);
+  assert.deepEqual(open(), [false, false, false, false, false, true]);
   spend(0, ASKED.read);
-  assert.deepEqual(open(), [false, false, false]);
-  assert.deepEqual(open(NIGHT), [true, true, true]);
+  assert.deepEqual(open(), [false, false, false, false, false, false]);
+  assert.deepEqual(open(NIGHT), [true, true, true, true, true, true]);
+});
+
+test("the day's ceilings stay under Cloudflare's free plan, with room for the app", () => {
+  assert.ok(ASKED.read <= 4_500_000 && ASKED.read < 5_000_000);
+  assert.ok(ASKED.written <= 90_000 && ASKED.written < 100_000);
+  assert.ok(ASKED.requests <= 90_000 && ASKED.requests < 100_000);
+  assert.ok(ASKED.calls <= 90_000 && ASKED.calls < 100_000);
+  assert.ok(LIVE.written < ASKED.written && LIVE.read < ASKED.read);
+  assert.ok(ADDING_UP.written < LIVE.written && ADDING_FOUND.written < ADDING_UP.written && OLDER.written < ADDING_FOUND.written);
+  assert.ok(ADDING_HOURLY.written > ADDING_FOUND.written && ADDING_HOURLY.written < ADDING_UP.written);
+  assert.ok(OLDER.read < ADDING_FOUND.read && ADDING_FOUND.read < ADDING_UP.read && ADDING_UP.read < LIVE.read);
+  assert.ok(SENT.sent < ASKED.written && AI_SENT.sent < SENT.sent);
+  // (Scaled with the old 20,000 / 6,000 / 4,000 so what people send isn't starved.)
+  assert.equal(SENT.sent, 27_000);
+  assert.equal(AI_SENT.sent, 18_000);
 });
 
 test("every question's cost is counted", async () => {

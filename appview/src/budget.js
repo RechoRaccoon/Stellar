@@ -6,23 +6,32 @@
 //   100,000 requests to workers, which nothing in here can refuse: they count
 //   before they get here. Past ours they're at least answered without the rest.
 // Both days start at midnight, UTC.
+//
+// Background work gives way in this order as the day fills, so the app itself
+// is never shut off to save a backfill: older records, then what an AI found,
+// then people's tags (hourly once writes are already high), then new records,
+// then questions. What's left is a tenth or so under Cloudflare's own stop.
 
 /** Old records stop being read for the day here… */
-export const OLDER = { read: 400_000, written: 10_000 };
-/** …the day's tags are added up until here, and go on tomorrow (a thousand posts
- *  at a time, for 3,000 written or so: the last ones fit before the next)… */
-export const ADDING_UP = { read: 500_000, written: 11_000 };
+export const OLDER = { read: 2_000_000, written: 40_000 };
+/** …what an AI found is added up until here (four times a day), and waits in
+ *  inbox after that… */
+export const ADDING_FOUND = { read: 3_000_000, written: 60_000 };
+/** …people's tags, votes and decisions go on until here, once an hour past
+ *  ADDING_HOURLY so a busy day's writes aren't spent on every ten minutes… */
+export const ADDING_HOURLY = { written: 65_000 };
+export const ADDING_UP = { read: 3_500_000, written: 75_000 };
 /** …new ones here… */
-export const LIVE = { read: 600_000, written: 18_000, messages: 20_000, seconds: 3_600 };
-/** …and the app's questions aren't answered any more here. (The last 2,000
- *  written are for what people send: votes, reports, appeals…) */
-export const ASKED = { read: 1_000_000, written: 20_000, requests: 50_000, calls: 8_000 };
+export const LIVE = { read: 4_200_000, written: 85_000, messages: 1_600_000, seconds: 80_000 };
+/** …and the app's questions aren't answered any more here. (What's written
+ *  after LIVE is for what people send: votes, reports, appeals…) */
+export const ASKED = { read: 4_500_000, written: 90_000, requests: 85_000, calls: 85_000 };
 /** …and of what's written, what people send may be this much, so it never takes
  *  the reader's part. (sent: of written.) */
-export const SENT = { sent: 6_000 };
+export const SENT = { sent: 27_000 };
 /** …of which what AIs found stops here (the app sends it again later): the rest is
  *  kept for reports, appeals, votes and links. */
-export const AI_SENT = { sent: 4_000 };
+export const AI_SENT = { sent: 18_000 };
 /** One in this many requests tells the reader what it cost, for all of them: telling
  *  it is a call too. */
 const TELLS = 10;
