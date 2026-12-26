@@ -1,13 +1,17 @@
 // The community's tags: what people say is in a post, whoever's post it is.
 //
 // Everyone's tags and votes are records of their own (LEXICON.md section 6).
-// What comes in waits in "inbox" until the day's update, which adds it all up:
-// which tags each post has, and for each tag which posts have it. That's packed
-// (a row has a 64th of all tags, and their posts of three months), so a search
-// reads a few rows and the update writes few, whatever the posts are tagged with.
-import { OLD_ENOUGH } from "./born.js";
+// What comes in waits in "inbox" until it's added up: which tags each post has,
+// and for each tag which posts have it. That's packed (a row has a 64th of all
+// tags, and their posts of three months), so a search reads a few rows and the
+// update writes few, whatever the posts are tagged with. People's tags, votes
+// and decisions every ten minutes; what an AI found every six hours, so those
+// packed rows aren't rewritten all day.
+import { meet, OLD_ENOUGH } from "./born.js";
+import { ADDING_FOUND, ADDING_HOURLY, ADDING_UP } from "./budget.js";
 import { links } from "./links.js";
 import { POST, TAGS, anyTag, timeOf } from "./records.js";
+import { getState, putState } from "./store.js";
 
 // ── What counts ──
 
@@ -100,7 +104,7 @@ export async function takeIn(db, me, key, v) {
   await wait(db, [{ did: "", kind: "found", rkey: await sha(`${me} ${key}`), v: { posts } }]);
 }
 
-/** [rows]: { did, kind: "said"|"post"|"found", rkey, v } waits for the next update. */
+/** [rows]: { did, kind: "said"|"post"|"found"|"decided", rkey, v } waits for the next update. */
 export async function wait(db, rows) {
   if (!rows.length) return 0;
   let written = 0;
@@ -141,21 +145,23 @@ async function unpacked(db, asked) {
  *  most of them, and it isn't kept twice.) */
 const tagsIn = (row) => JSON.parse(row.tags || "null") ?? JSON.parse(row.said).i.map((t) => `~${t}`);
 
-// ── The day's update ──
+// ── Adding up ──
 
 const sha = async (key) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 /** Where a tag's name is looked up: its first two letters, and its first. */
 const starts = (tag) => { const l = [...tag]; return l.length > 1 ? [l[0] + l[1], l[0], ""] : [l[0], ""]; };
 const TOP = 60;
 
-/** Adds up some of what waits (as much as [posts] posts). Nothing is lost if
- *  it fails half way: it's all written at once. */
-export async function update(db, now, posts = 1000) {
+/** Adds up some of what waits (as much as [posts] posts). [which]: "all",
+ *  "said" (people's tags, votes, posts and decisions) or "found" (what an AI
+ *  found). Nothing is lost if it fails half way: it's all written at once. */
+export async function update(db, now, posts = 1000, which = "all") {
   const waiting = [];
   let n = 0;
+  const only = which === "found" ? 1 : which === "said" ? 2 : 0;
   // (Accounts that are too new wait, see born.js. Everyone in turn: nobody waits behind someone who has a lot to say.)
-  for (const r of (await db.prepare(`SELECT i.did, i.kind, i.rkey, i.v FROM (SELECT did, kind, rkey, row_number() OVER (PARTITION BY did ORDER BY kind, rkey) AS turn FROM inbox WHERE did = '' OR did IN (SELECT did FROM born WHERE at <= ?1) ORDER BY turn LIMIT 1000) t
-    JOIN inbox i ON (i.did, i.kind, i.rkey) = (t.did, t.kind, t.rkey) ORDER BY t.turn`).bind(now - OLD_ENOUGH).all()).results) {
+  for (const r of (await db.prepare(`SELECT i.did, i.kind, i.rkey, i.v FROM (SELECT did, kind, rkey, row_number() OVER (PARTITION BY did ORDER BY kind, rkey) AS turn FROM inbox WHERE (did = '' OR did IN (SELECT did FROM born WHERE at <= ?1)) AND (?2 = 0 OR (?2 = 1 AND kind = 'found') OR (?2 = 2 AND kind <> 'found')) ORDER BY turn LIMIT 1000) t
+    JOIN inbox i ON (i.did, i.kind, i.rkey) = (t.did, t.kind, t.rkey) ORDER BY t.turn`).bind(now - OLD_ENOUGH, only).all()).results) {
     const v = r.v == null ? null : JSON.parse(r.v);
     const size = r.kind === "found" ? Math.max(1, v?.posts?.length ?? 1) : 1;
     if (n && n + size > posts) break;
@@ -272,6 +278,79 @@ export async function update(db, now, posts = 1000) {
     ...some(waiting.map(({ did, kind, rkey }) => ({ did, kind, rkey })), `DELETE FROM inbox WHERE (did, kind, rkey) IN (SELECT ${g("did")}, ${g("kind")}, ${g("rkey")} ${each})`),
   ]);
   return { posts: found.length, tags: asked.length };
+}
+
+/** Six hours: what an AI found is added up this often, four times a day. */
+const FOUND_EVERY = 6 * 3600;
+/** People's tags go on every ten minutes, or every hour once writes are high. */
+const HOUR = 3600;
+
+/** Whose time was up since the last look. Writes only when something ended, or
+ *  the first time it's asked. */
+async function endedLimits(db, now) {
+  const stored = await getState(db, "limits_until");
+  const last = Number(stored ?? now);
+  const { results } = await db.prepare("SELECT DISTINCT did FROM actions WHERE until > ?1 AND until <= ?2").bind(last, now).all();
+  if (results.length) {
+    await readAgain(db, results.map((r) => r.did));
+    await putState(db, "limits_until", now);
+  } else if (stored == null) await putState(db, "limits_until", now);
+  return results.length;
+}
+
+/** The table authors' own tags were in before they were added up with the rest. */
+async function movedTags(db, day) {
+  if (await getState(db, "tags_moved")) return false;
+  if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tags'").bind().first()) {
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO inbox (did, kind, rkey, v) SELECT did, 'post', rkey, json_group_array(tag) FROM tags GROUP BY did, rkey"),
+      db.prepare("DROP TABLE tags"),
+    ]);
+  }
+  await putState(db, "tags_moved", day);
+  return true;
+}
+
+/** People's tags, votes and decisions: every ten minutes, or every hour once
+ *  the day's writes are already high. Nothing waiting: no writes. */
+async function rollUpSaid(db, now, { budget, lastHuman = 0 } = {}) {
+  if (budget && !budget.allows(ADDING_UP)) return { report: { waiting: "tomorrow" }, lastHuman };
+  if (budget && !budget.allows(ADDING_HOURLY) && lastHuman && now - lastHuman < HOUR)
+    return { report: { waiting: "hourly" }, lastHuman };
+  const day = budget?.today?.()?.day ?? new Date(now * 1000).toISOString().slice(0, 10);
+  const moved = await getState(db, "tags_moved");
+  const until = await getState(db, "limits_until");
+  const waiting = await db.prepare("SELECT 1 AS n FROM inbox WHERE kind <> 'found' LIMIT 1").bind().first();
+  const last = Number(until ?? now);
+  const expired = (await db.prepare("SELECT DISTINCT did FROM actions WHERE until > ?1 AND until <= ?2").bind(last, now).all()).results;
+  // (Nothing of theirs waiting, nothing ended, and the one-time move already done.)
+  if (moved && until != null && !waiting && !expired.length) return { report: { done: true, posts: 0 }, lastHuman };
+  await movedTags(db, day);
+  const ended = await endedLimits(db, now);
+  if (waiting) await meet(db, now);
+  const did = waiting ? await update(db, now, 1000, "said") : { done: true, posts: 0 };
+  return { report: { ...did, ...(ended && { ended }) }, lastHuman: now };
+}
+
+/** What an AI found: once in each six-hour slot, then it waits. Nothing waiting:
+ *  no writes. A slot that isn't finished goes on the next ten minutes. */
+async function rollUpFound(db, now, { budget, foundSlot = null } = {}) {
+  const slot = Math.floor(now / FOUND_EVERY);
+  if (foundSlot === slot) return { report: { done: slot }, foundSlot };
+  if (budget && !budget.allows(ADDING_FOUND)) return { report: { waiting: "tomorrow" }, foundSlot };
+  const waiting = await db.prepare("SELECT 1 AS n FROM inbox WHERE kind = 'found' LIMIT 1").bind().first();
+  if (!waiting) return { report: { done: true, posts: 0 }, foundSlot: slot };
+  const did = await update(db, now, 1000, "found");
+  const left = await db.prepare("SELECT 1 AS n FROM inbox WHERE kind = 'found' LIMIT 1").bind().first();
+  return { report: did, foundSlot: left ? foundSlot : slot };
+}
+
+/** Adds up what's waiting. [pace]: { foundSlot, lastHuman } from last time.
+ *  People's first, then what an AI found. */
+export async function rollUpTags(db, now, pace = {}) {
+  const human = await rollUpSaid(db, now, pace);
+  const found = await rollUpFound(db, now, { ...pace, foundSlot: pace.foundSlot });
+  return { human: human.report, found: found.report, foundSlot: found.foundSlot, lastHuman: human.lastHuman };
 }
 
 /** [list] as JSON, in pieces that aren't too long. */
@@ -462,7 +541,7 @@ function keyAt(at) {
 /** A post's tags with what they add: people's first, then what only an AI
  *  found ([ai] says which those are). */
 function shownOf(l, row) {
-  // (What was decided is so at once, though search has it tomorrow.)
+  // (What was decided is so at once, though search has it with the next update.)
   const k = row.said.includes('"k":') ? JSON.parse(row.said).k ?? {} : {}, yes = Object.keys(k).filter((t) => k[t]);
   const tags = [...tagsIn(row).filter((t) => !Object.hasOwn(k, bare(t))), ...yes];
   const people = tags.filter((t) => !isAi(t)), said = new Set(people.flatMap((t) => l.says(t)));

@@ -1,12 +1,11 @@
 // Reads what's new: Jetstream (Bluesky's own feed of every change) from where
 // it was left ten minutes ago, and then some of what was there before us.
-import { meet } from "./born.js";
 import { DurableObject } from "cloudflare:workers";
-import { ADDING_UP, AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
+import { ADDING_FOUND, ADDING_HOURLY, ADDING_UP, AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
 import { BLOG, POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, blogRow, eventOf, iconRow, postRow, reviewRow, themeRow } from "./records.js";
 import { inTurn, slowDown, takeUp } from "./pace.js";
 import { dropAccounts, dropBlogs, dropIcons, dropPosts, dropReviews, dropThemes, getState, nextAccounts, putState, saveBlogs, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
-import { readAgain, update, wait } from "./tags.js";
+import { rollUpTags, wait } from "./tags.js";
 
 // (Its older address, /subscribe, also sends every account that changes on all
 // of Bluesky, and each of those counts as a request to this object. The free
@@ -85,7 +84,7 @@ export class Reader extends DurableObject {
       await this.countAll(db).catch(() => {});
       // (Shown by /stats, to see how it's doing.)
       this.budget.use({ seconds: Math.ceil((Date.now() - began) / 1000) });
-      await putState(db, "report", JSON.stringify({ at: new Date().toISOString(), ...report, used: this.budget.today() })).catch(() => {});
+      await putState(db, "report", JSON.stringify({ at: new Date().toISOString(), ...report, used: this.budget.today(), caps: { older: OLDER, found: ADDING_FOUND, hourly: ADDING_HOURLY, tags: ADDING_UP, live: LIVE, asked: ASKED, sent: SENT, ai: AI_SENT } })).catch(() => {});
       return report;
     } finally {
       await this.keepBudget();
@@ -188,33 +187,14 @@ export class Reader extends DurableObject {
 
   // ── Tags ──
 
-  /** Once a day, a part of it at a time. */
+  /** People's tags every ten minutes, what an AI found every six hours. */
   async addUpTags(db) {
-    const { day } = this.budget.today();
-    if ((await getState(db, "tags_day")) === day) return { done: day };
-    if (!this.budget.allows(ADDING_UP)) return { waiting: "tomorrow" };
+    const pace = (await this.ctx.storage.get("tags")) ?? {};
     const now = Math.floor(Date.now() / 1000);
-    // The table authors' own tags were in before they were added up with the rest.
-    if (!(await getState(db, "tags_moved"))) {
-      if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tags'").bind().first()) {
-        await db.batch([
-          db.prepare("INSERT OR IGNORE INTO inbox (did, kind, rkey, v) SELECT did, 'post', rkey, json_group_array(tag) FROM tags GROUP BY did, rkey"),
-          db.prepare("DROP TABLE tags"),
-        ]);
-      }
-      await putState(db, "tags_moved", day);
-    }
-    // Whose time was up since the last one.
-    const last = Number((await getState(db, "limits_until")) ?? now);
-    const { results } = await db.prepare("SELECT DISTINCT did FROM actions WHERE until > ?1 AND until <= ?2").bind(last, now).all();
-    if (results.length) await readAgain(db, results.map((r) => r.did));
-    if (last < now - 3600 || !(await getState(db, "limits_until"))) await putState(db, "limits_until", now);
-    // (A few at a time: the others are next.)
-    const met = await meet(db, now);
-    if (met) return { met };
-    const did = await update(db, now);
-    if (did.done) await putState(db, "tags_day", day);
-    return did;
+    const out = await rollUpTags(db, now, { budget: this.budget, foundSlot: pace.foundSlot ?? null, lastHuman: pace.lastHuman ?? 0 });
+    if (out.foundSlot !== (pace.foundSlot ?? null) || out.lastHuman !== (pace.lastHuman ?? 0))
+      await this.ctx.storage.put("tags", { foundSlot: out.foundSlot, lastHuman: out.lastHuman });
+    return { human: out.human, found: out.found };
   }
 
   // ── What was there before ──
