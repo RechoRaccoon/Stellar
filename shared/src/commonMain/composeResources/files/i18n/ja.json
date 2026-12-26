@@ -2681,5 +2681,20 @@
 "VRM Cam needs the phone's camera tracking.": "VRM Cam にはスマホのカメラトラッキングが必要です。",
 "Record": "録画",
 "Stop": "停止",
-"Custom": "カスタム"
+"Custom": "カスタム",
+"Add a picture or video to export a GIF": "GIFを書き出すには画像か動画を追加してください",
+"Add something to the timeline first": "先にタイムラインへ何かを追加してください",
+"Audio bitrate": "音声ビットレート",
+"Couldn't export": "書き出せませんでした",
+"Couldn't save the file": "ファイルを保存できませんでした",
+"Exported": "書き出しました",
+"File type": "ファイル形式",
+"High": "高",
+"Low": "低",
+"MP3 isn't available on this device": "この端末ではMP3を使えません",
+"Medium": "中",
+"Movie": "ムービー",
+"Quality": "画質",
+"Split": "分割",
+"The video encoder produced nothing": "動画エンコーダーが何も出力しませんでした"
 }

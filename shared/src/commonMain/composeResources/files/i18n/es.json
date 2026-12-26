@@ -2681,5 +2681,20 @@
 "VRM Cam needs the phone's camera tracking.": "VRM Cam necesita el seguimiento de cámara del teléfono.",
 "Record": "Grabar",
 "Stop": "Detener",
-"Custom": "Personalizado"
+"Custom": "Personalizado",
+"Add a picture or video to export a GIF": "Añade una imagen o un vídeo para exportar un GIF",
+"Add something to the timeline first": "Añade algo a la línea de tiempo primero",
+"Audio bitrate": "Bitrate de audio",
+"Couldn't export": "No se pudo exportar",
+"Couldn't save the file": "No se pudo guardar el archivo",
+"Exported": "Exportado",
+"File type": "Tipo de archivo",
+"High": "Alta",
+"Low": "Baja",
+"MP3 isn't available on this device": "MP3 no está disponible en este dispositivo",
+"Medium": "Media",
+"Movie": "Película",
+"Quality": "Calidad",
+"Split": "Dividir",
+"The video encoder produced nothing": "El codificador de vídeo no produjo nada"
 }

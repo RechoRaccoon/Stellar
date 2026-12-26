@@ -118,7 +118,7 @@ object ThemeStore {
         ThemeSlot("at", "AlternateEmail"), ThemeSlot("text", "TextFields", "FontDownload"), ThemeSlot("phone", "Smartphone", "CropPortrait"),
         ThemeSlot("shield", "Shield"), ThemeSlot("back10", "Replay10"), ThemeSlot("forward10", "Forward10"), ThemeSlot("drag", "DragIndicator", "DragHandle"),
         ThemeSlot("copy", "ContentCopy"), ThemeSlot("paste", "ContentPaste"), ThemeSlot("buzz", "Vibration"), ThemeSlot("translate", "Translate"),
-        ThemeSlot("timer", "Timer", "HourglassEmpty"), ThemeSlot("thumbup", "ThumbUp"), ThemeSlot("thumbdown", "ThumbDown"), ThemeSlot("film", "Theaters"),
+        ThemeSlot("timer", "Timer", "HourglassEmpty"), ThemeSlot("thumbup", "ThumbUp"), ThemeSlot("thumbdown", "ThumbDown"), ThemeSlot("film", "Theaters", "Movie"), ThemeSlot("cut", "ContentCut"),
         ThemeSlot("game", "SportsEsports"), ThemeSlot("speed", "Speed", "ShutterSpeed"), ThemeSlot("nochat", "SpeakerNotesOff"), ThemeSlot("review", "RateReview"),
         ThemeSlot("media", "PermMedia"), ThemeSlot("money", "AttachMoney", "Payments"), ThemeSlot("mic", "Mic"), ThemeSlot("fire", "LocalFireDepartment"),
         ThemeSlot("cup", "LocalCafe"), ThemeSlot("key", "Key"), ThemeSlot("headphones", "Headphones"), ThemeSlot("wave", "GraphicEq"),

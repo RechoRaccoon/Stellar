@@ -2681,5 +2681,20 @@
 "VRM Cam needs the phone's camera tracking.": "VRM Cam 需要手机的相机追踪。",
 "Record": "录制",
 "Stop": "停止",
-"Custom": "自定义"
+"Custom": "自定义",
+"Add a picture or video to export a GIF": "要导出 GIF，请先添加图片或视频",
+"Add something to the timeline first": "请先往时间轴添加内容",
+"Audio bitrate": "音频码率",
+"Couldn't export": "无法导出",
+"Couldn't save the file": "无法保存文件",
+"Exported": "已导出",
+"File type": "文件类型",
+"High": "高",
+"Low": "低",
+"MP3 isn't available on this device": "此设备无法导出 MP3",
+"Medium": "中",
+"Movie": "影片",
+"Quality": "画质",
+"Split": "分割",
+"The video encoder produced nothing": "视频编码器没有输出"
 }

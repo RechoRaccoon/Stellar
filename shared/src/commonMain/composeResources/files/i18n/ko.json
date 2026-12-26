@@ -2681,5 +2681,20 @@
 "VRM Cam needs the phone's camera tracking.": "VRM Cam은 휴대폰 카메라 트래킹이 필요합니다.",
 "Record": "녹화",
 "Stop": "중지",
-"Custom": "사용자 지정"
+"Custom": "사용자 지정",
+"Add a picture or video to export a GIF": "GIF를 내보내려면 사진이나 동영상을 추가하세요",
+"Add something to the timeline first": "먼저 타임라인에 무언가를 추가하세요",
+"Audio bitrate": "오디오 비트레이트",
+"Couldn't export": "내보내지 못했습니다",
+"Couldn't save the file": "파일을 저장하지 못했습니다",
+"Exported": "내보냈습니다",
+"File type": "파일 형식",
+"High": "높음",
+"Low": "낮음",
+"MP3 isn't available on this device": "이 기기에서는 MP3를 사용할 수 없습니다",
+"Medium": "중간",
+"Movie": "동영상",
+"Quality": "품질",
+"Split": "분할",
+"The video encoder produced nothing": "동영상 인코더가 아무것도 만들지 못했습니다"
 }
