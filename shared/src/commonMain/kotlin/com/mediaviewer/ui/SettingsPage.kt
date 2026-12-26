@@ -1973,7 +1973,8 @@ internal fun SettingsPageContent(
                 )
                 // Glass Theme + its Background/Outline dials + the highlight toggle
                 // share one bubble; none of the rows inside draws its own outline.
-                SettingsBubble(liquidGlass, tint, backdrop) {
+                // (v3 has no glass: its bars and buttons are always solid.)
+                if (!v3Page) SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow {
                         RowLabel("Glass Theme", Modifier.weight(1f))
                         CompactSwitch(liquidGlass, onToggleLiquidGlass)
@@ -2023,11 +2024,13 @@ internal fun SettingsPageContent(
                         PillButton("Open", { com.mediaviewer.util.UiToggles.devLoginPreview = true })
                     }
                     BubbleDivider()
+                    if (!v3Page) {
                     BubbleRow {
                         RowLabel("Force Refresh Hub", Modifier.weight(1f))
                         PillButton("Refresh", extras.onForceRefreshHub, enabled = bskyLoggedIn)
                     }
                     BubbleDivider()
+                    }
                     BubbleRow {
                         RowLabel("Preview Welcome Popup", Modifier.weight(1f))
                         PillButton("Open", extras.onPreviewWelcome, enabled = bskyLoggedIn)
@@ -2038,6 +2041,7 @@ internal fun SettingsPageContent(
                         PillButton("Open", { com.mediaviewer.util.UiToggles.devSupportPreview = true })
                     }
                     BubbleDivider()
+                    if (!v3Page) {
                     val tipContext = com.mediaviewer.ui.compat.LocalContext.current
                     BubbleRow {
                         RowLabel("Reset Tips", Modifier.weight(1f))
@@ -2047,6 +2051,7 @@ internal fun SettingsPageContent(
                         })
                     }
                     BubbleDivider()
+                    }
                     val coverContext = com.mediaviewer.ui.compat.LocalContext.current
                     val coverScope = rememberCoroutineScope()
                     BubbleRow {

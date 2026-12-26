@@ -125,7 +125,8 @@ object ThemeStore {
         ThemeSlot("chart", "BarChart"), ThemeSlot("emoji", "EmojiEmotions"), ThemeSlot("react", "AddReaction"), ThemeSlot("code", "Code"),
         ThemeSlot("cake", "Cake"), ThemeSlot("bug", "BugReport"), ThemeSlot("bolt", "Bolt"), ThemeSlot("disc", "Album"), ThemeSlot("calc", "Calculate"),
         ThemeSlot("erase", "Backspace"), ThemeSlot("minus", "Remove"), ThemeSlot("verified", "Verified"), ThemeSlot("still", "MotionPhotosOff"),
-        ThemeSlot("square", "CropSquare"), ThemeSlot("update", "SystemUpdate"), ThemeSlot("quill", "Quill"), ThemeSlot("textshot", "Textshot")
+        ThemeSlot("square", "CropSquare"), ThemeSlot("update", "SystemUpdate"), ThemeSlot("quill", "Quill"), ThemeSlot("textshot", "Textshot"),
+        ThemeSlot("vrmcam", "VrmCam"), ThemeSlot("editor", "FilmRoll")
     )
     private val slotOf: Map<String, String> = HashMap<String, String>().also { map -> SLOTS.forEach { s -> s.names.forEach { map[it] = s.id } } }
 

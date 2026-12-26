@@ -150,10 +150,11 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **How a feed is laid out follows what it shows** (`LocalFeed.videoLayout`):
    only tall videos looks like TikTok, only wide ones like YouTube, nothing
    else has a layout of its own, and the square grid setting wins over both.
-   **Create** (`NewPost.kt`) starts as two squares, Post and Blog, each filled,
-   with one big icon and its name. Either opens a page of what will be posted, as it
+ **Create** (`NewPost.kt`) starts as four squares, Post, Blog, VRM Cam and
+ Editor, each filled, with one big icon and its name. Post or Blog opens a page of what will be posted, as it
    will look, written right there: every post and
-   every row of a blog is its own field on the page, with you beside it. Back
+   every row of a blog is its own field on the page, with you beside it. VRM Cam
+   opens VRM mode, and Editor opens the Editor. Back
    and Post (or Next) are at the top (`CreateHeader`), and what can be put in it
    is one row of plain icons in the dock's place (`CreateBar`), with what's left
    of a post's letters. A thread's posts each have an X. Textshot is one of
