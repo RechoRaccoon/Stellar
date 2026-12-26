@@ -1,0 +1,417 @@
+package com.mediaviewer.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.mediaviewer.platform.PrivateFiles
+import com.mediaviewer.platform.sharedPreferences
+import com.mediaviewer.stream.PitchedAudioRecorder
+import com.mediaviewer.util.FaceLandmarkerHelper
+import com.mediaviewer.util.HandLandmarkerHelper
+import com.mediaviewer.util.PoseLandmarkerHelper
+import com.mediaviewer.util.TrackingModels
+import com.mediaviewer.util.VrmLibrary
+import com.mediaviewer.util.VrmModel
+import com.mediaviewer.util.VrmParser
+import com.mediaviewer.vrm.VrmCamMic
+import com.mediaviewer.vrm.VrmTake
+import com.mediaviewer.vrm.VrmTelFrame
+import com.mediaviewer.vrm.VrmTrackMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * v3 VRM Cam. Tracking + mic only while recording; the video is rendered
+ * afterwards from the telemetry log. v2's live encoder, streamer,
+ * soundboard and overlays are never constructed here.
+ */
+@Composable
+internal fun VrmCamV3Android(
+    liquidGlass: Boolean,
+    tint: Color,
+    onClose: () -> Unit,
+    onCapture: (imageUri: Uri?, videoUri: Uri?) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.sharedPreferences(VrmLibrary.PREFS) }
+
+    var hasCamera by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val cameraPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { hasCamera = it }
+    LaunchedEffect(Unit) { if (!hasCamera) cameraPermission.launch(Manifest.permission.CAMERA) }
+
+    var models by remember { mutableStateOf(VrmLibrary.load(prefs)) }
+    var selectedId by remember { mutableStateOf(VrmLibrary.selected(prefs)) }
+    var modelBusy by remember { mutableStateOf(false) }
+    var vrmBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var parsed by remember { mutableStateOf<com.mediaviewer.util.VrmData?>(null) }
+
+    var trackMode by remember { mutableStateOf(VrmTrackMode.fromName(prefs.getString("vrm_cam_mode", VrmTrackMode.UPPER_BODY.name))) }
+    var debugPreview by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var elapsedS by remember { mutableIntStateOf(0) }
+    var recordStartMs by remember { mutableLongStateOf(0L) }
+    val frames = remember { ArrayList<VrmTelFrame>() }
+    var take by remember { mutableStateOf<VrmTake?>(null) }
+    var audioFile by remember { mutableStateOf<File?>(null) }
+    var mic by remember { mutableStateOf<VrmCamMic?>(null) }
+
+    var exportOpen by remember { mutableStateOf(false) }
+    var fileName by remember { mutableStateOf("vrm-cam") }
+    var fps by remember { mutableIntStateOf(30) }
+    var customFps by remember { mutableStateOf("") }
+    var bitrate by remember { mutableIntStateOf(8_000_000) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
+    var replayTimeMs by remember { mutableLongStateOf(0L) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    var trackersReady by remember { mutableStateOf(TrackingModels.isReady(context)) }
+    var trackerNote by remember { mutableStateOf<String?>(if (trackersReady) null else "Downloading trackers…") }
+
+    val pipeline = remember { VrmCamPipeline() }
+    val replayHook = remember(take) { take?.let { VrmCamReplayHook(pipeline, it) } }
+    val captureController = remember { VrmCaptureController() }
+    var retarget by remember { mutableStateOf<RetargetTarget?>(null) }
+
+    val trackingExecutor = remember {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "vrm-cam-tracking") }
+    }
+    val gate = remember { TrackerGate() }
+    var faceHelper by remember { mutableStateOf<FaceLandmarkerHelper?>(null) }
+    var handHelper by remember { mutableStateOf<HandLandmarkerHelper?>(null) }
+    var poseHelper by remember { mutableStateOf<PoseLandmarkerHelper?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (!TrackingModels.isReady(context)) {
+            trackerNote = "Downloading trackers…"
+            runCatching { TrackingModels.startDownload(context).await() }
+                .onFailure { trackerNote = it.message ?: "Couldn't download the trackers" }
+            trackersReady = TrackingModels.isReady(context)
+            if (trackersReady) trackerNote = null
+        }
+    }
+
+    LaunchedEffect(trackersReady, trackMode) {
+        if (!trackersReady) return@LaunchedEffect
+        pipeline.setMode(trackMode)
+        prefs.edit().putString("vrm_cam_mode", trackMode.name).apply()
+        withContext(Dispatchers.Default) {
+            if (faceHelper == null) {
+                faceHelper = FaceLandmarkerHelper.create(
+                    context,
+                    onResult = {
+                        gate.release(TrackerGate.FACE, it.timestampMs())
+                        pipeline.noteFaceLatency(it.timestampMs())
+                        pipeline.onFace(it)
+                    },
+                    onError = { status = it }
+                )
+            }
+            if (trackMode.wantsHands) {
+                if (handHelper == null) {
+                    handHelper = HandLandmarkerHelper.create(context, onResult = {
+                        gate.release(TrackerGate.HAND, it.timestampMs())
+                        pipeline.onHand(it)
+                    })
+                }
+            } else {
+                val h = handHelper; handHelper = null
+                trackingExecutor.execute { runCatching { h?.close() } }
+            }
+            if (trackMode.wantsPose) {
+                if (poseHelper == null) {
+                    poseHelper = PoseLandmarkerHelper.create(context, onResult = {
+                        gate.release(TrackerGate.POSE, it.timestampMs())
+                        pipeline.onPose(it)
+                    })
+                }
+            } else {
+                val p = poseHelper; poseHelper = null
+                trackingExecutor.execute { runCatching { p?.close() } }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val f = faceHelper; val h = handHelper; val p = poseHelper
+            trackingExecutor.execute {
+                runCatching { f?.close() }; runCatching { h?.close() }; runCatching { p?.close() }
+            }
+            trackingExecutor.shutdown()
+            runCatching { mic?.stop() }
+        }
+    }
+
+    LaunchedEffect(selectedId, models) {
+        val model = models.firstOrNull { it.id == selectedId } ?: models.firstOrNull()
+        if (model == null) { vrmBytes = null; parsed = null; return@LaunchedEffect }
+        val bytes = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openInputStream(Uri.parse(model.source))?.use { it.readBytes() } }.getOrNull()
+        }
+        vrmBytes = bytes
+        parsed = bytes?.let { withContext(Dispatchers.Default) { runCatching { VrmParser.parse(it) }.getOrNull() } }
+        pipeline.vrmData = parsed
+    }
+
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        modelBusy = true
+        scope.launch {
+            val id = "m" + System.currentTimeMillis()
+            val name = VrmLibrary.nameFrom(PrivateFiles.displayName(context, uri))
+            val bytes = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+            val thumb = withContext(Dispatchers.IO) {
+                VrmLibrary.embeddedThumbnail(bytes ?: ByteArray(0))?.let { (img, ext) ->
+                    PrivateFiles.write(context, VrmLibrary.THUMB_FOLDER, "$id.$ext", img).orEmpty()
+                }.orEmpty()
+            }
+            val next = models + VrmModel(id, uri.toString(), name, thumb)
+            models = next; selectedId = id
+            VrmLibrary.save(prefs, next, id)
+            modelBusy = false
+        }
+    }
+
+    val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { /* recording starts either way; silence if denied */ }
+
+    fun startTake() {
+        if (vrmBytes == null) { status = "Choose a VRM avatar"; return }
+        frames.clear()
+        take = null
+        recordStartMs = SystemClock.elapsedRealtime()
+        elapsedS = 0
+        recording = true
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        val af = File(context.cacheDir, "vrm_cam_${System.currentTimeMillis()}.m4a")
+        val recorder = VrmCamMic(af)
+        if (granted && recorder.start()) { mic = recorder; audioFile = af } else { af.delete(); mic = null; audioFile = null }
+    }
+
+    fun stopTake() {
+        if (!recording) return
+        recording = false
+        val duration = (SystemClock.elapsedRealtime() - recordStartMs).coerceAtLeast(1L)
+        runCatching { mic?.stop() }
+        mic = null
+        take = VrmTake(
+            startedAtMs = recordStartMs,
+            durationMs = duration,
+            frames = frames.toList(),
+            audioFile = audioFile?.absolutePath
+        )
+        exportOpen = true
+        debugPreview = false
+    }
+
+    LaunchedEffect(recording) {
+        while (recording) {
+            pipeline.update()
+            frames.add(pipeline.snapshot(SystemClock.elapsedRealtime() - recordStartMs))
+            elapsedS = ((SystemClock.elapsedRealtime() - recordStartMs) / 1000L).toInt()
+            delay(33)
+        }
+    }
+
+    fun exportTake() {
+        val current = take ?: return
+        if (vrmBytes == null) return
+        exporting = true
+        exportProgress = 0f
+        debugPreview = false
+        scope.launch {
+            // Give the avatar a moment to load if debug preview had it unmounted.
+            val waitUntil = SystemClock.elapsedRealtime() + 4_000
+            while (captureController.session == null && SystemClock.elapsedRealtime() < waitUntil) delay(50)
+            val outFps = (if (fps > 0) fps else customFps.toIntOrNull() ?: 30).coerceIn(1, 120)
+            if (!captureController.startRecording(context, withAudio = false, fps = outFps, bitrate = bitrate)) {
+                exporting = false
+                status = "Couldn't start export"
+                return@launch
+            }
+            val start = SystemClock.elapsedRealtime()
+            val duration = current.durationMs
+            while (true) {
+                val t = SystemClock.elapsedRealtime() - start
+                replayTimeMs = t
+                replayHook?.timeMs = t
+                exportProgress = (t.toFloat() / duration).coerceIn(0f, 1f)
+                if (t >= duration) break
+                delay(8)
+            }
+            val videoUri = captureController.stopRecording(context)
+            val audioPath = current.audioFile
+            val finalUri = if (videoUri != null && audioPath != null && File(audioPath).isFile) {
+                withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "camera_capture")
+                    val videoFile = dir.listFiles()?.filter { it.extension == "mp4" }?.maxByOrNull { it.lastModified() }
+                    val merged = File(dir, "${fileName.ifBlank { "vrm-cam" }}_${System.currentTimeMillis()}.mp4")
+                    if (videoFile != null && PitchedAudioRecorder.muxVideoAndAudio(videoFile, File(audioPath), merged)) {
+                        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", merged)
+                    } else videoUri
+                }
+            } else videoUri
+            exporting = false
+            exportOpen = false
+            if (finalUri != null) onCapture(null, finalUri) else status = "Export failed"
+        }
+    }
+
+    SideEffect {
+        pipeline.target = retarget
+        pipeline.vrmData = parsed
+    }
+
+    val helpersReady = trackersReady && faceHelper != null &&
+        (!trackMode.wantsHands || handHelper != null) &&
+        (!trackMode.wantsPose || poseHelper != null)
+
+    VrmCamV3Chrome(
+        tint = tint,
+        recording = recording,
+        elapsedS = elapsedS,
+        trackMode = trackMode,
+        debugPreview = debugPreview,
+        canRecord = vrmBytes != null && helpersReady && hasCamera,
+        exporting = exporting,
+        exportProgress = exportProgress,
+        exportOpen = exportOpen,
+        fileName = fileName,
+        fps = fps,
+        customFps = customFps,
+        bitrate = bitrate,
+        models = models,
+        selectedModelId = selectedId,
+        modelBusy = modelBusy,
+        status = status ?: trackerNote ?: when {
+            !hasCamera -> "Camera permission is needed"
+            vrmBytes == null -> "Choose a VRM avatar"
+            else -> null
+        },
+        onClose = onClose,
+        onTrackMode = { trackMode = it },
+        onDebugPreview = { debugPreview = it },
+        onRecord = { if (recording) stopTake() else startTake() },
+        onExportOpen = { if (take != null) exportOpen = true else status = "Record something first" },
+        onExportClose = { if (!exporting) exportOpen = false },
+        onFileName = { fileName = it },
+        onFps = { fps = it },
+        onCustomFps = { customFps = it; it.toIntOrNull()?.let { n -> fps = n } },
+        onBitrate = { bitrate = it },
+        onExport = { exportTake() },
+        onSelectModel = { selectedId = it.id; VrmLibrary.save(prefs, models, it.id) },
+        onAddModel = { picker.launch(arrayOf("*/*")) },
+        preview = {
+            Box(Modifier.fillMaxSize()) {
+                if (hasCamera && helpersReady && !exporting) {
+                    VrmCameraTracking(
+                        trackingExecutor = trackingExecutor,
+                        faceHelper = faceHelper,
+                        handHelper = handHelper,
+                        poseHelper = poseHelper,
+                        poseMode = { pipeline.poseMode },
+                        handsEnabled = { pipeline.handTrackingOn },
+                        gate = gate,
+                        faceNeedsRebuild = { pipeline.shouldRebuildFace(it) },
+                        frameIntervalMs = 33L,
+                        onFrame = { w, h -> pipeline.onCameraFrame(w, h) },
+                        onCameraError = { status = it }
+                    )
+                }
+                val showAvatar = vrmBytes != null && (!debugPreview || exporting || take != null && exportOpen)
+                if (showAvatar && vrmBytes != null) {
+                    VrmAvatarView(
+                        modifier = Modifier.fillMaxSize(),
+                        vrmBytes = vrmBytes,
+                        parsedVrmData = parsed,
+                        backgroundTint = tint,
+                        onRetargetTargetReady = { retarget = it; pipeline.target = it },
+                        frameHook = if (exporting) replayHook else pipeline,
+                        followTracking = true,
+                        springBones = true,
+                        maxFps = when {
+                            exporting -> fps.coerceIn(24, 60)
+                            recording -> 15
+                            else -> 30
+                        },
+                        captureController = captureController
+                    )
+                }
+                if (debugPreview && !exporting) {
+                    VrmCamDebugPreview(pipeline, trackMode, Modifier.fillMaxSize())
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun VrmCamDebugPreview(pipeline: VrmCamPipeline, mode: VrmTrackMode, modifier: Modifier) {
+    val faceColor = Color(0xFF7CFFB2)
+    val handColor = Color(0xFF6FD3FF)
+    val poseColor = Color(0xFFFFD166)
+    Canvas(modifier) {
+        pipeline.uiTick.intValue
+        val w = size.width
+        val h = size.height
+        fun px(x: Float, y: Float) = Offset((1f - x) * w, y * h)
+        for (p in pipeline.previewFace) drawCircle(faceColor, 1.6f, px(p[0], p[1]))
+        if (mode.wantsHands) {
+            for (hand in pipeline.previewHands) {
+                var i = 0
+                while (i < HAND_CONNECTIONS.size) {
+                    val a = hand.getOrNull(HAND_CONNECTIONS[i]); val b = hand.getOrNull(HAND_CONNECTIONS[i + 1])
+                    if (a != null && b != null) drawLine(handColor, px(a[0], a[1]), px(b[0], b[1]), strokeWidth = 2f)
+                    i += 2
+                }
+            }
+        }
+        if (mode.wantsPose) {
+            val body = pipeline.previewPose
+            var i = 0
+            while (i < POSE_CONNECTIONS.size) {
+                val a = body.getOrNull(POSE_CONNECTIONS[i]); val b = body.getOrNull(POSE_CONNECTIONS[i + 1])
+                if (a != null && b != null && a[2] >= 0.35f && b[2] >= 0.35f) {
+                    drawLine(poseColor, px(a[0], a[1]), px(b[0], b[1]), strokeWidth = 3f)
+                }
+                i += 2
+            }
+        }
+    }
+}

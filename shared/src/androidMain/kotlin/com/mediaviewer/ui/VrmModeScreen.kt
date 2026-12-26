@@ -166,6 +166,22 @@ actual fun VrmModeScreen(
     // same "open the composer with this attached" flow in MainActivity.
     onCapture: (imageUri: Uri?, videoUri: Uri?) -> Unit
 ) {
+    // v3 never composes the v2 screen, so none of v2's live stream,
+    // soundboard, overlays, or settings pipelines start.
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        VrmCamV3Android(liquidGlass, tint, onClose, onCapture)
+        return
+    }
+    VrmModeScreenLegacy(liquidGlass, tint, onClose, onCapture)
+}
+
+@Composable
+private fun VrmModeScreenLegacy(
+    liquidGlass: Boolean,
+    tint: Color,
+    onClose: () -> Unit,
+    onCapture: (imageUri: Uri?, videoUri: Uri?) -> Unit
+) {
     val context = LocalContext.current
     val tap = rememberHapticTap()
 
@@ -1340,7 +1356,7 @@ actual fun VrmModeScreen(
  *  isn't bundled (see [FaceLandmarkerHelper]'s doc comment), that
  *  helper's `create` returns null and its slot is simply skipped. */
 @Composable
-private fun VrmCameraTracking(
+internal fun VrmCameraTracking(
     trackingExecutor: java.util.concurrent.ExecutorService,
     faceHelper: FaceLandmarkerHelper?,
     handHelper: HandLandmarkerHelper?,
@@ -1504,7 +1520,7 @@ private fun VrmCameraTracking(
  * busy simply skips this frame. A result that never arrives (a dropped or
  * failed frame) frees its slot after [STUCK_MS].
  */
-private class TrackerGate {
+internal class TrackerGate {
     /** Timestamp of the frame each detector is working on; 0 = free. */
     private val inFlight = Array(3) { java.util.concurrent.atomic.AtomicLong(0L) }
     fun tryAcquire(slot: Int, nowMs: Long): Boolean {
@@ -1533,7 +1549,7 @@ private class TrackerGate {
 }
 
 /** Reused frame bitmaps (analyzer thread only): no per-frame allocation. */
-private class FrameBitmaps {
+internal class FrameBitmaps {
     var raw: Bitmap? = null
     var upright: Bitmap? = null
     fun release() { raw?.recycle(); upright?.recycle(); raw = null; upright = null }
@@ -1543,7 +1559,7 @@ private class FrameBitmaps {
  *  (rowStride > width*4), which the old straight copyPixelsFromBuffer did
  *  not, then rotates by the frame's rotationDegrees so the face is upright
  *  before MediaPipe ever sees it. Runs on the tracking thread only. */
-private fun proxyToUprightBitmap(
+internal fun proxyToUprightBitmap(
     proxy: androidx.camera.core.ImageProxy,
     tightBufferHolder: Array<java.nio.ByteBuffer?>,
     rowScratchHolder: Array<ByteArray?>,
@@ -1606,7 +1622,7 @@ private fun proxyToUprightBitmap(
  *  detected. Shared by both [VrmTrackingOverlay]'s debug text and
  *  [AvatarRetargeter.applyExpressions] — see the call site in
  *  [VrmModeScreen] for why computing this once matters. */
-private fun smoothedFaceBlendshapes(faceResult: FaceLandmarkerResult?, filters: OneEuroFilterBank): Map<String, Float> {
+internal fun smoothedFaceBlendshapes(faceResult: FaceLandmarkerResult?, filters: OneEuroFilterBank): Map<String, Float> {
     val blendshapes = faceResult?.faceBlendshapes()?.orElse(null)?.firstOrNull()
     if (blendshapes == null) {
         filters.resetPrefixed("face.")
@@ -1636,18 +1652,18 @@ private fun smoothedFaceBlendshapes(faceResult: FaceLandmarkerResult?, filters: 
  *  FaceLandmarkerHelper's doc comment). No smoothing here (unlike
  *  [smoothedFaceBlendshapes]) — see the call site's own comment for why
  *  [AvatarRetargeter.applyPose] smooths it itself. */
-private fun headTransformationMatrix(faceResult: FaceLandmarkerResult?): FloatArray? =
+internal fun headTransformationMatrix(faceResult: FaceLandmarkerResult?): FloatArray? =
     faceResult?.facialTransformationMatrixes()?.orElse(null)?.firstOrNull()
 
 // Shoulders, elbows, wrists, hand points (pinky/index knuckles, for wrist
 // orientation), hips, knees, ankles — BlazePose's 33-point topology.
-private val BODY_LANDMARK_INDICES = intArrayOf(11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28)
+internal val BODY_LANDMARK_INDICES = intArrayOf(11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28)
 
 /** Pose world landmarks (meters, hip-centred) for [BODY_LANDMARK_INDICES],
  *  position One-Euro smoothed, plus each point's visibility so the
  *  retargeter can ignore joints MediaPipe is only guessing at (off-frame
  *  elbows/wrists are the common case in a selfie). Empty when no pose. */
-private fun smoothedBodyWorldLandmarks(poseResult: PoseLandmarkerResult?, filters: OneEuroFilterBank): Map<Int, BodyPoint> {
+internal fun smoothedBodyWorldLandmarks(poseResult: PoseLandmarkerResult?, filters: OneEuroFilterBank): Map<Int, BodyPoint> {
     val result = poseResult ?: run {
         filters.resetPrefixed("pose.")
         return emptyMap()
@@ -1689,7 +1705,7 @@ private fun smoothedBodyWorldLandmarks(poseResult: PoseLandmarkerResult?, filter
  *  3. No face either: the label, as a last resort.
  * Then, mirrored, your right hand drives the avatar's left.
  */
-private fun avatarHands(
+internal fun avatarHands(
     hands: HandLandmarkerResult?,
     pose: PoseLandmarkerResult?,
     face: FaceLandmarkerResult?,
@@ -1809,7 +1825,7 @@ private fun personSideFromLabel(label: String?): String? = when (label) {
  *  two corners (33/133 and 362/263), mirrored like the preview, and the
  *  3-D spacing in frame pixels (3-D so turning your head doesn't shrink
  *  the avatar). One-Euro smoothed. Null when no face. */
-private fun faceFraming(
+internal fun faceFraming(
     faceResult: FaceLandmarkerResult?,
     frameWidth: Int,
     frameHeight: Int,
@@ -2513,14 +2529,14 @@ private fun VrmSettingsSlider(
 
 
 // BlazePose / hand topology — just the connections worth drawing.
-private val HAND_CONNECTIONS = intArrayOf(
+internal val HAND_CONNECTIONS = intArrayOf(
     0, 1, 1, 2, 2, 3, 3, 4,
     0, 5, 5, 6, 6, 7, 7, 8,
     5, 9, 9, 10, 10, 11, 11, 12,
     9, 13, 13, 14, 14, 15, 15, 16,
     13, 17, 0, 17, 17, 18, 18, 19, 19, 20
 )
-private val POSE_CONNECTIONS = intArrayOf(
+internal val POSE_CONNECTIONS = intArrayOf(
     11, 12, 11, 13, 13, 15, 12, 14, 14, 16,
     11, 23, 12, 24, 23, 24,
     23, 25, 25, 27, 24, 26, 26, 28
@@ -3019,17 +3035,17 @@ private fun poseHeadEstimate(raw: PoseHeadRaw, frameWidth: Int, frameHeight: Int
 
 /** [VrmTrackingPipeline.poseMode] values: whether the camera analyzer
  *  feeds the (expensive) pose landmarker. */
-private const val POSE_OFF = 0
+internal const val POSE_OFF = 0
 /** A few frames a second — keeps BlazePose locked onto you while your face
  *  is visible, so the head fallback has you the instant the face is hidden
  *  (BlazePose finds people by their face, so starting it only after the
  *  face is covered often found nothing). */
-private const val POSE_TRICKLE = 1
+internal const val POSE_TRICKLE = 1
 /** Every tracked frame. */
-private const val POSE_FULL = 2
-private const val POSE_TRICKLE_INTERVAL_MS = 350L
+internal const val POSE_FULL = 2
+internal const val POSE_TRICKLE_INTERVAL_MS = 350L
 /** Average face-result delay past which the face landmarker is rebuilt. */
-private const val FACE_LAG_REBUILD_MS = 350f
+internal const val FACE_LAG_REBUILD_MS = 350f
 /** How long an arm keeps following the body tracker after its hand was
  *  last seen, with "Arms need hands" on. */
 private const val HAND_GRACE_MS = 300L

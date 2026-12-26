@@ -197,6 +197,13 @@ class VrmStage {
     /** Called on the render thread after each drawn frame (the recorder). */
     @Volatile var afterFrame: ((time: Double) -> Unit)? = null
 
+    /** v3 Cam: which trackers run, replay of a take, and the telemetry tap. */
+    @Volatile var camMode: VrmTrackMode = VrmTrackMode.UPPER_BODY
+    @Volatile var replaying = false
+    @Volatile var replaySample: VrmTelFrame? = null
+    @Volatile var camRecordStartMs = 0L
+    @Volatile var onCamSample: ((VrmTelFrame) -> Unit)? = null
+
     private val listener = object : IosFaceListener {
         override fun onFace(matrix: List<Float>, names: List<String>, values: List<Float>) {
             if (matrix.size != 16) return
@@ -646,6 +653,10 @@ class VrmStage {
         }
 
         private fun pose(l: Loaded, dt: Float, now: Long) {
+            if (replaying) {
+                replaySample?.let { applyReplay(l, it) }
+                return
+            }
             val sample = face
             val seesFace = sample != null && !faceLost
             // Body and hands: only looks from the last half second count.
@@ -699,6 +710,75 @@ class VrmStage {
                 if (springBones) spring.update(dt) else if (springWasOn) spring.reset()
                 springWasOn = springBones
             }
+            val sink = onCamSample
+            if (sink != null && camRecordStartMs != 0L) {
+                sink(liveSample(matrix, if (sample != null && seesFace) sample.scores else emptyMap(), body, hands))
+            }
+        }
+
+        private fun liveSample(
+            matrix: FloatArray?,
+            scores: Map<String, Float>,
+            body: LiftedPose?,
+            hands: Map<String, TrackedHand>
+        ): VrmTelFrame {
+            val t = (com.mediaviewer.platform.currentTimeMillis() - camRecordStartMs).coerceAtLeast(0L)
+            val bodyOut = body?.body?.mapKeys { it.key.toString() }?.mapValues { (_, p) ->
+                listOf(p.x, p.y, p.z, p.visibility)
+            } ?: emptyMap()
+            fun hand(side: String): VrmTelHand? {
+                val h = hands[side] ?: return null
+                return VrmTelHand(h.points.map { listOf(it[0], it[1], it[2]) }, h.offsetFromEyes?.toList() ?: emptyList(), 1f)
+            }
+            val faceConf = if (scores.isNotEmpty() || matrix != null) 1f else 0f
+            return VrmTelFrame(
+                tMs = t,
+                mode = camMode.name,
+                blendshapes = scores,
+                faceMatrix = matrix?.toList(),
+                body = bodyOut,
+                leftHand = hand("left"),
+                rightHand = hand("right"),
+                confidence = VrmTelConfidence(
+                    face = faceConf,
+                    leftHand = if (hands.containsKey("left")) 1f else 0f,
+                    rightHand = if (hands.containsKey("right")) 1f else 0f,
+                    leftArm = body?.body?.get(11)?.visibility ?: 0f,
+                    rightArm = body?.body?.get(12)?.visibility ?: 0f,
+                    leftLeg = body?.body?.get(23)?.visibility ?: 0f,
+                    rightLeg = body?.body?.get(24)?.visibility ?: 0f
+                )
+            )
+        }
+
+        private fun applyReplay(l: Loaded, sample: VrmTelFrame) {
+            val mode = VrmTrackMode.fromName(sample.mode)
+            val body = sample.body.mapNotNull { (k, v) ->
+                val i = k.toIntOrNull() ?: return@mapNotNull null
+                if (v.size < 4) return@mapNotNull null
+                i to BodyPoint(v[0], v[1], v[2], v[3])
+            }.toMap()
+            val hands = HashMap<String, TrackedHand>()
+            fun take(side: String, h: VrmTelHand?) {
+                if (h == null || h.confidence < 0.35f || h.points.size < 21) return
+                hands[side] = TrackedHand(
+                    h.points.map { floatArrayOf(it.getOrElse(0) { 0f }, it.getOrElse(1) { 0f }, it.getOrElse(2) { 0f }) },
+                    h.offsetFromEyes.takeIf { it.size >= 3 }?.let { floatArrayOf(it[0], it[1], it[2]) }
+                )
+            }
+            take("left", sample.leftHand)
+            take("right", sample.rightHand)
+            AvatarRetargeter.applyPose(
+                l.target,
+                TrackingFrame(
+                    faceMatrix = sample.faceMatrix?.takeIf { it.size == 16 }?.toFloatArray(),
+                    body = if (mode.wantsPose) body else null,
+                    trackLegs = mode.wantsLegs,
+                    hands = hands,
+                    armIk = mode.wantsHands
+                )
+            )
+            AvatarRetargeter.applyExpressions(l.target, l.vrm, sample.blendshapes, remapBlink = false)
         }
 
         private fun swapSides(scores: Map<String, Float>): Map<String, Float> {

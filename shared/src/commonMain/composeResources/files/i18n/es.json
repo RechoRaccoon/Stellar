@@ -2666,5 +2666,20 @@
 "This isn't a dataset file": "Esto no es un archivo de conjunto",
 "Waiting to retry…": "Esperando para reintentar…",
 "Show AI Tag Result": "Mostrar resultado de etiqueta de IA",
-"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "La búsqueda y la página de etiquetas de una publicación solo las muestran si activas «Mostrar resultado de etiqueta de IA» en Ajustes."
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "La búsqueda y la página de etiquetas de una publicación solo las muestran si activas «Mostrar resultado de etiqueta de IA» en Ajustes.",
+"Bitrate": "Tasa de bits",
+"Camera permission is needed": "Se necesita permiso de cámara",
+"Choose a VRM avatar": "Elige un avatar VRM",
+"Couldn't start export": "No se pudo iniciar la exportación",
+"Debug": "Depuración",
+"Downloading trackers…": "Descargando rastreadores…",
+"Export failed": "Error al exportar",
+"File name": "Nombre del archivo",
+"Record something first": "Graba algo primero",
+"Rendering {0}%": "Renderizando {0}%",
+"The avatar file is missing": "Falta el archivo del avatar",
+"VRM Cam needs the phone's camera tracking.": "VRM Cam necesita el seguimiento de cámara del teléfono.",
+"Record": "Grabar",
+"Stop": "Detener",
+"Custom": "Personalizado"
 }

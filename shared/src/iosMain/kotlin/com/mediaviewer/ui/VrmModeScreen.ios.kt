@@ -187,6 +187,23 @@ actual fun VrmModeScreen(
     onClose: () -> Unit,
     onCapture: (imageUri: PlatformUri?, videoUri: PlatformUri?) -> Unit
 ) {
+    // v3 never composes the v2 screen, so live stream, soundboard and
+    // overlay pipelines stay off.
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        VrmCamV3Ios(liquidGlass, tint, onClose, onCapture)
+        return
+    }
+    VrmModeScreenLegacy(liquidGlass, tint, onClose, onCapture)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun VrmModeScreenLegacy(
+    liquidGlass: Boolean,
+    tint: Color,
+    onClose: () -> Unit,
+    onCapture: (imageUri: PlatformUri?, videoUri: PlatformUri?) -> Unit
+) {
     val tap = rememberHapticTap()
     val scope = rememberCoroutineScope()
     val prefs = remember { IosContext.sharedPreferences(VRM_PREFS) }

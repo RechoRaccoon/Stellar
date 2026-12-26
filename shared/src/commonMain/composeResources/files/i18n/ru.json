@@ -2666,5 +2666,20 @@
 "This isn't a dataset file": "Это не файл набора",
 "Waiting to retry…": "Ожидание повторной попытки…",
 "Show AI Tag Result": "Показывать результат тега ИИ",
-"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "Поиск и страница тегов поста показывают их, только если включить «Показывать результат тега ИИ» в настройках."
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "Поиск и страница тегов поста показывают их, только если включить «Показывать результат тега ИИ» в настройках.",
+"Bitrate": "Битрейт",
+"Camera permission is needed": "Нужен доступ к камере",
+"Choose a VRM avatar": "Выберите VRM-аватар",
+"Couldn't start export": "Не удалось начать экспорт",
+"Debug": "Отладка",
+"Downloading trackers…": "Загрузка трекеров…",
+"Export failed": "Не удалось экспортировать",
+"File name": "Имя файла",
+"Record something first": "Сначала запишите что-нибудь",
+"Rendering {0}%": "Рендеринг {0}%",
+"The avatar file is missing": "Файл аватара отсутствует",
+"VRM Cam needs the phone's camera tracking.": "VRM Cam нужен трекинг камеры телефона.",
+"Record": "Запись",
+"Stop": "Стоп",
+"Custom": "Свой"
 }

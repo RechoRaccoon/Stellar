@@ -2666,5 +2666,20 @@
 "This isn't a dataset file": "데이터세트 파일이 아니에요",
 "Waiting to retry…": "다시 시도하기를 기다리는 중…",
 "Show AI Tag Result": "AI 태그 결과 표시",
-"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "설정에서 'AI 태그 결과 표시'를 켠 경우에만 검색과 게시물의 태그 페이지에 표시됩니다."
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "설정에서 'AI 태그 결과 표시'를 켠 경우에만 검색과 게시물의 태그 페이지에 표시됩니다.",
+"Bitrate": "비트레이트",
+"Camera permission is needed": "카메라 권한이 필요합니다",
+"Choose a VRM avatar": "VRM 아바타를 선택하세요",
+"Couldn't start export": "보내기를 시작하지 못했습니다",
+"Debug": "디버그",
+"Downloading trackers…": "트래커를 다운로드하는 중…",
+"Export failed": "보내기에 실패했습니다",
+"File name": "파일 이름",
+"Record something first": "먼저 녹화하세요",
+"Rendering {0}%": "렌더링 {0}%",
+"The avatar file is missing": "아바타 파일이 없습니다",
+"VRM Cam needs the phone's camera tracking.": "VRM Cam은 휴대폰 카메라 트래킹이 필요합니다.",
+"Record": "녹화",
+"Stop": "중지",
+"Custom": "사용자 지정"
 }

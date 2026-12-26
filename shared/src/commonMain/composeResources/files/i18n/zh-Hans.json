@@ -2666,5 +2666,20 @@
 "This isn't a dataset file": "这不是数据集文件",
 "Waiting to retry…": "正在等待重试…",
 "Show AI Tag Result": "显示 AI 标签结果",
-"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "只有在设置中开启“显示 AI 标签结果”后，搜索和帖子的标签页才会显示它们。"
+"Search and a post's Tags page only show them if you turn on Show AI Tag Result in Settings.": "只有在设置中开启“显示 AI 标签结果”后，搜索和帖子的标签页才会显示它们。",
+"Bitrate": "码率",
+"Camera permission is needed": "需要相机权限",
+"Choose a VRM avatar": "请选择一个 VRM 形象",
+"Couldn't start export": "无法开始导出",
+"Debug": "调试",
+"Downloading trackers…": "正在下载追踪器…",
+"Export failed": "导出失败",
+"File name": "文件名",
+"Record something first": "请先录制",
+"Rendering {0}%": "正在渲染 {0}%",
+"The avatar file is missing": "形象文件缺失",
+"VRM Cam needs the phone's camera tracking.": "VRM Cam 需要手机的相机追踪。",
+"Record": "录制",
+"Stop": "停止",
+"Custom": "自定义"
 }
