@@ -202,7 +202,10 @@ class VrmStage {
     @Volatile var replaying = false
     @Volatile var replaySample: VrmTelFrame? = null
     @Volatile var camRecordStartMs = 0L
+    @Volatile var camRecordStartNanos = 0L
     @Volatile var onCamSample: ((VrmTelFrame) -> Unit)? = null
+    /** 0 keeps v2's Fast/normal Vision interval; v3 Cam asks for 16 ms. */
+    @Volatile private var camVisionIntervalMs = 0
 
     private val listener = object : IosFaceListener {
         override fun onFace(matrix: List<Float>, names: List<String>, values: List<Float>) {
@@ -214,10 +217,12 @@ class VrmStage {
             }
             face = FaceSample(FloatArray(16) { matrix[it] }, scores, nanoTime())
             if (faceLost) { faceLost = false; syncVision() }
+            emitCamSample()
         }
 
         override fun onFaceLost() {
             if (!faceLost) { faceLost = true; syncVision() }
+            emitCamSample()
         }
 
         override fun onCamera(focal: Float) {
@@ -244,6 +249,7 @@ class VrmStage {
             if (pose.hands.isNotEmpty()) handSeen = handSeen + pose.hands.keys.associateWith { now }
             lifted = Lifted(pose, now)
             judgeOrientation(pose.upright, sample.body.isNotEmpty())
+            emitCamSample()
         }
     }
 
@@ -413,9 +419,10 @@ class VrmStage {
      * hand, turned away), the body tracker's idea of your head turns the
      * avatar's. [fast]: about 30 looks a second instead of 15.
      */
-    fun setTracking(body: Boolean, legs: Boolean, hands: Boolean, headFallback: Boolean, fast: Boolean) {
+    fun setTracking(body: Boolean, legs: Boolean, hands: Boolean, headFallback: Boolean, fast: Boolean, visionIntervalMs: Int = 0) {
         trackBody = body; trackLegs = legs; trackHands = hands
         this.headFallback = headFallback; fastTracking = fast
+        camVisionIntervalMs = visionIntervalMs
         if (!body && !hands && !headFallback) { lifted = null; lastVision = null }
         syncVision()
     }
@@ -444,6 +451,7 @@ class VrmStage {
         // The body is looked for whenever anything is: it's what tells
         // hands apart and which way up the picture is.
         val interval = when {
+            camVisionIntervalMs > 0 -> camVisionIntervalMs
             trackBody || trackHands -> if (fastTracking) 33 else 66
             // Only standing by for the head: a few looks a second keep it
             // warm while the face is seen; full speed once it's lost.
@@ -556,6 +564,58 @@ class VrmStage {
 
     private var tracking = false
 
+    /** Latest complete tracking sample for a v3 take. Face matrix is the
+     *  newest ARKit pose, not only the frames where it changed, so export
+     *  interpolation never sees a hole. */
+    private fun emitCamSample() {
+        val sink = onCamSample ?: return
+        val start = camRecordStartNanos
+        if (start == 0L) return
+        sink(liveCamSample(start))
+    }
+
+    private fun liveCamSample(startNanos: Long): VrmTelFrame {
+        val t = ((nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
+        val sample = face
+        val seesFace = sample != null && !faceLost
+        val pose = lifted?.pose
+        val hands = if (trackHands) pose?.hands ?: emptyMap() else emptyMap()
+        val matrix = when {
+            seesFace -> sample!!.matrix
+            headFallback -> pose?.headMatrix
+            else -> null
+        }
+        val scores = if (seesFace) sample!!.scores else emptyMap()
+        val bodyOut = if (trackBody) {
+            pose?.body?.mapKeys { it.key.toString() }?.mapValues { (_, p) ->
+                listOf(p.x, p.y, p.z, p.visibility)
+            } ?: emptyMap()
+        } else emptyMap()
+        fun hand(side: String): VrmTelHand? {
+            val h = hands[side] ?: return null
+            return VrmTelHand(h.points.map { listOf(it[0], it[1], it[2]) }, h.offsetFromEyes?.toList() ?: emptyList(), 1f)
+        }
+        val faceConf = if (scores.isNotEmpty() || matrix != null) 1f else 0f
+        return VrmTelFrame(
+            tMs = t,
+            mode = camMode.name,
+            blendshapes = scores,
+            faceMatrix = matrix?.toList(),
+            body = bodyOut,
+            leftHand = hand("left"),
+            rightHand = hand("right"),
+            confidence = VrmTelConfidence(
+                face = faceConf,
+                leftHand = if (hands.containsKey("left")) 1f else 0f,
+                rightHand = if (hands.containsKey("right")) 1f else 0f,
+                leftArm = pose?.body?.get(11)?.visibility ?: 0f,
+                rightArm = pose?.body?.get(12)?.visibility ?: 0f,
+                leftLeg = pose?.body?.get(23)?.visibility ?: 0f,
+                rightLeg = pose?.body?.get(24)?.visibility ?: 0f
+            )
+        )
+    }
+
     fun startTracking() {
         tracking = true
         visionSent = ""
@@ -614,6 +674,13 @@ class VrmStage {
         private var followY = 0f
         private var followD = 0f
         private var followValid = false
+        private val followDepthFilter = OneEuroFilter(minCutoff = 0.5, beta = 4.0, dCutoff = 1.0)
+        private val followXFilter = OneEuroFilter(minCutoff = 1.8, beta = 3.0, dCutoff = 1.0)
+        private val followYFilter = OneEuroFilter(minCutoff = 1.8, beta = 3.0, dCutoff = 1.0)
+        private var lastFollowSampleNanos = 0L
+        private var filteredDepth = 0f
+        private var filteredNdcX = 0f
+        private var filteredNdcY = 0f
 
         /** Before each frame is drawn: pose the avatar. */
         override fun renderer(renderer: SCNSceneRendererProtocol, updateAtTime: NSTimeInterval) {
@@ -710,45 +777,6 @@ class VrmStage {
                 if (springBones) spring.update(dt) else if (springWasOn) spring.reset()
                 springWasOn = springBones
             }
-            val sink = onCamSample
-            if (sink != null && camRecordStartMs != 0L) {
-                sink(liveSample(matrix, if (sample != null && seesFace) sample.scores else emptyMap(), body, hands))
-            }
-        }
-
-        private fun liveSample(
-            matrix: FloatArray?,
-            scores: Map<String, Float>,
-            body: LiftedPose?,
-            hands: Map<String, TrackedHand>
-        ): VrmTelFrame {
-            val t = (com.mediaviewer.platform.currentTimeMillis() - camRecordStartMs).coerceAtLeast(0L)
-            val bodyOut = body?.body?.mapKeys { it.key.toString() }?.mapValues { (_, p) ->
-                listOf(p.x, p.y, p.z, p.visibility)
-            } ?: emptyMap()
-            fun hand(side: String): VrmTelHand? {
-                val h = hands[side] ?: return null
-                return VrmTelHand(h.points.map { listOf(it[0], it[1], it[2]) }, h.offsetFromEyes?.toList() ?: emptyList(), 1f)
-            }
-            val faceConf = if (scores.isNotEmpty() || matrix != null) 1f else 0f
-            return VrmTelFrame(
-                tMs = t,
-                mode = camMode.name,
-                blendshapes = scores,
-                faceMatrix = matrix?.toList(),
-                body = bodyOut,
-                leftHand = hand("left"),
-                rightHand = hand("right"),
-                confidence = VrmTelConfidence(
-                    face = faceConf,
-                    leftHand = if (hands.containsKey("left")) 1f else 0f,
-                    rightHand = if (hands.containsKey("right")) 1f else 0f,
-                    leftArm = body?.body?.get(11)?.visibility ?: 0f,
-                    rightArm = body?.body?.get(12)?.visibility ?: 0f,
-                    leftLeg = body?.body?.get(23)?.visibility ?: 0f,
-                    rightLeg = body?.body?.get(24)?.visibility ?: 0f
-                )
-            )
         }
 
         private fun applyReplay(l: Loaded, sample: VrmTelFrame) {
@@ -834,16 +862,26 @@ class VrmStage {
         private fun follow(l: Loaded, flipped: Boolean, zoomNow: Float, tanHalf: Float, dt: Float): Boolean {
             val sample = face
             if (sample == null || faceLost) return followValid
-            val depth = -sample.matrix[14]
-            if (depth < 0.08f || depth > 5f) return followValid
+            val rawDepth = -sample.matrix[14]
+            if (rawDepth < 0.08f || rawDepth > 5f) return followValid
             val shown = viewAspect
             val picture = if (pictureAspect > 0f) pictureAspect else if (shown <= 1f) 0.75f else 1.333f
             val f = focalInPictureHeights(picture)
             // Screen heights per picture height, so the picture covers the screen.
             val fill = maxOf(1f, shown / picture)
-            var ndcX = -(f * sample.matrix[12] / depth * fill) / (shown / 2f)   // mirrored
-            if (flipFollow) ndcX = -ndcX
-            var ndcY = (f * sample.matrix[13] / depth * fill) / 0.5f
+            if (sample.atNanos != lastFollowSampleNanos) {
+                lastFollowSampleNanos = sample.atNanos
+                val t = sample.atNanos / 1_000_000_000.0
+                filteredDepth = followDepthFilter.filter(rawDepth.toDouble(), t).toFloat()
+                var rawX = -(f * sample.matrix[12] / filteredDepth * fill) / (shown / 2f)
+                if (flipFollow) rawX = -rawX
+                val rawY = (f * sample.matrix[13] / filteredDepth * fill) / 0.5f
+                filteredNdcX = followXFilter.filter(rawX.toDouble(), t).toFloat()
+                filteredNdcY = followYFilter.filter(rawY.toDouble(), t).toFloat()
+            }
+            val depth = filteredDepth
+            var ndcX = filteredNdcX
+            var ndcY = filteredNdcY
             // Your eye spacing on screen, in screen heights (63 mm in life).
             val eyeOnScreen = f * 0.063f / depth * fill
             if (!l.anchorIsEyes) ndcY -= 0.8f * eyeOnScreen / 0.5f   // a head bone sits below the eyes
@@ -857,10 +895,11 @@ class VrmStage {
                 followX = targetX; followY = targetY; followD = targetD
                 followValid = true
             } else {
-                val a = 1f - exp(-dt / 0.08f)
+                val a = 1f - exp(-dt / 0.045f)
+                val aScale = 1f - exp(-dt / 0.16f)
                 followX += (targetX - followX) * a
                 followY += (targetY - followY) * a
-                followD += (targetD - followD) * a
+                followD += (targetD - followD) * aScale
             }
             return true
         }

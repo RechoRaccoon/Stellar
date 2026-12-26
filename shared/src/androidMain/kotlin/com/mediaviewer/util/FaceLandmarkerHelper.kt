@@ -92,12 +92,13 @@ class FaceLandmarkerHelper private constructor(
             onResult: (FaceLandmarkerResult) -> Unit,
             onError: (String) -> Unit = {}
         ): FaceLandmarkerHelper? {
-            // GPU only — matches the old working version exactly. The
-            // GPU→CPU fallback was added as a robustness improvement, but
-            // if the GPU delegate fails to init properly, the CPU fallback
-            // may create a non-functional landmarker that silently produces
-            // no output. Revert to GPU-only until the root cause is found.
+            // GPU first for 30 fps+ latency; CPU only if the GPU delegate
+            // cannot be created at all, so a device without a working GPU
+            // graph still tracks instead of sitting silent.
             return tryCreate(context, Delegate.GPU, onResult, onError)
+                ?: tryCreate(context, Delegate.CPU, onResult, onError).also {
+                    if (it != null) Log.w(TAG, "FaceLandmarker GPU failed, using CPU")
+                }
         }
 
         private fun tryCreate(

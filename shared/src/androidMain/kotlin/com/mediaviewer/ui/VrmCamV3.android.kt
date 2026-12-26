@@ -80,7 +80,12 @@ internal fun VrmCamV3Android(
     var recording by remember { mutableStateOf(false) }
     var elapsedS by remember { mutableIntStateOf(0) }
     var recordStartMs by remember { mutableLongStateOf(0L) }
+    var recordUptimeOrigin by remember { mutableLongStateOf(0L) }
     val frames = remember { ArrayList<VrmTelFrame>() }
+    val recordingNow = remember { booleanArrayOf(false) }
+    val recordOriginNow = remember { longArrayOf(0L) }
+    val recordStartNow = remember { longArrayOf(0L) }
+    val lastLoggedVersion = remember { intArrayOf(-1) }
     var take by remember { mutableStateOf<VrmTake?>(null) }
     var audioFile by remember { mutableStateOf<File?>(null) }
     var mic by remember { mutableStateOf<VrmCamMic?>(null) }
@@ -163,7 +168,12 @@ internal fun VrmCamV3Android(
     }
 
     DisposableEffect(Unit) {
+        val previousSmoothing = AvatarRetargeter.smoothingScale
+        // Live v3 Cam follows a bit tighter than v2's default; export sets
+        // this to 0 so the take is not smoothed a second time.
+        AvatarRetargeter.smoothingScale = 0.55f
         onDispose {
+            AvatarRetargeter.smoothingScale = previousSmoothing
             val f = faceHelper; val h = handHelper; val p = poseHelper
             trackingExecutor.execute {
                 runCatching { f?.close() }; runCatching { h?.close() }; runCatching { p?.close() }
@@ -215,8 +225,13 @@ internal fun VrmCamV3Android(
         frames.clear()
         take = null
         recordStartMs = SystemClock.elapsedRealtime()
+        recordStartNow[0] = recordStartMs
+        recordUptimeOrigin = SystemClock.uptimeMillis()
+        recordOriginNow[0] = recordUptimeOrigin
+        lastLoggedVersion[0] = -1
         elapsedS = 0
         recording = true
+        recordingNow[0] = true
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!granted) micPermission.launch(Manifest.permission.RECORD_AUDIO)
         val af = File(context.cacheDir, "vrm_cam_${System.currentTimeMillis()}.m4a")
@@ -227,6 +242,7 @@ internal fun VrmCamV3Android(
     fun stopTake() {
         if (!recording) return
         recording = false
+        recordingNow[0] = false
         val duration = (SystemClock.elapsedRealtime() - recordStartMs).coerceAtLeast(1L)
         runCatching { mic?.stop() }
         mic = null
@@ -237,15 +253,29 @@ internal fun VrmCamV3Android(
             audioFile = audioFile?.absolutePath
         )
         exportOpen = true
-        debugPreview = false
+    }
+
+    // Tracking is applied here, not only from the avatar's frame loop, so
+    // Debug (and a paused avatar) still consume landmarker results.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val changed = pipeline.update()
+            if (recordingNow[0] && changed && pipeline.version != lastLoggedVersion[0]) {
+                lastLoggedVersion[0] = pipeline.version
+                val origin = recordOriginNow[0]
+                val captured = pipeline.latestResultUptimeMs()
+                val tMs = if (origin > 0L && captured > 0L) (captured - origin).coerceAtLeast(0L)
+                else (SystemClock.elapsedRealtime() - recordStartNow[0]).coerceAtLeast(0L)
+                frames.add(pipeline.snapshot(tMs))
+            }
+            delay(4)
+        }
     }
 
     LaunchedEffect(recording) {
         while (recording) {
-            pipeline.update()
-            frames.add(pipeline.snapshot(SystemClock.elapsedRealtime() - recordStartMs))
             elapsedS = ((SystemClock.elapsedRealtime() - recordStartMs) / 1000L).toInt()
-            delay(33)
+            delay(200)
         }
     }
 
@@ -260,36 +290,45 @@ internal fun VrmCamV3Android(
             val waitUntil = SystemClock.elapsedRealtime() + 4_000
             while (captureController.session == null && SystemClock.elapsedRealtime() < waitUntil) delay(50)
             val outFps = (if (fps > 0) fps else customFps.toIntOrNull() ?: 30).coerceIn(1, 120)
-            if (!captureController.startRecording(context, withAudio = false, fps = outFps, bitrate = bitrate)) {
-                exporting = false
-                status = "Couldn't start export"
-                return@launch
-            }
-            val start = SystemClock.elapsedRealtime()
-            val duration = current.durationMs
-            while (true) {
-                val t = SystemClock.elapsedRealtime() - start
-                replayTimeMs = t
-                replayHook?.timeMs = t
-                exportProgress = (t.toFloat() / duration).coerceIn(0f, 1f)
-                if (t >= duration) break
-                delay(8)
-            }
-            val videoUri = captureController.stopRecording(context)
-            val audioPath = current.audioFile
-            val finalUri = if (videoUri != null && audioPath != null && File(audioPath).isFile) {
-                withContext(Dispatchers.IO) {
-                    val dir = File(context.cacheDir, "camera_capture")
-                    val videoFile = dir.listFiles()?.filter { it.extension == "mp4" }?.maxByOrNull { it.lastModified() }
-                    val merged = File(dir, "${fileName.ifBlank { "vrm-cam" }}_${System.currentTimeMillis()}.mp4")
-                    if (videoFile != null && PitchedAudioRecorder.muxVideoAndAudio(videoFile, File(audioPath), merged)) {
-                        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", merged)
-                    } else videoUri
+            // Replay the logged poses as they were; a second smoothing pass
+            // on top of the recorded One-Euro values is what made exports
+            // look delayed even after the live preview was ignored.
+            val previousSmoothing = AvatarRetargeter.smoothingScale
+            AvatarRetargeter.smoothingScale = 0f
+            try {
+                if (!captureController.startRecording(context, withAudio = false, fps = outFps, bitrate = bitrate)) {
+                    exporting = false
+                    status = "Couldn't start export"
+                    return@launch
                 }
-            } else videoUri
-            exporting = false
-            exportOpen = false
-            if (finalUri != null) onCapture(null, finalUri) else status = "Export failed"
+                val start = SystemClock.elapsedRealtime()
+                val duration = current.durationMs
+                while (true) {
+                    val t = SystemClock.elapsedRealtime() - start
+                    replayTimeMs = t
+                    replayHook?.timeMs = t
+                    exportProgress = (t.toFloat() / duration).coerceIn(0f, 1f)
+                    if (t >= duration) break
+                    delay(8)
+                }
+                val videoUri = captureController.stopRecording(context)
+                val audioPath = current.audioFile
+                val finalUri = if (videoUri != null && audioPath != null && File(audioPath).isFile) {
+                    withContext(Dispatchers.IO) {
+                        val dir = File(context.cacheDir, "camera_capture")
+                        val videoFile = dir.listFiles()?.filter { it.extension == "mp4" }?.maxByOrNull { it.lastModified() }
+                        val merged = File(dir, "${fileName.ifBlank { "vrm-cam" }}_${System.currentTimeMillis()}.mp4")
+                        if (videoFile != null && PitchedAudioRecorder.muxVideoAndAudio(videoFile, File(audioPath), merged)) {
+                            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", merged)
+                        } else videoUri
+                    }
+                } else videoUri
+                exporting = false
+                exportOpen = false
+                if (finalUri != null) onCapture(null, finalUri) else status = "Export failed"
+            } finally {
+                AvatarRetargeter.smoothingScale = previousSmoothing
+            }
         }
     }
 
@@ -339,7 +378,9 @@ internal fun VrmCamV3Android(
         onAddModel = { picker.launch(arrayOf("*/*")) },
         preview = {
             Box(Modifier.fillMaxSize()) {
-                if (hasCamera && helpersReady && !exporting) {
+                // Keep the camera bound across Debug toggles. Unmounting
+                // VrmCameraTracking unbinds CameraX and drops the analyzer.
+                if (hasCamera && trackersReady && faceHelper != null && !exporting) {
                     VrmCameraTracking(
                         trackingExecutor = trackingExecutor,
                         faceHelper = faceHelper,
@@ -349,13 +390,16 @@ internal fun VrmCamV3Android(
                         handsEnabled = { pipeline.handTrackingOn },
                         gate = gate,
                         faceNeedsRebuild = { pipeline.shouldRebuildFace(it) },
-                        frameIntervalMs = 33L,
+                        frameIntervalMs = 0L,
+                        maxInferSide = 480,
                         onFrame = { w, h -> pipeline.onCameraFrame(w, h) },
                         onCameraError = { status = it }
                     )
                 }
-                val showAvatar = vrmBytes != null && (!debugPreview || exporting || take != null && exportOpen)
-                if (showAvatar && vrmBytes != null) {
+                // Keep Filament alive while Debug is showing. Tearing the
+                // TextureView down froze the screen and left tracking dead
+                // until the avatar finished loading again.
+                if (vrmBytes != null) {
                     VrmAvatarView(
                         modifier = Modifier.fillMaxSize(),
                         vrmBytes = vrmBytes,
@@ -367,8 +411,8 @@ internal fun VrmCamV3Android(
                         springBones = true,
                         maxFps = when {
                             exporting -> fps.coerceIn(24, 60)
-                            recording -> 15
-                            else -> 30
+                            debugPreview -> 15
+                            else -> 60
                         },
                         captureController = captureController
                     )
@@ -390,6 +434,7 @@ private fun VrmCamDebugPreview(pipeline: VrmCamPipeline, mode: VrmTrackMode, mod
         pipeline.uiTick.intValue
         val w = size.width
         val h = size.height
+        drawRect(Color.Black)
         fun px(x: Float, y: Float) = Offset((1f - x) * w, y * h)
         for (p in pipeline.previewFace) drawCircle(faceColor, 1.6f, px(p[0], p[1]))
         if (mode.wantsHands) {

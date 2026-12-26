@@ -1046,7 +1046,8 @@ class FramingAnchor(
 /** Rigs without eye bones anchor on the head bone, which sits roughly this
  *  many eye-spacings below the eye line. */
 private const val HEAD_BONE_BELOW_EYES = 0.8f
-private const val FOLLOW_TAU_SECONDS = 0.08f
+private const val FOLLOW_TAU_SECONDS = 0.045f
+private const val FOLLOW_SCALE_TAU_SECONDS = 0.16f
 private const val MIN_ROOT_SCALE = 0.15f
 private const val MAX_ROOT_SCALE = 25f
 
@@ -1105,8 +1106,10 @@ private fun ViewerSession.updateRootTransform(viewer: ModelViewer, dt: Float) {
     } else {
         val a = 1f - exp(-dt / FOLLOW_TAU_SECONDS)
         for (i in 0 until 3) appliedT[i] += (targetT[i] - appliedT[i]) * a
-        // Ease scale in log space so growing and shrinking feel the same.
-        appliedS = exp(kotlin.math.ln(appliedS) + (kotlin.math.ln(targetS) - kotlin.math.ln(appliedS)) * a)
+        // Scale eases slower than position: leaning in still follows, but
+        // leftover size jitter cannot pump the avatar in and out.
+        val aScale = 1f - exp(-dt / FOLLOW_SCALE_TAU_SECONDS)
+        appliedS = exp(kotlin.math.ln(appliedS) + (kotlin.math.ln(targetS) - kotlin.math.ln(appliedS)) * aScale)
     }
     appliedYawDegrees = yaw
 
