@@ -114,10 +114,12 @@ internal fun VrmCamV3Ios(
 
     DisposableEffect(Unit) {
         val idle = UIApplication.sharedApplication.idleTimerDisabled
+        val previousSmoothing = com.mediaviewer.vrm.AvatarRetargeter.smoothingScale
         UIApplication.sharedApplication.idleTimerDisabled = true
         stage.startTracking()
         onDispose {
             UIApplication.sharedApplication.idleTimerDisabled = idle
+            com.mediaviewer.vrm.AvatarRetargeter.smoothingScale = previousSmoothing
             stage.onCamSample = null
             runCatching { audioRig?.stop() }
             stage.release()
@@ -132,17 +134,19 @@ internal fun VrmCamV3Ios(
             legs = trackMode.wantsLegs,
             hands = trackMode.wantsHands,
             headFallback = trackMode.wantsPose,
-            fast = true
+            fast = true,
+            visionIntervalMs = 16
         )
         stage.armIk = trackMode.wantsHands
+        stage.setSmoothing(0.55)
     }
 
     LaunchedEffect(recording, exporting, debugPreview) {
         stage.setMaxFps(
             when {
                 exporting -> fps.coerceIn(24, 60)
-                recording || debugPreview -> 15
-                else -> 30
+                debugPreview -> 15
+                else -> 60
             }
         )
     }
@@ -190,6 +194,7 @@ internal fun VrmCamV3Ios(
         elapsedS = 0
         recording = true
         stage.camRecordStartMs = recordStartMs
+        stage.camRecordStartNanos = com.mediaviewer.platform.nanoTime()
         stage.onCamSample = { sample -> synchronized(frames) { frames.add(sample) } }
         val path = IosPaths.cacheDir() + "/vrm-cam-${recordStartMs}.aac"
         audioPath = path
@@ -205,6 +210,7 @@ internal fun VrmCamV3Ios(
         recording = false
         stage.onCamSample = null
         stage.camRecordStartMs = 0L
+        stage.camRecordStartNanos = 0L
         runCatching { audioRig?.stop() }
         audioRig = null
         val duration = (currentTimeMillis() - recordStartMs).coerceAtLeast(1L)
@@ -221,7 +227,6 @@ internal fun VrmCamV3Ios(
         if (sound != null && path != null) writeLocalFile(path, sound) else audioPath = null
         take = VrmTake(startedAtMs = recordStartMs, durationMs = duration, frames = synchronized(frames) { frames.toList() }, audioFile = audioPath)
         exportOpen = true
-        debugPreview = false
     }
 
     LaunchedEffect(recording) {
@@ -239,28 +244,34 @@ internal fun VrmCamV3Ios(
         scope.launch {
             stage.stopTracking()
             stage.replaying = true
-            delay(200)
-            val error = recorder.start(withMic = false)
-            if (error != null) {
-                exporting = false
+            val previousSmoothing = com.mediaviewer.vrm.AvatarRetargeter.smoothingScale
+            com.mediaviewer.vrm.AvatarRetargeter.smoothingScale = 0f
+            val video = try {
+                delay(200)
+                val error = recorder.start(withMic = false)
+                if (error != null) {
+                    exporting = false
+                    stage.replaying = false
+                    stage.startTracking()
+                    status = error
+                    return@launch
+                }
+                val start = currentTimeMillis()
+                val duration = current.durationMs
+                while (true) {
+                    val t = currentTimeMillis() - start
+                    stage.replaySample = current.sampleAt(t)
+                    exportProgress = (t.toFloat() / duration).coerceIn(0f, 1f)
+                    if (t >= duration) break
+                    delay(8)
+                }
+                recorder.stop()
+            } finally {
                 stage.replaying = false
+                stage.replaySample = null
+                com.mediaviewer.vrm.AvatarRetargeter.smoothingScale = previousSmoothing
                 stage.startTracking()
-                status = error
-                return@launch
             }
-            val start = currentTimeMillis()
-            val duration = current.durationMs
-            while (true) {
-                val t = currentTimeMillis() - start
-                stage.replaySample = current.sampleAt(t)
-                exportProgress = (t.toFloat() / duration).coerceIn(0f, 1f)
-                if (t >= duration) break
-                delay(8)
-            }
-            val video = recorder.stop()
-            stage.replaying = false
-            stage.replaySample = null
-            stage.startTracking()
             val sound = current.audioFile
             val joined = if (video != null && sound != null && localFileExists(sound)) {
                 joinAv(video, sound) ?: video
@@ -304,13 +315,14 @@ internal fun VrmCamV3Ios(
         onAddModel = { picker.launch(arrayOf("public.item")) },
         preview = {
             Box(Modifier.fillMaxSize().onSizeChanged { stage.setViewSize(it.width, it.height) }) {
-                if (!debugPreview || exporting) {
-                    UIKitView(
-                        factory = { stage.view },
-                        modifier = Modifier.fillMaxSize(),
-                        properties = UIKitInteropProperties(interactionMode = null)
-                    )
-                }
+                // Keep the SceneKit view mounted. Removing it stopped the
+                // render loop and, with it, live posing; tracking itself
+                // now logs from ARKit/Vision callbacks either way.
+                UIKitView(
+                    factory = { stage.view },
+                    modifier = Modifier.fillMaxSize(),
+                    properties = UIKitInteropProperties(interactionMode = null)
+                )
                 if (debugPreview && !exporting) {
                     IosCamDebugPreview(stage, Modifier.fillMaxSize())
                 }
@@ -325,11 +337,12 @@ private fun IosCamDebugPreview(stage: VrmStage, modifier: Modifier) {
     LaunchedEffect(stage) {
         while (true) {
             sample = stage.lastVision
-            delay(50)
+            delay(16)
         }
     }
     val s = sample
     Canvas(modifier) {
+        drawRect(Color.Black)
         fun at(x: Float, y: Float) = Offset((1f - x) * size.width, (1f - y) * size.height)
         if (s != null) {
             var i = 0

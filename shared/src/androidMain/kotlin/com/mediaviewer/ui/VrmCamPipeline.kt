@@ -45,9 +45,19 @@ internal class VrmCamPipeline : VrmFrameHook {
     val frameSize = androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize(480, 640))
     val uiTick = androidx.compose.runtime.mutableIntStateOf(0)
 
-    fun onFace(r: FaceLandmarkerResult) { face = r; faceSeq.incrementAndGet() }
-    fun onHand(r: HandLandmarkerResult) { hand = r; handSeq.incrementAndGet() }
-    fun onPose(r: PoseLandmarkerResult) { pose = r; poseSeq.incrementAndGet() }
+    @Volatile var lastFaceTs = 0L
+        private set
+    @Volatile var lastHandTs = 0L
+        private set
+    @Volatile var lastPoseTs = 0L
+        private set
+
+    fun onFace(r: FaceLandmarkerResult) { face = r; lastFaceTs = r.timestampMs(); faceSeq.incrementAndGet() }
+    fun onHand(r: HandLandmarkerResult) { hand = r; lastHandTs = r.timestampMs(); handSeq.incrementAndGet() }
+    fun onPose(r: PoseLandmarkerResult) { pose = r; lastPoseTs = r.timestampMs(); poseSeq.incrementAndGet() }
+
+    /** Camera-submit uptime of the newest landmarker result, or 0. */
+    fun latestResultUptimeMs(): Long = maxOf(lastFaceTs, lastHandTs, lastPoseTs)
     fun onCameraFrame(width: Int, height: Int) {
         if (width != frameWidth || height != frameHeight) {
             frameWidth = width; frameHeight = height
@@ -86,11 +96,18 @@ internal class VrmCamPipeline : VrmFrameHook {
         settingsChanged = true
     }
 
-    private val blendshapeFilters = OneEuroFilterBank(minCutoff = 1.0, beta = 0.3, dCutoff = 1.0)
-    private val poseFilters = OneEuroFilterBank(minCutoff = 1.0, beta = 8.0, dCutoff = 1.0)
-    private val handFilters = OneEuroFilterBank(minCutoff = 1.5, beta = 20.0, dCutoff = 1.0)
-    private val framingFilters = OneEuroFilterBank(minCutoff = 1.2, beta = 2.0, dCutoff = 1.0)
-    private val previewFilters = OneEuroFilterBank(minCutoff = 1.4, beta = 0.4, dCutoff = 1.0)
+    // Blendshapes and preview points live in 0..1, so beta has to be large
+    // enough that a real movement raises the cutoff; the old 0.3 / 0.4 values
+    // left the One-Euro filter acting like a slow low-pass and the avatar
+    // trailed the camera even in the exported take.
+    private val blendshapeFilters = OneEuroFilterBank(minCutoff = 1.8, beta = 8.0, dCutoff = 1.0)
+    private val poseFilters = OneEuroFilterBank(minCutoff = 1.5, beta = 14.0, dCutoff = 1.0)
+    private val handFilters = OneEuroFilterBank(minCutoff = 2.0, beta = 28.0, dCutoff = 1.0)
+    // Position can stay lively; scale uses its own rest-stable bank so a
+    // still face does not pump the avatar in and out.
+    private val framingFilters = OneEuroFilterBank(minCutoff = 2.0, beta = 6.0, dCutoff = 1.0)
+    private val framingScaleFilters = OneEuroFilterBank(minCutoff = 0.55, beta = 5.0, dCutoff = 1.0)
+    private val previewFilters = OneEuroFilterBank(minCutoff = 2.2, beta = 14.0, dCutoff = 1.0)
 
     private val faceGate = VrmPartGate()
     private val leftHandGate = VrmPartGate()
@@ -170,7 +187,9 @@ internal class VrmCamPipeline : VrmFrameHook {
         if (faceNew) {
             blendshapes = smoothedFaceBlendshapes(f, blendshapeFilters)
             headMatrix = headTransformationMatrix(f)
-            framing = faceFraming(f, w, ht, framingFilters)
+            faceFraming(f, w, ht, framingFilters, framingScaleFilters)?.let { framing = it }
+            // A dropped face keeps the last framing so follow mode does not
+            // snap back to the default zoom and then jump in again.
             previewFace = smoothPreviewFace(f)
             expressionsDirty = true
         }

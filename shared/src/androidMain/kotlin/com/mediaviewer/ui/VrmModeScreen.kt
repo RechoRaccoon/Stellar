@@ -1372,6 +1372,8 @@ internal fun VrmCameraTracking(
     faceNeedsRebuild: (nowMs: Long) -> Boolean = { false },
     /** 33 ms (~30 fps, "Fast tracking") or 66 ms (~15 fps). */
     frameIntervalMs: Long = 66L,
+    /** Longest side of the bitmap handed to MediaPipe. 0 = leave the camera size. */
+    maxInferSide: Int = 0,
     onFrame: (uprightWidth: Int, uprightHeight: Int) -> Unit = { _, _ -> },
     onCameraError: (String) -> Unit = {}
 ) {
@@ -1384,8 +1386,17 @@ internal fun VrmCameraTracking(
     // the tracking rate never tears the camera down and rebinds it.
     val intervalMs = remember { java.util.concurrent.atomic.AtomicLong(frameIntervalMs) }
     androidx.compose.runtime.SideEffect { intervalMs.set(frameIntervalMs) }
+    val inferSide = remember { java.util.concurrent.atomic.AtomicInteger(maxInferSide) }
+    androidx.compose.runtime.SideEffect { inferSide.set(maxInferSide) }
     val currentPoseMode by androidx.compose.runtime.rememberUpdatedState(poseMode)
     val currentHandsEnabled by androidx.compose.runtime.rememberUpdatedState(handsEnabled)
+    // The analyzer is bound once; mode switches recreate helpers, so read the
+    // latest instances rather than the ones captured at bind time.
+    val currentFaceHelper by androidx.compose.runtime.rememberUpdatedState(faceHelper)
+    val currentHandHelper by androidx.compose.runtime.rememberUpdatedState(handHelper)
+    val currentPoseHelper by androidx.compose.runtime.rememberUpdatedState(poseHelper)
+    val currentOnFrame by androidx.compose.runtime.rememberUpdatedState(onFrame)
+    val currentFaceNeedsRebuild by androidx.compose.runtime.rememberUpdatedState(faceNeedsRebuild)
     val lastPoseMs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val frameBitmaps = remember { FrameBitmaps() }
     val analysisHolder = remember { arrayOfNulls<ImageAnalysis>(1) }
@@ -1459,47 +1470,58 @@ internal fun VrmCameraTracking(
             .build()
         analysis.setAnalyzer(trackingExecutor) { imageProxy ->
             val nowMs = SystemClock.uptimeMillis()
-            // ~15fps cap into the landmarkers; OneEuro smoothing covers the gaps.
-            if (nowMs - lastSubmittedMs.get() < intervalMs.get()) {
+            // A positive interval caps submissions (v2 Fast tracking). 0 means
+            // every camera frame; KEEP_ONLY_LATEST plus TrackerGate still stop
+            // a backlog from building inside MediaPipe.
+            val minGap = intervalMs.get()
+            if (minGap > 0L && nowMs - lastSubmittedMs.get() < minGap) {
                 imageProxy.close()
                 return@setAnalyzer
             }
-            lastSubmittedMs.set(nowMs)
+            // LIVE_STREAM rejects timestamps that do not strictly increase.
+            var stampMs = nowMs
+            val lastStamp = lastSubmittedMs.get()
+            if (stampMs <= lastStamp) stampMs = lastStamp + 1
+            lastSubmittedMs.set(stampMs)
             val upright: Bitmap = try {
                 imageProxy.use { proxy -> proxyToUprightBitmap(proxy, tightBufferHolder, rowScratchHolder, frameBitmaps) }
             } catch (t: Throwable) {
                 android.util.Log.e("VrmModeScreen", "Frame conversion failed", t)
                 return@setAnalyzer
             }
-            val mpImage = BitmapImageBuilder(upright).build()
+            val infer = scaleForInference(upright, inferSide.get(), frameBitmaps)
+            val mpImage = BitmapImageBuilder(infer).build()
             // Rotation 0: the bitmap is already upright (see note above).
             // uptimeMillis, not currentTimeMillis — LIVE_STREAM mode rejects
             // timestamps that ever go backwards, and wall-clock time can.
             // Each detector only gets the frame if its previous one is done.
             try {
-                if (faceHelper != null && faceNeedsRebuild(nowMs)) {
+                val face = currentFaceHelper
+                val hands = currentHandHelper
+                val pose = currentPoseHelper
+                if (face != null && currentFaceNeedsRebuild(stampMs)) {
                     android.util.Log.i("VrmModeScreen", "Face tracking fell behind — rebuilding the face landmarker")
-                    if (faceHelper.rebuild()) gate.reset(TrackerGate.FACE)
+                    if (face.rebuild()) gate.reset(TrackerGate.FACE)
                 }
-                if (faceHelper != null && gate.tryAcquire(TrackerGate.FACE, nowMs)) faceHelper.detectAsync(mpImage, 0, nowMs)
-                if (handHelper != null && currentHandsEnabled() && gate.tryAcquire(TrackerGate.HAND, nowMs)) handHelper.detectAsync(mpImage, 0, nowMs)
+                if (face != null && gate.tryAcquire(TrackerGate.FACE, stampMs)) face.detectAsync(mpImage, 0, stampMs)
+                if (hands != null && currentHandsEnabled() && gate.tryAcquire(TrackerGate.HAND, stampMs)) hands.detectAsync(mpImage, 0, stampMs)
                 // Pose: every frame while it's in use (Upper Body, or standing
                 // in for a hidden face), a couple of times a second while the
                 // head fallback just needs to stay locked on (see poseMode).
                 val runPose = when (currentPoseMode()) {
                     POSE_FULL -> true
-                    POSE_TRICKLE -> nowMs - lastPoseMs.get() >= POSE_TRICKLE_INTERVAL_MS
+                    POSE_TRICKLE -> stampMs - lastPoseMs.get() >= POSE_TRICKLE_INTERVAL_MS
                     else -> false
                 }
-                if (runPose && poseHelper != null && gate.tryAcquire(TrackerGate.POSE, nowMs)) {
-                    lastPoseMs.set(nowMs)
-                    poseHelper.detectAsync(mpImage, 0, nowMs)
+                if (runPose && pose != null && gate.tryAcquire(TrackerGate.POSE, stampMs)) {
+                    lastPoseMs.set(stampMs)
+                    pose.detectAsync(mpImage, 0, stampMs)
                 }
             } finally {
                 // Pixels were copied inside detectAsync; free the wrapper.
                 runCatching { mpImage.close() }
             }
-            onFrame(upright.width, upright.height)
+            currentOnFrame(infer.width, infer.height)
         }
         analysisHolder[0] = analysis
         runCatching {
@@ -1552,7 +1574,28 @@ internal class TrackerGate {
 internal class FrameBitmaps {
     var raw: Bitmap? = null
     var upright: Bitmap? = null
-    fun release() { raw?.recycle(); upright?.recycle(); raw = null; upright = null }
+    var scaled: Bitmap? = null
+    fun release() {
+        raw?.recycle(); upright?.recycle(); scaled?.recycle()
+        raw = null; upright = null; scaled = null
+    }
+}
+
+/** Shrink [src] so its long side is at most [maxSide], reusing [bitmaps].scaled. */
+internal fun scaleForInference(src: Bitmap, maxSide: Int, bitmaps: FrameBitmaps): Bitmap {
+    if (maxSide <= 0) return src
+    val longSide = maxOf(src.width, src.height)
+    if (longSide <= maxSide) return src
+    val scale = maxSide.toFloat() / longSide
+    val w = (src.width * scale).toInt().coerceAtLeast(1)
+    val h = (src.height * scale).toInt().coerceAtLeast(1)
+    val out = bitmaps.scaled?.takeIf { it.width == w && it.height == h && !it.isRecycled }
+        ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { bitmaps.scaled?.recycle(); bitmaps.scaled = it }
+    android.graphics.Canvas(out).drawBitmap(
+        src, null, android.graphics.Rect(0, 0, w, h),
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    )
+    return out
 }
 
 /** RGBA_8888 ImageProxy → upright ARGB_8888 Bitmap. Handles padded rows
@@ -1822,38 +1865,55 @@ private fun personSideFromLabel(label: String?): String? = when (label) {
 }
 
 /** Eye position/spacing for "follow my head": centre of each eye from its
- *  two corners (33/133 and 362/263), mirrored like the preview, and the
- *  3-D spacing in frame pixels (3-D so turning your head doesn't shrink
- *  the avatar). One-Euro smoothed. Null when no face. */
+ *  two corners (33/133 and 362/263), mirrored like the preview. Scale
+ *  comes from 2-D cheek width and inter-ocular distance, yaw-corrected
+ *  with the facial transformation matrix. MediaPipe landmark Z is too
+ *  noisy to drive zoom — it made the avatar pump in and out. Null when
+ *  no face. */
 internal fun faceFraming(
     faceResult: FaceLandmarkerResult?,
     frameWidth: Int,
     frameHeight: Int,
-    filters: OneEuroFilterBank
+    filters: OneEuroFilterBank,
+    scaleFilters: OneEuroFilterBank = filters
 ): AvatarFraming? {
     val points = faceResult?.faceLandmarks()?.firstOrNull()
     if (points == null || points.size <= 362 || frameWidth <= 0 || frameHeight <= 0) {
         filters.resetPrefixed("frame.")
+        scaleFilters.resetPrefixed("frame.")
         return null
     }
     fun eye(a: Int, b: Int) = floatArrayOf(
-        (points[a].x() + points[b].x()) / 2f, (points[a].y() + points[b].y()) / 2f, (points[a].z() + points[b].z()) / 2f
+        (points[a].x() + points[b].x()) / 2f, (points[a].y() + points[b].y()) / 2f
     )
     val e1 = eye(33, 133)
     val e2 = eye(362, 263)
     val w = frameWidth.toFloat()
     val h = frameHeight.toFloat()
-    val dx = (e1[0] - e2[0]) * w
-    val dy = (e1[1] - e2[1]) * h
-    val dz = (e1[2] - e2[2]) * w // MediaPipe's z is on roughly the same scale as x
-    val spacing = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+    val iod = kotlin.math.hypot((e1[0] - e2[0]) * w, (e1[1] - e2[1]) * h)
+    val cheek = if (points.size > 454) kotlin.math.hypot(
+        (points[234].x() - points[454].x()) * w,
+        (points[234].y() - points[454].y()) * h
+    ) else 0f
+    // Cheek width is steadier than IOD (blinks and squints barely move it).
+    // 0.42 ≈ typical IOD / bi-zygomatic width, so follow still matches eyes.
+    var spacing = if (cheek > 8f) cheek * 0.42f else iod
+    val matrix = faceResult.facialTransformationMatrixes()?.orElse(null)?.firstOrNull()
+    if (matrix != null && matrix.size == 16) {
+        val q = AvatarRetargeter.rotationOf(matrix)
+        val yaw = kotlin.math.atan2(
+            2.0 * (q.w * q.y + q.x * q.z),
+            1.0 - 2.0 * (q.y * q.y + q.x * q.x)
+        ).toFloat()
+        spacing /= kotlin.math.abs(kotlin.math.cos(yaw)).coerceAtLeast(0.40f)
+    }
     val cx = (e1[0] + e2[0]) / 2f
     val cy = (e1[1] + e2[1]) / 2f
     val t = faceResult.timestampMs() / 1000.0
     return AvatarFraming(
         anchorX = filters.filter("frame.x", if (AvatarRetargeter.MIRROR) 1f - cx else cx, t),
         anchorY = filters.filter("frame.y", cy, t),
-        eyeDistancePx = filters.filter("frame.d", spacing, t),
+        eyeDistancePx = scaleFilters.filter("frame.d", spacing, t),
         frameWidth = frameWidth,
         frameHeight = frameHeight
     )

@@ -115,7 +115,7 @@ internal fun lerpFrame(a: VrmTelFrame, b: VrmTelFrame, t: Float, tMs: Long): Vrm
         tMs = tMs,
         mode = if (t < 0.5f) a.mode else b.mode,
         blendshapes = shapes,
-        faceMatrix = slerpMatrix(a.faceMatrix, b.faceMatrix, t),
+        faceMatrix = lerpMatrix(a.faceMatrix, b.faceMatrix, t),
         body = body,
         leftHand = lerpHand(a.leftHand, b.leftHand, t),
         rightHand = lerpHand(a.rightHand, b.rightHand, t),
@@ -148,6 +148,16 @@ private fun lerpList(a: List<Float>?, b: List<Float>?, t: Float): List<Float>? {
 }
 
 private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+/** Hold the last good head matrix when one sample is missing, so a dropped
+ *  frame doesn't snap the head or wipe rotation for the in-between export frames. */
+internal fun lerpMatrix(a: List<Float>?, b: List<Float>?, t: Float): List<Float>? {
+    val aOk = a != null && a.size == 16
+    val bOk = b != null && b.size == 16
+    if (!aOk) return if (bOk) b else a
+    if (!bOk) return a
+    return slerpMatrix(a, b, t)
+}
 
 /** SLERP of two column-major 4x4 rotation matrices; falls back to whichever exists. */
 internal fun slerpMatrix(a: List<Float>?, b: List<Float>?, t: Float): List<Float>? {
