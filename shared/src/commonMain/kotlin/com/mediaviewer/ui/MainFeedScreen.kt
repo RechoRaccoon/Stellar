@@ -3804,6 +3804,7 @@ private fun TimelineButtons(
                     place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
                 ),
                 TimelineButton(ButtonMove.FLIP, Icons.Default.Send, "Share", eachPress = true, tip = "tl.send", onClick = onShare),
+                TimelineButton(ButtonMove.DROP, Icons.Default.Download, "Download", on = item.isDownloaded, eachPress = true, tip = "tl.download", onClick = onDownload),
                 TimelineButton(ButtonMove.RISE, Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, onIcon = Icons.Filled.Bookmark, tip = "tl.save", onClick = onBookmark),
                 TimelineButton(
                     ButtonMove.TURN, Icons.Default.Repeat, "Repost", on = item.isReposted || item.isQuoteReposted, open = repostOpen, openIcon = Icons.Default.Close,

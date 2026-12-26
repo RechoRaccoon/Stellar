@@ -383,8 +383,6 @@ fun NewPostScreen(
         closeMenus()
         if (opening) { if (gif) gifOpen = true else emojiOpen = true; focusManager.clearFocus(); keyboard?.hide() } else refocus++
     }
-    val place = rememberMenuPlace(emojiOpen, renaming, gifOpen)
-
     fun addBlogPictures(uris: List<PlatformUri>) {
         val at = (row + 1).coerceIn(1, rows.size)
         rows.addAll(at, uris.map { BlogEditorRow(nextBlogRowId(), kind = BlogRowKind.IMAGE, imageUri = it) })
@@ -547,6 +545,9 @@ fun NewPostScreen(
                     onBack = { tagging = false }, onPost = ::post
                 )
                 else -> DockGivesWay(showing) { reach ->
+                    // (Asked for in here: once the dock has given way, the phone's
+                    // own bar is this page's, and MenuRoom is as tall as it.)
+                    val place = rememberMenuPlace(emojiOpen, renaming, gifOpen)
                     Column(reach.fillMaxSize()) {
                         CreateHeader(
                             tint, onBack = ::back, go = "Next",
