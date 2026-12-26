@@ -7,6 +7,7 @@
 "Votes are counted once a day.": "投票每天统计一次。",
 "Approved and removed tags": "已批准和已移除的标签",
 "Trusted taggers, admins and the owner can approve or remove a tag on any post. An approved tag stays in search and can't be voted on. A removed tag is off the post, and nobody can add it again until one of them allows it.": "受信任的标签员、管理员和所有者可以在任何帖子上批准或移除标签。已批准的标签会留在搜索中，且不能再投票。已移除的标签会从帖子上消失，在他们之中有人允许之前，任何人都不能再添加。",
+"A tag added by a trusted tagger, an admin or the owner is approved as soon as it's counted.": "受信任的标签员、管理员或所有者添加的标签一经计入即获批准。",
 "Admins and the owner can change any of these decisions. A trusted tagger can't change an admin's.": "管理员和所有者可以更改任何这类决定。受信任的标签员不能更改管理员的决定。",
 "Tap Delete on a tag you added to take it back.": "对自己添加的标签点按“删除”即可撤回。",
 "Approve or remove tags on any post.": "在任何帖子上批准或移除标签。",

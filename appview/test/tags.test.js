@@ -6,7 +6,7 @@ import { meet, tagsFrom } from "../src/born.js";
 import { dropAccounts } from "../src/store.js";
 import { link, unlink } from "../src/links.js";
 import { aiInPace, inPace, slowDown, takeUp } from "../src/pace.js";
-import { addedBy, named, postKey, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, tagsOf, takeIn, judge, judged, update, wait } from "../src/tags.js";
+import { addedBy, approveStaffTags, named, postKey, readAgain, search, slipped, tagPage, tagsFor, tagsForAll, tagsOf, takeIn, judge, judged, update, wait } from "../src/tags.js";
 
 const did = (c) => "did:plc:" + c.repeat(24);
 const ANN = did("a"), BOB = did("b"), CAT = did("c"), OWNER = did("o");
@@ -363,6 +363,48 @@ test("everyone's turn comes, however much somebody else says", async () => {
   w.sql.exec(`INSERT INTO born VALUES ('${ANN}', 0), ('${CAT}', 0)`);
   await update(w.db, NOW);
   assert.deepEqual(await w.find("fox"), [uri(0)]);
+});
+
+test("a tag the owner, an admin or a trusted tagger adds is approved, and a removal stays", async () => {
+  const w = world(), under = (n = 0) => tagsFor(w.db, uri(n), false, OWNER, NOW);
+  w.sql.prepare("INSERT INTO roles (did, role, invited_at, joined_at) VALUES (?, 'trusted', 1, 1), (?, 'admin', 1, 1)").run(CAT, BOB);
+  await w.said(ANN, 0, { add: ["tree"] });
+  await w.said(CAT, 0, { add: ["wolf"] });
+  await w.said(BOB, 1, { add: ["fox"] });
+  await wait(w.db, [{ did: OWNER, kind: "said", rkey: `${ANN}_${KEYS[2]}`, v: { post: uri(2), add: ["sky"] } }]);
+  w.sql.exec("INSERT OR IGNORE INTO born (did, at) SELECT DISTINCT did, 0 FROM inbox WHERE did <> ''");
+  while (!(await update(w.db, NOW, 1000, "all", OWNER)).done);
+  assert.deepEqual([(await under(0)).approved, (await under(0)).tags.includes("wolf"), (await under(0)).approved?.includes("tree")], [["wolf"], true, false]);
+  assert.deepEqual((await under(1)).approved, ["fox"]);
+  assert.deepEqual((await under(2)).approved, ["sky"]);
+  // Votes can't take an approved tag out of search.
+  await w.said(ANN, 0, { down: ["wolf"] }); await w.said(BOB, 0, { down: ["wolf"] });
+  w.sql.exec("INSERT OR IGNORE INTO born (did, at) SELECT DISTINCT did, 0 FROM inbox WHERE did <> ''");
+  while (!(await update(w.db, NOW, 1000, "all", OWNER)).done);
+  assert.deepEqual([await w.find("wolf"), (await under(0)).approved], [[uri(0)], ["wolf"]]);
+  // A removal already decided is left alone.
+  await judge(w.db, { did: BOB, admin: true }, postKey(uri(1)), ["fox"], false, NOW);
+  await approveStaffTags(w.db, NOW, OWNER);
+  assert.deepEqual([(await under(1)).removed, (await under(1)).approved], [["fox"], undefined]);
+});
+
+test("existing tags those roles already added are approved on the next rollup", async () => {
+  const w = world(), under = () => tagsFor(w.db, uri(0), false, OWNER, NOW);
+  await w.said(CAT, 0, { add: ["wolf"] });
+  await w.said(ANN, 0, { down: ["wolf"] }); await w.said(BOB, 0, { down: ["wolf"] });
+  await w.day();
+  assert.deepEqual([await w.find("wolf"), (await tagsFor(w.db, uri(0))).approved], [[], undefined]);
+  w.sql.prepare("INSERT INTO roles (did, role, invited_at, joined_at) VALUES (?, 'trusted', 1, 1)").run(CAT);
+  // (/tagged already treats it as approved; search catches up once the backfill is counted.)
+  assert.deepEqual((await under()).approved, ["wolf"]);
+  const first = await approveStaffTags(w.db, NOW, OWNER);
+  assert.equal(first.posts > 0, true);
+  while (!(await update(w.db, NOW, 1000, "all", OWNER)).done);
+  assert.deepEqual([await w.find("wolf"), (await under()).approved], [[uri(0)], ["wolf"]]);
+  // Again: nothing more to write on that post.
+  const said = w.sql.prepare("SELECT said FROM tagged WHERE did = ? AND rkey = ?").get(ANN, KEYS[0]).said;
+  await approveStaffTags(w.db, NOW, OWNER);
+  assert.equal(w.sql.prepare("SELECT said FROM tagged WHERE did = ? AND rkey = ?").get(ANN, KEYS[0]).said, said);
 });
 
 test("a trusted tagger whose tags go bad has slipped", () => {

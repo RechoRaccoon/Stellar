@@ -191,16 +191,16 @@ const ROUTES = {
     return answer(await search(DB, { groups, not, by, cursor: q.get("cursor"), ai: q.get("ai") === "1" }), 300);
   },
 
-  "GET /tagged": async (q, { DB }) => {
-    const tags = await tagsFor(DB, q.get("uri"), q.get("ai") === "1");
+  "GET /tagged": async (q, { DB, OWNER_DID }) => {
+    const tags = await tagsFor(DB, q.get("uri"), q.get("ai") === "1", OWNER_DID ?? "");
     if (!tags) throw new Bad("uri: a post's");
     return answer(tags, 60);
   },
 
-  "POST /tagged": async (_, { DB }, request) => {
+  "POST /tagged": async (_, { DB, OWNER_DID }, request) => {
     const { uris } = await request.json().catch(() => ({}));
     if (!Array.isArray(uris) || uris.length > 100) throw new Bad("uris: up to 100 of them");
-    return answer({ posts: await tagsForAll(DB, uris) }, 60);
+    return answer({ posts: await tagsForAll(DB, uris, OWNER_DID ?? "") }, 60);
   },
 
   "GET /icons": async (_, { DB }) => {

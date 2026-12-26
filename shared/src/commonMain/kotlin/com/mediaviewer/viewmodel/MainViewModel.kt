@@ -2306,11 +2306,18 @@ class MainViewModel(
     fun openVrmMode() {
         // Off unless Dev Tools → Enable Camera/VRM Features is on.
         if (!com.mediaviewer.util.UiToggles.devCameraVrm) return
-        openVrmCam()
+        // v3's Cam is the same page; leave it shut while that feature is off.
+        // v2's own VRM mode still opens.
+        if (com.mediaviewer.util.UiToggles.v3Ui && !com.mediaviewer.util.Features.VRM_CAM_ENABLED) return
+        openVrmScreen()
     }
     /** v3 Create's VRM Cam: the same page as [openVrmMode], without the
      *  Dev Tools gate, so the VRM overhaul can take this over as it is. */
     fun openVrmCam() {
+        if (!com.mediaviewer.util.Features.VRM_CAM_ENABLED) return
+        openVrmScreen()
+    }
+    private fun openVrmScreen() {
         closeAllPagesForCapture(keepComposer = false)
         // Opened from the posting page's notch bubble: VRM mode replaces the
         // posting page rather than stacking on top of it (a capture taken in
@@ -2326,6 +2333,7 @@ class MainViewModel(
     private val _editorOpen = MutableStateFlow(false)
     val editorOpen: StateFlow<Boolean> = _editorOpen
     fun openEditor() {
+        if (!com.mediaviewer.util.Features.EDITOR_ENABLED) return
         closeAllPagesForCapture(keepComposer = false)
         if (_composePostOpen.value) resetComposeState()
         _vrmModeOpen.value = false

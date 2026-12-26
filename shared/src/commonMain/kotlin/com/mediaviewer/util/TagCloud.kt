@@ -114,7 +114,7 @@ object TagCloud {
         val all = everyones[uri]; val said = mine[uri]
         val ai = all?.ai.orEmpty().toSet()
         // (A person's word wins: what you added or agreed with, and what you posted it with.)
-        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty() + authored[uri].orEmpty() + all?.approved.orEmpty()
+        val people = all?.tags.orEmpty().toSet() - ai + said?.add.orEmpty() + said?.up.orEmpty() + authored[uri].orEmpty() + approvedOn(uri)
         fun unspoken(t: String) = t !in people && all?.words?.get(t).orEmpty().none { it in people }
         val shown = (ai + here[uri].orEmpty()).filter(::unspoken)
         // (Voted down or taken off, they're not in [ai] any more: nobody liked
@@ -235,6 +235,20 @@ object TagCloud {
             withContext(Dispatchers.Main) { mine[uri] = said; before[uri] = said }
             noteHere(uri, null, said)
         }
+    }
+
+    /** Tags of [uri] that are approved: what the AppView said, and while this
+     *  account may decide on tags, ones it just added (or posted the post with)
+     *  before the AppView has counted them. A removed tag stays removed. */
+    fun approvedOn(uri: String, links: Boolean = Moderation.links): Set<String> {
+        val all = everyones[uri]
+        val approved = all?.approved.orEmpty().toMutableSet()
+        if (links) {
+            val removed = all?.removed.orEmpty().toSet()
+            mine[uri]?.add.orEmpty().filter { it !in removed }.forEach { approved += it }
+            authored[uri].orEmpty().filter { it !in removed }.forEach { approved += it }
+        }
+        return approved
     }
 
     /** Everyone's tags of [uri], with what you just said already in it. */

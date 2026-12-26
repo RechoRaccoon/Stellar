@@ -146,6 +146,10 @@ actual fun VrmModeScreen(
     onCapture: (imageUri: PlatformUri?, videoUri: PlatformUri?) -> Unit
 ) {
     if (com.mediaviewer.util.UiToggles.v3Ui) {
+        if (!com.mediaviewer.util.Features.VRM_CAM_ENABLED) {
+            LaunchedEffect(Unit) { onClose() }
+            return
+        }
         VrmCamV3Unavailable(tint, onClose, "VRM Cam needs the phone's camera tracking.")
     } else {
         NotOnWebScreen("VRM Mode", "VRM mode needs the phone's camera tracking. It's on the Android app.", onClose)

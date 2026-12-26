@@ -7,6 +7,7 @@
 "Votes are counted once a day.": "I voti si contano una volta al giorno.",
 "Approved and removed tags": "Tag approvati e rimossi",
 "Trusted taggers, admins and the owner can approve or remove a tag on any post. An approved tag stays in search and can't be voted on. A removed tag is off the post, and nobody can add it again until one of them allows it.": "I tagger di fiducia, gli admin e il proprietario possono approvare o rimuovere un tag su qualsiasi post. Un tag approvato resta nella ricerca e non si può votare. Un tag rimosso non è più sul post, e nessuno può riaggiungerlo finché uno di loro non lo permette.",
+"A tag added by a trusted tagger, an admin or the owner is approved as soon as it's counted.": "Un tag aggiunto da un tagger di fiducia, un admin o il proprietario è approvato appena viene contato.",
 "Admins and the owner can change any of these decisions. A trusted tagger can't change an admin's.": "Gli admin e il proprietario possono cambiare qualsiasi di queste decisioni. Un tagger di fiducia non può cambiare quella di un admin.",
 "Tap Delete on a tag you added to take it back.": "Tocca Elimina su un tag che hai aggiunto per ritirarlo.",
 "Approve or remove tags on any post.": "Approvare o rimuovere tag su qualsiasi post.",

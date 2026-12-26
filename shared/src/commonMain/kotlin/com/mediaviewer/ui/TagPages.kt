@@ -175,17 +175,19 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
     val scope = rememberCoroutineScope()
     val may = Moderation.links
     val showAi = UiToggles.aiTagResults
-    val tags = remember(item.tags, all, said, localAi, byAi, hidden, gone, may, showAi) {
+    val approvedNow = TagCloud.approvedOn(uri)
+    val tags = remember(item.tags, all, said, localAi, byAi, hidden, gone, may, showAi, approvedNow) {
         val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
         val from = all?.from.orEmpty()
         // (What you said is there at once, though everyone else has it tomorrow.
         // AI tags too: /tagged names them in [ai], and this device's finds in [here].)
         val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty() + localAi.orEmpty() + all?.ai.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
-        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden && (it !in gone || said != null && it in said.add || it in all?.approved.orEmpty()) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
+        val approved = TagCloud.approvedOn(uri)
+        val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden && (it !in gone || said != null && it in said.add || it in approved) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
         val added = LinkedHashMap<String, String>()
         from.forEach { (t, by) -> if (t !in there && t !in hidden && by !in gone && by !in hidden) added[t] = by }
         said?.add.orEmpty().forEach { by -> TagNames.addedBy(by).forEach { t -> if (t !in there && t !in added && t !in hidden) added[t] = names[by] ?: by } }
-        there.flatMap { t -> listOf(ShownTag(t, null, all?.words?.get(t) ?: listOf(t), all?.posts?.get(t), t in byAi && t !in all?.approved.orEmpty(), APPROVED.takeIf { t in all?.approved.orEmpty() })) + added.filter { it.value == t }.keys.sorted().map { ShownTag(it, t, listOf(it), all?.posts?.get(it), t in byAi) } } +
+        there.flatMap { t -> listOf(ShownTag(t, null, all?.words?.get(t) ?: listOf(t), all?.posts?.get(t), t in byAi && t !in approved, APPROVED.takeIf { t in approved })) + added.filter { it.value == t }.keys.sorted().map { ShownTag(it, t, listOf(it), all?.posts?.get(it), t in byAi) } } +
             // (Voted down, it can still be voted back. Taken off, only who can decide on it sees it.)
             all?.low.orEmpty().filter { it !in gone && it !in hidden }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, it in byAi, LOW) } +
             all?.removed.orEmpty().filter { t -> t !in hidden && (may || said?.add.orEmpty().any { it == t || it in all?.words?.get(t).orEmpty() }) }.sorted().map { ShownTag(it, null, all?.words?.get(it) ?: listOf(it), null, false, REMOVED) }
