@@ -45,7 +45,7 @@ internal enum class ButtonMove {
     TURN,
     /** Save: the old one leaves through the top, the new one lands from below. */
     RISE,
-    /** The same, downwards. */
+    /** Download: drops down, and the new one comes back up from below. */
     DROP,
     /** Share: flips over forwards as it takes off, and comes back down. */
     FLIP
@@ -136,8 +136,10 @@ private fun GraphicsLayerScope.leave(move: ButtonMove, p: Float, back: Boolean) 
         ButtonMove.RISE, ButtonMove.DROP -> {
             val up = (if (move == ButtonMove.RISE) -1f else 1f) * if (back) -1f else 1f
             val q = part(p, 0f, 0.3f)
-            // (Crouches first, then shoots off, stretched by its speed.)
-            translationY = up * 40.dp.toPx() * (q * q * 1.25f - q * 0.25f)
+            // Download drops straight down. Save still crouches first, then
+            // shoots off, stretched by its speed.
+            translationY = if (up > 0f) up * 40.dp.toPx() * out(q)
+            else up * 40.dp.toPx() * (q * q * 1.25f - q * 0.25f)
             scaleY = 1f + 0.35f * q; scaleX = 1f - 0.2f * q
             alpha = if (p >= 0.3f) 0f else 1f
         }
@@ -150,7 +152,11 @@ private fun GraphicsLayerScope.arrive(move: ButtonMove, p: Float, back: Boolean)
         ButtonMove.RISE, ButtonMove.DROP -> {
             val up = (if (move == ButtonMove.RISE) -1f else 1f) * if (back) -1f else 1f
             val q = part(p, 0.16f, 0.72f)
-            translationY = -up * 40.dp.toPx() * (1f - past(q, 2.4f))
+            // The dropped icon comes back from below and stops at rest, so
+            // Download never jumps above where it sits. Save still lands
+            // from below and overshoots a little.
+            translationY = if (up > 0f) 40.dp.toPx() * (1f - out(q))
+            else -up * 40.dp.toPx() * (1f - past(q, 2.4f))
             // Squashed as it lands, then itself again.
             val land = hump(part(p, 0.45f, 0.95f))
             scaleY = 1f - 0.2f * land; scaleX = 1f + 0.16f * land
