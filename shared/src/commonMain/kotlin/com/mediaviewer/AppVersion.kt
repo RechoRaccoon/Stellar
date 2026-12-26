@@ -11,7 +11,7 @@ package com.mediaviewer
  * keeps offering the update it already is.
  */
 object AppVersion {
-    const val NAME = "3.1.0.0"
+    const val NAME = "3.2.0.0"
 
     /**
      * Which build of [NAME] this is. While v3 is being finished every

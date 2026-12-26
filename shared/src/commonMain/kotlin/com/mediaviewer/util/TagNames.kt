@@ -36,9 +36,8 @@ object TagNames {
 
     /** The tags [typed] can be the start of, most used first (but the very
      *  word comes before all), each with only the names that it is. Those only
-     *  an AI ever found are among them if its results are wanted, or it's [all]
-     *  there are: for tagging a post, not for finding one. */
-    suspend fun suggest(typed: String, most: Int = 8, all: Boolean = false): List<AppView.Tag> {
+     *  an AI ever found are among them only while Show AI Tag Result is on. */
+    suspend fun suggest(typed: String, most: Int = 8): List<AppView.Tag> {
         val word = TagCloud.clean(typed) ?: return emptyList()
         val answer = ready(word) ?: load(word.take(2))?.takeIf { !it.more || word.length <= 2 } ?: load(word) ?: return emptyList()
         return answer.tags.mapNotNull { t ->
@@ -47,12 +46,17 @@ object TagNames {
             if (t.tag.startsWith(word)) t.copy(names = emptyList(), finds = emptyList())
             else if (names.isNotEmpty() || finds.isNotEmpty()) t.copy(names = names, finds = finds.takeIf { names.isEmpty() }.orEmpty()) else null
         }
-            .let { found -> if (UiToggles.aiTagResults) found.map { it.copy(posts = it.posts + it.ai) }.sortedByDescending { it.posts } else if (all) found else found.filter { it.posts > 0 || it.ai == 0 } }
+            .let { found ->
+                // (AI-only tags, and the extra posts only an AI found, stay out
+                // of every suggestion while that setting is off.)
+                if (UiToggles.aiTagResults) found.map { it.copy(posts = it.posts + it.ai) }.sortedByDescending { it.posts }
+                else found.filter { it.posts > 0 || it.ai == 0 }.map { it.copy(ai = 0) }
+            }
             .sortedByDescending { it.tag == word || word in it.names }.take(most)
     }
 
     /** What [tag] is really called, when it's another name of something. */
-    suspend fun official(tag: String): AppView.Tag? = suggest(tag, 20, all = true).firstOrNull { it.tag == tag || tag in it.names }
+    suspend fun official(tag: String): AppView.Tag? = suggest(tag, 20).firstOrNull { it.tag == tag || tag in it.names }
 
     /** The tag [words] most likely means: that very one, or the most used of
      *  those it could be the start of. */

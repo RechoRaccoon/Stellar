@@ -271,7 +271,7 @@ internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppVie
     LaunchedEffect(typed) {
         if (typed.isBlank()) { ideas = emptyList(); return@LaunchedEffect }
         delay(80)
-        ideas = TagNames.suggest(typed, most, all = true)
+        ideas = TagNames.suggest(typed, most)
     }
     if (typed.isBlank() || ideas.isEmpty()) return
     val tap = rememberHapticTap()
@@ -423,7 +423,7 @@ private fun LinkPopup(tag: String, side: LinkSide, liquidGlass: Boolean, tint: C
     var busy by remember { mutableStateOf(false) }
     val word = TagCloud.clean(typed)
     var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
-    LaunchedEffect(word) { if (word == null) { ideas = emptyList(); return@LaunchedEffect }; delay(80); ideas = TagNames.suggest(word, 4, all = true) }
+    LaunchedEffect(word) { if (word == null) { ideas = emptyList(); return@LaunchedEffect }; delay(80); ideas = TagNames.suggest(word, 4) }
     val name = tag; val other = word
     val posts = ideas.firstOrNull { it.tag == word }?.posts ?: 0
     fun link(word: String) = scope.tryTo({ busy = it }) {
