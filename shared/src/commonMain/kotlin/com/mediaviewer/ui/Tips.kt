@@ -230,6 +230,8 @@ object Tips {
     /** Starts [id]'s walkthrough if it hasn't been seen and nothing else is
      *  showing. True if it started. */
     fun request(id: String): Boolean {
+        // (v3 has none of these walkthroughs: they were written for v2's pages.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) return false
         if (prefs == null || blocked || tour != null || id in seen) return false
         val t = TipTours.byId(id) ?: return false
         TipAnchors.setPublishing(true)
@@ -257,6 +259,12 @@ object Tips {
         seen = emptySet()
         prefs?.edit()?.putStringSet("seen", emptySet())?.apply()
     }
+
+    /** Drops a walkthrough without marking it seen (v3, or leaving v2). */
+    fun dismiss() {
+        tour = null
+        TipAnchors.setPublishing(false)
+    }
 }
 
 private fun emphasize(text: String, accent: Color): AnnotatedString = buildAnnotatedString {
@@ -273,6 +281,10 @@ private fun emphasize(text: String, accent: Color): AnnotatedString = buildAnnot
  */
 @Composable
 fun TipOverlay(tint: Color, modifier: Modifier = Modifier) {
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        androidx.compose.runtime.SideEffect { if (Tips.tour != null) Tips.dismiss() }
+        return
+    }
     val tour = Tips.tour
     // Kept while fading out after the last tap.
     val shownTour = remember { arrayOfNulls<TipTour>(1) }

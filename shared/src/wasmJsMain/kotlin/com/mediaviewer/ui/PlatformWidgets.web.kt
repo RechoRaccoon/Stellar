@@ -145,7 +145,11 @@ actual fun VrmModeScreen(
     onClose: () -> Unit,
     onCapture: (imageUri: PlatformUri?, videoUri: PlatformUri?) -> Unit
 ) {
-    NotOnWebScreen("VRM Mode", "VRM mode needs the phone's camera tracking. It's on the Android app.", onClose)
+    if (com.mediaviewer.util.UiToggles.v3Ui) {
+        VrmCamV3Unavailable(tint, onClose, "VRM Cam needs the phone's camera tracking.")
+    } else {
+        NotOnWebScreen("VRM Mode", "VRM mode needs the phone's camera tracking. It's on the Android app.", onClose)
+    }
 }
 
 @Composable

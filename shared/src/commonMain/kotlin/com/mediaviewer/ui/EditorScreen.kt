@@ -90,7 +90,7 @@ private const val PX_PER_MS = 0.08f
  * tracks; Split and Delete in the dock's place.
  */
 @Composable
-fun EditorScreen(tint: Color, showing: Boolean, onClose: () -> Unit) {
+fun EditorScreen(tint: Color, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val tap = rememberHapticTap()
@@ -134,7 +134,7 @@ fun EditorScreen(tint: Color, showing: Boolean, onClose: () -> Unit) {
         playing = false
         onClose()
     }
-    BackHandler(enabled = showing) {
+    BackHandler {
         when {
             exportOpen && !exporting -> exportOpen = false
             else -> close()
@@ -159,8 +159,7 @@ fun EditorScreen(tint: Color, showing: Boolean, onClose: () -> Unit) {
         }
     }
 
-    DockGivesWay(showing) { reach ->
-        Box(reach.fillMaxSize().background(v3Bar(tint))) {
+    Box(Modifier.fillMaxSize().zIndex(10.7f).background(v3Bar(tint)).blockClicksBehind()) {
             SpaceSky(tint, Modifier.matchParentSize())
             Column(Modifier.fillMaxSize()) {
                 EditorHeader(tint, canExport = timeline.hasMedia && !exporting, onBack = ::close) {
@@ -223,7 +222,6 @@ fun EditorScreen(tint: Color, showing: Boolean, onClose: () -> Unit) {
                 }
             )
         }
-    }
 }
 
 @Composable

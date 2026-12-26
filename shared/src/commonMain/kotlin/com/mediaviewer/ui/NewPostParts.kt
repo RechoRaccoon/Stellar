@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Movie
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.ui.theme.ink
 import androidx.compose.runtime.Composable
@@ -79,30 +79,36 @@ import kotlinx.coroutines.withContext
 
 /* The pieces of v3's Create page (NewPost.kt). */
 
-/** What there is to make: Post, Blog and Editor, as squares. */
+/** What there is to make: four squares, two by two. */
 @Composable
-internal fun CreateChoices(tint: Color, onPick: (CreateKind) -> Unit) {
-    val tap = rememberHapticTap()
+internal fun CreateChoices(tint: Color, onPick: (CreateKind) -> Unit, onVrmCam: () -> Unit, onEditor: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance()), contentAlignment = Alignment.Center) {
-        // (No taller than there's room for, on its side.)
-        val wide = minOf(maxWidth, (maxHeight - 40.dp) * 3)
-        Row(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = PROFILE_EDGE), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(
-                Triple(CreateKind.POST, "Post", Icons.Rounded.Image),
-                Triple(CreateKind.BLOG, "Blog", Icons.Rounded.AutoStories),
-                Triple(CreateKind.EDITOR, "Editor", Icons.Rounded.Movie),
-            ).forEach { (kind, name, icon) ->
-                BoxWithConstraints(
-                    Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(v3Fill(tint)).clickable { tap(); onPick(kind) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val side = maxWidth
-                    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(side * 0.05f)) {
-                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.5f))
-                        Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
+        val gap = 12.dp
+        // (No bigger than there's room for, on its side.)
+        val side = minOf((maxWidth - PROFILE_EDGE * 2 - gap) / 2, (maxHeight - 24.dp - gap) / 2)
+        Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                CreateChoice(tint, "Post", Icons.Rounded.Image, side) { onPick(CreateKind.POST) }
+                CreateChoice(tint, "Blog", Icons.Rounded.AutoStories, side) { onPick(CreateKind.BLOG) }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                CreateChoice(tint, "VRM Cam", VrmCamIcon, side, onVrmCam)
+                CreateChoice(tint, "Editor", FilmRollIcon, side, onEditor)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CreateChoice(tint: Color, name: String, icon: ImageVector, side: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    Box(
+        Modifier.size(side).clip(RoundedCornerShape(12.dp)).background(v3Fill(tint)).clickable { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(side * 0.05f)) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.5f))
+            Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }

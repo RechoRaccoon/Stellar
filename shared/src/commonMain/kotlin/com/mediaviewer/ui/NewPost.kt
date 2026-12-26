@@ -106,7 +106,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * v3's Create page. First what to make, as stacks (NewPostStacks.kt), then
+ * v3's Create page. First what to make (Post, Blog, VRM Cam, Editor), then
  * the page for it: what will be posted, as it will look, written right there.
  * Back and Post are at its top, what can be put in it in the dock's place. There are no modes. A post is whatever
  * is put in it, and one that has media goes by the Tags page (TagsPage.kt) on
@@ -129,7 +129,7 @@ internal data class PostPart(
     val isEmpty get() = text.text.isBlank() && !hasMedia
 }
 
-internal enum class CreateKind { POST, BLOG, EDITOR }
+internal enum class CreateKind { POST, BLOG }
 
 /** What's being asked about over the page. */
 private sealed interface Asking {
@@ -151,7 +151,8 @@ fun NewPostScreen(
     /** False while another dock tab is in front: what's written is kept. */
     showing: Boolean,
     tagsOf: suspend (String) -> List<String>?,
-    onClose: () -> Unit, onSubmit: (ComposePostDraft) -> Unit
+    onClose: () -> Unit, onSubmit: (ComposePostDraft) -> Unit,
+    onOpenVrm: () -> Unit = {}, onOpenEditor: () -> Unit = {}
 ) {
     val tint = rememberSelfTint(selfProfile?.avatarUrl, dominantColor)
     val context = LocalContext.current
@@ -383,8 +384,6 @@ fun NewPostScreen(
         closeMenus()
         if (opening) { if (gif) gifOpen = true else emojiOpen = true; focusManager.clearFocus(); keyboard?.hide() } else refocus++
     }
-    val place = rememberMenuPlace(emojiOpen, renaming, gifOpen)
-
     fun addBlogPictures(uris: List<PlatformUri>) {
         val at = (row + 1).coerceIn(1, rows.size)
         rows.addAll(at, uris.map { BlogEditorRow(nextBlogRowId(), kind = BlogRowKind.IMAGE, imageUri = it) })
@@ -528,7 +527,7 @@ fun NewPostScreen(
     ) {
         SpaceSky(tint, Modifier.matchParentSize())
         AnimatedContent(
-            if (tagging) 2 else if (kind == CreateKind.EDITOR) 3 else if (kind != null) 1 else 0,
+            if (tagging) 2 else if (kind != null) 1 else 0,
             transitionSpec = {
                 // (On to the next page from the right, back to the right.)
                 val way = if (targetState > initialState) 1 else -1
@@ -536,8 +535,7 @@ fun NewPostScreen(
             }, label = "newPost"
         ) { page ->
             when (page) {
-                0 -> CreateChoices(tint) { kind = it; refocus++ }
-                3 -> EditorScreen(tint, showing, onClose = { kind = null })
+                0 -> CreateChoices(tint, onPick = { kind = it; refocus++ }, onVrmCam = onOpenVrm, onEditor = onOpenEditor)
                 2 -> TagsPage(
                     tint = tint, picked = tags, onPicked = { tags = it }, locked = !tagsKnown,
                     adult = adult, graphic = graphic, onAdult = { adult = if (adult == it) null else it }, onGraphic = { graphic = !graphic },
@@ -548,6 +546,9 @@ fun NewPostScreen(
                     onBack = { tagging = false }, onPost = ::post
                 )
                 else -> DockGivesWay(showing) { reach ->
+                    // (Asked for in here: once the dock has given way, the phone's
+                    // own bar is this page's, and MenuRoom is as tall as it.)
+                    val place = rememberMenuPlace(emojiOpen, renaming, gifOpen)
                     Column(reach.fillMaxSize()) {
                         CreateHeader(
                             tint, onBack = ::back, go = "Next",
