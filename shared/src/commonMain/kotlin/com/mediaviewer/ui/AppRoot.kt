@@ -1970,6 +1970,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // Landscape's audio visualizer: one row along the whole bottom of the
         // window (stepping up onto the bottom bars), for the Timeline, the
         // Hub and profiles. (Portrait keeps each screen's own row.)
+        // v3's Timeline draws its own row on the text bar instead, so the
+        // skyline stays off the feed there.
         val visualizerLandscape = rememberLandscape()
         val visualizerScreen: String? = when {
             !visualizerLandscape || !settled || onboardingShown -> null
@@ -1979,7 +1981,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             profileShowing -> "profile"
             profileOverlay?.hidden == false -> null
             screenState == ScreenState.SETTINGS -> if (v3) null else "hub"
-            screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> "feed"
+            screenState == ScreenState.FEED || screenState == ScreenState.COMMENTS -> if (v3) null else "feed"
             else -> null
         }
         AudioVisualizerSkyline(
