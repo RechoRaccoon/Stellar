@@ -29,10 +29,11 @@ export const TRUST = { days: 30, tags: 500, posts: 100, right: 0.95, people: 3 }
 /** Everything that was said of a post → its tags, most agreed on first.
  *  said: { o: the author's, ob: who that is, i: an AI's, p: { person: { a: added, u: agreed, d: not so } },
  *  k: { tag: 1 approved, 0 removed } (judge), m: [who may not tag, who may not vote] (for votesOf) }.
- *  [who]: person → { not: Set of limits }. Everyone's word is one point,
- *  whoever they are, and what an AI found is none. A tag is there as soon as
- *  somebody adds it, and gone once more is said against it than for it, unless
- *  it was decided. */
+ *  [who]: person → { not: Set of limits, staff: owner, admin or trusted tagger }.
+ *  Everyone's word is one point, whoever they are, and what an AI found is none.
+ *  A tag is there as soon as somebody adds it, and gone once more is said against
+ *  it than for it, unless it was decided. One that a trusted tagger, an admin or
+ *  the owner added is approved: it stays whatever the votes are. */
 export function tagsOf(said, who = {}) {
   const sums = new Map(), k = said.k ?? {};
   const add = (tags, n) => tags?.forEach((t) => sums.set(t, (sums.get(t) ?? 0) + n));
@@ -42,8 +43,30 @@ export function tagsOf(said, who = {}) {
   // (A vote is about a tag that's there: nobody adds one by voting for it.)
   const there = new Set(sums.keys());
   for (const s of all) { add(s.u?.filter((t) => there.has(t)), 1); add(s.d?.filter((t) => there.has(t)), -1); }
+  const auto = staffAdded(said, who);
   for (const t in k) if (k[t]) add([t], 0);
-  return [...sums].filter(([t, n]) => (Object.hasOwn(k, t) ? k[t] : n >= 0)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  for (const t of auto) if (!Object.hasOwn(k, t)) add([t], 0);
+  return [...sums].filter(([t, n]) => (Object.hasOwn(k, t) ? k[t] : auto.has(t) || n >= 0)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}
+
+/** Tags [said] that a trusted tagger, an admin or the owner added. A removal
+ *  already decided stays decided. */
+export function staffAdded(said, who = {}) {
+  const out = new Set(), k = said.k ?? {};
+  const take = (tags, id) => { if (id != null && who[id]?.staff) tags?.forEach((t) => { if (k[t] !== 0) out.add(t); }); };
+  if (!(said.ob != null && (who[said.ob]?.not?.has("app") || who[said.ob]?.not?.has("tagging")))) take(said.o, said.ob);
+  for (const [p, s] of Object.entries(said.p ?? {})) {
+    if (who[p]?.not?.has("app") || who[p]?.not?.has("tagging")) continue;
+    take(s.a, p);
+  }
+  return out;
+}
+
+/** Writes those as approved on [said], unless that tag was already decided. */
+function approveStaff(said, who) {
+  const add = [...staffAdded(said, who)].filter((t) => !Object.hasOwn(said.k ?? {}, t));
+  if (add.length) decided(said, add, true);
+  return add;
 }
 
 /** What counts of what each person said: { a, u, d }, one for each of them. */
@@ -57,7 +80,7 @@ function votesIn(said, who = {}) {
 
 /** Those of a post's tags that a person said or agreed with. The others are
  *  only what an AI found. */
-const byPeople = (said, who) => new Set([...votesIn(said, who).flatMap(({ a = [], u = [] }) => [...a, ...u]), ...Object.keys(said.k ?? {}).filter((t) => said.k[t])]);
+const byPeople = (said, who) => new Set([...votesIn(said, who).flatMap(({ a = [], u = [] }) => [...a, ...u]), ...Object.keys(said.k ?? {}).filter((t) => said.k[t]), ...staffAdded(said, who)]);
 /** One that only an AI found is written down as "~tag" (no tag starts with
  *  that), next to the same one that people said: whoever doesn't want those
  *  just isn't shown them, and it costs nothing more. */
@@ -155,7 +178,7 @@ const TOP = 60;
 /** Adds up some of what waits (as much as [posts] posts). [which]: "all",
  *  "said" (people's tags, votes, posts and decisions) or "found" (what an AI
  *  found). Nothing is lost if it fails half way: it's all written at once. */
-export async function update(db, now, posts = 1000, which = "all") {
+export async function update(db, now, posts = 1000, which = "all", ownerDid = "") {
   const waiting = [];
   let n = 0;
   const only = which === "found" ? 1 : which === "said" ? 2 : 0;
@@ -212,7 +235,7 @@ export async function update(db, now, posts = 1000, which = "all") {
     changes.get(k.key).forEach((f) => f(said));
     return { ...k, row, hid, said, was, credit, agree };
   });
-  const who = await about(db, [...new Set(found.flatMap(({ said }) => [...Object.keys(said.p ?? {}), ...[said.ob].filter(Boolean).map(String)]))], now);
+  const who = await about(db, [...new Set(found.flatMap(({ said }) => [...Object.keys(said.p ?? {}), ...[said.ob].filter(Boolean).map(String)]))], now, ownerDid);
 
   // What that makes of each post.
   const keep = [], noRow = [], noHid = [], moves = new Map(), good = new Map(), pairs = new Map();
@@ -222,6 +245,7 @@ export async function update(db, now, posts = 1000, which = "all") {
     const mute = (limit) => [...Object.keys(said.p ?? {}), ...(said.o ? [String(said.ob)] : [])].filter((p) => who[p]?.not.has("app") || who[p]?.not.has(limit));
     said.m = [mute("tagging"), mute("voting")];
     if (!said.m.flat().length) delete said.m;
+    approveStaff(said, who);
     const empty = !said.o && !said.i && !said.p && !said.k;
     const names = empty ? [] : tagsOf(said, who).map(([t]) => t), people = byPeople(said, who);
     const marked = [...names.filter((t) => people.has(t)), ...names.filter((t) => !people.has(t)).map((t) => `~${t}`)];
@@ -313,34 +337,38 @@ async function movedTags(db, day) {
 
 /** People's tags, votes and decisions: every ten minutes, or every hour once
  *  the day's writes are already high. Nothing waiting: no writes. */
-async function rollUpSaid(db, now, { budget, lastHuman = 0 } = {}) {
+async function rollUpSaid(db, now, { budget, lastHuman = 0, ownerDid = "" } = {}) {
   if (budget && !budget.allows(ADDING_UP)) return { report: { waiting: "tomorrow" }, lastHuman };
   if (budget && !budget.allows(ADDING_HOURLY) && lastHuman && now - lastHuman < HOUR)
     return { report: { waiting: "hourly" }, lastHuman };
   const day = budget?.today?.()?.day ?? new Date(now * 1000).toISOString().slice(0, 10);
   const moved = await getState(db, "tags_moved");
   const until = await getState(db, "limits_until");
+  // (Existing tags of theirs, a few posts at a time: queued as decisions so
+  // the same update writes search.)
+  const staff = await approveStaffTags(db, now, ownerDid);
   const waiting = await db.prepare("SELECT 1 AS n FROM inbox WHERE kind <> 'found' LIMIT 1").bind().first();
   const last = Number(until ?? now);
   const expired = (await db.prepare("SELECT DISTINCT did FROM actions WHERE until > ?1 AND until <= ?2").bind(last, now).all()).results;
-  // (Nothing of theirs waiting, nothing ended, and the one-time move already done.)
-  if (moved && until != null && !waiting && !expired.length) return { report: { done: true, posts: 0 }, lastHuman };
+  // (Nothing of theirs waiting, nothing ended, the one-time move already done,
+  // and every existing staff tag already approved.)
+  if (moved && until != null && !waiting && !expired.length && staff.done) return { report: { done: true, posts: 0 }, lastHuman };
   await movedTags(db, day);
   const ended = await endedLimits(db, now);
   if (waiting) await meet(db, now);
-  const did = waiting ? await update(db, now, 1000, "said") : { done: true, posts: 0 };
-  return { report: { ...did, ...(ended && { ended }) }, lastHuman: now };
+  const did = waiting ? await update(db, now, 1000, "said", ownerDid) : { done: true, posts: 0 };
+  return { report: { ...did, ...(ended && { ended }), ...(staff.posts && { staff: staff.posts }) }, lastHuman: now };
 }
 
 /** What an AI found: once in each six-hour slot, then it waits. Nothing waiting:
  *  no writes. A slot that isn't finished goes on the next ten minutes. */
-async function rollUpFound(db, now, { budget, foundSlot = null } = {}) {
+async function rollUpFound(db, now, { budget, foundSlot = null, ownerDid = "" } = {}) {
   const slot = Math.floor(now / FOUND_EVERY);
   if (foundSlot === slot) return { report: { done: slot }, foundSlot };
   if (budget && !budget.allows(ADDING_FOUND)) return { report: { waiting: "tomorrow" }, foundSlot };
   const waiting = await db.prepare("SELECT 1 AS n FROM inbox WHERE kind = 'found' LIMIT 1").bind().first();
   if (!waiting) return { report: { done: true, posts: 0 }, foundSlot: slot };
-  const did = await update(db, now, 1000, "found");
+  const did = await update(db, now, 1000, "found", ownerDid);
   const left = await db.prepare("SELECT 1 AS n FROM inbox WHERE kind = 'found' LIMIT 1").bind().first();
   return { report: did, foundSlot: left ? foundSlot : slot };
 }
@@ -386,11 +414,62 @@ function agreed(said) {
   return pairs;
 }
 
-/** Person → { not } (see tagsOf). */
-async function about(db, ids, now) {
-  const { results } = await db.prepare(`SELECT t.id, (SELECT json_group_array(a.limits) FROM actions a WHERE a.did = t.did AND a.undone_at IS NULL AND (a.until IS NULL OR a.until > ?2)) AS limits
-    ${each} JOIN taggers t ON t.id = j.value`).bind(JSON.stringify(ids.map(Number)), now).all();
-  return Object.fromEntries(results.map((r) => [r.id, { not: new Set(JSON.parse(r.limits).flatMap((l) => JSON.parse(l))) }]));
+/** Person → { not, staff } (see tagsOf). */
+async function about(db, ids, now, ownerDid = "") {
+  if (!ids.length) return {};
+  const { results } = await db.prepare(`SELECT t.id, t.did, r.role, r.joined_at, r.good AS good0, r.bad AS bad0, t.good, t.bad,
+      (SELECT json_group_array(a.limits) FROM actions a WHERE a.did = t.did AND a.undone_at IS NULL AND (a.until IS NULL OR a.until > ?2)) AS limits
+    ${each} JOIN taggers t ON t.id = j.value LEFT JOIN roles r ON r.did = t.did`).bind(JSON.stringify(ids.map(Number)), now).all();
+  return Object.fromEntries(results.map((r) => {
+    const not = new Set(JSON.parse(r.limits).flatMap((l) => JSON.parse(l)));
+    return [r.id, { not, staff: isStaff(r, ownerDid, not) }];
+  }));
+}
+
+/** Owner always; an admin or a trusted tagger who has joined, isn't banned,
+ *  may still tag, and (if trusted) hasn't slipped. */
+function isStaff(r, ownerDid, not) {
+  if (ownerDid && r.did === ownerDid) return true;
+  if (!r.joined_at || (r.role !== "admin" && r.role !== "trusted")) return false;
+  if (not.has("app") || not.has("tagging")) return false;
+  return !(r.role === "trusted" && slipped({ role: r.role, good: r.good, bad: r.bad, good0: r.good0, bad0: r.bad0 }));
+}
+
+/** Whose tags already on posts still have to be approved: owner, admins and
+ *  trusted taggers. Re-runs when that set changes. */
+async function staffKey(db, ownerDid) {
+  const { results } = await db.prepare("SELECT did, role FROM roles WHERE joined_at IS NOT NULL AND (role = 'admin' OR role = 'trusted')").bind().all();
+  return [ownerDid || "", ...results.map((r) => `${r.role}:${r.did}`)].sort().join(",");
+}
+
+/** Approves tags already on posts that the owner, an admin or a trusted tagger
+ *  added. Idempotent: a tag already decided stays as it is. A few posts a
+ *  tick, so a day's reads stay well under the free plan. */
+export async function approveStaffTags(db, now, ownerDid = "", posts = 200) {
+  const set = await staffKey(db, ownerDid);
+  const had = JSON.parse((await getState(db, "staff_tags")) ?? "null");
+  let cursor = 0;
+  if (had?.set === set && had.done) return { done: true, posts: 0 };
+  if (had?.set === set) cursor = had.cursor ?? 0;
+  const { results } = await db.prepare("SELECT id, did, rkey, said FROM tagged WHERE id > ? ORDER BY id LIMIT ?").bind(cursor, posts).all();
+  if (!results.length) {
+    await putState(db, "staff_tags", JSON.stringify({ set, done: true, cursor }));
+    return { done: true, posts: 0 };
+  }
+  const parsed = results.map((r) => ({ ...r, said: JSON.parse(r.said) }));
+  const ids = [...new Set(parsed.flatMap(({ said }) => [...Object.keys(said.p ?? {}), ...[said.ob].filter(Boolean).map(String)]))];
+  const who = await about(db, ids, now, ownerDid);
+  const decidedRows = [];
+  for (const row of parsed) {
+    const add = approveStaff(row.said, who);
+    if (!add.length) continue;
+    await db.prepare("UPDATE tagged SET said = ? WHERE id = ?").bind(JSON.stringify(row.said), row.id).run();
+    for (const t of add) decidedRows.push({ did: "", kind: "decided", rkey: `${row.did}/${row.rkey} ${t}`, v: { ok: true } });
+  }
+  if (decidedRows.length) await wait(db, decidedRows);
+  const next = results.at(-1).id, done = results.length < posts;
+  await putState(db, "staff_tags", JSON.stringify({ set, done, cursor: next }));
+  return { done, posts: results.length };
 }
 
 /** The rows of names that change when these tags' numbers do. */
@@ -540,12 +619,13 @@ function keyAt(at) {
 
 /** A post's tags with what they add: people's first, then what only an AI
  *  found ([ai] says which those are). */
-function shownOf(l, row) {
+function shownOf(l, row, auto = []) {
   // (What was decided is so at once, though search has it with the next update.)
-  const k = row.said.includes('"k":') ? JSON.parse(row.said).k ?? {} : {}, yes = Object.keys(k).filter((t) => k[t]);
-  const tags = [...tagsIn(row).filter((t) => !Object.hasOwn(k, bare(t))), ...yes];
-  const people = tags.filter((t) => !isAi(t)), said = new Set(people.flatMap((t) => l.says(t)));
-  const shown = l.shown([...people, ...tags.filter(isAi).map(bare)]), ai = shown.tags.filter((t) => !said.has(t));
+  const said = JSON.parse(row.said), k = said.k ?? {};
+  const yes = [...new Set([...Object.keys(k).filter((t) => k[t]), ...auto.filter((t) => !Object.hasOwn(k, t))])];
+  const tags = [...tagsIn(row).filter((t) => !Object.hasOwn(k, bare(t)) && !yes.includes(bare(t))), ...yes];
+  const people = tags.filter((t) => !isAi(t)), spoken = new Set(people.flatMap((t) => l.says(t)));
+  const shown = l.shown([...people, ...tags.filter(isAi).map(bare)]), ai = shown.tags.filter((t) => !spoken.has(t));
   return { ...shown, ...(ai.length && { ai }) };
 }
 
@@ -588,10 +668,11 @@ export async function judged(db, key) {
 /** How a post's list says what isn't simply there. votes: tag → [how many
  *  people said or liked it, how many didn't]; low: more is said against it than
  *  for it, so it isn't in search; approved, removed: that was decided. */
-function votesOf(l, row, shown) {
+function votesOf(l, row, shown, auto = []) {
   const said = JSON.parse(row.said), k = said.k ?? {}, on = new Set(shown.tags);
   const named = (yes) => [...new Set(Object.keys(k).filter((t) => !k[t] === !yes).map((t) => l.name(t)))];
-  const approved = named(true), removed = named(false).filter((t) => !approved.includes(t) && !on.has(t));
+  const approved = [...new Set([...named(true), ...auto.filter((t) => k[t] !== 0).map((t) => l.name(t))])];
+  const removed = named(false).filter((t) => !approved.includes(t) && !on.has(t));
   const who = Object.create(null), votes = Object.create(null), words = Object.create(null);
   said.m?.forEach((ids, i) => ids.forEach((p) => (who[p] ??= { not: new Set() }).not.add(i ? "voting" : "tagging")));
   const all = votesIn(said, who);
@@ -619,21 +700,28 @@ export async function addedBy(db, key, words) {
 }
 
 /** The same for many posts at once, without how many posts each tag has. */
-export async function tagsForAll(db, uris) {
+async function autoOf(db, row, now, ownerDid) {
+  const said = JSON.parse(row.said);
+  const ids = [...Object.keys(said.p ?? {}), ...[said.ob].filter(Boolean).map(String)];
+  return [...staffAdded(said, await about(db, ids, now, ownerDid))];
+}
+
+export async function tagsForAll(db, uris, ownerDid = "", now = Math.floor(Date.now() / 1000)) {
   const keys = uris.map(postKey).filter(Boolean).map((k) => ({ did: k.split("/")[0], rkey: k.split("/")[1] })), l = await links(db);
   const { results } = await db.prepare(`SELECT t.did, t.rkey, t.said, t.tags ${each} JOIN tagged t ON t.did = j.value->>'did' AND t.rkey = j.value->>'rkey'`).bind(JSON.stringify(keys)).all();
-  return results.map((r) => ({ uri: uriOf(r), ...shownOf(l, r) }));
+  return Promise.all(results.map(async (r) => ({ uri: uriOf(r), ...shownOf(l, r, await autoOf(db, r, now, ownerDid)) })));
 }
 
 /** What a post is tagged with, most agreed on first, then what those add
  *  (from: which one did). words: what was really said, for one that's there by
  *  another name: votes are about that. */
-export async function tagsFor(db, uri, ai) {
+export async function tagsFor(db, uri, ai, ownerDid = "", now = Math.floor(Date.now() / 1000)) {
   const key = postKey(uri);
   if (!key) return null;
   const [did, rkey] = key.split("/");
   const row = await db.prepare("SELECT said, tags FROM tagged WHERE did = ? AND rkey = ?").bind(did, rkey).first(), l = await links(db);
   if (!row) return { tags: [], from: {}, words: {}, posts: {} };
-  const shown = shownOf(l, row);
-  return { ...shown, ...votesOf(l, row, shown), posts: Object.fromEntries([...await postsOf(db, l, shown.tags)].map(([t, n]) => [t, total(n, ai)])) };
+  const auto = await autoOf(db, row, now, ownerDid);
+  const shown = shownOf(l, row, auto);
+  return { ...shown, ...votesOf(l, row, shown, auto), posts: Object.fromEntries([...await postsOf(db, l, shown.tags)].map(([t, n]) => [t, total(n, ai)])) };
 }

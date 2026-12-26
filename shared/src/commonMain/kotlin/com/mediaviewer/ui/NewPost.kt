@@ -106,7 +106,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
- * v3's Create page. First what to make (Post, Blog, VRM Cam, Editor), then
+ * v3's Create page. First what to make (Post and Blog; VRM Cam and Editor
+ * while [com.mediaviewer.util.Features] has them on), then
  * the page for it: what will be posted, as it will look, written right there.
  * Back and Post are at its top, what can be put in it in the dock's place. There are no modes. A post is whatever
  * is put in it, and one that has media goes by the Tags page (TagsPage.kt) on

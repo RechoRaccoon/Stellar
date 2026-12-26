@@ -191,7 +191,7 @@ export class Reader extends DurableObject {
   async addUpTags(db) {
     const pace = (await this.ctx.storage.get("tags")) ?? {};
     const now = Math.floor(Date.now() / 1000);
-    const out = await rollUpTags(db, now, { budget: this.budget, foundSlot: pace.foundSlot ?? null, lastHuman: pace.lastHuman ?? 0 });
+    const out = await rollUpTags(db, now, { budget: this.budget, foundSlot: pace.foundSlot ?? null, lastHuman: pace.lastHuman ?? 0, ownerDid: this.env.OWNER_DID ?? "" });
     if (out.foundSlot !== (pace.foundSlot ?? null) || out.lastHuman !== (pace.lastHuman ?? 0))
       await this.ctx.storage.put("tags", { foundSlot: out.foundSlot, lastHuman: out.lastHuman });
     return { human: out.human, found: out.found };

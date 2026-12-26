@@ -561,6 +561,7 @@ private fun TagsKept(liquidGlass: Boolean, tint: Color) = ModList {
         ModCard(tint, liquidGlass) {
             Line("Approved and removed tags", strong = true)
             Line("Trusted taggers, admins and the owner can approve or remove a tag on any post. An approved tag stays in search and can't be voted on. A removed tag is off the post, and nobody can add it again until one of them allows it.")
+            Line("A tag added by a trusted tagger, an admin or the owner is approved as soon as it's counted.")
             Line("Admins and the owner can change any of these decisions. A trusted tagger can't change an admin's.")
             Line("Tap Delete on a tag you added to take it back.")
         }

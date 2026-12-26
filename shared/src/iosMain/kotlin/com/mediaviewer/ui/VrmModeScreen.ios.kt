@@ -190,6 +190,10 @@ actual fun VrmModeScreen(
     // v3 never composes the v2 screen, so live stream, soundboard and
     // overlay pipelines stay off.
     if (com.mediaviewer.util.UiToggles.v3Ui) {
+        if (!com.mediaviewer.util.Features.VRM_CAM_ENABLED) {
+            LaunchedEffect(Unit) { onClose() }
+            return
+        }
         VrmCamV3Ios(liquidGlass, tint, onClose, onCapture)
         return
     }

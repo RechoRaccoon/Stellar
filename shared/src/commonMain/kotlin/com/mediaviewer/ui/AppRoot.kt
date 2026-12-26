@@ -1080,7 +1080,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             )
         } }
 
-        if (vrmModeOpen) {
+        if (vrmModeOpen && (!v3 || com.mediaviewer.util.Features.VRM_CAM_ENABLED)) {
             // VRM UI wears the user's own profile color (same rule as the
             // notch button over the Hub) so the debug text, X button, and
             // bottom bar match the rest of the app instead of generic green.
@@ -1103,7 +1103,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
             )
         }
 
-        if (editorOpen) {
+        if (editorOpen && com.mediaviewer.util.Features.EDITOR_ENABLED) {
             val editorTint = run {
                 val selfAvatar = selfProfile?.author?.avatarUrl
                 com.mediaviewer.ui.rememberSelfTint(selfAvatar, currentDominantColor)

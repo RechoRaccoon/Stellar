@@ -35,6 +35,7 @@ function world() {
     sql.exec("INSERT OR IGNORE INTO born (did, at) SELECT DISTINCT did, 0 FROM inbox WHERE did <> ''");
     await putState(db, "tags_moved", "2026-12-26");
     await putState(db, "limits_until", NOW - 10);
+    await putState(db, "staff_tags", JSON.stringify({ set: "", done: true, cursor: 0 }));
     written = 0;
   };
   return {

@@ -83,6 +83,7 @@ import com.mediaviewer.ui.theme.background
 import com.mediaviewer.ui.theme.shadeOf
 import com.mediaviewer.ui.theme.themeShade
 import com.mediaviewer.util.AppTheme
+import com.mediaviewer.util.Features
 import com.mediaviewer.util.ThemeDraft
 import com.mediaviewer.util.ThemeShade
 import com.mediaviewer.util.ThemeStore
@@ -253,7 +254,8 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
     @Composable
     fun Icons(across: Int, modifier: Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         // (Their name and how many are picked take five of the places, which fills the last line.)
-        (List(5) { null } + ThemeStore.SLOTS).chunked(across).forEachIndexed { i, row ->
+        val slots = ThemeStore.SLOTS.filter { Features.themeSlotShown(it.id) }
+        (List(5) { null } + slots).chunked(across).forEachIndexed { i, row ->
             val line = row.filterNotNull()
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 if (i == 0) Row(
@@ -261,7 +263,7 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Icons", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    PlainText("${theme.icons.size}/${ThemeStore.SLOTS.size}", color = Color.White, fontSize = 13.sp, maxLines = 1)
+                    PlainText("${theme.icons.count { Features.themeSlotShown(it) }}/${slots.size}", color = Color.White, fontSize = 13.sp, maxLines = 1)
                 }
                 line.forEach { s ->
                     val (label, icon) = SLOT_ICONS.getValue(s.id)
@@ -288,7 +290,7 @@ internal fun ThemeMaker(id: String, shown: Color, backdrop: GlassBackdrop?, onCl
             Column(Modifier.weight(1f).fillMaxHeight()) { Background(Modifier.weight(1f).fillMaxWidth()); Name(); if (!typing) Colors() }
             if (!typing) Icons(12, Modifier.weight(1f).fillMaxHeight().padding(start = 1.dp))
         } else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val lines = ceil((ThemeStore.SLOTS.size + 5) / 12f)
+            val lines = ceil((ThemeStore.SLOTS.count { Features.themeSlotShown(it.id) } + 5) / 12f)
             // (The background keeps some of the page to itself, however short it is.)
             val rows = if (theme.background.isNotBlank()) 5 else 4
             val icons = minOf(maxWidth / 12 * lines, maxHeight - 48.dp - (BAR_ROW + 1.dp) * rows - 100.dp)

@@ -451,7 +451,7 @@ fun CommentsSheet(
                                 val said = com.mediaviewer.util.TagCloud.mine[currentItem.postUri]
                                 // (What another tag adds goes with that one.)
                                 val own = tag !in com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.from.orEmpty()
-                                val approved = tag in com.mediaviewer.util.TagCloud.everyones[currentItem.postUri]?.approved.orEmpty()
+                                val approved = tag in com.mediaviewer.util.TagCloud.approvedOn(currentItem.postUri)
                                 TagRow(
                                     tag, liquidGlass, dominantColor, backdrop, onTagClick,
                                     onOpen = if (canEditTags) ({ ModPages.go(ModPage.Tag(tag)) }) else null,

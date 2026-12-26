@@ -594,6 +594,9 @@ Stellar's AppView does it once a day (`appview/src/tags.js`):
   (`POST /mod/judge`, in the AppView only). An approved one isn't voted on any
   more, and a removed one stays off, whoever adds it. An admin's or the owner's
   decision can only be changed by one of them.
+- A tag one of them adds is approved as soon as it's counted, unless that tag
+  was already removed. The same holds for tags they already added: the AppView
+  walks those posts a few at a time on each rollup (`approveStaffTags`).
 - What an account says is counted once it's a week old, by when it was really
   made (the first entry in PLC's log; for a did:web, when Stellar first saw it).
   Until then it waits (`born.js`).

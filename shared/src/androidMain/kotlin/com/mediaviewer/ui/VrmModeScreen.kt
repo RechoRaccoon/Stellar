@@ -171,6 +171,10 @@ actual fun VrmModeScreen(
     // v3 never composes the v2 screen, so none of v2's live stream,
     // soundboard, overlays, or settings pipelines start.
     if (com.mediaviewer.util.UiToggles.v3Ui) {
+        if (!com.mediaviewer.util.Features.VRM_CAM_ENABLED) {
+            androidx.compose.runtime.LaunchedEffect(Unit) { onClose() }
+            return
+        }
         VrmCamV3Android(liquidGlass, tint, onClose, onCapture)
         return
     }

@@ -73,27 +73,30 @@ import com.mediaviewer.platform.PlatformUri
 import com.mediaviewer.platform.ioDispatcher
 import com.mediaviewer.ui.compat.LocalContext
 import com.mediaviewer.ui.theme.motion
+import com.mediaviewer.util.Features
 import com.mediaviewer.util.VideoUpload
 import com.mediaviewer.util.rememberHapticTap
 import kotlinx.coroutines.withContext
 
 /* The pieces of v3's Create page (NewPost.kt). */
 
-/** What there is to make: four squares, two by two. */
+/** What there is to make: Post and Blog, and VRM Cam and Editor while those
+ *  are on ([Features]). */
 @Composable
 internal fun CreateChoices(tint: Color, onPick: (CreateKind) -> Unit, onVrmCam: () -> Unit, onEditor: () -> Unit) {
+    val extras = Features.VRM_CAM_ENABLED || Features.EDITOR_ENABLED
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = rememberTopCutoutClearance()), contentAlignment = Alignment.Center) {
         val gap = 12.dp
         // (No bigger than there's room for, on its side.)
-        val side = minOf((maxWidth - PROFILE_EDGE * 2 - gap) / 2, (maxHeight - 24.dp - gap) / 2)
+        val side = minOf((maxWidth - PROFILE_EDGE * 2 - gap) / 2, (maxHeight - 24.dp - if (extras) gap else 0.dp) / if (extras) 2 else 1)
         Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 CreateChoice(tint, "Post", Icons.Rounded.Image, side) { onPick(CreateKind.POST) }
                 CreateChoice(tint, "Blog", Icons.Rounded.AutoStories, side) { onPick(CreateKind.BLOG) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                CreateChoice(tint, "VRM Cam", VrmCamIcon, side, onVrmCam)
-                CreateChoice(tint, "Editor", FilmRollIcon, side, onEditor)
+            if (extras) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                if (Features.VRM_CAM_ENABLED) CreateChoice(tint, "VRM Cam", VrmCamIcon, side, onVrmCam)
+                if (Features.EDITOR_ENABLED) CreateChoice(tint, "Editor", FilmRollIcon, side, onEditor)
             }
         }
     }

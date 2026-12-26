@@ -7,6 +7,7 @@
 "Votes are counted once a day.": "Голоса считаются раз в день.",
 "Approved and removed tags": "Одобренные и убранные теги",
 "Trusted taggers, admins and the owner can approve or remove a tag on any post. An approved tag stays in search and can't be voted on. A removed tag is off the post, and nobody can add it again until one of them allows it.": "Доверенные теггеры, админы и владелец могут одобрить или убрать тег на любом посте. Одобренный тег остаётся в поиске, и голосовать за него нельзя. Убранный тег пропадает с поста, и никто не может добавить его снова, пока кто-то из них не разрешит.",
+"A tag added by a trusted tagger, an admin or the owner is approved as soon as it's counted.": "Тег, который добавил доверенный теггер, админ или владелец, одобряется, как только его учтут.",
 "Admins and the owner can change any of these decisions. A trusted tagger can't change an admin's.": "Админы и владелец могут изменить любое из этих решений. Доверенный теггер не может изменить решение админа.",
 "Tap Delete on a tag you added to take it back.": "Нажмите «Удалить» у тега, который добавили, чтобы забрать его.",
 "Approve or remove tags on any post.": "Одобрять или убирать теги на любом посте.",

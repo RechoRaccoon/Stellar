@@ -7,6 +7,7 @@
 "Votes are counted once a day.": "투표는 하루에 한 번 집계됩니다.",
 "Approved and removed tags": "승인된 태그와 제거된 태그",
 "Trusted taggers, admins and the owner can approve or remove a tag on any post. An approved tag stays in search and can't be voted on. A removed tag is off the post, and nobody can add it again until one of them allows it.": "신뢰받는 태거, 관리자, 소유자는 모든 게시물의 태그를 승인하거나 제거할 수 있습니다. 승인된 태그는 검색에 남고 투표할 수 없습니다. 제거된 태그는 게시물에서 빠지며, 그중 한 명이 허용할 때까지 아무도 다시 추가할 수 없습니다.",
+"A tag added by a trusted tagger, an admin or the owner is approved as soon as it's counted.": "신뢰받는 태거, 관리자 또는 소유자가 추가한 태그는 집계되는 즉시 승인됩니다.",
 "Admins and the owner can change any of these decisions. A trusted tagger can't change an admin's.": "관리자와 소유자는 이 결정을 모두 바꿀 수 있습니다. 신뢰받는 태거는 관리자의 결정을 바꿀 수 없습니다.",
 "Tap Delete on a tag you added to take it back.": "직접 추가한 태그는 삭제를 탭하면 취소됩니다.",
 "Approve or remove tags on any post.": "모든 게시물의 태그를 승인하거나 제거하기.",
