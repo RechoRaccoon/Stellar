@@ -196,7 +196,7 @@ internal fun FeedMaker(
                     val style = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 23.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily)
                     val marks = remember(tint) { marked(lerp(tint, Color.White, 0.55f)) }
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = 68.dp, max = 116.dp).popupFieldWell(tint, shape)
+                        Modifier.fillMaxWidth().heightIn(min = 45.dp, max = 116.dp).popupFieldWell(tint, shape)
                             .clickable(interactionSource = null, indication = null) { box.requestFocus() }.padding(horizontal = 14.dp, vertical = 11.dp)
                     ) {
                         BasicTextField(
@@ -207,22 +207,7 @@ internal fun FeedMaker(
                             keyboardActions = KeyboardActions(onDone = { keys.clearFocus() }),
                             modifier = Modifier.fillMaxWidth().focusRequester(box)
                         )
-                        if (text.text.isEmpty()) PlainText("wolf -cat ~dog ~bear @user", color = Color.White.copy(alpha = 0.45f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    // (Most keyboards have "~" two pages in. They're for the word being typed.)
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        @Composable
-                        fun Mark(sign: Char, label: String, on: Boolean, onTap: () -> Unit) = Row(
-                            Modifier.weight(1f).height(36.dp).clip(shape).popupCell(tint, shape, on) { this }.clickable { tap(); onTap(); runCatching { box.requestFocus() } },
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            PlainText(sign.toString(), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1)
-                        }
-                        fun flip(mark: Char) = put((if (word.mark == mark) "" else mark.toString()) + word.text, done = false)
-                        Mark('-', "Without", word.mark == '-') { flip('-') }
-                        Mark('~', "Either", word.mark == '~') { flip('~') }
-                        Mark('@', "User", word.text.startsWith("@")) { put((word.mark?.toString() ?: "") + if (word.text.startsWith("@")) word.text.drop(1) else "@" + word.text, done = false) }
+                        if (text.text.isEmpty()) Text("Tags and @users", color = Color.White.copy(alpha = 0.45f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // ── What it could be ──
                     Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).animateContentSize(motion())) {
