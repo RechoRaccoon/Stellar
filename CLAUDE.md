@@ -142,11 +142,13 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    that comes up above the dock's Create, shrinking into its icon.
    **Making a feed**: a stack like the others, filled with the color, with a
    plus on its front card (`AddStack`), where the next stack would be, always on Home, on your profile while it's being
-   edited (a tap on a playlist edits it then). It opens `FeedMaker`: one
-   page that never scrolls. The stack it will be at the top, and all the rest
-   together at the bottom: a name, a search, a small list of rows with what's
-   picked or found (whole names; it scrolls by itself), its kinds, its order,
-   and Create in the dock's place. Searching never opens another page.
+   edited (a tap on a playlist edits it then). It opens `FeedMaker`: a
+   popup with a name and one box for tags and people, written like e621 does
+   it (`wolf -cat ~dog @someone`, see `util/FeedQuery.kt`). No kinds, order,
+   lists or anything else. What a word could be is right under the box; people
+   it could be too are one line under the tags, never among them, and only a
+   word with an "@" has a list of people. What a feed from before has that can't
+   be typed (a list) stays, to be taken out with a tap.
    **How a feed is laid out follows what it shows** (`LocalFeed.videoLayout`):
    only tall videos looks like TikTok, only wide ones like YouTube, nothing
    else has a layout of its own, and the square grid setting wins over both.
@@ -202,6 +204,10 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    The page behind is dimmed, not blurred.
    **A page's own buttons** (New Chat, a title's or a blog's) are `PageActions`:
    the Timeline's column at the bottom right, with words if it needs them.
+   **Dividers** on a profile are bands of its color from edge to edge, named in
+   the middle, with stacks above and below (`util/BoardPlaces.kt`; kept in the
+   `settings` record). While it's edited there's one with a plus at the bottom;
+   a tap on one names it right there (`NameHere`).
    **A profile's stacks** are one board (`StackBoard`), so one that comes or
    goes only moves the others. In edit mode they're dragged into any order,
    an X deletes one you made, and the eye hides one: a hidden feed leaves your
@@ -220,6 +226,13 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    closes that.
    **Saved Posts** opens on a stack for each folder (`SavedStacks.kt`),
    Bookmarks first; Back goes from a folder to the stacks, then to the menu.
+   Folders are private, always (`util/PublicFolders.kt` only takes down what's
+   left of public ones), and have a name and nothing else: no cover, layout or
+   privacy. They're dragged and trashed like Home's stacks, never sorted by
+   themselves, and a new one is last. New Folder's own stack becomes the
+   folder, with its name typed under it (`FolderMaking`, `NameHere`; the same in
+   Add To). A folder is renamed in its page's header. Its posts follow Sort, and
+   can't be dragged.
    **Editing happens where the thing is**, not in a popup: your profile's
    Edit (`ProfileEditMode.kt`) turns the page itself into fields. What can
    be tapped to change a picture has `UploadTint` over it, what can be typed

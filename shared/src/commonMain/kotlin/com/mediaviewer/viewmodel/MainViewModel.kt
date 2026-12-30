@@ -2044,8 +2044,6 @@ class MainViewModel(
         private val rowReturn = homeRowExploreReturn
         private val rowStyle = _exploreFeedStyle.value
         private val folder = _bookmarkFolderId.value
-        private val folderReturn = bookmarkFolderReturn
-        private val folderBack = restoreBookmarkFolder
         private val source = pagerSource
         private val sourceFirst = pagerSourceFirstId
         private val sourceFollow = pagerFollow
@@ -2095,8 +2093,6 @@ class MainViewModel(
             homeRowExploreReturn = rowReturn
             _exploreFeedStyle.value = rowStyle
             _bookmarkFolderId.value = folder
-            bookmarkFolderReturn = folderReturn
-            restoreBookmarkFolder = folderBack
             pagerSource = source
             pagerSourceFirstId = sourceFirst
             _searchState.value = search.copy(loading = false, loadingMorePosts = false, e621Loading = false)
@@ -7583,7 +7579,8 @@ class MainViewModel(
         /** Your own profile's playlists. */
         val playlists: Map<String, SavedStack> = emptyMap(),
         /** All it's made of (see ProfileHome). */
-        val home: List<com.mediaviewer.util.LocalFeed>? = null, val order: List<String> = emptyList(), val hidden: Set<String> = emptySet()
+        val home: List<com.mediaviewer.util.LocalFeed>? = null, val order: List<String> = emptyList(), val hidden: Set<String> = emptySet(),
+        val dividers: List<com.mediaviewer.util.ProfileHome.Divider> = emptyList()
     )
     private var saveStacksJob: Job? = null
 
@@ -7597,7 +7594,7 @@ class MainViewModel(
                 saved.feeds.forEach { (uri, was) ->
                     com.mediaviewer.util.FreshAnswer.shown(if (com.mediaviewer.util.StellarOfficial.isListUri(uri)) com.mediaviewer.util.FreshAnswer.list(uri) else com.mediaviewer.util.FreshAnswer.feed(uri), was.posts)
                 }
-                saved.home?.let { com.mediaviewer.util.ProfileHome.seed(me, it, saved.order, saved.hidden) }
+                saved.home?.let { com.mediaviewer.util.ProfileHome.seed(me, it, saved.order, saved.hidden, saved.dividers) }
                 _feedStacks.update { now ->
                     now + saved.feeds.filter { (uri, was) -> was.posts.isNotEmpty() && now[uri]?.posts.isNullOrEmpty() }
                         .mapValues { (uri, was) -> (now[uri] ?: FeedStack()).copy(posts = filterHidden(was.posts), cursor = was.cursor) }
@@ -7626,7 +7623,8 @@ class MainViewModel(
                 _feedStacks.value.filterValues { it.posts.isNotEmpty() }.mapValues { SavedStack(it.value.posts.take(40), it.value.cursor) },
                 _hubLists.value.filter { (key, row) -> key.startsWith("home:$me:") && row.posts.isNotEmpty() && row.posts.size <= 12 }
                     .mapValues { SavedStack(it.value.posts, it.value.postsCursor, feedRowSpecs[it.key]) },
-                com.mediaviewer.util.ProfileHome.byAccount[me], com.mediaviewer.util.ProfileHome.orders[me].orEmpty(), com.mediaviewer.util.ProfileHome.hiddenKinds[me].orEmpty()
+                com.mediaviewer.util.ProfileHome.byAccount[me], com.mediaviewer.util.ProfileHome.orders[me].orEmpty(), com.mediaviewer.util.ProfileHome.hiddenKinds[me].orEmpty(),
+                com.mediaviewer.util.ProfileHome.dividers[me].orEmpty()
             )
             runCatching { prefs.setStacksJson(com.mediaviewer.json.StellarJson.default.encodeToString(saved)) }
         }
@@ -8531,7 +8529,7 @@ class MainViewModel(
                 }
             }
         }
-        // Public bookmark folders: one plain record each on your own PDS.
+        // What's left of public bookmark folders (they're all private now).
         com.mediaviewer.util.PublicFolders.remote = object : com.mediaviewer.util.PublicFolders.Remote {
             override val did: String get() = _bskyDid.value
             private suspend fun signedIn(call: suspend () -> Result<Unit>) {
@@ -8539,7 +8537,6 @@ class MainViewModel(
                 val r = call()
                 if (r.isFailure && isAuthError(r.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) call().getOrThrow() else r.getOrThrow()
             }
-            override suspend fun put(rkey: String, record: Map<String, Any>) = signedIn { bskyRepo.putPublicFolder(bskyToken, _bskyDid.value, rkey, record) }
             override suspend fun delete(rkey: String) = signedIn { bskyRepo.deletePublicFolder(bskyToken, _bskyDid.value, rkey) }
             override suspend fun list(did: String): List<Pair<String, kotlinx.serialization.json.JsonObject>> {
                 val token = bskyToken.takeIf { _bskyLoggedIn.value && it.isNotBlank() }
@@ -8570,7 +8567,6 @@ class MainViewModel(
                 }
             }
         }
-        com.mediaviewer.util.PublicFolders.onError = { msg -> _errorMessage.value = msg }
         // Status history lives on your own PDS (one record per status).
         com.mediaviewer.util.StatusHistory.remote = object : com.mediaviewer.util.StatusHistory.Remote {
             private suspend fun <T> signedIn(call: suspend () -> T): T {
@@ -8647,6 +8643,8 @@ class MainViewModel(
                             )
                             if (_bskyDid.value == did) {
                                 com.mediaviewer.util.LocalData.resolveLegacyData(did, evidence, sole)
+                                // (Now its public folders can become private ones.)
+                                com.mediaviewer.util.PublicFolders.settled = did
                             }
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -8732,60 +8730,6 @@ class MainViewModel(
         // Over the profile it was opened from (Back brings the profile back).
         _profileOverlay.value?.let { if (!it.hidden) _profileOverlay.value = it.copy(hidden = true) }
         _screenState.value = ScreenState.GRID
-    }
-
-    /** A profile's public folder (Collections → Folders): its posts in
-     *  Explore's layout, in the folder's own order. The page underneath
-     *  comes back when it's left. */
-    fun openPublicFolder(folder: com.mediaviewer.util.PublicFolders.Folder) {
-        if (!_bskyLoggedIn.value) return
-        tapHaptic()
-        if (profileFeedReturn == null || !isProfileFeedActive()) {
-            profileFeedReturn = ProfileFeedReturn(
-                _authorFeedState.value, _mediaItems.value, _currentIndex.value, feedCursor,
-                activeFeedMode, activeFeedActorDid, _selectedFeedUri.value, _screenState.value
-            )
-            bookmarkFolderReturn = _bookmarkFolderId.value
-            restoreBookmarkFolder = true
-        }
-        // One of your own: it opens as that bookmark folder (sort, edit,
-        // pick and drag its posts, as in Saved Posts), read from this
-        // device's copy, which is always the newest.
-        val mine = com.mediaviewer.util.LocalData.bookmarkFolders
-            .firstOrNull { folder.did == _bskyDid.value && it.id == folder.rkey }
-        _bookmarkFolderId.value = mine?.id
-        _savedSort.value = 4; savedOrder = emptyList()
-        val uris = mine?.posts ?: folder.posts
-        val pseudo = AuthorInfo(folder.did, PROFILE_FEED_HANDLE_PREFIX + "stellar-folder://" + folder.rkey, mine?.name ?: folder.name, null)
-        val cur = _authorFeedState.value
-        _authorFeedState.value = cur?.copy(author = pseudo) ?: AuthorFeedSavedState(
-            author = pseudo, items = _mediaItems.value, currentIndex = _currentIndex.value,
-            cursor = feedCursor, feedUri = _selectedFeedUri.value
-        )
-        feedLoadGeneration++
-        val generation = feedLoadGeneration
-        feedCursor = null
-        isLoadingMore = false
-        activeFeedMode = ActiveFeedMode.EXTERNAL
-        activeFeedActorDid = null
-        externalFeedUri = null
-        _mediaItems.value = emptyList()
-        _currentIndex.value = 0
-        _navDirection.value = 0
-        _isLoading.value = true
-        // Over the profile it was opened from (Back brings the profile back).
-        _profileOverlay.value?.let { if (!it.hidden) _profileOverlay.value = it.copy(hidden = true) }
-        _screenState.value = ScreenState.GRID
-        viewModelScope.launch(ioDispatcher) {
-            val result = bskyRepo.getPostsByUris(bskyToken, uris)
-            if (generation != feedLoadGeneration) return@launch
-            val order = uris.withIndex().associate { (i, u) -> u to i }
-            _mediaItems.value = filterHidden(result.getOrNull().orEmpty())
-                .distinctBy { it.postUri }
-                .sortedBy { order[it.postUri] ?: Int.MAX_VALUE }
-                .let { list -> if (mine != null) list.map { it.copy(isBookmarked = true) } else list }
-            _isLoading.value = false
-        }
     }
 
     /** "Add to Profile" on an archived post: it goes back up as it was. */
@@ -12061,13 +12005,11 @@ class MainViewModel(
             if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
                 result = bskyRepo.getProfileLists(bskyToken, did)
             }
-            // Their public folders count too (Collections → Folders).
-            val folders = runCatching { com.mediaviewer.util.PublicFolders.load(did, fresh = force) }.getOrDefault(emptyList())
             val now = _profileOverlay.value?.takeIf { it.author.did == did } ?: return@launch
             val updated = result.fold(
                 onSuccess = { entries ->
                     // The tab comes and goes with its content, like Blogs/Vods.
-                    val none = entries.isEmpty() && folders.isEmpty()
+                    val none = entries.isEmpty()
                     val tabs = if (none) now.availableTabs - ProfileTab.LISTS_FEEDS else now.availableTabs + ProfileTab.LISTS_FEEDS
                     now.copy(
                         lists = ProfileListsState(loaded = true, entries = entries),
@@ -12296,9 +12238,6 @@ class MainViewModel(
     private var homeRowExploreMirrorJob: kotlinx.coroutines.Job? = null
     private val _exploreFeedStyle = MutableStateFlow<String?>(null)
     val exploreFeedStyle: StateFlow<String?> = _exploreFeedStyle
-    /** The Saved Posts folder showing before a public folder was opened over it. */
-    private var bookmarkFolderReturn: String? = null
-    private var restoreBookmarkFolder = false
     /** The feed (or list) [ActiveFeedMode.EXTERNAL] is showing. */
     private var externalFeedUri: String? = null
 
@@ -12374,9 +12313,6 @@ class MainViewModel(
         val back = profileFeedReturn ?: return
         profileFeedReturn = null
         externalFeedUri = null
-        if (restoreBookmarkFolder) _bookmarkFolderId.value = bookmarkFolderReturn
-        bookmarkFolderReturn = null
-        restoreBookmarkFolder = false
         feedLoadGeneration++
         isLoadingMore = false
         _isLoading.value = false
@@ -12942,7 +12878,7 @@ class MainViewModel(
          *  more at a time only if the feed's filters leave too few of them. */
         small: Boolean = false
     ): Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val sources = feed.sources
+        val sources = com.mediaviewer.util.FeedQuery.apart(feed.sources)
         if (sources.isEmpty()) return@runCatching Pair(emptyList<MediaItem>(), null)
         var cursors = decodeLocalCursor(cursor, sources.size)
         val me = _bskyDid.value
@@ -12984,6 +12920,11 @@ class MainViewModel(
                             "list" -> twice { bskyRepo.getListFeedOriginals(bskyToken, me, src.value, c, includeReposts = feed.reposts, includeQuotes = feed.quotes, limit = if (little) 20 else 100, want = if (little) want else 12) }
                             "account" -> twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, if (little) 10 else 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
                                 ?.let { (posts, next) -> posts.map { it.second } to next }
+                            // (Never shown without knowing which to leave out.)
+                            com.mediaviewer.util.FeedQuery.ACCOUNT_BUT -> taggedOf(src.value, src.label)?.let { without ->
+                                twice { bskyRepo.getHubListMemberPostsPage(bskyToken, me, src.value, c, if (little) 10 else 30, includeReposts = feed.reposts, includeQuotes = feed.quotes) }
+                                    ?.let { (posts, next) -> posts.map { it.second }.filter { it.postUri !in without } to next }
+                            }
                             "hashtag" -> twice { bskyRepo.searchPostsDirect(bskyToken, me, "#" + src.value.removePrefix("#"), c) }
                             // e621's own search; the cursor is the page.
                             "e621" -> if (!com.mediaviewer.util.FeatureFlags.E621_ENABLED) emptyList<MediaItem>() to null else {
@@ -12997,8 +12938,10 @@ class MainViewModel(
                             // folder's posts): read 25 at a time, in order;
                             // the cursor is how far along.
                             "tag", "folder", "publicFolder" -> {
-                                val uris = feedSourceUris(src)
                                 val from = c?.toIntOrNull() ?: 0
+                                // (A tag's posts go on for as long as there are any.)
+                                val read = if (src.kind == "tag") taggedPosts(src.value, from + 26) else null
+                                val uris = read ?: feedSourceUris(src)
                                 val chunk = uris.drop(from).take(if (little) 6 else 25)
                                 if (chunk.isEmpty()) emptyList<MediaItem>() to null
                                 else bskyRepo.getPostsByUris(bskyToken, chunk, orFail = true).getOrNull()?.let { posts ->
@@ -13009,7 +12952,7 @@ class MainViewModel(
                             else -> null
                         }
                         if (page == null) stoppedAt[i] = c
-                        if (page == null) Triple(emptyList<MediaItem>(), "!", src.kind in setOf("list", "account", "hashtag", "tag", "folder", "publicFolder", "e621"))
+                        if (page == null) Triple(emptyList<MediaItem>(), "!", src.kind in setOf("list", "account", com.mediaviewer.util.FeedQuery.ACCOUNT_BUT, "hashtag", "tag", "folder", "publicFolder", "e621"))
                         else Triple(page.first, page.second?.takeIf { it.isNotBlank() } ?: "!", false)
                     }
                 }.awaitAll()
@@ -13030,12 +12973,14 @@ class MainViewModel(
     }
 
     /** The posts a link-based source holds: a tag's matches in the tag
-     *  database, one of your folders, or someone's public folder. */
+     *  database, one of your folders, or someone's that's still public. */
     private suspend fun feedSourceUris(src: com.mediaviewer.util.LocalFeedSource): List<String> {
         // (A tag search, or someone else's folder off their PDS, is read once
         // per 10 minutes, not again for every page. Your own folders are on
         // this device, and are read fresh so a post you just saved shows.)
-        if (src.kind == "folder" || (src.kind == "publicFolder" && src.value.startsWith(_bskyDid.value + "/"))) return readFeedSourceUris(src)
+        // (One of your own from when it was public is that same folder.)
+        val own = if (src.kind == "publicFolder" && src.value.startsWith(_bskyDid.value + "/")) src.copy(kind = "folder", value = src.value.substringAfter('/')) else src
+        if (own.kind == "folder") return readFeedSourceUris(own)
         val key = src.kind + ":" + src.value
         val now = com.mediaviewer.platform.currentTimeMillis()
         com.mediaviewer.platform.synchronizedCompat(sourceUriCache) { sourceUriCache[key] }?.takeIf { now - it.first < 10 * 60_000L }?.let { return it.second }
@@ -13044,6 +12989,47 @@ class MainViewModel(
         return uris
     }
     private val sourceUriCache = HashMap<String, Pair<Long, List<String>>>()
+
+    /** The posts of a tag search, as far as they've been read. [next]: where it goes on. */
+    private class TagRead(val at: Long, val uris: List<String>, val next: Long?)
+    private val tagReads = HashMap<String, TagRead>()
+
+    /** The newest [many] posts [words] find, or all there are. */
+    private suspend fun taggedPosts(words: String, many: Int): List<String> {
+        val search = cloudSearch(words) ?: return emptyList()
+        val key = words + if (com.mediaviewer.util.UiToggles.aiTagResults) " ai" else ""
+        val now = com.mediaviewer.platform.currentTimeMillis()
+        var read = com.mediaviewer.platform.synchronizedCompat(tagReads) { tagReads[key] }?.takeIf { now - it.at < 10 * 60_000L }
+            ?: taggedBy(search, null, 1).let { (uris, next) -> TagRead(now, uris.distinct(), next) }
+        while (read.uris.size < many) {
+            val from = read.next ?: break
+            val (more, next) = taggedBy(search, from, 1)
+            if (next == from) break
+            read = TagRead(read.at, (read.uris + more).distinct(), next)
+        }
+        // (Nothing at all is asked for again next time: it may not have been answered.)
+        if (read.uris.isNotEmpty()) com.mediaviewer.platform.synchronizedCompat(tagReads) { tagReads[key] = read }
+        return read.uris
+    }
+
+    private val taggedOfCache = HashMap<String, Pair<Long, Set<String>>>()
+
+    /** Which of [did]'s posts have any of [words]. Null: it couldn't be asked. */
+    private suspend fun taggedOf(did: String, words: String): Set<String>? {
+        val key = "$did $words"
+        val now = com.mediaviewer.platform.currentTimeMillis()
+        com.mediaviewer.platform.synchronizedCompat(taggedOfCache) { taggedOfCache[key] }?.takeIf { now - it.first < 10 * 60_000L }?.let { return it.second }
+        val any = words.split(' ').mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }.distinct().joinToString("|").ifEmpty { return emptySet() }
+        val out = HashSet<String>()
+        var next: Long? = null
+        for (page in 0 until 10) {
+            val answer = runCatching { appView.posts(listOf(any), by = did, cursor = next).body() }.getOrNull() ?: return null
+            out += answer.posts
+            next = answer.cursor ?: break
+        }
+        com.mediaviewer.platform.synchronizedCompat(taggedOfCache) { taggedOfCache[key] = now to out }
+        return out
+    }
 
     private suspend fun readFeedSourceUris(src: com.mediaviewer.util.LocalFeedSource): List<String> = when (src.kind) {
         "tag" -> cloudSearch(src.value)?.let { taggedBy(it, null, CLOUD_PAGES).first }.orEmpty().distinct()
@@ -13160,9 +13146,9 @@ class MainViewModel(
         viewModelScope.launch(ioDispatcher) {
             val me = _bskyDid.value
             val dids = LinkedHashSet<String>()
-            for (src in feed.sources) {
+            for (src in com.mediaviewer.util.FeedQuery.apart(feed.sources)) {
                 when (src.kind) {
-                    "account" -> dids += src.value
+                    "account", com.mediaviewer.util.FeedQuery.ACCOUNT_BUT -> dids += src.value
                     "list" -> bskyRepo.getListMembers(bskyToken, me, src.value, max = 100).getOrNull()?.forEach { dids += it.author.did }
                     "tag", "folder", "publicFolder" -> feedSourceUris(src).take(60).forEach { u ->
                         u.removePrefix("at://").substringBefore('/').takeIf { it.startsWith("did:") }?.let { dids += it }
@@ -13288,13 +13274,9 @@ class MainViewModel(
             .map { AuthorInfo(did = it.did, handle = it.handle, displayName = it.displayName.orEmpty(), avatarUrl = it.avatar) }
     }
 
-    suspend fun personForBuilder(did: String): AuthorInfo? = withContext(ioDispatcher) { bskyRepo.getProfileBasics(bskyToken, did).getOrNull() }
+    suspend fun didForBuilder(handle: String): String? = withContext(ioDispatcher) { runCatching { bskyRepo.didForHandle(handle) }.getOrNull()?.takeIf { it.startsWith("did:") } }
 
-    /** What a feed being made would start with. */
-    suspend fun previewFeed(feed: com.mediaviewer.util.LocalFeed): List<MediaItem> = withContext(ioDispatcher) {
-        if (!feed.showsPosts) emptyList()
-        else filterHidden(loadFeedSpecPage(feed, null, HashSet(), want = com.mediaviewer.ui.STACKED, small = true).getOrNull()?.first.orEmpty())
-    }
+    suspend fun personForBuilder(did: String): AuthorInfo? = withContext(ioDispatcher) { bskyRepo.getProfileBasics(bskyToken, did).getOrNull() }
 
     /** Your own lists, for the Feed Builder's picker. */
     fun loadListsForBuilder() {
@@ -13371,20 +13353,6 @@ class MainViewModel(
             else -> cur.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
         }
         _currentIndex.value = 0
-    }
-
-    /** Saved Posts: [item] dragged onto [target]'s place in the open folder
-     *  (the folder keeps the new order). */
-    fun moveSavedPost(item: MediaItem, target: MediaItem) {
-        val id = _bookmarkFolderId.value ?: return
-        if (item.id == target.id) return
-        val list = _mediaItems.value.toMutableList()
-        val from = list.indexOfFirst { it.id == item.id }
-        val to = list.indexOfFirst { it.id == target.id }
-        if (from < 0 || to < 0) return
-        list.add(to, list.removeAt(from))
-        _mediaItems.value = list
-        com.mediaviewer.util.LocalData.reorderBookmarkFolder(id, list.map { it.postUri }.filter { it.isNotBlank() })
     }
 
     fun showBookmarkFolder(id: String?) = showBookmarkFolder(id, quiet = false)

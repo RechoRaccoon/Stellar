@@ -2698,5 +2698,11 @@
 "Movie": "Film",
 "Quality": "Qualité",
 "Split": "Couper",
-"The video encoder produced nothing": "L'encodeur vidéo n'a rien produit"
+"The video encoder produced nothing": "L'encodeur vidéo n'a rien produit",
+"Add Divider": "Ajouter un séparateur",
+"Edit Feed": "Modifier le fil",
+"New Feed": "Nouveau fil",
+"Without": "Sans",
+"Either": "Ou",
+"User": "Compte"
 }

@@ -2698,5 +2698,11 @@
 "Movie": "Film",
 "Quality": "Qualità",
 "Split": "Dividi",
-"The video encoder produced nothing": "Il codificatore video non ha prodotto nulla"
+"The video encoder produced nothing": "Il codificatore video non ha prodotto nulla",
+"Add Divider": "Aggiungi divisore",
+"Edit Feed": "Modifica feed",
+"New Feed": "Nuovo feed",
+"Without": "Senza",
+"Either": "Oppure",
+"User": "Utente"
 }

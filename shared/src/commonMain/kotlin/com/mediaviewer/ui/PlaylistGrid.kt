@@ -99,6 +99,8 @@ internal class ProfileStack(
     val opensEmpty: Boolean = false,
     /** After its name. */
     val mark: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** Its name is being typed, right there: what it's called in the end. */
+    val onNamed: ((String) -> Unit)? = null,
     val onOpen: () -> Unit
 )
 
@@ -202,7 +204,7 @@ internal fun StackButton(
     fun tapped() { if (held()) return; tap(); if (edit != null) edit() else if (stack.notice) stack.onOpen() else if (empty && !(stack.opensEmpty && !stack.failed)) stack.onRetry() else if (fly) StackFlight.open(stack.key, stack.cards.map { it.id }, tint, stack.onOpen) else stack.onOpen() }
     // (Not clipped: the last card's corner may reach into the gap beside it.)
     Column(
-        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = !off && (edit != null || !stack.loading && (!empty || stack.failed || stack.opensEmpty))) { tapped() }
+        modifier.graphicsLayer { alpha = shown }.clickable(interactionSource = null, indication = null, enabled = stack.onNamed == null && !off && (edit != null || !stack.loading && (!empty || stack.failed || stack.opensEmpty))) { tapped() }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
@@ -227,7 +229,7 @@ internal fun StackButton(
                 }
             }
             // (Over the cards: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null, enabled = !empty && !off) { tapped() })
+            Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null, enabled = !empty && !off && stack.onNamed == null) { tapped() })
             if (edited) Box(front.zIndex(2f)) {
                 stack.onHide?.let { hide ->
                     StackMark(if (stack.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (stack.hidden) "Show" else "Hide", stack.hidden, tint, Modifier.align(Alignment.TopStart), hide)
@@ -244,7 +246,9 @@ internal fun StackButton(
             Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
         ) {
-            Text(
+            if (stack.onNamed != null) NameHere(
+                stack.name, androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold), Modifier.weight(1f), onDone = stack.onNamed
+            ) else Text(
                 stack.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false)
@@ -262,22 +266,6 @@ private fun StackMark(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Color.White else v3Fill(tint)).clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) { Icon(icon, contentDescription = tr(label), tint = if (on) v3Fill(tint) else Color.White, modifier = Modifier.size(22.dp)) }
-}
-
-/** Just the cards, of posts not in any feed yet; an empty outline without. */
-@Composable
-internal fun StackPicture(cards: List<StackCard>, tint: Color, modifier: Modifier) {
-    val stack = ProfileStack("picture", "", StackShape.SQUARE, cards, loading = false, failed = false) {}
-    Box(modifier) {
-        val front = Modifier.align(Alignment.BottomStart).fillMaxWidth(stack.shape.width).fillMaxHeight(stack.shape.height)
-        if (cards.isEmpty()) for (depth in STACKED - 1 downTo 0) Box(
-            front.graphicsLayer {
-                rotationZ = stack.shape.lean * depth
-                translationX = size.width * stack.shape.right * depth
-                translationY = -size.height * stack.shape.up * depth
-            }.clip(RoundedCornerShape(12.dp)).background(v3Bar(tint)).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp))
-        ) else for (depth in cards.indices) StackedCard(stack, depth, tint, front)
-    }
 }
 
 @Composable

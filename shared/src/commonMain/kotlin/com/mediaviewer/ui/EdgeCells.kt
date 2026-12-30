@@ -5,7 +5,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -162,9 +165,12 @@ internal fun EdgeCells(
 /** What a Sort cell drops down: its choices, and which one it is now. */
 class SortChoices(val options: List<Pair<String, ImageVector>>, val selected: Int, val onPick: (Int) -> Unit)
 
+/** What the newest first is called in one list or another. */
+private val NEWEST = setOf("Newest", "Most recently uploaded")
+
 /** Newest first in the menu. The sort numbers themselves stay as they were. */
 internal fun sortMenu(options: List<Pair<String, ImageVector>>, selected: Int, onPick: (Int) -> Unit): SortChoices {
-    val newest = options.indexOfFirst { it.first == "Newest" }
+    val newest = options.indexOfFirst { it.first in NEWEST }
     if (newest <= 0) return SortChoices(options, selected, onPick)
     val order = listOf(newest) + options.indices.filter { it != newest }
     return SortChoices(order.map { options[it] }, order.indexOf(selected).coerceAtLeast(0)) { onPick(order[it]) }
@@ -172,7 +178,7 @@ internal fun sortMenu(options: List<Pair<String, ImageVector>>, selected: Int, o
 
 /** The same order, as indices into [options], for a v2 bubble list. */
 internal fun sortMenuOrder(options: List<Pair<String, ImageVector>>): List<Int> {
-    val newest = options.indexOfFirst { it.first == "Newest" }
+    val newest = options.indexOfFirst { it.first in NEWEST }
     if (newest <= 0) return options.indices.toList()
     return listOf(newest) + options.indices.filter { it != newest }
 }
@@ -245,16 +251,39 @@ internal fun ScrolledHeader(
     away: MutableFloatState, modifier: Modifier = Modifier, header: @Composable () -> Unit, content: @Composable () -> Unit
 ) {
     val tall = remember { intArrayOf(0) }
-    val follow = remember(away) {
+    val slowing = androidx.compose.animation.rememberSplineBasedDecay<Float>()
+    val follow = remember(away, slowing) {
         object : NestedScrollConnection {
+            /** Counts the touches: a new one stops what the last one threw. */
+            private var touch = 0
             fun move(by: Float): Offset {
                 val was = away.floatValue
                 away.floatValue = (was + by).coerceIn(-tall[0].toFloat(), 0f)
                 return Offset(0f, away.floatValue - was)
             }
-            override fun onPreScroll(available: Offset, source: NestedScrollSource) = if (available.y < 0f) move(available.y) else Offset.Zero
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) touch++
+                return if (available.y < 0f) move(available.y) else Offset.Zero
+            }
             // (What the list has no more use for: it's at its top.)
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = if (available.y > 0f) move(available.y) else Offset.Zero
+            // (Thrown up: the list stops dead at its own top and hands on the speed
+            // it still had. Not taken, the tabs stayed away and the page seemed to
+            // stop just short of its top.)
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (available.y <= 0f || away.floatValue >= 0f) return Velocity.Zero
+                val mine = touch
+                var last = 0f
+                var left = available.y
+                AnimationState(initialValue = 0f, initialVelocity = available.y).animateDecay(slowing) {
+                    if (touch != mine) { cancelAnimation(); return@animateDecay }
+                    val by = value - last
+                    last = value
+                    left = velocity
+                    if (by - move(by).y > 0.5f) cancelAnimation()
+                }
+                return Velocity(0f, available.y - left)
+            }
         }
     }
     Layout(

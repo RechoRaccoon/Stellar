@@ -1,7 +1,6 @@
 package com.mediaviewer.ui
 
 import com.mediaviewer.ui.theme.background
-import com.mediaviewer.platform.ioDispatcher
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.mediaviewer.ui.compat.horizontalScroll
@@ -17,17 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,9 +33,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Public
 import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.i18n.tr
@@ -81,13 +69,7 @@ import coil3.compose.AsyncImage
 import com.mediaviewer.model.AuthorInfo
 import com.mediaviewer.model.BskyList
 import com.mediaviewer.model.MediaItem
-import com.mediaviewer.platform.LocalPlatform
-import com.mediaviewer.ui.compat.ActivityResultContracts
-import com.mediaviewer.ui.compat.LocalContext
-import com.mediaviewer.ui.compat.PickVisualMediaRequest
 import com.mediaviewer.ui.compat.BackHandler
-import com.mediaviewer.ui.compat.rememberLauncherForActivityResult
-import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.util.BookmarkFolder
 import com.mediaviewer.util.DateText
 import com.mediaviewer.util.LocalData
@@ -97,7 +79,6 @@ import com.mediaviewer.util.PostEditVersion
 import com.mediaviewer.util.rememberHapticTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private fun isoToText(iso: String): String {
     if (iso.isBlank()) return ""
@@ -192,7 +173,7 @@ private fun VersionCard(
 
 // ── Bookmark folders ────────────────────────────────────────────────────
 
-/** A folder's picture: its cover, or a folder icon on the app color. */
+/** A folder's picture: its first post's, or a folder icon on the app color. */
 @Composable
 internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(11.dp)
@@ -200,10 +181,10 @@ internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifie
         modifier.clip(shape).background(solidOr(tint) { Brush.linearGradient(listOf(shade(tint, Color.White, 0.15f), shade(tint, Color.Black, 0.45f))) }),
         contentAlignment = Alignment.Center
     ) {
-        val cover = folder?.cover
+        val cover = folder?.picture
         if (!cover.isNullOrBlank()) {
             AsyncImage(
-                model = if (cover.startsWith("http")) cover else LocalPlatform.parseUri(cover),
+                model = cover,
                 contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(shape)
             )
@@ -214,7 +195,7 @@ internal fun FolderCover(folder: BookmarkFolder?, tint: Color, modifier: Modifie
 /**
  * "Add To", for a saved post: Bookmarks (Bluesky's own, always first) and
  * your bookmark folders, each tappable to put the post in or take it out,
- * and a row to make a new folder with a name and a cover. Bookmarks and
+ * and a row to make a new folder. Bookmarks and
  * folders are independent: a post can be in both (see MainViewModel.placeBookmark).
  * Folders are kept by Private Sync, encrypted, on your PDS.
  */
@@ -237,21 +218,10 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
         return
     }
     val item = items.first()
-    val context = LocalContext.current
     val tap = rememberHapticTap()
-    val scope = rememberCoroutineScope()
     val folders = LocalData.bookmarkFolders
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    var cover by remember { mutableStateOf<String?>(null) }
-    // New folders are private (the lock) unless switched to public.
-    var makePublic by remember { mutableStateOf(false) }
-    var layout by remember { mutableStateOf("grid") }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            cover = withContext(ioDispatcher) { LocalPlatform.importMedia(context, uri, "covers")?.toString() }
-        }
-    }
     fun thumbOf(m: MediaItem) = m.thumbUrl.ifBlank { m.mediaUrl }
     // (Read from the folders themselves, so it follows every tap here.)
     var inBookmarks by remember(items.map { it.postUri }) {
@@ -325,18 +295,7 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
                     FolderCover(folder, tint, Modifier.size(40.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                folder.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
-                            )
-                            // Private (the lock) or public (the world), right after its name.
-                            Icon(
-                                if (folder.public) Icons.Default.Public else Icons.Default.Lock,
-                                contentDescription = if (folder.public) "Public" else "Private",
-                                tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(start = 6.dp).size(13.dp)
-                            )
-                        }
+                        Text(folder.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "${folder.posts.size} post${if (folder.posts.size == 1) "" else "s"}",
                             color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp
@@ -357,38 +316,13 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
         }
         Spacer(Modifier.height(10.dp))
         if (creating) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The new folder's cover: tap to pick a picture.
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(11.dp))
-                        .background(sunken(0.3f))
-                        .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
-                        .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val c = cover
-                    if (c != null) AsyncImage(
-                        model = LocalPlatform.parseUri(c), contentDescription = "Cover", contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    ) else Icon(Icons.Default.Image, contentDescription = "Pick a cover", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                LocalTextField(name, { name = it.take(60) }, "Folder name", tint, Modifier.weight(1f), capitalization = KeyboardCapitalization.Words)
-                Spacer(Modifier.width(6.dp))
-                FolderPrivacyToggle(makePublic, tint) { makePublic = !makePublic }
-            }
-            Spacer(Modifier.height(10.dp))
-            FolderLayoutChoice(layout) { layout = it }
+            LocalTextField(name, { name = it.take(60) }, "Folder name", tint, capitalization = KeyboardCapitalization.Words)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LocalPillButton("Cancel", liquidGlass, tint, { creating = false; name = ""; cover = null; makePublic = false; layout = "grid" }, Modifier.weight(1f))
+                LocalPillButton("Cancel", liquidGlass, tint, { creating = false; name = "" }, Modifier.weight(1f))
                 LocalPillButton(
                     "Create", liquidGlass, tint,
-                    {
-                        val made = LocalData.createBookmarkFolder(name, cover, public = makePublic, layout = layout)
-                        toggleAll(made.id, false)
-                        creating = false; name = ""; cover = null; makePublic = false; layout = "grid"
-                    },
+                    { toggleAll(LocalData.createBookmarkFolder(name).id, false); creating = false; name = "" },
                     Modifier.weight(1f), enabled = name.isNotBlank()
                 )
             }
@@ -404,23 +338,13 @@ fun BookmarkFolderPopup(items: List<MediaItem>, liquidGlass: Boolean, tint: Colo
  */
 @Composable
 private fun BookmarkStacksOverlay(items: List<MediaItem>, liquidGlass: Boolean, tint: Color, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val tap = rememberHapticTap()
-    val scope = rememberCoroutineScope()
     val folders = LocalData.bookmarkFolders
     val flow = LocalOverlays.feedStacks
     val stacks = if (flow != null) { val s by flow.collectAsState(); s } else emptyMap()
     val wide = rememberLandscapeWidthDp() > 0
-    var creating by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var cover by remember { mutableStateOf<String?>(null) }
-    var makePublic by remember { mutableStateOf(false) }
-    var layout by remember { mutableStateOf("grid") }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            cover = withContext(ioDispatcher) { LocalPlatform.importMedia(context, uri, "covers")?.toString() }
-        }
-    }
+    val making = remember { FolderMaking() }
+    val scroll = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    KeepNamedInSight(making, scroll)
     fun thumbOf(m: MediaItem) = m.thumbUrl.ifBlank { m.mediaUrl }
     var inBookmarks by remember(items.map { it.postUri }) {
         items.forEach { m ->
@@ -439,13 +363,12 @@ private fun BookmarkStacksOverlay(items: List<MediaItem>, liquidGlass: Boolean, 
         }
         items.forEach { LocalOverlays.onRefreshSaved?.invoke(it) }
     }
-    fun resetCreate() { creating = false; name = ""; cover = null; makePublic = false; layout = "grid" }
     BackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize().blockClicksBehind()) {
         SpaceSky(tint, Modifier.matchParentSize())
         LazyVerticalGrid(
-            columns = GridCells.Fixed(if (wide) 4 else 2),
-            modifier = Modifier.fillMaxSize(),
+            columns = GridCells.Fixed(if (wide) 4 else 2), state = scroll,
+            modifier = Modifier.fillMaxSize().aboveKeyboard(),
             contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = rememberTopCutoutClearance(), bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -454,156 +377,27 @@ private fun BookmarkStacksOverlay(items: List<MediaItem>, liquidGlass: Boolean, 
                     Text("Add To", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
-            items(listOf(null) + folders, key = { SAVED_STACK + it?.id.orEmpty() }) { folder ->
-                val uri = SAVED_STACK + folder?.id.orEmpty()
-                val state = stacks[uri]
-                val posts = state?.posts.orEmpty()
-                val on = if (folder == null) inBookmarks else items.all { it.postUri in folder.posts }
-                StackButton(
-                    ProfileStack(
-                        key = uri, name = folder?.name ?: "Bookmarks", shape = StackShape.SQUARE,
-                        cards = postCards(posts, liquidGlass),
-                        loading = state == null || (state.loading && posts.isEmpty()), failed = state?.failed == true && posts.isEmpty(),
-                        named = true, opensEmpty = true,
-                        mark = when {
-                            folder != null -> if (folder.public) Icons.Default.Public else Icons.Default.Lock
-                            else -> Icons.Default.Bookmark
-                        },
-                        load = { LaunchedEffect(uri, folder?.posts) { LocalOverlays.loadFeedStack?.invoke(uri, true) } },
-                        onRetry = { LocalOverlays.loadFeedStack?.invoke(uri, true) },
-                        onOpen = {
-                            if (folder == null) {
-                                if (!on) placed(true)
-                                else { inBookmarks = false; items.forEach { LocalOverlays.onPlaceBookmark?.invoke(it, false) } }
-                            } else {
-                                toggleAll(folder.id, on)
-                            }
-                        }
-                    ),
-                    tint, Modifier.animateItem(placementSpec = motion()), fly = false, picked = on
-                )
-            }
-            item(key = "new") {
-                Column(Modifier.fillMaxWidth()) {
-                    AddFolderStack(tint) { creating = true }
-                    Text("New Folder", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp))
-                }
+            fun isIn(folder: BookmarkFolder?) = if (folder == null) inBookmarks else folder.posts.isNotEmpty() && items.all { it.postUri in folder.posts }
+            folderStacks(
+                folders, making, stacks, liquidGlass, tint, fly = false, picked = ::isIn,
+                // (Made here, it's for what's being saved.)
+                onMade = { toggleAll(it.id, false) }
+            ) { folder ->
+                val on = isIn(folder)
+                if (folder != null) toggleAll(folder.id, on)
+                else if (!on) placed(true)
+                else { inBookmarks = false; items.forEach { LocalOverlays.onPlaceBookmark?.invoke(it, false) } }
             }
         }
         Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = rememberTopCutoutClearance())) {
             ProfileBackBubble(liquidGlass, tint, backdrop = null, onClick = onClose)
-        }
-        if (creating) CreateFolderSheet(
-            tint = tint, name = name, cover = cover, makePublic = makePublic, layout = layout,
-            onName = { name = it.take(60) },
-            onCover = { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            onPublic = { makePublic = !makePublic },
-            onLayout = { layout = it },
-            onCancel = { resetCreate() },
-            onCreate = {
-                val made = LocalData.createBookmarkFolder(name, cover, public = makePublic, layout = layout)
-                toggleAll(made.id, false)
-                resetCreate()
-            }
-        )
-    }
-}
-
-/** v3: make a folder, centered over the stacks and above the keyboard. */
-@Composable
-private fun CreateFolderSheet(
-    tint: Color, name: String, cover: String?, makePublic: Boolean, layout: String,
-    onName: (String) -> Unit, onCover: () -> Unit, onPublic: () -> Unit, onLayout: (String) -> Unit,
-    onCancel: () -> Unit, onCreate: () -> Unit
-) {
-    val tap = rememberHapticTap()
-    val cell = 52.dp
-    val layoutCell = 36.dp
-    BackHandler(onBack = onCancel)
-    // safeDrawing already includes the keyboard: padding for it twice left a
-    // large gap above the keys. Closed, the sheet stays centered; open, it
-    // sits just above the keyboard.
-    val keyboardUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onCancel)
-            .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
-            .imePadding()
-            .padding(horizontal = 20.dp, vertical = if (keyboardUp) 8.dp else 20.dp),
-        contentAlignment = if (keyboardUp) Alignment.BottomCenter else Alignment.Center
-    ) {
-        PopupSheetSurface(
-            liquidGlass = false, tint = tint, backdrop = null,
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Box(
-                        Modifier.size(cell).background(v3Bar(tint)).clickable { onCover() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val c = cover
-                        if (c != null) AsyncImage(
-                            model = LocalPlatform.parseUri(c), contentDescription = "Cover", contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        ) else Icon(Icons.Default.Image, contentDescription = "Pick a cover", tint = Color.White, modifier = Modifier.size(22.dp))
-                    }
-                    Box(Modifier.weight(1f).fillMaxHeight().background(v3Bar(tint)).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        val themeFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily
-                        val fieldStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp).let {
-                            if (it.fontFamily == null) it.copy(fontFamily = themeFamily) else it
-                        }
-                        androidx.compose.foundation.text.BasicTextField(
-                            value = name, onValueChange = onName, singleLine = true, textStyle = fieldStyle,
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (name.isEmpty()) Text("Folder name", color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp, maxLines = 1)
-                    }
-                    Box(
-                        Modifier.size(cell).background(if (makePublic) v3Fill(tint) else v3Bar(tint)).clickable { tap(); onPublic() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (makePublic) Icons.Default.Public else Icons.Default.Lock,
-                            contentDescription = if (makePublic) "Public" else "Private",
-                            tint = Color.White, modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-                Box(Modifier.fillMaxWidth().height(36.dp).background(v3Bar(tint)).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                    Text("Folder Layout", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Row(Modifier.fillMaxWidth().height(layoutCell), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    listOf("grid" to "Grid", "vertical" to "Vertical", "horizontal" to "Horizontal").forEach { (id, label) ->
-                        val on = layout == id
-                        Box(
-                            Modifier.weight(1f).fillMaxHeight().background(if (on) v3Fill(tint) else v3Bar(tint)).clickable { tap(); onLayout(id) },
-                            contentAlignment = Alignment.Center
-                        ) { Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-                    }
-                }
-                Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().background(v3Bar(tint)).clickable { tap(); onCancel() },
-                        contentAlignment = Alignment.Center
-                    ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                    val canCreate = name.isNotBlank()
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().background(if (canCreate) v3Fill(tint) else v3Bar(tint))
-                            .clickable(enabled = canCreate) { tap(); onCreate() },
-                        contentAlignment = Alignment.Center
-                    ) { Text("Create", color = Color.White.copy(alpha = if (canCreate) 1f else 0.4f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-                }
-            }
         }
     }
 }
 
 /** A stack like the others, filled, with a plus: make a folder. */
 @Composable
-private fun AddFolderStack(tint: Color, onClick: () -> Unit) {
+internal fun AddFolderStack(tint: Color, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     val cards = remember(tint) {
         List(STACKED) { i ->
@@ -622,39 +416,19 @@ private fun AddFolderStack(tint: Color, onClick: () -> Unit) {
     }
 }
 
-/**
- * A bookmark folder's settings (Saved Posts or your profile → a folder →
- * Edit): its cover, its name, whether it's private or public, and — at the
- * top right — delete. Cover and privacy take effect as they're picked; the
- * name when the popup closes (one write, not one per letter).
- */
+/** v2: a bookmark folder's name, and at the top right, delete. (v3 names it in
+ *  its page's header, and deletes it on the trash.) The name is kept when the
+ *  popup closes (one write, not one per letter). */
 @Composable
 fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, onClose: () -> Unit) {
     val folder = LocalData.bookmarkFolders.firstOrNull { it.id == id }
     // (Deleted, or gone from another device meanwhile.)
     if (folder == null) { LaunchedEffect(Unit) { onClose() }; return }
-    val context = LocalContext.current
-    val tap = rememberHapticTap()
-    val scope = rememberCoroutineScope()
     var name by remember(id) { mutableStateOf(folder.name) }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val picked = withContext(ioDispatcher) { LocalPlatform.importMedia(context, uri, "covers")?.toString() }
-            if (picked != null) {
-                // (The old picture, if it was one picked here, goes.)
-                folder.cover?.takeIf { !it.startsWith("http") }?.let { LocalPlatform.deleteMedia(context, it) }
-                LocalData.updateBookmarkFolder(id, cover = picked)
-            }
-        }
-    }
-    fun close() {
-        if (name.isNotBlank() && name.trim() != folder.name) LocalData.updateBookmarkFolder(id, name = name)
-        onClose()
-    }
+    fun close() { LocalData.renameBookmarkFolder(id, name); onClose() }
     LocalPopup(
         title = "Edit Folder", liquidGlass = liquidGlass, tint = tint, onClose = ::close, backdrop = backdrop,
         onDelete = {
-            folder.cover?.takeIf { !it.startsWith("http") }?.let { LocalPlatform.deleteMedia(context, it) }
             LocalData.deleteBookmarkFolder(id)
             // Showing it now: back to Bookmarks (or off the folder's page).
             if (LocalOverlays.bookmarkFolderId == id) {
@@ -664,39 +438,7 @@ fun FolderEditPopup(id: String, liquidGlass: Boolean, tint: Color, backdrop: Gla
             onClose()
         }
     ) {
-        // (Laid out like making a folder: cover, name and privacy in one
-        // row, then its layout.)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The cover: tap to pick a picture. A picked one has a small X
-            // to go back to the folder's own.
-            Box(Modifier.size(44.dp)) {
-                Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp))
-                        .background(sunken(0.3f))
-                        .border(1.dp, shade(tint, Color.White, 0.25f, 0.6f), RoundedCornerShape(11.dp))
-                        .clickable { tap(); coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                ) { FolderCover(folder, tint, Modifier.fillMaxSize()) }
-                if (folder.hasCustomCover) Box(
-                    Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(20.dp).clip(CircleShape)
-                        .background(shade(tint, Color.Black, 0.2f))
-                        .border(1.dp, shade(tint, Color.White, 0.4f), CircleShape)
-                        .clickable {
-                            tap()
-                            LocalOverlays.confirm = ConfirmRequest("Remove Custom Cover?", "", "Remove", tint, destructive = false) {
-                                folder.cover?.takeIf { !it.startsWith("http") }?.let { LocalPlatform.deleteMedia(context, it) }
-                                LocalData.updateBookmarkFolder(id, clearCover = true)
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Close, contentDescription = "Remove custom cover", tint = Color.White, modifier = Modifier.size(12.dp)) }
-            }
-            Spacer(Modifier.width(8.dp))
-            LocalTextField(name, { name = it.take(60) }, "Folder name", tint, Modifier.weight(1f), capitalization = KeyboardCapitalization.Words)
-            Spacer(Modifier.width(6.dp))
-            FolderPrivacyToggle(folder.public, tint) { LocalData.setBookmarkFolderPublic(id, !folder.public) }
-        }
-        Spacer(Modifier.height(10.dp))
-        FolderLayoutChoice(folder.layout) { LocalData.setBookmarkFolderLayout(id, it) }
+        LocalTextField(name, { name = it.take(60) }, "Folder name", tint, capitalization = KeyboardCapitalization.Words)
         Spacer(Modifier.height(10.dp))
         LocalPillButton("Done", liquidGlass, tint, ::close, Modifier.fillMaxWidth())
     }
@@ -748,8 +490,8 @@ fun ProfileNotePopup(author: AuthorInfo, liquidGlass: Boolean, tint: Color, back
  * Laid out as cards, top to bottom in the order it's built: name, sources,
  * what to show, order, layout.
  *
- * [onlyPublicFolders] (a profile's Home tab): only public folders can be
- * added, since the Home tab is public. [onSave] saves somewhere other than
+ * [noFolders] (a profile's Home tab): folders are private, and the Home
+ * tab is public. [onSave] saves somewhere other than
  * this device's feeds (the Home tab's own records); [onDelete] likewise.
  */
 @Composable
@@ -767,7 +509,7 @@ fun FeedBuilderPopup(
     onClose: () -> Unit,
     onSuggestTags: (String, (List<String>) -> Unit) -> Unit = { _, done -> done(emptyList()) },
     selfDid: String = "",
-    onlyPublicFolders: Boolean = false,
+    noFolders: Boolean = false,
     onSave: ((LocalFeed) -> LocalFeed)? = null,
     onDelete: ((LocalFeed) -> Unit)? = null,
     title: String = "Feed Creator"
@@ -791,7 +533,7 @@ fun FeedBuilderPopup(
     var livestreams by remember { mutableStateOf(initial.livestreams) }
     var hideWhenEmpty by remember { mutableStateOf(initial.hideWhenEmpty) }
     // Which "add" panel is open.
-    var adding by remember { mutableStateOf("folders") }
+    var adding by remember { mutableStateOf(if (noFolders) "lists" else "folders") }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -886,7 +628,8 @@ fun FeedBuilderPopup(
                     }
                 }
                 Chips {
-                    LocalChip("Folders", adding == "folders", tint, { adding = "folders"; error = null })
+                    // (Not on a profile: nobody else could read them.)
+                    if (!noFolders) LocalChip("Folders", adding == "folders", tint, { adding = "folders"; error = null })
                     LocalChip("My Lists", adding == "lists", tint, { adding = "lists"; error = null })
                     LocalChip("Accounts", adding == "account", tint, { adding = "account"; input = ""; error = null })
                     LocalChip("Hashtags", adding == "hashtag", tint, { adding = "hashtag"; input = ""; error = null })
@@ -905,21 +648,12 @@ fun FeedBuilderPopup(
                         }
                     }
                     "folders" -> {
-                        val folders = LocalData.bookmarkFolders.filter { !onlyPublicFolders || it.public }
-                        if (folders.isEmpty()) Text(
-                            if (onlyPublicFolders) "No public folders yet" else "No folders yet",
-                            color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
-                        )
+                        val folders = LocalData.bookmarkFolders
+                        if (folders.isEmpty()) Text("No folders yet", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                         folders.forEach { f ->
-                            // A public one is added by its public address, so
-                            // anyone shown this feed sees its posts too.
-                            val src = if (f.public && selfDid.isNotBlank()) LocalFeedSource("publicFolder", "$selfDid/${f.id}", f.name)
-                                else LocalFeedSource("folder", f.id, f.name)
-                            val added = sources.any { (it.kind == "folder" && it.value == f.id) || (it.kind == "publicFolder" && it.value.endsWith("/" + f.id)) }
-                            PickRow(f.name, added, tint, icon = if (f.public) Icons.Default.Public else Icons.Default.Lock) {
-                                sources = if (added) sources.filterNot { (it.kind == "folder" && it.value == f.id) || (it.kind == "publicFolder" && it.value.endsWith("/" + f.id)) }
-                                else sources + src
-                            }
+                            fun here(s: LocalFeedSource) = (s.kind == "folder" && s.value == f.id) || (s.kind == "publicFolder" && s.value.endsWith("/" + f.id))
+                            val added = sources.any(::here)
+                            PickRow(f.name, added, tint) { sources = if (added) sources.filterNot(::here) else sources + LocalFeedSource("folder", f.id, f.name) }
                         }
                     }
                     else -> {
@@ -1052,40 +786,6 @@ private fun BuilderLabel(text: String) {
     Text(
         text, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 4.dp)
-    )
-}
-
-
-/** A folder's Private (lock, encrypted) / Public (world, on your PDS for
- *  anyone) switch, beside its name. */
-@Composable
-fun FolderPrivacyToggle(public: Boolean, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val tap = rememberHapticTap()
-    Box(
-        modifier.size(40.dp).clip(CircleShape)
-            .background(if (public) shade(tint, Color.White, 0.2f, 0.55f) else Color.White.copy(alpha = 0.10f))
-            .clickable { tap(); onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            if (public) Icons.Default.Public else Icons.Default.Lock,
-            contentDescription = if (public) "Public" else "Private",
-            tint = Color.White, modifier = Modifier.size(18.dp)
-        )
-    }
-}
-
-/** How a folder is laid out when opened: the usual grid, tall (vertical)
- *  videos, or wide (horizontal) videos with their words. */
-@Composable
-fun FolderLayoutChoice(layout: String, onPick: (String) -> Unit) {
-    val options = listOf("grid", "vertical", "horizontal")
-    Text("Folder Layout", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp))
-    ConnectedChoice(
-        options = listOf(ChoiceOption("Grid"), ChoiceOption("Vertical"), ChoiceOption("Horizontal")),
-        selected = options.indexOf(layout).coerceAtLeast(0),
-        onSelect = { onPick(options[it]) },
-        modifier = Modifier.fillMaxWidth(), height = 32.dp, fill = true
     )
 }
 

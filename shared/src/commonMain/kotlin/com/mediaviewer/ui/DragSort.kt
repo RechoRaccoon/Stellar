@@ -94,6 +94,10 @@ internal class DragSort(
      *  one over a tall one would keep trading places with it). */
     var uneven = false
 
+    /** A page with its own rules for where a thing goes: it's told where
+     *  it's held. True: it moved it. False: it stays. Null: as always. */
+    var place: ((Any, Rect) -> Boolean?)? = null
+
     internal var canMove: (Any) -> Boolean = { true }
     internal var onMove: (Any, Any) -> Unit = { _, _ -> }
     internal var onDone: () -> Unit = {}
@@ -129,6 +133,7 @@ internal class DragSort(
         if (inTrash != overTrash) { overTrash = inTrash; tick() }
         if (inTrash) return
         val own = placeOf(key) ?: return
+        when (place?.invoke(key, Rect(at, own.size))) { true -> { stayPut(); tick(); return }; false -> return; null -> Unit }
         // (By its middle, not by the finger: that's what the eye goes by.)
         val middle = at + Offset(own.width / 2, own.height / 2)
         if (!uneven && middle in own) return

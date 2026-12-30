@@ -623,7 +623,7 @@ fun ProfileOverlay(
     // this profile is opened each session, and reused after that.
     LaunchedEffect(author.did) { com.mediaviewer.util.ProfileStyles.refresh(author.did) }
     // Picked posts don't outlive the profile they were picked on.
-    DisposableEffect(author.did) { onDispose { PostSelection.clear(); CollectionsTab.showFolders = false } }
+    DisposableEffect(author.did) { onDispose { PostSelection.clear() } }
     // Their Home tab (see ProfileHome): read straight away, so a profile
     // that has one opens on it. Your own always offers it, to set it up.
     val isOwn = selfDid.isNotBlank() && author.did == selfDid
@@ -1073,21 +1073,19 @@ fun ProfileOverlay(
                         )
                     }
                     MainViewModel.ProfileTab.LISTS_FEEDS -> {
-                        // "All", "Folders" (their public folders), then one per kind.
-                        val options = listOf("all", "folders") + com.mediaviewer.model.ProfileListKind.entries.map { it.name }
+                        // "All", then one per kind.
+                        val options = listOf("all") + com.mediaviewer.model.ProfileListKind.entries.map { it.name }
                         ProfileSubFilterRow(
                             options = options,
-                            selected = if (CollectionsTab.showFolders) "folders" else state.listKindFilter?.name ?: "all",
+                            selected = state.listKindFilter?.name ?: "all",
                             liquidGlass = liquidGlass, tint = blended,
                             labelOf = { key ->
                                 when (key) {
                                     "all" -> "All"
-                                    "folders" -> "Folders"
                                     else -> com.mediaviewer.model.ProfileListKind.valueOf(key).label
                                 }
                             },
                             onSelect = { key ->
-                                CollectionsTab.showFolders = key == "folders"
                                 onSelectProfileListKind(com.mediaviewer.model.ProfileListKind.entries.firstOrNull { it.name == key })
                             }
                         )
@@ -3605,12 +3603,6 @@ private fun LazyListScope.profileResultsContent(
     // Lists/Feeds keeps its own state (not a ProfileTabState) and has its
     // own loading/empty rows.
     if (state.selectedTab == MainViewModel.ProfileTab.LISTS_FEEDS) {
-        // Their public folders: on their own under Folders, first under All.
-        val folders = com.mediaviewer.util.PublicFolders.byAccount[state.author.did].orEmpty()
-        if (CollectionsTab.showFolders || (state.listKindFilter == null && folders.isNotEmpty())) {
-            profileFolderRows(folders, header = !CollectionsTab.showFolders, liquidGlass = liquidGlass, tint = profileTint, wideDp = wideDp)
-            if (CollectionsTab.showFolders) return
-        }
         profileListsRows(
             state = state, liquidGlass = liquidGlass, tint = profileTint,
             savedFeedUris = savedFeedUris, listActions = listActions,
@@ -4981,10 +4973,13 @@ private fun MusicHistoryRow(
     val coverTint = rememberDominantColor(cover ?: "")
     val shape = RoundedCornerShape(16.dp)
     val tap = rememberHapticTap()
+    // (Its stack's card is only the cover: the whole row comes out of that.)
+    val coverAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     Row(
         modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
+            .flightTile(track.uri, focus = { row -> coverAt[0]?.takeIf { it.isAttached }?.let { row.localBoundingBoxOf(it, clipBounds = false) } })
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = coverTint, shape = shape)
                 else Modifier.clip(shape).background(Color.White.copy(0.06f))
@@ -5000,7 +4995,7 @@ private fun MusicHistoryRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
-            Modifier.size(56.dp).flightTile(track.uri).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))
+            Modifier.size(56.dp).onGloballyPositioned { coverAt[0] = it }.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.3f))
                 .then(
                     // Your own history: double-tap the cover to pick a new one.
                     if (onDoubleTapCover != null) Modifier.combinedClickable(

@@ -44,8 +44,7 @@ import kotlinx.serialization.json.put
 
 /**
  * Private Sync: what Stellar keeps only for you — drafts, notes, the
- * calendar, bookmark folders (private ones; public folders are public
- * records), archived posts (with their pictures and videos), the Hub's
+ * calendar, bookmark folders, archived posts (with their pictures and videos), the Hub's
  * layout, Blogs/Reviews lists, saved emoji accounts, status history (never
  * app settings: each device keeps its own) — kept in your own private
  * **space** on your PDS (AT Protocol Spaces), so it follows you to every
@@ -465,6 +464,7 @@ object PrivateSync {
                 val due = now - lastPull > PULL_MS
                 pass = if (pass != Pass.DONE || due || (now - lastPush > MIN_PUSH_GAP_MS && changedLocally())) sync() else Pass.DONE
                 if (pass != Pass.RETRY) backoff = RETRY_MS
+                if (pass == Pass.DONE && lastError == null) PublicFolders.retire(account) { foldersInSpace(account) }
             }
         }
     }
@@ -476,6 +476,16 @@ object PrivateSync {
         val local = runCatching { Sections.collect(ctx, did) }.getOrNull() ?: return false
         return sectionsOf(base) != local
     }
+
+    /** The folders the space has, as last written there or read from it: each
+     *  one's posts, by its id. (The [base] is only ever set to that.) */
+    private fun foldersInSpace(account: String): Map<String, Set<String>> = runCatching {
+        val base = Json.parseToJsonElement(prefs?.getString(k("base"), null) ?: return emptyMap()) as? JsonObject
+        val slot = ((sectionsOf(base)["local"] as? JsonObject)?.get("bookmark_folders@$account") as? JsonObject)?.get("j") as? JsonArray
+        slot.orEmpty().mapNotNull { it as? JsonObject }.associate { f ->
+            (f["id"] as? JsonPrimitive)?.contentOrNull.orEmpty() to (f["posts"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+        }
+    }.getOrDefault(emptyMap())
 
     private fun markSynced() {
         lastSynced = currentTimeMillis()

@@ -2698,5 +2698,11 @@
 "Movie": "Film",
 "Quality": "Qualität",
 "Split": "Teilen",
-"The video encoder produced nothing": "Der Video-Encoder hat nichts erzeugt"
+"The video encoder produced nothing": "Der Video-Encoder hat nichts erzeugt",
+"Add Divider": "Trennlinie hinzufügen",
+"Edit Feed": "Feed bearbeiten",
+"New Feed": "Neuer Feed",
+"Without": "Ohne",
+"Either": "Oder",
+"User": "Person"
 }

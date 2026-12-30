@@ -233,8 +233,6 @@ object LocalOverlays {
      *  Archived page, put an archived post back, delete one for good. */
     var archiveCurrentPost: (() -> Unit)? = null
     var openArchive: (() -> Unit)? = null
-    /** A profile's public folder tapped (Collections → Folders). */
-    var openPublicFolder: ((com.mediaviewer.util.PublicFolders.Folder) -> Unit)? = null
     var restoreArchivedPost: (() -> Unit)? = null
     var deleteArchivedPost: (() -> Unit)? = null
     var archiveBusy by mutableStateOf(false)
@@ -248,10 +246,9 @@ object LocalOverlays {
     var savedFeedUris by mutableStateOf<Set<String>>(emptySet())
     /** Saved Posts → the bookmark folder being shown (null = all). */
     var bookmarkFolderId by mutableStateOf<String?>(null)
-    /** Saved Posts is the page showing (not a folder opened from a profile). */
+    /** Saved Posts is the page showing. */
     var savedPostsShowing by mutableStateOf(false)
-    /** Saved Posts › Sort (see MainViewModel.setSavedSort) and dragging a
-     *  post onto another's place in a folder (MainViewModel.moveSavedPost). */
+    /** Saved Posts › Sort (see MainViewModel.setSavedSort). */
     var savedSort by mutableStateOf(4)
     var setSavedSort: ((Int) -> Unit)? = null
     /** Saved Posts and History, pulled down: read again, with what's there
@@ -269,7 +266,6 @@ object LocalOverlays {
 
     fun showSavedStacks(on: Boolean, leaving: Boolean = false) { savedStacksLeft = leaving; savedStacks = on }
     var openSavedStack: ((String?) -> Unit)? = null
-    var moveSavedPost: ((MediaItem, MediaItem) -> Unit)? = null
     var onShowBookmarkFolder: ((String?) -> Unit)? = null
     /** The tagging status pill tapped: Search › Tagged, over the timeline. */
     var onOpenTagged: (() -> Unit)? = null

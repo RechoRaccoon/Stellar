@@ -1,7 +1,7 @@
 # Stellar Custom Lexicons
 
 Stellar adds a few custom record collections on top of AT Protocol:
-profile style, profile feeds, public folders, custom emoji, and the
+profile style, profile feeds, custom emoji, and the
 posts made in it. This doc
 lists them exactly: what each record holds, and how to read and write
 it through the account's PDS.
@@ -39,7 +39,7 @@ it through the account's PDS.
 |---|---|---|
 | `com.rechoraccoon.stellar.profile` | Profile style: icon shape, effect, color, video banner/icon, status | Account (single record, key `self`) |
 | `com.rechoraccoon.stellar.home` | The feeds on a profile, and how everything on it is arranged | Feed (plus one `settings` record) |
-| `com.rechoraccoon.stellar.folder` | Public bookmark folders | Folder |
+| `com.rechoraccoon.stellar.folder` | Public bookmark folders, until 3.1.1 (folders are private now) | Folder |
 | `blue.moji.collection.item` | Custom emoji (Bluemoji, from Stellar 2.14): alias, picture, plus Stellar's `hash`/`folder` | Emoji (key: its alias) |
 | `com.rechoraccoon.stellar.emoji` | Custom emoji from before 2.14: still read and shown, converted to Bluemoji on request | Emoji |
 | `com.rechoraccoon.stellar.emojiLayout` | Emoji library arrangement: All order, folder order, per-folder order | Account (single record, key `self`) |
@@ -208,7 +208,8 @@ it's called, left out when there's none):
 | `account` | An account's DID (`did:plc:…`) | That account's posts |
 | `hashtag` | A hashtag without the `#` | Posts with that hashtag |
 | `tag` | A tag search | Posts with those tags (§6), as Search finds them |
-| `publicFolder` | `"<owner did>/<folder id>"` | That public folder's posts (§3) |
+| `search` | Tags and accounts together, a space between them: `wolf -cat ~dog user:did:plc:…`. `-` leaves out, one of the `~` is enough, two accounts without a mark mean either | The posts that fit. (What fits one of the kinds above is written as that.) |
+| `publicFolder` | `"<owner did>/<folder id>"` | That public folder's posts (§3). Until 3.1.1: its record goes away once its owner updates. |
 | `e621` | An e621 search (`red_panda rating:s`), or `id:<number>` for one post | What e621 finds for it. Shown without an account where e621 allows that; leave out what it doesn't. |
 
 A private folder can't be a source here: nobody else could read it.
@@ -218,7 +219,8 @@ A private folder can't be a source here: nobody else could read it.
 | Field | Type | Meaning |
 |---|---|---|
 | `$type` | string | Always `"com.rechoraccoon.stellar.home"`. |
-| `order` | string[]? | Everything on the profile, first to last: the ids of its feeds, and its own kinds of things by name (`posts`, `reposts`, `likes`, `blogs`, `reviews`, `backlog`, `vods`, `music_history`, `lists_feeds`). What isn't named comes after. |
+| `order` | string[]? | Everything on the profile, first to last: the ids of its feeds, and its own kinds of things by name (`posts`, `reposts`, `likes`, `blogs`, `reviews`, `backlog`, `vods`, `music_history`, `lists_feeds`). What isn't named comes after. A divider's `id` is its place too. |
+| `dividers` | `{ "id", "name" }`[]? | Bands in the profile's color, from edge to edge, with their name in the middle (it can be empty). What comes after one in `order` starts on a new line under it. Since 3.1.1. |
 | `hidden` | string[]? | Those of its own kinds that aren't shown. `posts`, `reposts` and `likes` always are. (What's in them belongs to other apps and stays where it is.) |
 | `headerAlign` | number? | v2's row names: `1` center, `2` right. |
 | `dividerHeaders` | boolean? | v2: small names between lines. |
@@ -258,13 +260,12 @@ changed. Versions before 3.0 can't read the new ones.
 
 ## 3. Public folders — `com.rechoraccoon.stellar.folder`
 
-Folders are private by default, device-only. Flipping one to Public
-also writes it, unencrypted, as one record on the owner's PDS. It
-then shows on their profile (Collections → Folders) and works as a
-profile feed (§2).
+**Not written anymore.** Since 3.1.1 every folder is private. The app
+moves an account's own ones into its private folders the next time it's
+opened there, and deletes each record once its posts are in the account's
+private space. Accounts that haven't updated can still have them:
 
 - One record per folder; the record key **is the folder's id**.
-- Making it private again (or deleting it) deletes the record.
 
 ### Fields
 
@@ -690,10 +691,7 @@ To render Stellar customization for an account:
    them in the order `settings` has (what it doesn't name comes
    after, by `position`, then by key). Leave out the kinds of things
    in its `hidden`. Read old records' `spec` too (§2).
-3. **Public folders.** List `com.rechoraccoon.stellar.folder`,
-   newest `updatedAt` first. Resolve each folder's `posts` URIs
-   through the usual post endpoints. Open a folder in its `layout`
-   where you have an equivalent, or a plain grid otherwise.
+3. **Public folders.** There's no need to: they're going away (§3).
 4. **Custom emoji.** List `com.rechoraccoon.stellar.emoji` to build
    the library (key order is add order; `hash` dedupes identical
    pictures). To render emoji in text, replace each U+2060 marker

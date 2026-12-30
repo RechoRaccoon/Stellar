@@ -10,7 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Favorite
@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import com.mediaviewer.ui.theme.CircularProgressIndicator
@@ -192,21 +191,8 @@ fun GridScreen(
     // Landscape: the slider's column count, and two layouts instead of three
     // (see Landscape and effectiveGridMode).
     val wideDp = rememberLandscapeWidthDp()
-    // A folder laid out as tall (vertical) or wide (horizontal) videos: its
-    // posts are drawn that way, whatever the sub-tab (see Folder Layout).
-    val folderLayout = run {
-        val a = authorFeedState?.author
-        val rkey = a?.takeIf { it.isProfileFeed() }?.handle?.substringAfter("stellar-folder://", "")?.takeIf { it.isNotBlank() }
-        val openId = LocalOverlays.bookmarkFolderId
-        when {
-            openId != null -> com.mediaviewer.util.LocalData.bookmarkFolders.firstOrNull { it.id == openId }?.layout
-            a != null && rkey != null -> com.mediaviewer.util.PublicFolders.byAccount[a.did]?.firstOrNull { it.rkey == rkey }?.layout
-            else -> null
-        }
-    }
     // A Home row opened in Explore lays out by the feed creator's picked
-    // style, the way a folder lays out by its own layout above; anything
-    // else keeps the grid's own layout.
+    // style; anything else keeps the grid's own layout.
     // (v3: Square Grid, picked in Settings, wins over it.)
     val squares = com.mediaviewer.util.UiToggles.v3Ui && resultsGridMode(gridScreen, PostKindFilter.ALL) == 2
     val exploreLayout = if (squares) null else when (exploreFeedStyle) {
@@ -216,11 +202,7 @@ fun GridScreen(
         "natural" -> PostKindFilter.ALL to 0
         else -> null
     }
-    val layoutKind = when (folderLayout) {
-        "vertical" -> PostKindFilter.VERTICAL_VIDEOS
-        "horizontal" -> PostKindFilter.HORIZONTAL_VIDEOS
-        else -> exploreLayout?.first ?: kind
-    }
+    val layoutKind = exploreLayout?.first ?: kind
     val gridMode = effectiveGridMode(layoutKind, exploreLayout?.second ?: resultsGridMode(gridScreen, layoutKind), wideDp > 0)
     val spec = resultsLayoutSpec(layoutKind, gridMode, roundedGridTiles, wideDp)
     // Saved Posts / From Friends / History all use your own DID, so the
@@ -300,11 +282,10 @@ fun GridScreen(
     // A profile's own posts (opened from it), Saved Posts, and the Explore
     // feeds can be picked; From Friends and History can't.
     val savedPostsPage = appMode == AppMode.BLUESKY && authorFeedState?.author?.let { it.isSpecialFeed() && it.displayName == "Saved Posts" } == true
-    // One of your own folders, opened from your profile: it works like
-    // that folder in Saved Posts (sort, edit, pick and drag its posts).
-    val ownFolderPage = appMode == AppMode.BLUESKY && LocalOverlays.bookmarkFolderId != null &&
-        authorFeedState?.author?.let { it.isProfileFeed() && it.handle.contains("stellar-folder://") } == true
-    val folderTools = savedPostsPage || ownFolderPage
+    val folderTools = savedPostsPage
+    // v3: a folder is renamed right in the header that says which it is.
+    var namingFolder by remember(LocalOverlays.bookmarkFolderId) { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     // v3: these two are pulled down to read them again, and have Sort beside
     // their filters. (Pulled down, the others close.)
     val historyPage = appMode == AppMode.BLUESKY && authorFeedState?.author?.let { it.isSpecialFeed() && it.displayName == "History" } == true
@@ -316,12 +297,10 @@ fun GridScreen(
         LocalOverlays.setSavedSort?.invoke(i)
         gridScope.launch { gridState.scrollToItem(0) }
     }
-    // (Anyone's folder opened from their profile's Collections too.)
-    val folderPage = authorFeedState?.author?.let { it.isProfileFeed() && it.handle.contains("stellar-folder://") } == true
     // Explore is the feed view with no author page (authorFeedState null);
     // Saved Posts, From Friends, History, and the archive all ride on
     // pseudo-authors, so they keep their own rules above.
-    val selectablePage = folderTools || (appMode == AppMode.BLUESKY && (folderPage || authorFeedState == null || authorFeedState?.author?.let { !it.isSpecialFeed() } == true))
+    val selectablePage = folderTools || (appMode == AppMode.BLUESKY && (authorFeedState == null || authorFeedState?.author?.let { !it.isSpecialFeed() } == true))
     DisposableEffect(savedPostsPage) {
         LocalOverlays.savedPostsShowing = savedPostsPage
         onDispose { LocalOverlays.savedPostsShowing = false }
@@ -329,24 +308,6 @@ fun GridScreen(
     var savedSortOpen by remember { mutableStateOf(false) }
     var savedSortBounds by remember { mutableStateOf<Pair<androidx.compose.ui.geometry.Offset, androidx.compose.ui.unit.IntSize>?>(null) }
     var savedSortRoot by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-    // Saved Posts, a folder open, in its own order: a post held and moved
-    // is dragged onto the place of whichever post it's over (see
-    // PostSelection.reorder).
-    val gridOrigin = remember { arrayOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val reorderable = folderTools && LocalOverlays.bookmarkFolderId != null && LocalOverlays.savedSort == 4
-    androidx.compose.runtime.DisposableEffect(reorderable) {
-        PostSelection.reorder = if (!reorderable) null else { item, root ->
-            val p = root - gridOrigin[0]
-            val over = gridState.layoutInfo.visibleItemsInfo.firstOrNull { info ->
-                val o = info.offset; val sz = info.size
-                p.x >= o.x && p.x < o.x + sz.width && p.y >= o.y && p.y < o.y + sz.height
-            }
-            val targetId = (over?.key as? String)?.removePrefix(POST_KEY_PREFIX)
-            val target = targetId?.let { id -> latestItems.firstOrNull { it.id == id } }
-            if (target != null && target.id != item.id) LocalOverlays.moveSavedPost?.invoke(item, target)
-        }
-        onDispose { PostSelection.reorder = null }
-    }
     DisposableEffect(memoryScope) {
         onDispose {
             val a = middleAnchor(gridState)
@@ -423,7 +384,11 @@ fun GridScreen(
                 // centered, in place of the feed selector.
                 if (titleBesideBack) {
                     Box(Modifier.fillMaxWidth().height(BACK_BUBBLE_SIZE).padding(horizontal = 60.dp), contentAlignment = Alignment.Center) {
-                        Text(
+                        val openFolder = LocalOverlays.bookmarkFolderId
+                        if (savedStack && namingFolder && openFolder != null) NameHere(
+                            pageName, androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                            onDone = { com.mediaviewer.util.LocalData.renameBookmarkFolder(openFolder, it); namingFolder = false }
+                        ) else Text(
                             pageName,
                             color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -451,13 +416,7 @@ fun GridScreen(
                     ProfileStyleTabRow(
                         labels = listOf("Bookmarks") + folders.map { it.name },
                         selectedIndex = folders.indexOfFirst { it.id == openFolder } + 1,
-                        liquidGlass = liquidGlass, tint = tint,
-                        // Each folder's lock (private, encrypted) or world
-                        // (public, on your profile), shown on its tab; it's
-                        // changed (with its name, cover…) from the bar's Edit.
-                        trailingIcons = listOf<androidx.compose.ui.graphics.vector.ImageVector?>(null) + folders.map {
-                            if (it.public) Icons.Default.Public else Icons.Default.Lock
-                        }
+                        liquidGlass = liquidGlass, tint = tint
                     ) { i ->
                         LocalOverlays.onShowBookmarkFolder?.invoke(if (i == 0) null else folders.getOrNull(i - 1)?.id)
                     }
@@ -548,7 +507,6 @@ fun GridScreen(
             horizontalArrangement = Arrangement.spacedBy(spec.spacing),
             verticalItemSpacing = spec.spacing,
             modifier = Modifier
-                .onGloballyPositioned { gridOrigin[0] = it.positionInRoot() }
                 .weight(1f).fillMaxHeight()
                 .dragSelects(dragSelect)
                 // Pinch OUT (fingers spreading apart) — the opposite of
@@ -739,7 +697,7 @@ fun GridScreen(
             modifier = Modifier.align(Alignment.BottomCenter).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp),
             refreshAnchor = "ex.refresh", gridAnchor = "ex.layout",
             // Saved Posts (or your folder): Sort (as on profiles), then — with
-            // a folder open — Edit, for its name, privacy, cover and delete.
+            // a folder open — Edit, for its name and delete.
             trailing = if (!folderTools) null else ({
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -810,8 +768,9 @@ fun GridScreen(
                 LocalOverlays.addOpenedFeed?.invoke(openedFeedUri, openedFeedName)
             }
             // (v3: the folder that's open.)
-            else if (floatingBack && v3 && folderTools && LocalOverlays.bookmarkFolderId != null) ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit folder") {
-                LocalOverlays.editFolder = LocalOverlays.bookmarkFolderId
+            else if (floatingBack && v3 && folderTools && LocalOverlays.bookmarkFolderId != null) ProfileBackBubble(liquidGlass, tint, backdrop, image = if (namingFolder) Icons.Default.Check else Icons.Default.Edit, label = if (namingFolder) "Done" else "Edit folder") {
+                if (namingFolder) focusManager.clearFocus()
+                else gridScope.launch { gridState.scrollToItem(0); namingFolder = true }
             }
             // (v3: a feed you made. Holding its stack moves it instead.)
             else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->

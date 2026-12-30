@@ -15,9 +15,9 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * The feeds an account made for its profile (v2's Home tab, v3's playlists).
  * Unlike the ones on your homescreen (private data) these are meant to be
- * seen, so each is a plain [COLLECTION] record on the account's own PDS. Only
- * public folders can be a source (see FeedBuilderPopup's onlyPublicFolders),
- * so nothing private ends up here. One more record, [SETTINGS_RKEY], has what
+ * seen, so each is a plain [COLLECTION] record on the account's own PDS. A
+ * folder can't be a source (see FeedBuilderPopup's noFolders), so
+ * nothing private ends up here. One more record, [SETTINGS_RKEY], has what
  * the profile looks like as a whole: the order of everything on it, and which
  * of its own kinds of things aren't shown.
  *
@@ -48,6 +48,37 @@ object ProfileHome {
     /** What's on each account's profile, in order: its own kinds of things
      *  ("posts", "reviews"…) and its feeds' ids. Empty: never changed. */
     val orders = mutableStateMapOf<String, List<String>>()
+    /** A band with a name on it, between the stacks. Its place is its [id]'s in [orders]. */
+    @kotlinx.serialization.Serializable
+    data class Divider(val id: String = "", val name: String = "")
+    val dividers = mutableStateMapOf<String, List<Divider>>()
+
+    /** Puts a new divider under everything on your profile ([names], as they are
+     *  now), and says which it is. */
+    fun addDivider(names: List<String>): String? {
+        val r = remote ?: return null
+        if (byAccount[r.did] == null) return null
+        val id = "d" + com.mediaviewer.platform.currentTimeMillis().toString(36)
+        dividers[r.did] = dividers[r.did].orEmpty() + Divider(id)
+        arrange(names + id)
+        return id
+    }
+
+    fun nameDivider(id: String, name: String) {
+        val r = remote ?: return
+        val had = dividers[r.did].orEmpty()
+        if (had.none { it.id == id && it.name != name }) return
+        dividers[r.did] = had.map { if (it.id == id) it.copy(name = name) else it }
+        writeSettings()
+    }
+
+    fun removeDivider(id: String) {
+        val r = remote ?: return
+        dividers[r.did] = dividers[r.did].orEmpty().filterNot { it.id == id }
+        orders[r.did] = orders[r.did].orEmpty() - id
+        writeSettings()
+    }
+
     /** Which of its own kinds of things an account doesn't show. */
     val hiddenKinds = mutableStateMapOf<String, Set<String>>()
 
@@ -181,6 +212,7 @@ object ProfileHome {
         if (byAccount[r.did] == null) return
         val record = linkedMapOf<String, Any>("\$type" to COLLECTION)
         orders[r.did]?.takeIf { it.isNotEmpty() }?.let { record["order"] = it }
+        dividers[r.did]?.takeIf { it.isNotEmpty() }?.let { all -> record["dividers"] = all.map { linkedMapOf("id" to it.id, "name" to it.name) } }
         hiddenKinds[r.did]?.takeIf { it.isNotEmpty() }?.let { record["hidden"] = it.sorted() }
         headers[r.did]?.takeIf { it != Header() }?.let {
             record["headerAlign"] = it.align
@@ -247,10 +279,11 @@ object ProfileHome {
     }
 
     /** What your profile had last time, until it's been read again. */
-    fun seed(did: String, feeds: List<LocalFeed>, order: List<String>, hidden: Set<String>) {
+    fun seed(did: String, feeds: List<LocalFeed>, order: List<String>, hidden: Set<String>, bands: List<Divider> = emptyList()) {
         if (byAccount[did] != null) return
         if (order.isNotEmpty()) orders[did] = order
         if (hidden.isNotEmpty()) hiddenKinds[did] = hidden
+        if (bands.isNotEmpty()) dividers[did] = bands
         byAccount[did] = feeds
         seeded = did
     }
@@ -303,11 +336,12 @@ object ProfileHome {
     val errors = mutableStateMapOf<String, String>()
 
     /** All an account's records say about its profile. */
-    private class Read(val feeds: List<LocalFeed>, val order: List<String>, val hidden: Set<String>, val header: Header) {
+    private class Read(val feeds: List<LocalFeed>, val order: List<String>, val hidden: Set<String>, val header: Header, val bands: List<Divider>) {
         fun apply(did: String) {
             orders[did] = order
             hiddenKinds[did] = hidden
             headers[did] = header
+            dividers[did] = bands
             byAccount[did] = inOrder(did, feeds)
         }
     }
@@ -326,6 +360,7 @@ object ProfileHome {
         var order = emptyList<String>()
         var hidden = emptySet<String>()
         var header = Header()
+        var bands = emptyList<Divider>()
         val mine = if (did == remote?.did) LocalData.hiddenStacks.map { it.id }.toSet() else emptySet()
         for ((uri, value) in records) {
             // (One record that can't be read is skipped, never the whole tab.)
@@ -336,6 +371,10 @@ object ProfileHome {
                     fun names(k: String) = (value[k] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
                     order = names("order")
                     hidden = names("hidden").toSet()
+                    bands = (value["dividers"] as? JsonArray)?.mapNotNull { el ->
+                        fun word(k: String) = ((el as? JsonObject)?.get(k) as? JsonPrimitive)?.content
+                        word("id")?.takeIf { it.isNotBlank() }?.let { Divider(it, word("name").orEmpty().take(60)) }
+                    }.orEmpty().distinctBy { it.id }
                     header = Header(
                         align = prim("headerAlign")?.content?.toIntOrNull()?.coerceIn(0, 2) ?: 0,
                         divider = prim("dividerHeaders")?.content == "true",
@@ -354,7 +393,7 @@ object ProfileHome {
             }
         }
         // (New ones' keys are when they were made, so those are in order too.)
-        return Read(out.sortedWith(compareBy({ it.first }, { it.second.id })).map { it.second }, order, hidden, header)
+        return Read(out.sortedWith(compareBy({ it.first }, { it.second.id })).map { it.second }, order, hidden, header, bands)
     }
 
     private suspend fun readDirect(did: String): List<Pair<String, JsonObject>> {

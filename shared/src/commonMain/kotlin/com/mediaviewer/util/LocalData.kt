@@ -100,32 +100,28 @@ data class CalcEntry(val id: String = "", val expression: String = "", val resul
 data class BookmarkFolder(
     val id: String = "",
     val name: String = "",
-    /** A picture for the folder (a local file or a post's thumbnail). */
+    /** Its first post's picture (v2 shows it). One picked by hand, from when
+     *  that could be done, is a local file and isn't shown anymore. */
     val cover: String? = null,
     /** at:// URIs of the saved posts in it, newest first. */
     val posts: List<String> = emptyList(),
     val createdAt: Long = 0L,
     /** When a post was last added to it. */
     val updatedAt: Long = 0L,
-    /** Public (the world icon): also kept, unencrypted, on your PDS for
-     *  anyone to see (see PublicFolders). Private (the lock) by default. */
+    /** From when a folder could be public: its old public copy may still be
+     *  on your PDS (see PublicFolders, which takes that down). */
     val public: Boolean = false,
-    /** The picture it picked for itself (its first post's), kept while a
-     *  picked [cover] is showing, so removing that one goes back to it. */
-    val autoCover: String? = null,
-    /** How it's laid out when opened: "grid" (the usual), "vertical" (tall
-     *  9:16 tiles) or "horizontal" (wide 16:9 videos with their words). */
-    val layout: String = "grid"
+    val autoCover: String? = null
 ) {
-    /** Whether [cover] is one picked by hand (a local file), not its own. */
-    val hasCustomCover: Boolean get() = cover != null && !cover.startsWith("http")
+    val picture: String? get() = cover?.takeIf { it.startsWith("http") } ?: autoCover
 }
 
 @Serializable
 data class LocalFeedSource(
     /** "list", "account", "hashtag", "tag" (a tag from the shared tag
      *  database), "folder" (one of your bookmark folders) or "publicFolder"
-     *  (anyone's public folder) or "e621" (a search there, see LEXICON.md). */
+     *  (anyone's public folder), "e621" (a search there, see LEXICON.md) or
+     *  "search" (tags and people together, see FeedQuery). */
     val kind: String = "",
     /** A list's at:// URI, an account's DID, a hashtag (no #), a tag, a
      *  folder's id, or a public folder's "did/id". */
@@ -375,6 +371,7 @@ object LocalData {
 
     private val draftSlot = Slot("drafts", ListSerializer(PostDraftEntry.serializer()), emptyList(), accountScoped = true)
     private val folderSlot = Slot("bookmark_folders", ListSerializer(BookmarkFolder.serializer()), emptyList(), accountScoped = true)
+    private val folderOrderSlot = Slot("bookmark_folder_order", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
     private val noteSlot = Slot("profile_notes", MapSerializer(String.serializer(), String.serializer()), emptyMap(), accountScoped = true)
     private val feedSlot = Slot("local_feeds", ListSerializer(LocalFeed.serializer()), emptyList(), accountScoped = true)
     private val feedOrderSlot = Slot("home_feed_order", ListSerializer(String.serializer()), emptyList(), accountScoped = true)
@@ -409,7 +406,7 @@ object LocalData {
      *  are this device's alone, like the settings below.) */
     private val accountSlots: List<Slot<*>>
         get() = listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, postTagSlot, streakSlot, pinSlot,
+            draftSlot, folderSlot, folderOrderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, postTagSlot, streakSlot, pinSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         )
 
@@ -647,7 +644,7 @@ object LocalData {
         val suffix = "@" + accountDid.ifBlank { "signed_out" }
         for (slot in accountSlots) slot.suffix = suffix
         listOf(
-            draftSlot, folderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, postTagSlot, streakSlot, pinSlot, effectSlot,
+            draftSlot, folderSlot, folderOrderSlot, noteSlot, feedSlot, feedOrderSlot, hiddenStackSlot, postTagSlot, streakSlot, pinSlot, effectSlot,
             eventSlot, noteFolderSlot, notesSlot, pollVoteSlot, calcSlot
         ).forEach { it.load(p) }
         notifyDms = p.getBoolean(KEY_NOTIFY_DMS, false)
@@ -692,8 +689,13 @@ object LocalData {
 
     // ── Bookmark folders ─────────────────────────────────────────────────
 
-    /** Folders, the one a post was added to most recently first. */
-    val bookmarkFolders: List<BookmarkFolder> get() = folderSlot.value.sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
+    /** Your folders, as you dragged them; a new one is last. */
+    val bookmarkFolders: List<BookmarkFolder> get() = foldersInOrder(folderSlot.value, folderOrderSlot.value)
+
+    internal fun foldersInOrder(folders: List<BookmarkFolder>, order: List<String>): List<BookmarkFolder> {
+        val place = order.withIndex().associate { (i, id) -> id to i }
+        return folders.sortedWith(compareBy({ place[it.id] ?: Int.MAX_VALUE }, { it.createdAt }))
+    }
 
     /** URIs known to be in Bluesky's own Bookmarks this session. Folders
      *  are kept separately, so a post can be in both. */
@@ -717,58 +719,49 @@ object LocalData {
     fun shownInBookmarks(postUri: String, isBookmarked: Boolean): Boolean =
         isBlueskyBookmarked(postUri) || (isBookmarked && !isInAnyBookmarkFolder(postUri))
 
-    fun createBookmarkFolder(name: String, cover: String?, public: Boolean = false, layout: String = "grid"): BookmarkFolder {
-        val folder = BookmarkFolder(id = newId(), name = name.trim().take(60), cover = cover, createdAt = currentTimeMillis(), public = public, layout = layout)
+    /** [id]: the one its page has been showing it by while it was named. */
+    fun createBookmarkFolder(name: String, id: String = newId()): BookmarkFolder {
+        val folder = BookmarkFolder(id = id, name = name.trim().take(60), createdAt = currentTimeMillis())
         folderSlot.save(prefs, folderSlot.value + folder)
-        if (public) PublicFolders.publish(folder)
         return folder
     }
+    fun newFolderId(): String = newId()
 
-    fun updateBookmarkFolder(id: String, name: String? = null, cover: String? = null, clearCover: Boolean = false) {
-        folderSlot.save(prefs, folderSlot.value.map {
-            if (it.id != id) it else it.copy(
-                name = name?.trim()?.take(60)?.ifBlank { null } ?: it.name,
-                // (Removing a picked cover goes back to the folder's own.)
-                cover = if (clearCover) it.autoCover else cover ?: it.cover,
-                autoCover = if (it.cover?.startsWith("http") == true) it.cover else it.autoCover
-            )
-        })
-        republish(id)
+    fun renameBookmarkFolder(id: String, name: String) {
+        val to = name.trim().take(60)
+        if (to.isEmpty() || folderSlot.value.none { it.id == id && it.name != to }) return
+        folderSlot.save(prefs, folderSlot.value.map { if (it.id == id) it.copy(name = to) else it })
     }
 
     fun deleteBookmarkFolder(id: String) {
         val was = folderSlot.value.firstOrNull { it.id == id }
         folderSlot.save(prefs, folderSlot.value.filterNot { it.id == id })
-        if (was?.public == true) PublicFolders.unpublish(id)
+        if (was?.public == true) PublicFolders.deleted(id)
     }
 
-    /** Private ↔ Public: a public folder's copy goes up on your PDS; a
-     *  private one's comes down. */
-    fun setBookmarkFolderPublic(id: String, public: Boolean) {
-        folderSlot.save(prefs, folderSlot.value.map { if (it.id == id) it.copy(public = public) else it })
-        if (public) republish(id) else PublicFolders.unpublish(id)
+    /** Your folders in the order you dragged them into. */
+    fun saveBookmarkFolderOrder(ids: List<String>) { if (ids != folderOrderSlot.value) folderOrderSlot.save(prefs, ids) }
+
+    /** What used to be public, taken into your private folders: a folder
+     *  that isn't here comes back, and one that is gets the posts it's missing. */
+    fun takeInFolders(old: List<PublicFolders.Folder>) {
+        val now = foldersWith(folderSlot.value, old)
+        if (now != folderSlot.value) folderSlot.save(prefs, now)
     }
 
-    fun setBookmarkFolderLayout(id: String, layout: String) {
-        folderSlot.save(prefs, folderSlot.value.map { if (it.id == id) it.copy(layout = layout) else it })
-        republish(id)
+    /** Their public copies are gone. */
+    fun foldersArePrivate(ids: Set<String>) {
+        if (folderSlot.value.any { it.public && it.id in ids }) folderSlot.save(prefs, folderSlot.value.map { if (it.id in ids) it.copy(public = false) else it })
     }
 
-    /** A public folder's PDS copy follows each change to it. */
-    private fun republish(id: String) {
-        folderSlot.value.firstOrNull { it.id == id && it.public }?.let { PublicFolders.publish(it) }
-    }
-
-    /** A folder's posts in a new order (dragged in Saved Posts): [order]
-     *  first as given, then any of its posts it didn't mention. */
-    fun reorderBookmarkFolder(id: String, order: List<String>) {
-        folderSlot.save(prefs, folderSlot.value.map { f ->
-            if (f.id != id) f else {
-                val known = order.filter { it in f.posts }
-                f.copy(posts = known + f.posts.filterNot { it in known })
-            }
-        })
-        republish(id)
+    internal fun foldersWith(mine: List<BookmarkFolder>, old: List<PublicFolders.Folder>): List<BookmarkFolder> {
+        val byId = old.associateBy { it.rkey }
+        return mine.map { f ->
+            val missing = byId[f.id]?.posts.orEmpty().filterNot { it in f.posts }
+            if (missing.isEmpty()) f else f.copy(posts = f.posts + missing)
+        } + old.filter { o -> mine.none { it.id == o.rkey } }.map {
+            BookmarkFolder(id = it.rkey, name = it.name.take(60), cover = it.cover, posts = it.posts, createdAt = it.createdAt, updatedAt = it.updatedAt, public = true, autoCover = it.cover)
+        }
     }
 
     /** Adds or removes [postUri] in a folder. Returns true if it's now in it. */
@@ -778,11 +771,10 @@ object LocalData {
             if (f.id != id) f
             else if (postUri in f.posts) f.copy(posts = f.posts - postUri)
             else { nowIn = true; f.copy(
-                posts = listOf(postUri) + f.posts, cover = f.cover ?: thumb?.takeIf { it.isNotBlank() },
+                posts = listOf(postUri) + f.posts, cover = f.picture ?: thumb?.takeIf { it.isNotBlank() },
                 autoCover = f.autoCover ?: thumb?.takeIf { it.isNotBlank() }, updatedAt = currentTimeMillis()
             ) }
         })
-        republish(id)
         return nowIn
     }
 
@@ -795,9 +787,7 @@ object LocalData {
     /** A post that's no longer saved leaves every folder. */
     fun removeFromAllBookmarkFolders(postUri: String) {
         if (folderSlot.value.none { postUri in it.posts }) return
-        val touched = folderSlot.value.filter { postUri in it.posts }.map { it.id }
         folderSlot.save(prefs, folderSlot.value.map { if (postUri in it.posts) it.copy(posts = it.posts - postUri) else it })
-        touched.forEach { republish(it) }
     }
 
     // ── Profile notes ────────────────────────────────────────────────────

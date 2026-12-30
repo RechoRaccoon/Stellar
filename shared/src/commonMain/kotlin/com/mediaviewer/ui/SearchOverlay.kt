@@ -544,7 +544,7 @@ fun SearchOverlay(
             } else if (isLiked && likedTagResults.isNotEmpty()) {
                 PostKindSubTabRow(
                     likedTagResults, taggedKind, liquidGlass, profileTint,
-                    sort = if (!v3) null else SortChoices(TAGGED_SORTS, com.mediaviewer.util.UiToggles.taggedSort) { onSetTaggedSort(it); TaggedSearchPlace.top() }
+                    sort = if (!v3) null else sortMenu(TAGGED_SORTS, com.mediaviewer.util.UiToggles.taggedSort) { onSetTaggedSort(it); TaggedSearchPlace.top() }
                 ) {
                     if (it != taggedKind) TaggedSearchPlace.top()
                     taggedKind = it; TaggedSearchPlace.kind = it

@@ -2698,5 +2698,11 @@
 "Movie": "ムービー",
 "Quality": "画質",
 "Split": "分割",
-"The video encoder produced nothing": "動画エンコーダーが何も出力しませんでした"
+"The video encoder produced nothing": "動画エンコーダーが何も出力しませんでした",
+"Add Divider": "区切りを追加",
+"Edit Feed": "フィードを編集",
+"New Feed": "新しいフィード",
+"Without": "除外",
+"Either": "どれか",
+"User": "ユーザー"
 }

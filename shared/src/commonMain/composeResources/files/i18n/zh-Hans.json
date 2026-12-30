@@ -2698,5 +2698,11 @@
 "Movie": "影片",
 "Quality": "画质",
 "Split": "分割",
-"The video encoder produced nothing": "视频编码器没有输出"
+"The video encoder produced nothing": "视频编码器没有输出",
+"Add Divider": "添加分隔条",
+"Edit Feed": "编辑信息流",
+"New Feed": "新建信息流",
+"Without": "排除",
+"Either": "任一",
+"User": "用户"
 }

@@ -6404,14 +6404,7 @@ class BlueskyRepository {
         resp.body()?.uri ?: error("CreateRecord ${resp.code()}")
     }
 
-    /** Public folders (see PublicFolders): written under the folder's own id. */
-    suspend fun putPublicFolder(token: String, did: String, rkey: String, record: Map<String, Any>): Result<Unit> = withContext(ioDispatcher) {
-        runCatching {
-            val resp = api.putRecord("Bearer $token", BskyPutRecordRequest(did, com.mediaviewer.util.PublicFolders.COLLECTION, rkey, record, validate = false))
-            if (!resp.isSuccessful) error("Folder ${resp.code()}: ${errorBodyText(resp).take(120)}")
-        }
-    }
-
+    /** What's left of a folder that was public (see PublicFolders). */
     suspend fun deletePublicFolder(token: String, did: String, rkey: String): Result<Unit> = withContext(ioDispatcher) {
         deleteRecord(token, did, com.mediaviewer.util.PublicFolders.COLLECTION, rkey)
     }

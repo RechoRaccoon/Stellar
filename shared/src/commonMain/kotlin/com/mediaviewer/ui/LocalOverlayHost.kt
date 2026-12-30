@@ -135,8 +135,6 @@ fun LocalOverlayHost(
         LocalOverlays.setSavedSort = viewModel::setSavedSort
         LocalOverlays.refreshShown = viewModel::refreshShown
         LocalOverlays.openSavedStack = viewModel::openSavedStack
-        LocalOverlays.moveSavedPost = viewModel::moveSavedPost
-        LocalOverlays.openPublicFolder = viewModel::openPublicFolder
         LocalOverlays.loadFeedRow = { key, feed, more -> viewModel.loadFeedRow(key, feed, more) }
         LocalOverlays.openHomeRowExplore = { viewModel.openHomeRowExplore(it) }
         LocalOverlays.feedRows = viewModel.hubLists
@@ -421,16 +419,8 @@ fun LocalOverlayHost(
             val forHome = remember { LocalOverlays.feedBuilderForHome }
             fun close() { LocalOverlays.feedBuilder = null; LocalOverlays.feedBuilderForHub = false; LocalOverlays.feedBuilderForHome = false }
             FeedMaker(
-                initial = feed, myLists = myLists, tint = tint, selfDid = selfDidNow,
-                lookups = remember {
-                    FeedMakerLookups(
-                        people = viewModel::peopleForBuilder, person = viewModel::personForBuilder, tags = viewModel::suggestTagsForBuilder,
-                        list = viewModel::resolveListForBuilder, preview = viewModel::previewFeed,
-                        e621 = { com.mediaviewer.util.FeatureFlags.E621_ENABLED && viewModel.e621LoggedIn.value },
-                        artists = { viewModel.e621FollowedArtists.value.sorted() }
-                    )
-                },
-                onlyPublic = forHome, onLoadLists = viewModel::loadListsForBuilder,
+                initial = feed, tint = tint,
+                lookups = remember { FeedMakerLookups(people = viewModel::peopleForBuilder, person = viewModel::personForBuilder, did = viewModel::didForBuilder) },
                 onSave = { made ->
                     if (forHome) com.mediaviewer.util.ProfileHome.save(made) else {
                         val saved = LocalData.saveLocalFeed(made)
@@ -457,8 +447,8 @@ fun LocalOverlayHost(
             onResolveAccount = viewModel::resolveAccountForBuilder,
             onSuggestTags = viewModel::suggestTagsForBuilder,
             selfDid = selfDidNow,
-            // From a profile's Home tab: a public feed, so public folders only.
-            onlyPublicFolders = LocalOverlays.feedBuilderForHome,
+            // From a profile's Home tab: a public feed, so no folders.
+            noFolders = LocalOverlays.feedBuilderForHome,
             onSave = if (LocalOverlays.feedBuilderForHome) com.mediaviewer.util.ProfileHome::save else null,
             onDelete = if (LocalOverlays.feedBuilderForHome) ({ f -> com.mediaviewer.util.ProfileHome.delete(f.id) }) else null,
             title = if (LocalOverlays.feedBuilderForHome) "Home Tab Feed" else "Feed Creator",

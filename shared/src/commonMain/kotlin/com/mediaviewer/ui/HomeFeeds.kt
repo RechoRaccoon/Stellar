@@ -113,25 +113,29 @@ internal fun HomeFeeds(
                 }
             }
         }
-        // While one is held: right above the dock's Create, as wide as it.
-        AnimatedVisibility(
-            sort.held != null || (sort.landing != null && sort.overTrash),
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.2f),
-            enter = slideInVertically(motion()) { it } + fadeIn(motion()), exit = slideOutVertically(motion()) { it } + fadeOut(motion())
-        ) {
-            val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")
-            val fill by animateColorAsState(if (sort.overTrash) v3Fill(tint) else v3Bar(tint), motion(), label = "trash")
-            Box(
-                Modifier.fillMaxWidth().height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
-                    .background(fill).border(1.dp, v3Fill(tint)),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Default.Delete, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(26.dp).graphicsLayer {
-                // (It swells as it swallows something.)
-                scaleX = gulp; scaleY = gulp
-            }) }
-        }
+        StackTrash(sort, tint)
         DragOverlay(sort, Modifier.fillMaxSize())
     }
+}
+
+/** While one of [sort]'s things is held: the trash, right above the dock's
+ *  Create, as wide as it. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSort, tint: Color) = AnimatedVisibility(
+    sort.held != null || (sort.landing != null && sort.overTrash),
+    Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.2f),
+    enter = slideInVertically(motion()) { it } + fadeIn(motion()), exit = slideOutVertically(motion()) { it } + fadeOut(motion())
+) {
+    val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")
+    val fill by animateColorAsState(if (sort.overTrash) v3Fill(tint) else v3Bar(tint), motion(), label = "trash")
+    Box(
+        Modifier.fillMaxWidth().height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
+            .background(fill).border(1.dp, v3Fill(tint)),
+        contentAlignment = Alignment.Center
+    ) { Icon(Icons.Default.Delete, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(26.dp).graphicsLayer {
+        // (It swells as it swallows something.)
+        scaleX = gulp; scaleY = gulp
+    }) }
 }
 
 /** One feed's stack. (On its own, so that one of them being read isn't every

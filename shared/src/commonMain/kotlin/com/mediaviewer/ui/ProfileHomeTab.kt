@@ -48,7 +48,7 @@ internal fun homeHeaderStyle(did: String): RowHeaderStyle =
  * row, their names as the profile's Home Settings say. Your own, while
  * customizing, is the same editor as Customize Hub: Home Layout (drag the
  * rows, edit them, Create) and Home Settings. Every change is saved as
- * it's made — they're public records, so only public folders can be a
+ * it's made — they're public records, so a folder can't be a
  * row's source.
  */
 internal fun LazyListScope.profileHomeRows(
@@ -157,10 +157,12 @@ internal fun LazyListScope.profileHomeRows(
             fun nameOf(key: String) = if (key.startsWith("kind_")) kindOf(key) else key
             val byName = all.associateBy { nameOf(it.key) }
             board.save = { keys -> ProfileHome.arrange(keys.map(::nameOf)) }
+            val dividers = ProfileHome.dividers[did].orEmpty()
             StackBoardGrid(
-                board, ProfileHome.arranged(did, all.map { nameOf(it.key) }).mapNotNull { byName[it] }, columns, tint,
+                board, ProfileHome.arranged(did, all.map { nameOf(it.key) } + dividers.map { it.id }).map { byName[it]?.key ?: it }, all, dividers, columns, tint,
                 // (Your profile being edited: that's where playlists are made.)
-                onAdd = if (editing) ({ openHomeBuilder(LocalFeed()) }) else null
+                onAdd = if (editing) ({ openHomeBuilder(LocalFeed()) }) else null,
+                onAddDivider = if (editing) ({ keys -> ProfileHome.addDivider(keys.map(::nameOf)) }) else null
             )
         }
     }

@@ -82,9 +82,17 @@ object StackFlight {
         /** It's a video, which can't be drawn a second time. */
         val still: Boolean = false,
         /** Whether there's something to see there yet. */
-        val ready: () -> Boolean = { true }
+        val ready: () -> Boolean = { true },
+        /** It's a row, and this is the part of it the stack's card is (a cover). */
+        val focus: ((LayoutCoordinates) -> Rect?)? = null
     ) {
         var at: LayoutCoordinates? = null
+        /** [focus], as a share of all of it. */
+        fun share(): Rect? = at?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let { row ->
+            focus?.invoke(row)?.takeIf { it.width > 0f && it.height > 0f }?.let {
+                Rect(it.left / row.size.width, it.top / row.size.height, it.right / row.size.width, it.bottom / row.size.height)
+            }
+        }
         /** On its way, so not drawn where it is. */
         var away by mutableStateOf(false)
         /** The part of it that moves, in its own coordinates. */
@@ -105,7 +113,9 @@ object StackFlight {
     /** Something on its way. [picture]: what it was (its part [cut]), null if
      *  it wasn't on the old page. [end]: what it becomes, null if it only goes
      *  behind the stack. */
-    internal class Card(val picture: ImageBitmap?, val cut: Rect?, val from: Place, val to: Place, val end: End?, val opens: Boolean, val words: Boolean, val still: Boolean)
+    internal class Card(val picture: ImageBitmap?, val cut: Rect?, val from: Place, val to: Place, val end: End?, val opens: Boolean, val words: Boolean, val still: Boolean,
+        /** Which share of the row it comes out of, or goes back into, is the card (see [End.share]). */
+        val cover: Rect? = null)
     internal class Request(val kind: Kind, val key: String, val change: () -> Unit)
     internal enum class Kind { OPEN_STACK, CLOSE_STACK, OPEN_POST, CLOSE_POST }
 
@@ -209,12 +219,15 @@ internal val LocalFlightPage = staticCompositionLocalOf { "" }
 
 /** A thing on a page, known by its [id]: where a stack's card lands, or a
  *  post leaves from. [words]: it's text, which the two don't lay out the same
- *  way. [picture]: which of the post's pictures it's showing. */
-internal fun Modifier.flightTile(id: String, words: Boolean = false, picture: () -> Int = { 0 }): Modifier = composed {
+ *  way. [picture]: which of the post's pictures it's showing. [focus]: a row the
+ *  card is only a part of (where, in the row): all of the row grows out of it. */
+internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, picture: () -> Int = { 0 }): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val page = LocalFlightPage.current
-    val end = remember(id, layer, words, page) { StackFlight.End(id, layer, 0f, 0f, words, page, picture) }
+    val part by rememberUpdatedState(focus)
+    val row = focus != null
+    val end = remember(id, layer, words, page, row) { StackFlight.End(id, layer, 0f, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null) }
     DisposableEffect(end) { StackFlight.onPage.add(end); onDispose { StackFlight.onPage.remove(end) } }
     drawnUnlessAway(end)
 }
@@ -274,7 +287,7 @@ private const val LONGEST_STEP = 24_000_000L
 private const val LONGEST_WAIT = 1_200_000_000L
 
 /** Something that's leaving the old page. */
-private class Leaving(val end: StackFlight.End, val place: StackFlight.Place, val picture: ImageBitmap?, val cut: Rect?)
+private class Leaving(val end: StackFlight.End, val place: StackFlight.Place, val picture: ImageBitmap?, val cut: Rect?, val cover: Rect? = end.share())
 
 /** Goes in the same box as the app, over it. */
 @Composable
@@ -327,7 +340,16 @@ fun StackFlightHost() {
                 f.onPage.filter { it.page == request.key && it.id !in stack!!.cards }.mapNotNull { end ->
                     val seen = end.seen()?.intersect(screen[0])?.takeIf { it.width > 1f && it.height > 1f } ?: return@mapNotNull null
                     val cut = seen.translate(-screen[0].topLeft).let { Rect(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
-                    Leaving(end, StackFlight.Place(seen.center, seen.size, 0f, 0f), before, cut)
+                    // (Of a row that's half off the screen, only what's seen: its cover is that much off it.)
+                    val all = end.place()
+                    val cover = if (all == null) null else end.share()?.let { c ->
+                        val x = all.center.x - all.size.width / 2 - seen.left; val y = all.center.y - all.size.height / 2 - seen.top
+                        Rect(
+                            (c.left * all.size.width + x) / seen.width, (c.top * all.size.height + y) / seen.height,
+                            (c.right * all.size.width + x) / seen.width, (c.bottom * all.size.height + y) / seen.height
+                        )
+                    }
+                    Leaving(end, StackFlight.Place(seen.center, seen.size, 0f, 0f), before, cut, cover)
                 }
             }
             f.running = true
@@ -369,7 +391,7 @@ fun StackFlightHost() {
                 )
                 StackFlight.Card(
                     was?.picture, was?.cut, from.place, end.place() ?: return@mapIndexedNotNull null, end, opens,
-                    words = end.words || from.end.words, still = end.still || from.end.still
+                    words = end.words || from.end.words, still = end.still || from.end.still, cover = if (opens) end.share() else from.cover
                 )
             }
             val behind = when (kind) {
@@ -382,14 +404,14 @@ fun StackFlightHost() {
                     if (back == null || lands.isEmpty()) emptyList() else {
                         val landed = lands.map { it.second }
                         f.onPage.filter { it.page == page && it !in landed && it.seen()?.overlaps(screen[0]) == true }.mapNotNull { end ->
-                            StackFlight.Card(null, null, back, end.place() ?: return@mapNotNull null, end, opens = true, words = false, still = false)
+                            StackFlight.Card(null, null, back, end.place() ?: return@mapNotNull null, end, opens = true, words = false, still = false, cover = end.share())
                         }
                     }
                 }
                 StackFlight.Kind.CLOSE_STACK -> {
                     val back = lands.lastOrNull()?.second?.place()
                     if (back == null) emptyList()
-                    else others.map { StackFlight.Card(it.picture, it.cut, it.place, back, null, opens = false, words = false, still = false) }
+                    else others.map { StackFlight.Card(it.picture, it.cut, it.place, back, null, opens = false, words = false, still = false, cover = it.cover) }
                 }
                 else -> emptyList()
             }
@@ -510,6 +532,7 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
     placed(Offset(mix(a.center.x, b.center.x, t), mix(a.center.y, b.center.y, t)) - origin, size, mix(a.lean, b.lean, t)) {
         val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
         clipPath(shape) {
+            if (card.cover != null) { row(card, card.cover, t, size); return@clipPath }
             drawRect(Color.Black, size = size)
             // The stack has the middle of the picture the page has all of.
             // So the page's fills the card and the stack's fits inside it:
@@ -554,6 +577,49 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
             line, Offset(-width / 2, -width / 2), Size(size.width + width, size.height + width),
             CornerRadius(corner + width / 2), Stroke(width), alpha = outline
         )
+    }
+}
+
+/** A row on its way out of the stack's card, or back into it, as big as [size]
+ *  now. Its [cover] stays right on the card the whole way, and what's beside
+ *  it (its words, its color) comes out from under that as it gets wider. */
+private fun DrawScope.row(card: StackFlight.Card, cover: Rect, t: Float, size: Size) {
+    val whole = if (card.opens) card.end?.place()?.size ?: card.to.size else card.from.size
+    val small = if (card.opens) card.from.size else card.end?.place()?.size ?: card.to.size
+    // How much of a row it is: none on the stack, all of it on the page.
+    val u = if (card.opens) t else 1f - t
+    val own = Size(cover.width * whole.width, cover.height * whole.height)
+    if (own.width <= 0f || own.height <= 0f) return
+    val now = Size(mix(small.width, own.width, u), mix(small.height, own.height, u))
+    val at = Offset(cover.left * whole.width * u, cover.top * whole.height * u)
+    val scale = max(now.width / own.width, now.height / own.height)
+    val corner = at - Offset(cover.left * whole.width, cover.top * whole.height) * scale
+    fun all(from: Size, draw: DrawScope.() -> Unit) {
+        if (from.width > 0f && from.height > 0f) withTransform({
+            translate(corner.x, corner.y)
+            scale(scale * whole.width / from.width, scale * whole.height / from.height, Offset.Zero)
+        }) { draw() }
+    }
+    fun picture(alpha: Float, into: Size, place: Offset) {
+        val picture = card.picture ?: return
+        val cut = card.cut ?: return
+        drawImage(
+            picture, IntOffset(cut.left.roundToInt(), cut.top.roundToInt()), IntSize(cut.width.roundToInt(), cut.height.roundToInt()),
+            IntOffset(place.x.roundToInt(), place.y.roundToInt()), IntSize(into.width.roundToInt(), into.height.roundToInt()), alpha = alpha
+        )
+    }
+    val layer = card.end?.layer
+    val turned = ((t - 0.35f) / 0.5f).coerceIn(0f, 1f)
+    if (card.opens) {
+        if (layer != null) { layer.alpha = 1f; all(Size(layer.size.width.toFloat(), layer.size.height.toFloat())) { drawLayer(layer) } }
+        // (The row's own cover is smaller, and may not be there yet: the card's lies on it.)
+        if (turned < 1f) picture(1f - turned, now, at)
+    } else {
+        card.cut?.let { all(it.size) { picture(1f, it.size, Offset.Zero) } }
+        if (layer != null && turned > 0f) {
+            layer.alpha = turned
+            withTransform({ translate(at.x, at.y); scale(now.width / layer.size.width.coerceAtLeast(1), now.height / layer.size.height.coerceAtLeast(1), Offset.Zero) }) { drawLayer(layer) }
+        }
     }
 }
 

@@ -114,11 +114,6 @@ object PostSelection {
     /** The touch the outermost selectable tile under it took (see
      *  postSelectable): held only while that touch lasts. */
     internal var claimed: androidx.compose.ui.input.pointer.PointerId? = null
-
-    /** Saved Posts, with a folder open: a post held until it's picked and
-     *  then moved is dragged instead — this hears where it is (in root
-     *  coordinates) as it moves. Null where posts can't be reordered. */
-    var reorder: ((MediaItem, Offset) -> Unit)? = null
 }
 
 /** Whether post tiles here can be picked: profile pages, Saved Posts,
@@ -223,25 +218,16 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
                     } == null
                     if (moved) return@awaitEachGesture
                     if (held) {
-                        // Saved Posts: held from outside selection mode, picking
-                        // it and then moving drags it to a new place instead.
-                        val reorder = PostSelection.reorder.takeIf { !selecting }
                         val before = PostSelection.selected.toList()
                         pick()
                         // Moved from here on, it picks what it passes: the page takes it.
-                        if (reorder == null) dragNow?.begin(down.id, latest, before, PostSelection.orderOf(latest) > 0, coords[0], down.position)
-                        var dragging = false
+                        dragNow?.begin(down.id, latest, before, PostSelection.orderOf(latest) > 0, coords[0], down.position)
                         // The rest of this touch is selection's: the tile doesn't open.
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             ev.changes.forEach { it.consume() }
                             val c = ev.changes.firstOrNull { it.id == down.id }
                             if (c == null || !c.pressed) break
-                            if (reorder != null && (dragging || (c.position - down.position).getDistance() > viewConfiguration.touchSlop)) {
-                                // (A drag, not a pick: the post goes back to unpicked.)
-                                if (!dragging) { dragging = true; PostSelection.clear() }
-                                coords[0]?.takeIf { it.isAttached }?.let { reorder(latest, it.localToRoot(c.position)) }
-                            }
                         }
                     } else if (selecting || PostSelection.active) {
                         // (Still picking when this touch ends — even if the last

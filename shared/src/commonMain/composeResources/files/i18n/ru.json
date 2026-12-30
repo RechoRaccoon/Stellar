@@ -2698,5 +2698,11 @@
 "Movie": "Видео",
 "Quality": "Качество",
 "Split": "Разрезать",
-"The video encoder produced nothing": "Видеокодер ничего не создал"
+"The video encoder produced nothing": "Видеокодер ничего не создал",
+"Add Divider": "Добавить разделитель",
+"Edit Feed": "Изменить ленту",
+"New Feed": "Новая лента",
+"Without": "Без",
+"Either": "Любой",
+"User": "Автор"
 }
