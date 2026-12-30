@@ -136,10 +136,17 @@ internal fun playlistStacks(
     onOpen: (LocalFeed) -> Unit
 ): List<ProfileStack> = feeds.filterNot { onRemove == null && builtFeedHidden(it, stateOf(it)) && LocalOverlays.missesE621?.invoke(it) != true }.map { feed ->
     val state = stateOf(feed)
+    if (feed.isProfiles) return@map ProfileStack(
+        key = feed.id, name = feed.name, shape = StackShape.SQUARE, cards = peopleCards(feed),
+        loading = com.mediaviewer.util.People.loading(feed.people) && peopleCards(feed).isEmpty(), failed = com.mediaviewer.util.People.failed(feed.people),
+        load = { BuiltFeedLoading(feed, state) { onLoad(feed) }; LoadPeople(feed) },
+        onRetry = { LocalOverlays.readPeopleAgain?.invoke(feed) }, onEdit = onEdit?.let { edit -> { edit(feed) } },
+        onRemove = onRemove?.let { remove -> { remove(feed) } }, onHide = onHide?.let { hide -> { hide(feed) } }, hidden = feed.id in hidden, onOpen = { onOpen(feed) }
+    )
     val posts = state?.posts.orEmpty()
     val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(feed) == true
     ProfileStack(
-        key = feed.id, name = feed.name.ifBlank { "Feed" }, shape = StackShape.SQUARE,
+        key = feed.id, name = feed.name, shape = StackShape.SQUARE,
         cards = if (needsE621) e621Cards() else postCards(posts, liquidGlass),
         loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, notice = needsE621,
         // (One left out while it's empty is read by [HiddenPlaylists].)
@@ -211,8 +218,16 @@ internal fun StackButton(
             when {
                 // (Nothing in its place while it loads: it's there once it is.)
                 stack.loading -> {}
-                empty -> Box(front.v3Panel(tint.copy(alpha = 0f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Text(
+                // (With nothing in it, it's still a stack, every card of it.)
+                empty -> for (depth in STACKED - 1 downTo 0) Box(
+                    front.graphicsLayer {
+                        rotationZ = stack.shape.lean * depth
+                        translationX = size.width * stack.shape.right * depth
+                        translationY = -size.height * stack.shape.up * depth
+                    }.clip(RoundedCornerShape(12.dp)).background(v3Bar(tint)).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (depth == 0) Text(
                         if (stack.failed) "Try Again" else "Nothing here yet",
                         color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)
                     )
@@ -228,8 +243,10 @@ internal fun StackButton(
                     Icon(Icons.Default.Edit, contentDescription = tr("Edit"), tint = Color.White, modifier = Modifier.size(24.dp))
                 }
             }
-            // (Over the cards: a tap anywhere on them is a tap on the button.)
-            Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null, enabled = !empty && !off && stack.onNamed == null) { tapped() })
+            // (Over the cards: a tap anywhere on them is a tap on the button. With
+            // none it isn't there at all: turned off, it would still take the
+            // tap, and an empty stack couldn't be edited, opened or tried again.)
+            if (!empty && !off && stack.onNamed == null) Box(Modifier.fillMaxSize().zIndex(1f).clickable(interactionSource = null, indication = null) { tapped() })
             if (edited) Box(front.zIndex(2f)) {
                 stack.onHide?.let { hide ->
                     StackMark(if (stack.hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility, if (stack.hidden) "Show" else "Hide", stack.hidden, tint, Modifier.align(Alignment.TopStart), hide)

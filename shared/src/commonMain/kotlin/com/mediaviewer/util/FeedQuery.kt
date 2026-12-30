@@ -104,6 +104,16 @@ object FeedQuery {
         return Written(simple.joinToString(" ") { "~$it" }, rest)
     }
 
+    /** Everyone [sources] name (their DIDs), in order. */
+    fun people(sources: List<LocalFeedSource>): List<String> =
+        sources.flatMap { words(keptAs(it).orEmpty()) }.filter { it.mark != '-' }.mapNotNull { TagAliases.accountDid(it.text) }.distinct()
+
+    /** The people in [sources], in the order of [dids]. */
+    fun arranged(sources: List<LocalFeedSource>, dids: List<String>): List<LocalFeedSource> {
+        val names = handles(sources)
+        return listOfNotNull(toSource(dids.joinToString(" ") { TagAliases.ACCOUNT_PREFIX + it }, dids.joinToString(" ") { "@" + (names[it] ?: it) }))
+    }
+
     /** Whose handle is whose, out of what a source was shown as last time. */
     fun handles(sources: List<LocalFeedSource>): Map<String, String> {
         val out = HashMap<String, String>()

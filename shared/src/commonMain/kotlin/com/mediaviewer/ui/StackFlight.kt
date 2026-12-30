@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -84,7 +85,9 @@ object StackFlight {
         /** Whether there's something to see there yet. */
         val ready: () -> Boolean = { true },
         /** It's a row, and this is the part of it the stack's card is (a cover). */
-        val focus: ((LayoutCoordinates) -> Rect?)? = null
+        val focus: ((LayoutCoordinates) -> Rect?)? = null,
+        /** What's behind its words. */
+        val fill: () -> Color = { Color.Black }
     ) {
         var at: LayoutCoordinates? = null
         /** [focus], as a share of all of it. */
@@ -115,7 +118,9 @@ object StackFlight {
      *  behind the stack. */
     internal class Card(val picture: ImageBitmap?, val cut: Rect?, val from: Place, val to: Place, val end: End?, val opens: Boolean, val words: Boolean, val still: Boolean,
         /** Which share of the row it comes out of, or goes back into, is the card (see [End.share]). */
-        val cover: Rect? = null)
+        val cover: Rect? = null,
+        /** What was behind its words on the old page (see [End.fill]). */
+        val fill: Color = Color.Black)
     internal class Request(val kind: Kind, val key: String, val change: () -> Unit)
     internal enum class Kind { OPEN_STACK, CLOSE_STACK, OPEN_POST, CLOSE_POST }
 
@@ -247,15 +252,18 @@ internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean:
 /** A picture (its [number]) of the post [id], or the card its text is on,
  *  open in the Timeline: only that, never the empty space around it. See [StackFlight.End] for the rest. */
 internal fun Modifier.flightPart(
-    id: String, number: Int = 0, words: Boolean = false, corner: Dp = 0.dp, still: Boolean = false, aspect: Float? = null, ready: () -> Boolean = { true }
+    id: String, number: Int = 0, words: Boolean = false, corner: Dp = 0.dp, still: Boolean = false, aspect: Float? = null,
+    /** What's behind its [words]. */
+    fill: Color = Color.Black, ready: () -> Boolean = { true }
 ): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val shape by rememberUpdatedState(aspect)
     val loaded by rememberUpdatedState(ready)
+    val back by rememberUpdatedState(fill)
     val round = with(LocalDensity.current) { corner.toPx() }
     val end = remember(id, number, layer, words, round, still) {
-        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() })
+        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() }, fill = { back })
     }
     DisposableEffect(end) { StackFlight.onPost.add(end); onDispose { StackFlight.onPost.remove(end) } }
     drawnUnlessAway(end)
@@ -391,7 +399,7 @@ fun StackFlightHost() {
                 )
                 StackFlight.Card(
                     was?.picture, was?.cut, from.place, end.place() ?: return@mapIndexedNotNull null, end, opens,
-                    words = end.words || from.end.words, still = end.still || from.end.still, cover = if (opens) end.share() else from.cover
+                    words = end.words || from.end.words, still = end.still || from.end.still, cover = if (opens) end.share() else from.cover, fill = from.end.fill()
                 )
             }
             val behind = when (kind) {
@@ -533,12 +541,14 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
         val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
         clipPath(shape) {
             if (card.cover != null) { row(card, card.cover, t, size); return@clipPath }
-            drawRect(Color.Black, size = size)
+            val turned = ((t - 0.25f) / 0.5f).coerceIn(0f, 1f)
+            // (Behind words it turns from the one's color into the other's: the
+            // two aren't always the same shape, so some of it is seen beside them.)
+            drawRect(if (card.words) lerp(card.fill, card.end?.fill?.invoke() ?: card.fill, turned) else Color.Black, size = size)
             // The stack has the middle of the picture the page has all of.
             // So the page's fills the card and the stack's fits inside it:
             // that way the two lie exactly on each other, and nothing is
             // seen of one turning into the other.
-            val turned = ((t - 0.25f) / 0.5f).coerceIn(0f, 1f)
             val landing = card.end?.layer
             val whole = landing?.let { Size(it.size.width.toFloat(), it.size.height.toFloat()) } ?: Size.Zero
             val part = card.end?.part(whole) ?: Rect.Zero

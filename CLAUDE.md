@@ -145,10 +145,14 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    edited (a tap on a playlist edits it then). It opens `FeedMaker`: a
    popup with a name and one box for tags and people, written like e621 does
    it (`wolf -cat ~dog @someone`, see `util/FeedQuery.kt`). No kinds, order,
-   lists or anything else. What a word could be is right under the box; people
-   it could be too are one line under the tags, never among them, and only a
-   word with an "@" has a list of people. What a feed from before has that can't
+   lists or anything else. What a word could be is right under the box:
+   tags, or people once it has an "@" before it, never both. What a feed from before has that can't
    be typed (a list) stays, to be taken out with a tap.
+   With only people in the box, it can also be made into a **Profile Stack**
+   (`LocalFeed.isProfiles`, `ui/PeopleStack.kt`): their icons on the stack, and a
+   page of them three to a line, which its owner drags into any order. That
+   order is what everyone sees; whoever is added goes last. No tabs, no Sort. With a tag added it's just a feed
+   again, and editing either one with only people in it can save it as the other.
    **How a feed is laid out follows what it shows** (`LocalFeed.videoLayout`):
    only tall videos looks like TikTok, only wide ones like YouTube, nothing
    else has a layout of its own, and the square grid setting wins over both.

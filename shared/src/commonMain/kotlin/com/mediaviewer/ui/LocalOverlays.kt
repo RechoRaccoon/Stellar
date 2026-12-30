@@ -251,6 +251,15 @@ object LocalOverlays {
     /** Saved Posts › Sort (see MainViewModel.setSavedSort). */
     var savedSort by mutableStateOf(4)
     var setSavedSort: ((Int) -> Unit)? = null
+    /** Sort on a feed you made (see MainViewModel.setFeedSort). */
+    var feedSort by mutableStateOf(4)
+    var setFeedSort: ((Int) -> Unit)? = null
+    /** Whether the open one can be. */
+    var feedSortable: (() -> Boolean)? = null
+    /** v3: the Profile Stack that's open, if it's one of those (see [PeoplePage]). */
+    var openPeople: (() -> OpenPeople?)? = null
+    var readPeopleAgain: ((com.mediaviewer.util.LocalFeed) -> Unit)? = null
+    var feedSortProgress by mutableStateOf<Int?>(null)
     /** Saved Posts and History, pulled down: read again, with what's there
      *  staying until then (see MainViewModel.refreshShown). */
     var refreshShown: (() -> Unit)? = null

@@ -2702,5 +2702,10 @@
 "Add Divider": "구분선 추가",
 "Edit Feed": "피드 편집",
 "New Feed": "새 피드",
-"Tags and @users": "태그와 @사용자"
+"Tags and @users": "태그와 @사용자",
+"Couldn't sort this feed": "이 피드를 정렬할 수 없습니다",
+"Couldn't load more posts": "게시물을 더 불러올 수 없습니다",
+"Delete this feed?": "이 피드를 삭제할까요?",
+"Profile Stack": "프로필 스택",
+"Save Profile Stack": "프로필 스택 저장"
 }

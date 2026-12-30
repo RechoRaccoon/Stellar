@@ -192,7 +192,7 @@ Only what's set is written.
 | `sources` | array | What posts come from. See "Sources" below. |
 | `shows` | string[] | The kinds of posts in it: `text`, `images`, `tallVideos`, `wideVideos`, `polls`, `quotes`, `reposts`, and `blogs`, `reviews`, `livestreams` of the same accounts. |
 | `sort` | string? | `oldest`, `likes`, `reposts` or `replies` (most first). Absent: newest first. |
-| `style` | string? | v2's row only: `square`, `tiktok` (tall cards), `youtube` (wide cards) or `avatars` (only the accounts' pictures). Absent: each post its own shape. |
+| `style` | string? | v2's row only: `square`, `tiktok` (tall cards), `youtube` (wide cards) or `avatars` (only the accounts' pictures). Absent: each post its own shape. In v3, `profiles`: a Profile Stack, the accounts in its sources themselves and not their posts, in that order. |
 | `rows` | number? | v2's row only: how many deep, 2 or 3. |
 | `hideWhenEmpty` | boolean? | `true`: left out while there's nothing in it. |
 | `createdAt` | string | ISO 8601. |
@@ -219,7 +219,7 @@ A private folder can't be a source here: nobody else could read it.
 | Field | Type | Meaning |
 |---|---|---|
 | `$type` | string | Always `"com.rechoraccoon.stellar.home"`. |
-| `order` | string[]? | Everything on the profile, first to last: the ids of its feeds, and its own kinds of things by name (`posts`, `reposts`, `likes`, `blogs`, `reviews`, `backlog`, `vods`, `music_history`, `lists_feeds`). What isn't named comes after. A divider's `id` is its place too. |
+| `order` | string[]? | Everything on the profile, first to last: the ids of its feeds, and its own kinds of things by name (`posts`, `reposts`, `likes`, `blogs`, `reviews`, `backlog`, `vods`, `music_history`, `lists_feeds`). What isn't named comes after the last of its feeds and kinds, above any dividers at the very end. A divider's `id` is its place too. |
 | `dividers` | `{ "id", "name" }`[]? | Bands in the profile's color, from edge to edge, with their name in the middle (it can be empty). What comes after one in `order` starts on a new line under it. Since 3.1.1. |
 | `hidden` | string[]? | Those of its own kinds that aren't shown. `posts`, `reposts` and `likes` always are. (What's in them belongs to other apps and stays where it is.) |
 | `headerAlign` | number? | v2's row names: `1` center, `2` right. |

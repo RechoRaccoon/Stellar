@@ -34,6 +34,9 @@ object ProfileHomeTab {
 /** What a profile always shows. */
 private val ALWAYS_SHOWN = setOf("posts", "reposts", "likes")
 
+/** Asked before a feed goes: by its name, if it has one. */
+internal fun deleteFeedTitle(name: String): String = if (name.isBlank()) "Delete this feed?" else "Delete \"$name\"?"
+
 private fun openHomeBuilder(feed: LocalFeed) {
     LocalOverlays.feedBuilderForHome = true
     LocalOverlays.feedBuilder = feed
@@ -143,7 +146,7 @@ internal fun LazyListScope.profileHomeRows(
             val lists = playlistStacks(
                 playlists, liquidGlass, stateOf, load, onEdit = if (own) ::openHomeBuilder else null,
                 onRemove = if (editing) ({ feed ->
-                    LocalOverlays.confirm = ConfirmRequest("Delete \"${feed.name.ifBlank { "Feed" }}\"?", "", "Delete", tint) { ProfileHome.delete(feed.id) }
+                    LocalOverlays.confirm = ConfirmRequest(deleteFeedTitle(feed.name), "", "Delete", tint) { ProfileHome.delete(feed.id) }
                 }) else null,
                 onHide = if (editing) ({ feed -> if (feed.id in awayIds) ProfileHome.unhide(feed.id) else ProfileHome.hide(feed.id, board.shown.indexOf(feed.id).coerceAtLeast(0)) }) else null,
                 hidden = awayIds

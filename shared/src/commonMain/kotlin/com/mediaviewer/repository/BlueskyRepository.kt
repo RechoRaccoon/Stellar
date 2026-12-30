@@ -943,8 +943,9 @@ class BlueskyRepository {
      * has no "sort by likes" for an account's posts, so Stellar builds that
      * list itself from these pages. Retries a couple of times (waiting
      * longer if told to slow down); null if the page couldn't be read.
+     * [quotes]: those too.
      */
-    suspend fun getOwnPostEntriesPage(token: String, did: String, cursor: String?): Pair<List<ProfilePostEntry>, String?>? {
+    suspend fun getOwnPostEntriesPage(token: String, did: String, cursor: String?, quotes: Boolean = false): Pair<List<ProfilePostEntry>, String?>? {
         var body: BskyTimelineResponse? = null
         for (attempt in 0..2) {
             val resp = runCatching { api.getAuthorFeed("Bearer $token", did, 100, cursor, "posts_no_replies") }.getOrNull()
@@ -956,7 +957,7 @@ class BlueskyRepository {
         val now = com.mediaviewer.platform.currentTimeMillis()
         val out = ArrayList<ProfilePostEntry>()
         for (item in b.feed) {
-            if (item.reason != null || item.post.embed?.type?.contains("record") == true) continue
+            if (item.reason != null || !quotes && item.post.embed?.type?.contains("record") == true) continue
             val parsed = parseFeedItemSafe(item)
             if (parsed.isEmpty()) continue
             var kinds = 0

@@ -71,7 +71,7 @@ internal fun HomeFeeds(
     LaunchedEffect(Unit) { LocalOverlays.ensureFeeds?.invoke() }
     val flow = LocalOverlays.feedStacks
     val stacks = if (flow != null) { val s by flow.collectAsState(); s } else emptyMap()
-    val names = (saved.map { it.uri to it.displayName } + LocalData.localFeeds.map { it.uri to it.name.ifBlank { "My Feed" } }).distinctBy { it.first }.toMap()
+    val names = (saved.map { it.uri to it.displayName } + LocalData.localFeeds.map { it.uri to it.name }).distinctBy { it.first }.toMap()
     // The order they're in: as last dragged, new ones after those (feeds
     // built on this device follow the saved ones, as in Explore Mode).
     // While one is held, the order it's being dragged into.
@@ -96,7 +96,7 @@ internal fun HomeFeeds(
                     val built = LocalData.localFeed(uri)
                     if (built == null) onRemoveFeed(uri)
                     // (One you built is gone for good, so that's asked first.)
-                    else LocalOverlays.confirm = ConfirmRequest("Delete \"${names[uri]}\"?", "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
+                    else LocalOverlays.confirm = ConfirmRequest(deleteFeedTitle(names[uri].orEmpty()), "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
                 }
             ),
             contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp),
@@ -142,6 +142,20 @@ internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSo
  *  one of them, cards and all, put together again.) */
 @Composable
 private fun LazyGridItemScope.FeedStackButton(uri: String, state: com.mediaviewer.viewmodel.MainViewModel.FeedStack?, name: String, liquidGlass: Boolean, tint: Color, sort: DragSort) {
+    val people = LocalData.localFeed(uri)?.takeIf { it.isProfiles }
+    if (people != null) {
+        val cards = peopleCards(people)
+        StackButton(
+            ProfileStack(
+                key = "feed:$uri", name = name, shape = StackShape.SQUARE, cards = cards,
+                loading = cards.isEmpty() && com.mediaviewer.util.People.loading(people.people), failed = com.mediaviewer.util.People.failed(people.people), named = true,
+                load = { LoadPeople(people) }, onRetry = { LocalOverlays.readPeopleAgain?.invoke(people) },
+                onOpen = { LocalOverlays.openFeedStack?.invoke(uri) }
+            ),
+            tint, Modifier.dragSorted(sort, "feed:$uri", Modifier.animateItem(placementSpec = motion())), held = { sort.held != null }
+        )
+        return
+    }
     val posts = state?.posts.orEmpty()
     val needsE621 = posts.isEmpty() && LocalOverlays.missesE621?.invoke(LocalData.localFeed(uri)) == true
     StackButton(

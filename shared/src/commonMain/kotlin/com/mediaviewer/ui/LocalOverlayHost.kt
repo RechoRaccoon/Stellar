@@ -93,6 +93,10 @@ fun LocalOverlayHost(
     LaunchedEffect(folderIdNow) { LocalOverlays.bookmarkFolderId = folderIdNow }
     val savedSortNow by viewModel.savedSort.collectAsState()
     LaunchedEffect(savedSortNow) { LocalOverlays.savedSort = savedSortNow }
+    val feedSortNow by viewModel.feedSort.collectAsState()
+    LaunchedEffect(feedSortNow) { LocalOverlays.feedSort = feedSortNow }
+    val feedSortCount by viewModel.feedSortProgress.collectAsState()
+    LaunchedEffect(feedSortCount) { LocalOverlays.feedSortProgress = feedSortCount }
     val dmHidden by viewModel.dmHiddenBehindFeed.collectAsState()
     val myLists by viewModel.userLists.collectAsState()
     val selectedFeed by viewModel.selectedFeedUri.collectAsState()
@@ -133,6 +137,11 @@ fun LocalOverlayHost(
         LocalOverlays.addSharedFeed = viewModel::addSharedFeed
         LocalOverlays.onShowBookmarkFolder = viewModel::showBookmarkFolder
         LocalOverlays.setSavedSort = viewModel::setSavedSort
+        LocalOverlays.setFeedSort = viewModel::setFeedSort
+        LocalOverlays.feedSortable = viewModel::feedSortable
+        LocalOverlays.openPeople = viewModel::openPeople
+        LocalOverlays.readPeopleAgain = viewModel::readPeopleAgain
+        com.mediaviewer.util.People.read = viewModel::readPeople
         LocalOverlays.refreshShown = viewModel::refreshShown
         LocalOverlays.openSavedStack = viewModel::openSavedStack
         LocalOverlays.loadFeedRow = { key, feed, more -> viewModel.loadFeedRow(key, feed, more) }

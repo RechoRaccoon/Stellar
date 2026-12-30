@@ -2883,14 +2883,14 @@ private fun RemovalConfirmPopup(
                         LiquidGlassSurface(cancelMod, shape = pill, tint = tint, contentAlignment = Alignment.Center) {
                             Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        LiquidGlassSurface(removeMod, shape = pill, tint = Color(0xFFE0245E), contentAlignment = Alignment.Center) {
-                            Text("Remove", color = Color(0xFFFF6B8A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        LiquidGlassSurface(removeMod, shape = pill, tint = if (com.mediaviewer.util.UiToggles.v3Ui) tint else Color(0xFFE0245E), contentAlignment = Alignment.Center) {
+                            Text("Remove", color = if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else Color(0xFFFF6B8A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     } else {
                         Box(cancelMod.popupButtonFill(tint, pill), contentAlignment = Alignment.Center) {
                             Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
-                        Box(removeMod.popupButtonFill(Color(0xFFE0245E), pill, strong = true), contentAlignment = Alignment.Center) {
+                        Box(removeMod.popupButtonFill(if (com.mediaviewer.util.UiToggles.v3Ui) tint else Color(0xFFE0245E), pill, strong = true), contentAlignment = Alignment.Center) {
                             Text("Remove", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }

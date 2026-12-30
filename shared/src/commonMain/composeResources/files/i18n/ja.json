@@ -2702,5 +2702,10 @@
 "Add Divider": "区切りを追加",
 "Edit Feed": "フィードを編集",
 "New Feed": "新しいフィード",
-"Tags and @users": "タグと@ユーザー"
+"Tags and @users": "タグと@ユーザー",
+"Couldn't sort this feed": "このフィードを並べ替えられませんでした",
+"Couldn't load more posts": "投稿をさらに読み込めませんでした",
+"Delete this feed?": "このフィードを削除しますか？",
+"Profile Stack": "プロフィールスタック",
+"Save Profile Stack": "プロフィールスタックを保存"
 }

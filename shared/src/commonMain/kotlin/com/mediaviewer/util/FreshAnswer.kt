@@ -41,6 +41,21 @@ object FreshAnswer {
         return times.maxOfOrNull { minOf(it, now) } ?: 0L
     }
 
+    /**
+     * Which of [shown] are newer than all of [read], another reading of the same
+     * thing: either they were deleted, or the answer is from a server that's
+     * behind. (Which of the two has to be asked about each: see
+     * MainViewModel.stillNewest.) None if [read] isn't in the order of time.
+     */
+    fun ahead(shown: List<MediaItem>, read: List<MediaItem>, now: Long = currentTimeMillis()): List<MediaItem> {
+        fun at(item: MediaItem) = isoMs(item.repostedAt ?: item.createdAt)?.let { minOf(it, now) }
+        val times = read.mapNotNull(::at)
+        if (times.isEmpty()) return emptyList()
+        val newest = newest(times, now) ?: return emptyList()
+        val there = read.mapTo(HashSet()) { it.id }
+        return shown.filter { it.id !in there && (at(it) ?: 0L) > newest }.take(25)
+    }
+
     /** What [read] answers for the first page of [key]. [timesOf]: when each
      *  post of an answer is from; null if it failed. */
     suspend fun <T> of(key: String, timesOf: (T) -> List<Long>?, read: suspend () -> T): T {

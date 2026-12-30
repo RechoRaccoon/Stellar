@@ -2702,5 +2702,10 @@
 "Add Divider": "Добавить разделитель",
 "Edit Feed": "Изменить ленту",
 "New Feed": "Новая лента",
-"Tags and @users": "Теги и @авторы"
+"Tags and @users": "Теги и @авторы",
+"Couldn't sort this feed": "Не удалось отсортировать эту ленту",
+"Couldn't load more posts": "Не удалось загрузить ещё посты",
+"Delete this feed?": "Удалить эту ленту?",
+"Profile Stack": "Стопка профилей",
+"Save Profile Stack": "Сохранить стопку"
 }

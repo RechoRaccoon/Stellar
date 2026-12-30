@@ -77,27 +77,37 @@ internal class StackBoard {
     internal var step by mutableStateOf(Offset.Zero)
     internal var band by mutableStateOf(Size.Zero)
     internal var bandStep by mutableStateOf(0f)
+    /** How much shorter than a line of stacks the +'s is, when it's alone on one. */
+    internal var short by mutableStateOf(0f)
 
     private val laid by derivedStateOf { BoardPlaces(shown, { it in wide }, columns) }
     internal fun laid() = laid
-    internal fun at(spot: BoardPlaces.Spot) = Offset(spot.column * step.x, BoardPlaces.height(spot, step.y, bandStep))
+    internal fun at(i: Int): Offset {
+        val spot = laid.spots[i]
+        val add = shown.indexOf(BoardPlaces.ADD)
+        return Offset(spot.column * step.x, BoardPlaces.height(spot, step.y, bandStep) - if (add in 0 until i) short else 0f)
+    }
     /** From the list's own corner to the grid's. */
     private fun off() = origin - sort.origin
     internal fun places(): List<Pair<Any, Rect>> = shown.mapIndexedNotNull { i, key ->
-        val spot = laid.spots.getOrNull(i) ?: return@mapIndexedNotNull null
-        key to if (key in wide) Rect(off() + at(spot) - Offset((band.width - (step.x * columns - (step.x - cell.width))) / 2, 0f), band) else Rect(off() + at(spot), cell)
+        if (key == BoardPlaces.ADD || i > laid.spots.lastIndex) return@mapIndexedNotNull null
+        key to if (key in wide) Rect(off() + at(i) - Offset((band.width - (step.x * columns - (step.x - cell.width))) / 2, 0f), band) else Rect(off() + at(i), cell)
     }
     fun move(from: Any, to: Any) {
         val order = shown.toMutableList()
         val at = order.indexOf(to)
-        if (at >= 0 && order.remove(from)) { order.add(at, from as String); dragged = order; shown = order }
+        if (at >= 0 && order.remove(from)) { order.add(at, from as String); put(order) }
+    }
+    private fun put(order: List<String>) {
+        dragged = order - BoardPlaces.ADD
+        shown = if (BoardPlaces.ADD in order) BoardPlaces.withAdd(order) { it in wide } else order
     }
     /** What dividers do to where a thing goes (see [BoardPlaces.moved]). */
     internal fun around(key: Any, held: Rect): Boolean? {
         if (wide.isEmpty()) return null
         val top = held.top - off().y
         val order = BoardPlaces.moved(shown, { it in wide }, columns, key as String, top, top + held.height / 2, step.y, bandStep, band.height)
-        if (order != null) { dragged = order; shown = order; return true }
+        if (order != null) { put(order); return true }
         return if (key in wide || places().any { (k, r) -> k in wide && held.center.y in r.top..r.bottom }) false else null
     }
 }
@@ -125,6 +135,10 @@ private const val AHEAD = 1.0f
 /** How tall a divider is. */
 private val BAND = 40.dp
 
+/** Over a divider that's the first thing on the board: it's as far under the
+ *  links as those are under the bio's words. (Stacks lean, and have room of their own.) */
+private val FIRST_BAND = 5.5.dp
+
 /** A place on its way to another: which column, and how many lines and dividers down. */
 private data class Way(val column: Float, val rows: Float, val bands: Float)
 private val WAY = TwoWayConverter<Way, AnimationVector3D>({ AnimationVector3D(it.column, it.rows, it.bands) }, { Way(it.v1, it.v2, it.v3) })
@@ -140,24 +154,29 @@ internal fun StackBoardGrid(
     val byKey = stacks.associateBy { it.key }
     val bands = dividers.associateBy { it.id }
     val there = byKey.keys + bands.keys
+    // (With the + among them: it's right after the last stack, so a divider made
+    // under it stays under it.)
     val order = (board.dragged ?: names).filter { it in there }.let { known -> known + (there - known.toSet()) }
+        .let { all -> if (onAdd != null) BoardPlaces.withAdd(all) { it in bands } else all }
     if (board.wide != bands.keys) board.wide = bands.keys
     if (board.shown != order) board.shown = order
     if (board.columns != columns) board.columns = columns
     val laid = remember(order, columns, bands.keys) { BoardPlaces(order, { it in bands }, columns) }
     val ways = remember { HashMap<String, State<Way>>() }
     val editing = onAddDivider != null
-    // (The + starts a line of its own: that line is only as tall as it is.)
-    val alone = laid.next.column == 0
+    // (The + is on a line of its own: that line is only as tall as it is.)
+    val add = order.indexOf(BoardPlaces.ADD)
+    val alone = add >= 0 && laid.spots[add].column == 0
     Layout(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE).padding(bottom = 14.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE).padding(top = if (order.firstOrNull() in bands) FIRST_BAND else 0.dp, bottom = 14.dp)
             .onGloballyPositioned { board.origin = it.positionInRoot() },
         content = {
             order.forEachIndexed { i, id ->
                 key(id) {
                     ways[id] = animateValueAsState(laid.spots[i].way(), WAY, motion(), label = "stackSpot")
                     val stack = byKey[id]
-                    if (stack != null) StackButton(stack, tint, Modifier.dragSorted(board.sort, id, Modifier), held = { board.sort.held != null }, near = { near(board, order.indexOf(id)) })
+                    if (id == BoardPlaces.ADD) Box { AddStack(tint, Modifier) { onAdd?.invoke() } }
+                    else if (stack != null) StackButton(stack, tint, Modifier.dragSorted(board.sort, id, Modifier), held = { board.sort.held != null }, near = { near(board, order.indexOf(id)) })
                     else DividerBand(
                         bands.getValue(id), tint, Modifier.dragSorted(board.sort, id, Modifier), editing = editing, naming = board.naming == id,
                         onTap = { if (board.sort.held == null && board.sort.landing == null) board.naming = id },
@@ -165,13 +184,9 @@ internal fun StackBoardGrid(
                     )
                 }
             }
-            if (onAdd != null) key("add") {
-                ways["add"] = animateValueAsState(laid.next.way(), WAY, motion(), label = "stackSpot")
-                Box { AddStack(tint, Modifier, onAdd) }
-            }
             if (onAddDivider != null) key("addDivider") {
                 val tap = rememberHapticTap()
-                Box(Modifier.fillMaxWidth().height(BAND).background(v3Fill(tint)).clickable { tap(); board.naming = onAddDivider(board.shown) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(BAND).background(v3Fill(tint)).clickable { tap(); board.naming = onAddDivider(board.shown - BoardPlaces.ADD) }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Add, contentDescription = tr("Add Divider"), tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
@@ -182,30 +197,32 @@ internal fun StackBoardGrid(
         val width = (constraints.maxWidth - across * (columns - 1)) / columns
         val full = constraints.maxWidth + PROFILE_EDGE.roundToPx() * 2
         val placed = children.mapIndexed { i, child ->
-            val wide = if (i < order.size) order[i] in bands else onAdd == null || i > order.size
+            val wide = i >= order.size || order[i] in bands
             child.measure(Constraints.fixedWidth(if (wide) full else width))
         }
-        val height = placed.take(order.size).filterIndexed { i, _ -> order[i] !in bands }.maxOfOrNull { it.height } ?: 0
+        val height = placed.take(order.size).filterIndexed { i, _ -> order[i] in byKey }.maxOfOrNull { it.height } ?: placed.getOrNull(add)?.height ?: 0
         val band = BAND.roundToPx()
         val step = Offset((width + across).toFloat(), (height + down).toFloat())
         val bandStep = (band + down).toFloat()
-        val add = if (onAdd != null) placed.getOrNull(order.size) else null
+        val short = if (alone) (height - placed[add].height).coerceAtLeast(0).toFloat() else 0f
         // All of it, down to under the last line.
-        val lines = laid.rows * step.y + laid.bands * bandStep + if (add != null && alone) (add.height + down).toFloat() else 0f
+        val lines = laid.rows * step.y + laid.bands * bandStep - short
         val last = if (onAddDivider != null) placed.last() else null
         layout(constraints.maxWidth, ((lines + if (last != null) bandStep else 0f) - down).roundToInt().coerceAtLeast(0)) {
             board.cell = Size(width.toFloat(), height.toFloat())
             board.step = step
             board.band = Size(full.toFloat(), band.toFloat())
             board.bandStep = bandStep
+            board.short = short
             placed.forEachIndexed { i, child ->
                 if (child === last) { child.place((constraints.maxWidth - full) / 2, lines.roundToInt()); return@forEachIndexed }
-                val id = order.getOrNull(i)
+                val id = order[i]
                 // (The one in hand is moved by the hand: its place is where it'd land.)
-                val still = (if (id != null) laid.spots[i] else laid.next).way()
-                val way = if (id != null && (board.sort.held == id || board.sort.landing == id)) still else ways[id ?: "add"]?.value ?: still
-                val left = if (id != null && id in bands) (constraints.maxWidth - full) / 2 else 0
-                child.place(left + (way.column * step.x).roundToInt(), (way.rows * step.y + way.bands * bandStep).roundToInt())
+                val still = laid.spots[i].way()
+                val way = if (board.sort.held == id || board.sort.landing == id) still else ways[id]?.value ?: still
+                val left = if (id in bands) (constraints.maxWidth - full) / 2 else 0
+                val up = if (add in 0 until i) short else 0f
+                child.place(left + (way.column * step.x).roundToInt(), (way.rows * step.y + way.bands * bandStep - up).roundToInt())
             }
         }
     }
@@ -235,6 +252,6 @@ private fun DividerBand(divider: ProfileHome.Divider, tint: Color, modifier: Mod
 private fun near(board: StackBoard, i: Int): Boolean {
     val screen = board.sort.screen().height
     if (board.step == Offset.Zero || screen <= 0f) return i < board.columns * 3
-    val spot = board.laid().spots.getOrNull(i) ?: return false
-    return board.origin.y + board.at(spot).y < screen * (1f + AHEAD)
+    if (i !in board.laid().spots.indices) return false
+    return board.origin.y + board.at(i).y < screen * (1f + AHEAD)
 }

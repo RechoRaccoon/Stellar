@@ -70,6 +70,7 @@ import com.mediaviewer.ui.theme.background
 import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.util.FeedQuery
 import com.mediaviewer.util.LocalFeed
+import com.mediaviewer.util.PROFILES
 import com.mediaviewer.util.TagNames
 import com.mediaviewer.util.rememberHapticTap
 import kotlinx.coroutines.delay
@@ -90,12 +91,10 @@ private val WITHOUT = Color(0xFFFF6B8A)
 /**
  * v3's feed creator: a popup with the feed's name and one box for the tags
  * and people it's of (see [FeedQuery] for what can be typed). Right under the
- * box is what the word being typed could be. A plain word is a tag: people it
- * could be too are one line of their own under the tags, never among them. A
- * word with an "@" is someone, and then there are only people.
+ * box is what the word being typed could be: tags, or with an "@" before it,
+ * people. Never both.
  *
- * The box stays where it is while that comes and goes: with the keyboard up the
- * popup hangs from the top, and only its bottom moves.
+ * With the keyboard up it sits right on top of it, and grows upward.
  */
 @Composable
 internal fun FeedMaker(
@@ -106,6 +105,7 @@ internal fun FeedMaker(
     val scope = rememberCoroutineScope()
     val keys = LocalFocusManager.current
     val box = remember { FocusRequester() }
+    val nameBox = remember { FocusRequester() }
     val isNew = initial.id.isBlank()
     val was = remember { FeedQuery.written(initial.sources) }
     // Whose handle is whose, so far: a feed keeps the person, not the handle.
@@ -121,7 +121,7 @@ internal fun FeedMaker(
     var busy by remember { mutableStateOf(false) }
     com.mediaviewer.ui.compat.BackHandler(onBack = onClose)
     LaunchedEffect(Unit) {
-        if (isNew) { delay(120); runCatching { box.requestFocus() } }
+        if (isNew) { delay(120); runCatching { nameBox.requestFocus() } }
         for (word in FeedQuery.words(was.words)) {
             val did = TagAliases.accountDid(word.text) ?: continue
             val now = lookups.person(did)?.handle?.lowercase()?.takeIf { it.isNotBlank() } ?: continue
@@ -143,19 +143,22 @@ internal fun FeedMaker(
     fun pick(who: AuthorInfo) { val handle = who.handle.lowercase(); dids[handle] = who.did; put((word.mark?.toString() ?: "") + "@" + handle, done = true) }
 
     var people by remember { mutableStateOf<Pair<String, List<AuthorInfo>>>("" to emptyList()) }
+    // (Only a word with an "@" is someone: anything else is a tag.)
+    val someone = word.text.startsWith("@")
     val who = word.text.removePrefix("@")
-    LaunchedEffect(who, word.person) {
-        // (A plain word is a tag first: nobody's looked for until it has a few letters.)
-        if (who.length < (if (word.person) 1 else 3) || who in dids) return@LaunchedEffect
-        delay(if (word.person) 140 else 320)
+    LaunchedEffect(who, someone) {
+        if (!someone || who.isEmpty() || who in dids) return@LaunchedEffect
+        delay(140)
         people = who to lookups.people(who)
     }
-    val could = people.second.takeIf { who.isNotEmpty() && who !in dids && who.startsWith(people.first) }.orEmpty().filter { who in it.handle.lowercase() || word.person || who in it.displayName.lowercase().replace(' ', '_') }
+    val could = people.second.takeIf { someone && who.isNotEmpty() && who !in dids && who.startsWith(people.first) }.orEmpty()
 
     val words = FeedQuery.words(text.text)
     val ready = !busy && (FeedQuery.finds(words) || words.isEmpty() && rest.isNotEmpty())
-    fun save() {
-        if (!ready) return
+    // Only people: it can be a stack of them, too, and not of what they post.
+    val onlyPeople = words.isNotEmpty() && rest.isEmpty() && words.all { it.person && it.mark == null }
+    fun save(profiles: Boolean) {
+        if (!ready || profiles && !onlyPeople) return
         busy = true
         scope.launch {
             val kept = ArrayList<String>()
@@ -166,20 +169,25 @@ internal fun FeedMaker(
                 val did = dids[handle] ?: (if (handle.startsWith("did:")) handle else lookups.did(handle) ?: (if ('.' in handle) null else lookups.did("$handle.bsky.social")))
                 if (did != null) { dids[handle] = did; kept += mark + TagAliases.ACCOUNT_PREFIX + did }
                 // (A tag can have a dot in it too.)
-                else if (!w.text.startsWith("@") && TagNames.official(w.text) != null) kept += mark + w.text
+                else if (!profiles && !w.text.startsWith("@") && TagNames.official(w.text) != null) kept += mark + w.text
                 else { missing = handle; busy = false; return@launch }
             }
             val shown = words.joinToString(" ") { w -> if (w.person && !w.text.startsWith("@") && w.text in dids) (w.mark?.toString() ?: "") + "@" + w.text else w.toString() }
-            val sources = listOfNotNull(FeedQuery.toSource(kept.joinToString(" "), shown)) + rest
+            val typed = listOfNotNull(FeedQuery.toSource(kept.joinToString(" "), shown)) + rest
+            // (Whoever is new on a Profile Stack goes under the others, wherever they were typed.)
+            val sources = if (!profiles) typed else FeedQuery.people(typed).let { all -> FeedQuery.arranged(typed, all.partition { it in initial.people }.let { (had, new) -> had + new }) }
             if (sources.isEmpty()) { busy = false; return@launch }
-            val made = if (isNew) initial.copy(quotes = true) else initial
-            onSave(made.copy(name = name.trim().ifBlank { shown.ifBlank { rest.first().label.ifBlank { tr("My Feed") } } }.take(40), sources = sources))
+            // (Saved as a feed, a Profile Stack is one like any other.)
+            val style = if (profiles) PROFILES else if (initial.isProfiles) "natural" else initial.style
+            val made = initial.copy(quotes = isNew || initial.quotes, style = style)
+            // (Without a name it just has none.)
+            onSave(made.copy(name = name.trim().take(40), sources = sources))
         }
     }
 
     val density = LocalDensity.current
     val typing = WindowInsets.ime.getBottom(density) > 0
-    val up by animateFloatAsState(if (typing) -1f else 0f, motion(), label = "feedMakerPlace")
+    val up by animateFloatAsState(if (typing) 1f else 0f, motion(), label = "feedMakerPlace")
     Box(
         Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { if (typing) keys.clearFocus() else if (text.text.isBlank() && name.isBlank()) onClose() }
             .imePadding().padding(top = rememberTopCutoutClearance() + 8.dp, bottom = 8.dp, start = 14.dp, end = 14.dp),
@@ -187,9 +195,9 @@ internal fun FeedMaker(
     ) {
         PopupSheetSurface(liquidGlass = false, tint = tint, backdrop = null, modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth()) {
-                PopupSheetHeader(if (isNew) "New Feed" else "Edit Feed", false, tint, null, onClose, onDelete = if (isNew) null else onDelete)
+                PopupSheetHeader(if (isNew) "New Feed" else if (initial.isProfiles && (onlyPeople || words.isEmpty())) "Profile Stack" else "Edit Feed", false, tint, null, onClose, onDelete = if (isNew) null else onDelete)
                 Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp)) {
-                    LocalTextField(name, { name = it.take(40) }, "Feed name", tint, capitalization = KeyboardCapitalization.Words)
+                    LocalTextField(name, { name = it.take(40) }, "Feed name", tint, focusRequester = nameBox, capitalization = KeyboardCapitalization.Words)
                     Spacer(Modifier.height(10.dp))
                     // ── The box ──
                     val shape = RoundedCornerShape(12.dp)
@@ -211,23 +219,12 @@ internal fun FeedMaker(
                     }
                     // ── What it could be ──
                     Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).animateContentSize(motion())) {
-                        if (word.person) could.take(4).takeIf { it.isNotEmpty() }?.let { found ->
+                        if (someone) could.take(4).takeIf { it.isNotEmpty() }?.let { found ->
                             Column(Modifier.padding(top = 10.dp).clip(shape).border(1.dp, v3Fill(tint), shape)) { found.forEach { PersonRow(it, tint) { tap(); pick(it) } } }
                         } else if (word.text.isNotEmpty()) {
                             var tags by remember { mutableStateOf(false) }
                             Column(Modifier.padding(top = if (tags) 10.dp else 0.dp).clip(shape).then(if (tags) Modifier.border(1.dp, v3Fill(tint), shape) else Modifier)) {
                                 TagIdeas(word.text, tint, most = 4, onShown = { tags = it }) { put((word.mark?.toString() ?: "") + it.tag, done = true) }
-                            }
-                            if (could.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                could.take(6).forEach { person ->
-                                    Row(
-                                        Modifier.height(34.dp).clip(shape).popupCell(tint, shape) { this }.clickable { tap(); pick(person) }.padding(start = 5.dp, end = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        IconPicture(person.did, person.avatarUrl, Modifier.size(24.dp).clip(iconShape(person.did)))
-                                        PlainText("@" + person.handle.removeSuffix(".bsky.social"), color = Color.White, fontSize = 13.sp, maxLines = 1)
-                                    }
-                                }
                             }
                         }
                         if (rest.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -244,7 +241,11 @@ internal fun FeedMaker(
                     }
                     missing?.let { Text("Couldn't find @$it", color = WITHOUT, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                     Spacer(Modifier.height(12.dp))
-                    LocalPillButton(if (isNew) "Create Feed" else "Save", false, tint, ::save, Modifier.fillMaxWidth(), enabled = ready, height = 44.dp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // (With only people it's either, and can be made into the other later.)
+                        LocalPillButton(if (isNew) "Create Feed" else if (onlyPeople) "Save Feed" else "Save", false, tint, { save(false) }, Modifier.weight(if (isNew) 1f else 0.7f), enabled = ready, height = 44.dp)
+                        if (onlyPeople) LocalPillButton(if (isNew) "Profile Stack" else "Save Profile Stack", false, tint, { save(true) }, Modifier.weight(1f), enabled = ready, height = 44.dp)
+                    }
                 }
             }
         }

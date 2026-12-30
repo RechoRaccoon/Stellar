@@ -2702,5 +2702,10 @@
 "Add Divider": "Adicionar divisor",
 "Edit Feed": "Editar feed",
 "New Feed": "Novo feed",
-"Tags and @users": "Tags e @usuários"
+"Tags and @users": "Tags e @usuários",
+"Couldn't sort this feed": "Não foi possível ordenar este feed",
+"Couldn't load more posts": "Não foi possível carregar mais posts",
+"Delete this feed?": "Excluir este feed?",
+"Profile Stack": "Pilha de perfis",
+"Save Profile Stack": "Salvar pilha de perfis"
 }

@@ -449,7 +449,11 @@ internal fun VrmLiveDialog(
 
 /** A yes/no popup ("End stream?"). */
 @Composable
-internal fun VrmConfirmDialog(tint: Color, title: String, message: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun VrmConfirmDialog(
+    tint: Color, title: String, message: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
+    /** A red confirm button, or one in your color. */
+    red: Boolean = true
+) {
     val tap = rememberHapticTap()
     VrmScrim(onDismiss) {
         VrmPanel(tint, Modifier.padding(horizontal = 40.dp).widthIn(max = 340.dp).fillMaxWidth()) {
@@ -465,7 +469,7 @@ internal fun VrmConfirmDialog(tint: Color, title: String, message: String, confi
                         contentAlignment = Alignment.Center
                     ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                     Box(
-                        Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFFF3B30)).clickable { tap(); onConfirm() },
+                        Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(if (red) Color(0xFFFF3B30) else androidx.compose.ui.graphics.lerp(tint, Color.Black, 0.1f)).clickable { tap(); onConfirm() },
                         contentAlignment = Alignment.Center
                     ) { Text(confirmLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                 }

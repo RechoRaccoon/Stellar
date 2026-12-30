@@ -151,12 +151,15 @@ object ProfileHome {
     }
 
     /** [names] in the order [did]'s profile has them. What was never put
-     *  anywhere comes last, and what's hidden where it was left. */
+     *  anywhere comes after the last stack, and what's hidden where it was left. */
     fun arranged(did: String, names: List<String>): List<String> {
         val hidden = if (did == remote?.did) LocalData.hiddenStacks.filter { it.id in names }.sortedBy { it.at } else emptyList()
         val shown = names - hidden.map { it.id }.toSet()
         val order = orders[did].orEmpty().filter { it in shown }.distinct()
-        val out = (order + (shown - order.toSet())).toMutableList()
+        val out = order.toMutableList()
+        // (Over any dividers at the very end: a new stack is where the + was.)
+        val bands = dividers[did].orEmpty().map { it.id }.toSet()
+        out.addAll(BoardPlaces.end(order) { it in bands }, shown - order.toSet())
         hidden.forEach { out.add(it.at.coerceIn(0, out.size), it.id) }
         return out
     }

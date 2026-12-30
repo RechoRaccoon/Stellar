@@ -1324,7 +1324,7 @@ fun GlassDropdownMenu(
                 ) {
                     Text(
                         item.label,
-                        color = if (item.destructive) Color(0xFFE0245E) else Color.White,
+                        color = if (item.destructive && !com.mediaviewer.util.UiToggles.v3Ui) Color(0xFFE0245E) else Color.White,
                         fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End,
                         modifier = Modifier.padding(horizontal = 14.dp)
                     )

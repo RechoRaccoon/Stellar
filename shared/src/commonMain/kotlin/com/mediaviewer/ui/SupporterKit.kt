@@ -222,8 +222,10 @@ fun LocalPillButton(
 ) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(height / 2)
-    val color = if (destructive) Color(0xFFE0245E) else tint
-    val textColor = (if (destructive && PopupStyle.glass(liquidGlass)) Color(0xFFFF6B8A) else Color.White).copy(alpha = if (enabled) 1f else 0.4f)
+    // (Red only in v2.)
+    val red = destructive && !com.mediaviewer.util.UiToggles.v3Ui
+    val color = if (red) Color(0xFFE0245E) else tint
+    val textColor = (if (red && PopupStyle.glass(liquidGlass)) Color(0xFFFF6B8A) else Color.White).copy(alpha = if (enabled) 1f else 0.4f)
     val m = modifier.height(height).clip(shape).clickable(enabled = enabled) { tap(); onClick() }
     val text: @Composable () -> Unit = {
         Text(

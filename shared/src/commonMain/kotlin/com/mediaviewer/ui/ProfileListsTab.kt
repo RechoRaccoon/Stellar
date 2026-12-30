@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -278,10 +279,10 @@ fun ListMembersDialog(
                     )
                     // Your own: delete, mirroring the close button.
                     if (state.isOwn) Box(
-                        Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFB3261E).copy(alpha = 0.35f))
+                        Modifier.size(38.dp).clip(CircleShape).background(if (com.mediaviewer.util.UiToggles.v3Ui) v3Fill(tint) else Color(0xFFB3261E).copy(alpha = 0.35f))
                             .clickable { tap(); confirmingDelete = true },
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFFF8A80), modifier = Modifier.size(19.dp)) }
+                    ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else Color(0xFFFF8A80), modifier = Modifier.size(19.dp)) }
                     else Spacer(Modifier.size(38.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -502,14 +503,18 @@ private fun CollectionRow(
 ) {
     val tap = rememberHapticTap()
     val line = v3Fill(tint)
+    // (Its stack's card is only the picture: the whole row comes out of that.)
+    val spot = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     Row(
-        modifier.fillMaxWidth().height(COLLECTION_ROW + 1.dp).background(v3Bar(tint))
+        modifier.fillMaxWidth().height(COLLECTION_ROW + 1.dp)
+            .then(if (flight != null) Modifier.flightTile(flight.toString(), focus = { row -> spot[0]?.takeIf { it.isAttached }?.let { row.localBoundingBoxOf(it, clipBounds = false) } }) else Modifier)
+            .background(v3Bar(tint))
             .drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
             .then(if (onOpen != null) Modifier.clickable { tap(); onOpen() } else Modifier)
             .padding(bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(COLLECTION_ROW).then(if (flight != null) Modifier.flightTile(flight.toString()) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(COLLECTION_ROW).onGloballyPositioned { spot[0] = it }, contentAlignment = Alignment.Center) {
             if (!picture.isNullOrBlank()) AsyncImage(
                 model = pictureAt(picture), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             ) else Text(name.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)

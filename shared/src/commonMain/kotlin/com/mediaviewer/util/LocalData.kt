@@ -129,6 +129,9 @@ data class LocalFeedSource(
     val label: String = ""
 )
 
+/** A [LocalFeed]'s style when it's a Profile Stack. */
+const val PROFILES = "profiles"
+
 /**
  * A feed built with the Feed Builder: a mix of sources, what kinds of posts
  * it shows, their order, and how it's laid out as a Hub (or profile Home)
@@ -149,7 +152,8 @@ data class LocalFeed(
     val sort: String = "recent",
     /** As a row: "natural" (each post its own shape), "square", "tiktok"
      *  (tall 9:16 cards), "youtube" (wide 16:9 cards with their words
-     *  under them) or "avatars" (just the accounts' pictures, like Mutuals). */
+     *  under them) or "avatars" (just the accounts' pictures, like Mutuals).
+     *  Or [PROFILES], which isn't a row at all. */
     val style: String = "natural",
     /** How many rows deep it is (1 to 3). */
     val rows: Int = 1,
@@ -175,6 +179,12 @@ data class LocalFeed(
     val hideWhenEmpty: Boolean = false
 ) {
     val uri: String get() = LocalData.LOCAL_FEED_PREFIX + id
+
+    /** v3: a Profile Stack, a stack of [people] and not of their posts. (To
+     *  v2, and versions before it, it's a feed of what they post.) */
+    val isProfiles: Boolean get() = style == PROFILES
+    /** Who's on it (DIDs), in the order they were put in. */
+    val people: List<String> get() = if (isProfiles) FeedQuery.people(sources) else emptyList()
 
     /** v3 has no [style] to pick: a feed of only tall videos is laid out for
      *  those, one of only wide videos for those, and any other like every

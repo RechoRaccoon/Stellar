@@ -347,6 +347,223 @@ class MainViewModel(
     @kotlin.concurrent.Volatile private var isLoadingMore = false
     @kotlin.concurrent.Volatile private var e621LoadingMore = false
 
+    // ── Sort, on a feed you made (your profile's or the homescreen's) ──
+    /** Which one is picked (see FeedOrder), and the feed's own. */
+    private val _feedSort = MutableStateFlow(4)
+    val feedSort: StateFlow<Int> = _feedSort
+    private var feedSortOwn = 4
+    /** While all of it is being listed: how many posts so far. */
+    private val _feedSortProgress = MutableStateFlow<Int?>(null)
+    val feedSortProgress: StateFlow<Int?> = _feedSortProgress
+    private var feedSortJob: Job? = null
+
+    /** The open feed, sorted: every post in it ([order]), and how many of those
+     *  are on the page ([taken]). [before]: how it was, for its own order. */
+    private class FeedSorted(val feed: com.mediaviewer.util.LocalFeed, val before: List<MediaItem>, val beforeCursor: String?) {
+        var order: List<String> = emptyList()
+        var taken = 0
+    }
+    private var feedSorted: FeedSorted? = null
+
+    /** Another page: it starts in [feed]'s own order. */
+    private fun startFeedSort(feed: com.mediaviewer.util.LocalFeed?) {
+        feedSortJob?.cancel()
+        feedSorted = null
+        _feedSortProgress.value = null
+        feedSortOwn = com.mediaviewer.util.FeedOrder.of(feed?.sort)
+        _feedSort.value = feedSortOwn
+    }
+
+    private fun openBuiltFeed(): com.mediaviewer.util.LocalFeed? =
+        (homeRowExploreKey?.let { feedRowSpecs[it] } ?: com.mediaviewer.util.LocalData.localFeed(_selectedFeedUri.value))?.takeIf { com.mediaviewer.util.FeedOrder.sortable(it) }
+    fun feedSortable(): Boolean = openBuiltFeed() != null
+
+    /** v3: the Profile Stack that's open, as it is now. */
+    fun openPeople(): com.mediaviewer.ui.OpenPeople? {
+        if (!com.mediaviewer.util.UiToggles.v3Ui) return null
+        val key = homeRowExploreKey
+        if (key == null) {
+            if (_authorFeedState.value != null) return null
+            val feed = com.mediaviewer.util.LocalData.localFeed(_selectedFeedUri.value)?.takeIf { it.isProfiles } ?: return null
+            return com.mediaviewer.ui.OpenPeople(feed) { com.mediaviewer.util.LocalData.saveLocalFeed(it) }
+        }
+        val opened = feedRowSpecs[key]?.takeIf { it.isProfiles } ?: return null
+        val did = key.removePrefix("home:").removeSuffix(":" + opened.id)
+        val mine = did == _bskyDid.value
+        val now = com.mediaviewer.util.ProfileHome.byAccount[did]?.firstOrNull { it.id == opened.id }
+            ?: (if (mine) com.mediaviewer.util.LocalData.hiddenStacks.firstOrNull { it.id == opened.id }?.feed else null)
+        return com.mediaviewer.ui.OpenPeople(now?.takeIf { it.isProfiles } ?: opened, if (mine) ({ com.mediaviewer.util.ProfileHome.save(it) }) else null)
+    }
+
+    suspend fun readPeople(dids: List<String>): List<AuthorInfo>? = withContext(ioDispatcher) {
+        if (!_bskyLoggedIn.value) return@withContext null
+        var found = bskyRepo.getAuthorInfos(bskyToken, dids)
+        // (Nobody at all: more likely it couldn't be asked.)
+        if (found.isEmpty() && refreshBskyTokenIfPossible()) found = bskyRepo.getAuthorInfos(bskyToken, dids)
+        found.values.toList().takeIf { it.isNotEmpty() }?.also { saveStacksSoon() }
+    }
+
+    fun readPeopleAgain(feed: com.mediaviewer.util.LocalFeed) { viewModelScope.launch { com.mediaviewer.util.People.load(feed.people, again = true) } }
+
+    fun setFeedSort(sort: Int) {
+        if (sort == _feedSort.value) return
+        val key = homeRowExploreKey
+        val feed = openBuiltFeed() ?: return
+        feedSortJob?.cancel()
+        _feedSort.value = sort
+        val was = feedSorted
+        if (sort == feedSortOwn) { backToOwnOrder(); return }
+        val sorted = FeedSorted(feed, was?.before.orEmpty(), was?.beforeCursor)
+        _feedSortProgress.value = 0
+        feedSortJob = viewModelScope.launch {
+            // (A page that's still on its way belongs to the feed's own order.)
+            var waited = 0
+            while (was == null && key == null && isLoadingMore && waited++ < 200) delay(100)
+            val base = if (was != null) sorted else FeedSorted(feed, _mediaItems.value, feedCursor)
+            // (From here on the feed's own pages wait: see loadMore.)
+            feedSorted = base
+            val order = try { withContext(ioDispatcher) { wholeFeed(feed, sort) } } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
+            _feedSortProgress.value = null
+            if (order == null) {
+                _errorMessage.value = "Couldn't sort this feed"
+                _feedSort.value = feedSortOwn
+                backToOwnOrder()
+                return@launch
+            }
+            base.order = order
+            base.taken = 0
+            moreSorted(base, first = true)
+        }
+    }
+
+    private fun backToOwnOrder() {
+        _feedSortProgress.value = null
+        val was = feedSorted ?: return
+        feedSorted = null
+        isLoadingMore = false
+        _currentIndex.value = 0
+        val key = homeRowExploreKey
+        if (key != null) _mediaItems.value = _hubLists.value[key]?.posts ?: was.before
+        else { _mediaItems.value = was.before; feedCursor = was.beforeCursor }
+    }
+
+    /** The next posts of [sorted], read in full. */
+    private suspend fun moreSorted(sorted: FeedSorted, first: Boolean = false) {
+        val have = if (first) HashSet() else _mediaItems.value.mapTo(HashSet()) { it.id }
+        val out = ArrayList<MediaItem>()
+        // (Some may be of a kind it doesn't show, or hidden.)
+        while (out.isEmpty() && sorted.taken < sorted.order.size) {
+            val uris = sorted.order.subList(sorted.taken, minOf(sorted.order.size, sorted.taken + 50)).toList()
+            val posts = withContext(ioDispatcher) {
+                var read = bskyRepo.getPostsByUris(bskyToken, uris, orFail = true)
+                if (read.isFailure && refreshBskyTokenIfPossible()) read = bskyRepo.getPostsByUris(bskyToken, uris, orFail = true)
+                read.getOrNull()
+            }
+            if (feedSorted !== sorted) return
+            if (posts == null) { _errorMessage.value = "Couldn't load more posts"; break }
+            sorted.taken += uris.size
+            val place = uris.withIndex().associate { (i, u) -> u to i }
+            out += filterHidden(posts).filter { sorted.feed.keeps(it) && have.add(it.id) }.sortedBy { place[it.postUri] ?: Int.MAX_VALUE }
+        }
+        if (first) { _currentIndex.value = 0; _mediaItems.value = out } else if (out.isNotEmpty()) _mediaItems.value = appendNew(_mediaItems.value, out)
+    }
+
+    /** Every post in [feed], in [sort]'s order. Null: not all of it could be read. */
+    private suspend fun wholeFeed(feed: com.mediaviewer.util.LocalFeed, sort: Int): List<String>? {
+        val now = com.mediaviewer.platform.currentTimeMillis()
+        val uris = LinkedHashSet<String>()
+        val counts = HashMap<String, Int>()
+        for (src in com.mediaviewer.util.FeedQuery.apart(feed.sources)) {
+            when (src.kind) {
+                "tag" -> {
+                    val search = cloudSearch(src.value) ?: continue
+                    uris += everyTagged(search.tags, search.not, search.by) { _feedSortProgress.value = uris.size + it }
+                        ?.filter { u -> search.notBy.none { com.mediaviewer.tagging.TagAliases.isPostBy(u, it) } } ?: return null
+                }
+                "account", com.mediaviewer.util.FeedQuery.ACCOUNT_BUT -> {
+                    val without = if (src.kind == "account") emptySet() else src.label.split(' ').mapNotNull { com.mediaviewer.util.TagCloud.clean(it) }.distinct().joinToString("|")
+                        .let { any -> if (any.isEmpty()) emptySet() else everyTagged(listOf(any), emptyList(), src.value) {}?.toSet() ?: return null }
+                    val posts = everyPostOf(src.value) { _feedSortProgress.value = uris.size + it } ?: return null
+                    for (post in posts) if (post.uri !in without) {
+                        uris += post.uri
+                        counts[post.uri] = when (sort) { 0 -> post.likes; 1 -> post.reposts; 2 -> post.saves; else -> post.replies }
+                    }
+                }
+                else -> uris += feedSourceUris(src)
+            }
+            _feedSortProgress.value = uris.size
+        }
+        if (sort in 0..3) {
+            com.mediaviewer.util.TaggedStats.init(platform.context)
+            // Tags don't say how liked a post is: Bluesky does, 25 posts at a time. (Kept, and asked again after a day.)
+            fun left() = uris.filter { u -> u !in counts && com.mediaviewer.util.TaggedStats.get(u).let { it == null || now - it.fetchedMs > 86_400_000L } }
+            var tries = 0
+            while (true) {
+                val missing = left()
+                if (missing.isEmpty()) break
+                for (some in missing.chunked(600)) com.mediaviewer.util.TaggedStats.putAll(bskyRepo.getPostStats(bskyToken, some))
+                if (left().isEmpty()) break
+                if (++tries > 5) return null
+                if (tries == 1) refreshBskyTokenIfPossible()
+                delay(5_000L * tries)
+            }
+            com.mediaviewer.util.TaggedStats.save()
+        }
+        val there = uris.filter { com.mediaviewer.util.TaggedStats.get(it)?.gone != true }
+        return com.mediaviewer.util.FeedOrder.order(there, sort) { u ->
+            counts[u] ?: com.mediaviewer.util.TaggedStats.get(u)?.let { when (sort) { 0 -> it.likes; 1 -> it.reposts; 2 -> it.saves; else -> it.replies } } ?: 0
+        }
+    }
+
+    private val wholeLists = HashMap<String, Pair<Long, List<Any>>>()
+    /** Read once per ten minutes, for when another order is picked next. */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> wholeList(key: String, read: suspend () -> List<T>?): List<T>? {
+        val now = com.mediaviewer.platform.currentTimeMillis()
+        com.mediaviewer.platform.synchronizedCompat(wholeLists) { wholeLists[key] }?.takeIf { now - it.first < 10 * 60_000L }?.let { return it.second as List<T> }
+        return read()?.also { com.mediaviewer.platform.synchronizedCompat(wholeLists) { if (wholeLists.size > 12) wholeLists.clear(); wholeLists[key] = now to it } }
+    }
+
+    /** All posts with these tags, to the last one. */
+    private suspend fun everyTagged(tags: List<String>, not: List<String>, by: String?, onCount: (Int) -> Unit): List<String>? =
+        wholeList("$tags $not $by ${com.mediaviewer.util.UiToggles.aiTagResults}") {
+            val out = LinkedHashSet<String>()
+            var next: Long? = null
+            var tries = 0
+            var pages = 0
+            while (true) {
+                val answer = runCatching { appView.posts(tags, not, by, next).body() }.getOrNull()
+                if (answer == null) { if (++tries > 4) return@wholeList null; delay(4_000L * tries); continue }
+                tries = 0
+                out += answer.posts
+                onCount(out.size)
+                val further = answer.cursor ?: break
+                if (further == next) break
+                next = further
+                // (It takes 120 questions a minute from one phone.)
+                if (++pages > 40) delay(600)
+            }
+            out.toList()
+        }
+
+    /** All of an account's own posts, quotes too, with their numbers. */
+    private suspend fun everyPostOf(did: String, onCount: (Int) -> Unit): List<ProfileEntry>? = wholeList("by $did") {
+        val out = ArrayList<ProfileEntry>()
+        var cursor: String? = null
+        while (true) {
+            val (posts, next) = bskyRepo.getOwnPostEntriesPage(bskyToken, did, cursor, quotes = true) ?: return@wholeList null
+            out += posts
+            onCount(out.size)
+            if (next == null || next == cursor) break
+            cursor = next
+            delay(150)
+        }
+        out.distinctBy { it.uri }
+    }
+
     /** [current] followed by the posts of [page] it doesn't have yet. */
     private fun appendNew(current: List<MediaItem>, page: List<MediaItem>): List<MediaItem> {
         if (page.isEmpty()) return current
@@ -2043,6 +2260,9 @@ class MainViewModel(
         private val rowKey = homeRowExploreKey
         private val rowReturn = homeRowExploreReturn
         private val rowStyle = _exploreFeedStyle.value
+        private val rowSorted = feedSorted?.takeIf { it.order.isNotEmpty() }
+        private val rowSort = if (rowSorted != null) _feedSort.value else feedSortOwn
+        private val rowSortOwn = feedSortOwn
         private val folder = _bookmarkFolderId.value
         private val source = pagerSource
         private val sourceFirst = pagerSourceFirstId
@@ -2064,7 +2284,7 @@ class MainViewModel(
          *  left before its first posts were in is opened again instead.) */
         val worthKeeping = when {
             did != _bskyDid.value -> false
-            screen != ScreenState.SETTINGS && items.isEmpty() && !savedStacks -> false
+            screen != ScreenState.SETTINGS && items.isEmpty() && !savedStacks && openPeople() == null -> false
             overlay?.loadingProfile == true -> false
             screen != ScreenState.SETTINGS || searchOpen || menuPage != null || thread != null || space -> true
             overlay == null -> false
@@ -2092,6 +2312,8 @@ class MainViewModel(
             homeRowExploreKey = rowKey
             homeRowExploreReturn = rowReturn
             _exploreFeedStyle.value = rowStyle
+            startFeedSort(null)
+            feedSortOwn = rowSortOwn; _feedSort.value = rowSort; feedSorted = rowSorted
             _bookmarkFolderId.value = folder
             pagerSource = source
             pagerSourceFirstId = sourceFirst
@@ -4876,7 +5098,9 @@ class MainViewModel(
                 if (_bskyLoggedIn.value) {
                     _appMode.value = AppMode.BLUESKY
                     renewSessionIfExpired()
-                    loadFeed()
+                    // (v3's homescreen reads its own stacks. One may have been opened
+                    // from last time's posts by now, and this would read it all over again.)
+                    if (!com.mediaviewer.util.UiToggles.v3Ui) loadFeed()
                     startLiveWarmup()     // Livestreams row first: a few small reads, in parallel with the rest
                     loadAvailableFeeds()
                     startHubBackgroundWarmup() // item 6/this session: Mutuals/Reviews/Livestreams, see its own comment
@@ -5448,7 +5672,7 @@ class MainViewModel(
         // feed the person has already switched away from is dropped instead
         // of overwriting (or being appended to) the new feed.
         if (reset) feedLoadGeneration++
-        else if (isLoadingMore) return
+        else if (isLoadingMore || feedSorted != null) return
         val generation = feedLoadGeneration
         isLoadingMore = true
         viewModelScope.launch(ioDispatcher) {
@@ -5601,6 +5825,12 @@ class MainViewModel(
     }
 
     fun loadMore() {
+        // Sorted, it goes on in that order.
+        feedSorted?.takeIf { currentPagerSource() == PagerSource.FEED }?.let { sorted ->
+            if (feedSortJob?.isActive == true || sorted.taken >= sorted.order.size) return
+            feedSortJob = viewModelScope.launch { moreSorted(sorted) }
+            return
+        }
         // A Home row opened in Explore pages the row itself, not the main feed.
         homeRowExploreKey?.let { key ->
             feedRowSpecs[key]?.let { loadFeedRow(key, it, more = true) }
@@ -6185,6 +6415,7 @@ class MainViewModel(
                 if (v3) {
                     // Their playlists, as they are now, and what's in them.
                     val keys = com.mediaviewer.util.ProfileHome.load(did, fresh = true).filter { it.showsPosts }.map { feed ->
+                        if (feed.isProfiles) readPeopleAgain(feed)
                         "home:$did:${feed.id}".also { loadFeedRow(it, feed, force = true) }
                     }
                     _hubLists.first { lists -> keys.none { lists[it]?.loading == true } }
@@ -6744,6 +6975,22 @@ class MainViewModel(
         }
     }
 
+    /** Posts that were [shown] at the top and aren't in what was just [read],
+     *  though they're still there: that answer came from a server that's behind.
+     *  Without this, opening a page could take its newest posts away. */
+    private suspend fun stillNewest(shown: List<MediaItem>, read: List<MediaItem>, likes: Boolean = false): List<MediaItem> {
+        if (shown.isEmpty() || read.isEmpty()) return emptyList()
+        val there = read.mapTo(HashSet()) { it.id }
+        // (Likes are in the order they were liked, which their posts don't say.)
+        val ahead = if (likes) shown.takeWhile { it.id !in there }.takeIf { it.size < shown.size }.orEmpty().filter { it.isLiked }.take(25)
+            else com.mediaviewer.util.FreshAnswer.ahead(shown, read)
+        if (ahead.isEmpty()) return emptyList()
+        // (Asked about one by one, each says whether it's gone. No answer: it stays.)
+        val now = bskyRepo.getPostsByUris(bskyToken, ahead.map { it.postUri }.distinct(), orFail = true).getOrNull() ?: return ahead
+        val by = now.associateBy { it.postUri }
+        return ahead.filter { old -> by[old.postUri]?.let { !likes || it.isLiked } == true }
+    }
+
     /** v3: what a page shows never goes away or moves for what's read anew:
      *  the posts already in [shown] stay where they are, only with their new
      *  numbers, and [read]'s others join them at the end. ([whole]: [read] is
@@ -6840,6 +7087,11 @@ class MainViewModel(
                 )
                 cursorNow = cursor
                 if (cursor == null || (if (preview) accumulated.size >= com.mediaviewer.ui.STACKED else accumulated.any { it.id !in known })) break
+            }
+
+            if (com.mediaviewer.util.UiToggles.v3Ui && reset && succeeded) {
+                // (Somebody else's likes come from their own server, which is never behind.)
+                if (tab != ProfileTab.LIKES || did == _bskyDid.value) accumulated.addAll(0, stillNewest(existing.items, accumulated, likes = tab == ProfileTab.LIKES))
             }
 
             if (preview) {
@@ -7558,6 +7810,8 @@ class MainViewModel(
                     cursor = next?.takeIf { it.isNotBlank() }
                     if (cursor == null || posts.distinctBy { it.postUri }.size >= com.mediaviewer.ui.STACKED) break
                 }
+                // (Not one you made, or one that was just changed: what it had may not belong in it anymore.)
+                if (!again && !uri.startsWith(SAVED_STACK) && !com.mediaviewer.util.LocalData.isLocalFeedUri(uri)) posts.addAll(0, stillNewest(had?.posts.orEmpty(), posts))
                 // (What the stack shows stays there until the new ones can.)
                 if (!had?.posts.isNullOrEmpty()) com.mediaviewer.ui.loadPictures(platform.context.coilContext, posts.take(com.mediaviewer.ui.STACKED))
             } finally {
@@ -7580,7 +7834,9 @@ class MainViewModel(
         val playlists: Map<String, SavedStack> = emptyMap(),
         /** All it's made of (see ProfileHome). */
         val home: List<com.mediaviewer.util.LocalFeed>? = null, val order: List<String> = emptyList(), val hidden: Set<String> = emptySet(),
-        val dividers: List<com.mediaviewer.util.ProfileHome.Divider> = emptyList()
+        val dividers: List<com.mediaviewer.util.ProfileHome.Divider> = emptyList(),
+        /** Whoever is at the front of your Profile Stacks. */
+        val people: List<AuthorInfo> = emptyList()
     )
     private var saveStacksJob: Job? = null
 
@@ -7591,6 +7847,7 @@ class MainViewModel(
                 ?.takeIf { it.did == me } ?: return@launch
             withContext(Dispatchers.Main) {
                 if (feedStacksOf != me) return@withContext
+                com.mediaviewer.util.People.seed(saved.people)
                 saved.feeds.forEach { (uri, was) ->
                     com.mediaviewer.util.FreshAnswer.shown(if (com.mediaviewer.util.StellarOfficial.isListUri(uri)) com.mediaviewer.util.FreshAnswer.list(uri) else com.mediaviewer.util.FreshAnswer.feed(uri), was.posts)
                 }
@@ -7624,7 +7881,8 @@ class MainViewModel(
                 _hubLists.value.filter { (key, row) -> key.startsWith("home:$me:") && row.posts.isNotEmpty() && row.posts.size <= 12 }
                     .mapValues { SavedStack(it.value.posts, it.value.postsCursor, feedRowSpecs[it.key]) },
                 com.mediaviewer.util.ProfileHome.byAccount[me], com.mediaviewer.util.ProfileHome.orders[me].orEmpty(), com.mediaviewer.util.ProfileHome.hiddenKinds[me].orEmpty(),
-                com.mediaviewer.util.ProfileHome.dividers[me].orEmpty()
+                com.mediaviewer.util.ProfileHome.dividers[me].orEmpty(),
+                com.mediaviewer.util.People.of((com.mediaviewer.util.LocalData.localFeeds + com.mediaviewer.util.ProfileHome.byAccount[me].orEmpty()).flatMap { it.people.take(com.mediaviewer.ui.STACKED) }.distinct())
             )
             runCatching { prefs.setStacksJson(com.mediaviewer.json.StellarJson.default.encodeToString(saved)) }
         }
@@ -7643,8 +7901,10 @@ class MainViewModel(
      *  posts the stack has, and going on from there. */
     fun openFeedStack(uri: String) {
         noticeE621(com.mediaviewer.util.LocalData.localFeed(uri))
-        val stack = _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() } ?: return
+        val people = com.mediaviewer.util.LocalData.localFeed(uri)?.isProfiles == true
+        val stack = if (people) FeedStack() else _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() } ?: return
         clearHomeRowExplore()
+        startFeedSort(com.mediaviewer.util.LocalData.localFeed(uri))
         _authorFeedState.value = null
         activeFeedMode = ActiveFeedMode.NORMAL
         activeFeedActorDid = null
@@ -7661,7 +7921,7 @@ class MainViewModel(
         feedStackSeen[uri]?.let { localFeedSeen += it }
         _mediaItems.value = stack.posts
         _currentIndex.value = 0
-        feedCursor = feedGoesOn(uri, null, stack.cursor, broughtNew = true)
+        feedCursor = if (people) null else feedGoesOn(uri, null, stack.cursor, broughtNew = true)
         pagerSource = PagerSource.FEED
         com.mediaviewer.ui.GridScrollMemory.forget()
         setScreen(ScreenState.GRID)
@@ -7671,6 +7931,7 @@ class MainViewModel(
 
     fun selectFeed(uri: String?) {
         clearHomeRowExplore()
+        startFeedSort(com.mediaviewer.util.LocalData.localFeed(uri))
         // Switching feeds: drop the old feed's posts immediately, so the
         // feed/grid (which opens instantly) shows placeholders rather than
         // the previous feed's content until the new one arrives.
@@ -12360,7 +12621,7 @@ class MainViewModel(
         val row = _hubLists.value[key] ?: return
         val feed = feedRowSpecs[key] ?: return
         noticeE621(feed)
-        if (row.posts.isEmpty()) return
+        if (row.posts.isEmpty() && !(com.mediaviewer.util.UiToggles.v3Ui && feed.isProfiles)) return
         tapHaptic()
         if (homeRowExploreReturn == null) {
             homeRowExploreReturn = ProfileFeedReturn(
@@ -12369,6 +12630,7 @@ class MainViewModel(
             )
         }
         homeRowExploreKey = key
+        startFeedSort(feed)
         if (isStackRow(key, feed)) com.mediaviewer.ui.GridScrollMemory.forget()
         _exploreFeedStyle.value = if (com.mediaviewer.util.UiToggles.v3Ui) feed.videoLayout else feed.style.takeIf { it == "tiktok" || it == "youtube" || it == "square" || it == "natural" }
         _mediaItems.value = row.posts
@@ -12379,7 +12641,7 @@ class MainViewModel(
             // makes this page a special feed, so the grid shows the row's
             // name big at the top instead of the feed selector — the
             // Saved Posts / From Friends layout.
-            author = AuthorInfo(_bskyDid.value, HUB_LIST_FEED_HANDLE_PREFIX + feed.uri, feed.name.ifBlank { "Feed" }, null),
+            author = AuthorInfo(_bskyDid.value, HUB_LIST_FEED_HANDLE_PREFIX + feed.uri, feed.name.ifBlank { if (com.mediaviewer.util.UiToggles.v3Ui) "" else "Feed" }, null),
             items = row.posts, currentIndex = 0, cursor = feedCursor, feedUri = _selectedFeedUri.value
         )
         _selectedFeedUri.value = feed.uri
@@ -12398,7 +12660,7 @@ class MainViewModel(
             _hubLists.map { it[key]?.posts.orEmpty() }.distinctUntilChanged()
                 .takeWhile { homeRowExploreKey == key }
                 .collect { posts ->
-                    if (homeRowExploreKey == key && _mediaItems.value != posts) _mediaItems.value = posts
+                    if (homeRowExploreKey == key && feedSorted == null && _mediaItems.value != posts) _mediaItems.value = posts
                 }
         }
     }
@@ -12436,6 +12698,7 @@ class MainViewModel(
         homeRowExploreMirrorJob = null
         homeRowExploreKey = null
         homeRowExploreReturn = null
+        startFeedSort(null)
         _exploreFeedStyle.value = null
     }
 
@@ -12878,6 +13141,8 @@ class MainViewModel(
          *  more at a time only if the feed's filters leave too few of them. */
         small: Boolean = false
     ): Result<Pair<List<MediaItem>, String?>> = runCatching {
+        // (A stack of people has no posts to read.)
+        if (com.mediaviewer.util.UiToggles.v3Ui && feed.isProfiles) return@runCatching Pair(emptyList<MediaItem>(), null)
         val sources = com.mediaviewer.util.FeedQuery.apart(feed.sources)
         if (sources.isEmpty()) return@runCatching Pair(emptyList<MediaItem>(), null)
         var cursors = decodeLocalCursor(cursor, sources.size)

@@ -31,6 +31,17 @@ class BoardPlaces(val order: List<String>, wide: (String) -> Boolean, val column
     val bands: Int = next.bands
 
     companion object {
+        /** The + that makes a new stack, among the others while a profile's edited. */
+        const val ADD = "add"
+
+        /** Where a stack that isn't anywhere yet goes in [order]: after the last
+         *  stack, over any dividers that are under all of them. */
+        fun end(order: List<String>, wide: (String) -> Boolean): Int = order.indexOfLast { !wide(it) } + 1
+
+        /** [order] with the + where the stack it makes will be. */
+        fun withAdd(order: List<String>, wide: (String) -> Boolean): List<String> =
+            (order - ADD).let { it.toMutableList().apply { add(end(it, wide), ADD) } }
+
         fun height(spot: Spot, row: Float, band: Float): Float = spot.rows * row + spot.bands * band
 
         /**
@@ -41,6 +52,12 @@ class BoardPlaces(val order: List<String>, wide: (String) -> Boolean, val column
          * far as the dividers go.
          */
         fun moved(order: List<String>, wide: (String) -> Boolean, columns: Int, key: String, top: Float, middle: Float, row: Float, band: Float, bandSize: Float): List<String>? {
+            val to = put(order, wide, columns, key, top, middle, row, band, bandSize) ?: return null
+            // (The + keeps to its own place, whatever is moved past it.)
+            return (if (ADD in order) withAdd(to, wide) else to).takeIf { it != order }
+        }
+
+        private fun put(order: List<String>, wide: (String) -> Boolean, columns: Int, key: String, top: Float, middle: Float, row: Float, band: Float, bandSize: Float): List<String>? {
             val from = order.indexOf(key)
             if (from < 0) return null
             val others = order - key

@@ -6185,7 +6185,7 @@ private fun BlogDetailOverlay(
                             contentAlignment = Alignment.Center
                         ) { Text("Cancel", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         Box(
-                            Modifier.weight(1f).height(42.dp).popupButtonFill(Color(0xFFE5484D), RoundedCornerShape(21.dp), strong = true)
+                            Modifier.weight(1f).height(42.dp).popupButtonFill(if (com.mediaviewer.util.UiToggles.v3Ui) tint else Color(0xFFE5484D), RoundedCornerShape(21.dp), strong = true)
                                 .clickable { tap(); confirmDelete = false; onDelete(blog) },
                             contentAlignment = Alignment.Center
                         ) { Text("Delete", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
@@ -7373,7 +7373,7 @@ private fun TitleReviewBar(
         Row(Modifier.fillMaxSize().tipAnchor("title.bar"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Review", 1f, Color.White, onClick)
             if (backlogLabel != null) {
-                Pill(backlogLabel, 1f, if (backlogLabel == "Remove") Color(0xFFFF6B6B) else Color.White, onBacklog)
+                Pill(backlogLabel, 1f, if (backlogLabel == "Remove" && !com.mediaviewer.util.UiToggles.v3Ui) Color(0xFFFF6B6B) else Color.White, onBacklog)
             }
         }
     }
@@ -7415,8 +7415,8 @@ private fun LikeReviewCommentBar(
             Segment("Like", if (likedByMe) Color(0xFFFF4D6D) else Color.White, onLike)
             Segment("Review", Color.White, onReview)
             Segment("Comment", Color.White, onComment)
-            if (backlogLabel != null) Segment(backlogLabel, if (backlogLabel == "Remove") Color(0xFFFF6B6B) else Color.White, onBacklog)
-            if (isOwnReview) Segment("Delete", Color(0xFFFF6B6B), onDelete)
+            if (backlogLabel != null) Segment(backlogLabel, if (backlogLabel == "Remove" && !com.mediaviewer.util.UiToggles.v3Ui) Color(0xFFFF6B6B) else Color.White, onBacklog)
+            if (isOwnReview) Segment("Delete", if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else Color(0xFFFF6B6B), onDelete)
         }
     }
 }

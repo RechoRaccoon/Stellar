@@ -1103,7 +1103,7 @@ private fun LandscapeMediaView(
                         // so the bar can live as a normal sibling here with backdrop = null —
                         // LiquidGlassSurface degrades gracefully to a flat tint in that case.
                         VideoPlayer(
-                            item.videoPlaylistUrl, Modifier.fillMaxSize(),
+                            item.videoPlaylistUrl, Modifier.fillMaxSize(), aspect = item.aspectRatio,
                             controlsVisible = lcControlsVisible,
                             onToggleControls = { lcControlsVisible = !lcControlsVisible },
                             isBlocked = item.isBlocked,
@@ -2127,9 +2127,10 @@ private fun PostContent(
             } else if (item.isTextOnly) {
                 // Big Update #3: text-only posts get a liquid-glass card shaped
                 // like a piece of media, centered where an image would sit.
-                val card = Modifier.flightPart(item.id, words = true, corner = 12.dp)
+                val poll = item.isPoll && PollFormat.parse(item.text) != null
+                val card = Modifier.flightPart(item.id, words = true, corner = 12.dp, fill = if (poll) v3Bar(dominantColor) else v3Fill(dominantColor))
                 Box(contentAlignment = Alignment.Center) {
-                    if (item.isPoll && PollFormat.parse(item.text) != null) {
+                    if (poll) {
                         // A Stellar poll: tappable answers with live percentages.
                         PollCard(item, dominantColor, liquidGlass, card = card)
                     } else TextOnlyPostCard(
@@ -2139,8 +2140,11 @@ private fun PostContent(
                     )
                 }
             } else if (item.isVideo && item.videoPlaylistUrl != null) {
+                // (The grid's picture of it stays until this one has something to show.)
+                var videoShown by remember(item.id) { mutableStateOf(false) }
                 VideoPlayer(
-                    item.videoPlaylistUrl, Modifier.flightPart(item.id, still = true, aspect = item.aspectRatio).then(mediaModifier),
+                    item.videoPlaylistUrl, Modifier.flightPart(item.id, still = true, aspect = item.aspectRatio, ready = { videoShown }).then(mediaModifier),
+                    aspect = item.aspectRatio, onShown = { videoShown = true },
                     controlsVisible = videoControlsVisible,
                     // Item 11 follow-up: was gated at `scale > 1.05f`, which
                     // let a small window of zoom (1.0–1.05) through where the
@@ -3448,10 +3452,12 @@ private fun TextOnlyPostCard(
                         placeable.place((constraints.maxWidth - placeable.width) / 2, top)
                     }
                 }
-                .then(card)
                 .width(cardWidth)
                 .heightIn(min = 160.dp, max = maxCardHeight)
-                .wrapContentHeight(),
+                .wrapContentHeight()
+                // (On the card as it's seen: a short post's is less tall
+                // than the least room it's given above.)
+                .then(card),
             shape = RoundedCornerShape(28.dp),
             tint = dominantColor
         ) {
@@ -5105,7 +5111,7 @@ private fun moreActions(
             add(BubbleAction(
                 if (confirmDelete) "Tap again to delete" else "Delete",
                 icon = if (confirmDelete) Icons.Default.DeleteForever else Icons.Default.Delete,
-                iconTint = if (confirmDelete) Color(0xFFFF5A7A) else null,
+                iconTint = if (confirmDelete && !com.mediaviewer.util.UiToggles.v3Ui) Color(0xFFFF5A7A) else null,
                 keepOpen = !confirmDelete
             ) { if (confirmDelete) onDelete() else confirmDelete = true })
         }
@@ -5148,7 +5154,7 @@ private fun ArchivedPostBar() {
             if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 1.5.dp)
             else Icon(
                 if (confirmDelete) Icons.Default.DeleteForever else Icons.Default.Unarchive, contentDescription = null,
-                tint = if (confirmDelete) Color(0xFFFF5A7A) else Color.White, modifier = Modifier.size(20.dp)
+                tint = if (confirmDelete && !com.mediaviewer.util.UiToggles.v3Ui) Color(0xFFFF5A7A) else Color.White, modifier = Modifier.size(20.dp)
             )
             Text(
                 when {
@@ -5156,7 +5162,7 @@ private fun ArchivedPostBar() {
                     confirmDelete -> "Tap again to delete from Archive"
                     else -> "Add to Profile"
                 },
-                color = if (confirmDelete) Color(0xFFFF5A7A) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                color = if (confirmDelete && !com.mediaviewer.util.UiToggles.v3Ui) Color(0xFFFF5A7A) else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -5227,6 +5233,10 @@ private fun VideoPlayer(
     onToggleControls: () -> Unit,
     isBlocked: Boolean = false,
     thumbUrl: String = "",
+    /** The shape it's said to have, until the player knows. */
+    aspect: Float? = null,
+    /** There's something to see: its thumbnail, or the video itself. */
+    onShown: () -> Unit = {},
     onPlayerReady: (VideoController) -> Unit = {},
     onPlaybackState: (isPlaying: Boolean, positionMs: Long, durationMs: Long) -> Unit = { _, _, _ -> },
     onBoundsChanged: (originInRoot: Offset, size: IntSize) -> Unit = { _, _ -> },
@@ -5244,7 +5254,7 @@ private fun VideoPlayer(
     // overlap the rest of the UI), size it to the video's own aspect ratio and
     // center it, the same way the image posts are fit.
     var aspectRatio by remember(url) {
-        mutableStateOf(player.aspectRatio.takeIf { it > 0f } ?: 1f)
+        mutableStateOf(player.aspectRatio.takeIf { it > 0f } ?: aspect?.takeIf { it.isFinite() && it > 0f } ?: 1f)
     }
     // Only reset via `d > 0` writes below — keeps the last known duration
     // visible instead of flickering back to 0 between polls/readiness checks.
@@ -5252,7 +5262,7 @@ private fun VideoPlayer(
     // Phase 3 "thumbnail instead of black screen" item: images already had a
     // thumb-then-full crossfade (see the sub-image branch above); video never
     // had an equivalent and just showed nothing until the first frame decoded.
-    // These two drive a poster-image layer (fades out once real video pixels
+    // These two drive a poster-image layer (gone once real video pixels
     // are on screen) and a small buffering spinner over it.
     var firstFrameRendered by remember(url) { mutableStateOf(false) }
     var isBuffering by remember(url) {
@@ -5282,6 +5292,15 @@ private fun VideoPlayer(
         onDispose { player.removeListener(listener) }
     }
     LaunchedEffect(player) { if (!isBlocked && !externallyPaused) player.play() }
+    // (One that was played before doesn't always say its first picture is there again.)
+    LaunchedEffect(player) {
+        while (!firstFrameRendered) {
+            if (player.isPlaying && player.currentPosition > 150L) firstFrameRendered = true
+            delay(200L)
+        }
+    }
+    val shown by rememberUpdatedState(onShown)
+    LaunchedEffect(firstFrameRendered, thumbUrl) { if (firstFrameRendered || thumbUrl.isBlank()) shown() }
     // Blocking a post mid-playback (or scrolling to one that's already blocked)
     // should pause it immediately rather than letting it keep playing silently
     // behind the "Blocked"/blur overlay.
@@ -5323,18 +5342,16 @@ private fun VideoPlayer(
                     detectTapGestures(onTap = { onToggleControls() })
                 }
         ) {
-            if (thumbUrl.isNotBlank()) {
-                val posterAlpha by animateFloatAsState(
-                    targetValue = if (firstFrameRendered) 0f else 1f,
-                    animationSpec = tween(250), label = "posterFade"
-                )
-                AsyncImage(
-                    model = thumbUrl, contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = posterAlpha }
-                )
-            }
             FeedVideoView(player, Modifier.matchParentSize())
+            // Over the video until its first picture is there: the player is
+            // black until then, and under it the thumbnail was hidden by that.
+            // (Then it's gone at once: it's a frame of the same video.)
+            if (thumbUrl.isNotBlank() && !firstFrameRendered) AsyncImage(
+                model = thumbUrl, contentDescription = null,
+                contentScale = ContentScale.Fit,
+                onSuccess = { shown() }, onError = { shown() },
+                modifier = Modifier.matchParentSize()
+            )
             if (isBuffering && !isBlocked) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(32.dp).align(Alignment.Center),

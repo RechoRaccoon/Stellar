@@ -86,12 +86,14 @@ internal object GridScrollMemory {
     var scope: String? = null
     var anchorId: String? = null
     var anchorDelta: Int = 0
+    /** Where an open Profile Stack is scrolled to, and which it is. */
+    var people: Pair<String, androidx.compose.foundation.lazy.grid.LazyGridState>? = null
     /** The feed post the grid was left for; if the feed has since moved to a
      *  different post, the grid centres that one instead. */
     var feedIndex: Int = -1
 
     /** A grid opened from its stack starts at the top, wherever it was left. */
-    fun forget() { state = null; stateScope = null; scope = null; anchorId = null }
+    fun forget() { state = null; stateScope = null; scope = null; anchorId = null; people = null }
 
     /** The grid a dock tab was come back to with: just where it was left,
      *  whatever other grids were opened since. */
@@ -99,8 +101,8 @@ internal object GridScrollMemory {
 
     /** Holds on to where the grid is now; what it answers puts it back. */
     fun keep(): () -> Unit {
-        val s = state; val its = stateScope
-        return { state = s; stateScope = its; cameBackTo = its }
+        val s = state; val its = stateScope; val who = people
+        return { state = s; stateScope = its; cameBackTo = its; people = who }
     }
 }
 
@@ -180,6 +182,13 @@ fun GridScreen(
     val tap = rememberHapticTap()
     var localTags  by remember(e621SearchTags) { mutableStateOf(e621SearchTags) }
     val tint = rememberSelfTint(selfAvatarUrl, NeutralGlassTint)
+    // v3: a stack of people has a page of its own, with nothing of a feed's.
+    val people = if (com.mediaviewer.util.UiToggles.v3Ui && appMode == AppMode.BLUESKY) LocalOverlays.openPeople?.invoke() else null
+    if (people != null) {
+        // (One on a profile is edited there, like every stack it has.)
+        PeoplePage(people, liquidGlass, tint, onBack, onEdit = if (people.save != null && authorFeedState == null) ({ LocalOverlays.feedBuilder = people.feed }) else null)
+        return
+    }
     // An opened feed (not a folder, list or special page) that isn't in
     // your feeds yet can be added from its own page.
     val openedFeedUri = authorFeedState?.author?.takeIf { appMode == AppMode.BLUESKY && it.isProfileFeed() }
@@ -293,14 +302,24 @@ fun GridScreen(
     val pulls = v3 && (savedPostsPage || historyPage)
     val pull = rememberPullRefresh(on = pulls && !PostSelection.active, refreshing = LocalOverlays.shownRefreshing) { LocalOverlays.refreshShown?.invoke() }
     val latestPulls by rememberUpdatedState(pulls)
-    val sorts = if (!v3 || !(folderTools || historyPage)) null else sortMenu(SAVED_SORTS, LocalOverlays.savedSort) { i ->
-        LocalOverlays.setSavedSort?.invoke(i)
-        gridScope.launch { gridState.scrollToItem(0) }
-    }
+    // A feed somebody made: one of the homescreen's, or of a profile's. Only one
+    // that can be sorted whole has Sort (see FeedOrder).
+    val builtFeed = v3 && appMode == AppMode.BLUESKY && com.mediaviewer.util.LocalData.isLocalFeedUri(selectedFeedUri) &&
+        authorFeedState?.author?.let { it.handle.startsWith(com.mediaviewer.model.HUB_LIST_FEED_HANDLE_PREFIX + com.mediaviewer.util.LocalData.LOCAL_FEED_PREFIX) } != false &&
+        LocalOverlays.feedSortable?.invoke() == true
+    val sorts = if (!v3 || !(folderTools || historyPage || builtFeed)) null
+        else sortMenu(SAVED_SORTS, if (builtFeed) LocalOverlays.feedSort else LocalOverlays.savedSort) { i ->
+            if (builtFeed) LocalOverlays.setFeedSort?.invoke(i) else LocalOverlays.setSavedSort?.invoke(i)
+            gridScope.launch { gridState.scrollToItem(0) }
+        }
     // Explore is the feed view with no author page (authorFeedState null);
     // Saved Posts, From Friends, History, and the archive all ride on
     // pseudo-authors, so they keep their own rules above.
-    val selectablePage = folderTools || (appMode == AppMode.BLUESKY && (authorFeedState == null || authorFeedState?.author?.let { !it.isSpecialFeed() } == true))
+    // (v3: any feed opened from a profile rides on one too, and is a feed all the same.)
+    val feedOfProfile = v3 && authorFeedState?.author?.handle?.let {
+        it.startsWith(com.mediaviewer.model.HUB_LIST_FEED_HANDLE_PREFIX) || it.startsWith(PROFILE_FEED_HANDLE_PREFIX + "at://")
+    } == true
+    val selectablePage = folderTools || (appMode == AppMode.BLUESKY && feedOfProfile) || (appMode == AppMode.BLUESKY && (authorFeedState == null || authorFeedState?.author?.let { !it.isSpecialFeed() } == true))
     DisposableEffect(savedPostsPage) {
         LocalOverlays.savedPostsShowing = savedPostsPage
         onDispose { LocalOverlays.savedPostsShowing = false }
@@ -366,9 +385,11 @@ fun GridScreen(
         // with the Back button (centered on it) instead of on a row below it.
         // (v3: a feed's too. The others are on the homescreen, not here.)
         val feedName = if (!com.mediaviewer.util.UiToggles.v3Ui || appMode != AppMode.BLUESKY) null
-            else authorFeedState?.author?.let { it.displayName.ifBlank { "@" + it.handle } }
+            else authorFeedState?.author?.let { a -> a.displayName.ifBlank { if (a.handle.startsWith(com.mediaviewer.model.HUB_LIST_FEED_HANDLE_PREFIX)) "" else "@" + a.handle } }
+                // (One you made without a name has none here either.)
+                ?: com.mediaviewer.util.LocalData.localFeed(selectedFeedUri)?.name
                 ?: availableFeeds.firstOrNull { it.uri == selectedFeedUri }?.displayName
-                ?: com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.name?.ifBlank { "My Feed" } ?: "Following"
+                ?: "Following"
         val titleBesideBack = onBack != null && !sideways &&
             (feedName != null || authorFeedState?.author?.let { appMode == AppMode.BLUESKY && it.isSpecialFeed() } == true)
         @Composable
@@ -478,6 +499,12 @@ fun GridScreen(
                         kind = newKind
                     }
                 }
+                }
+                if (builtFeed) LocalOverlays.feedSortProgress?.let { n ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        com.mediaviewer.ui.theme.CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 1.5.dp)
+                        Text(if (n == 0) "Sorting posts…" else "Sorting posts… $n", color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, maxLines = 1)
+                    }
                 }
             }
             // Landscape: Add Feed, under the sub filters past another divider.

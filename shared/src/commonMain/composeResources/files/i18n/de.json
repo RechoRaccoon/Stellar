@@ -2702,5 +2702,10 @@
 "Add Divider": "Trennlinie hinzufügen",
 "Edit Feed": "Feed bearbeiten",
 "New Feed": "Neuer Feed",
-"Tags and @users": "Tags und @Personen"
+"Tags and @users": "Tags und @Personen",
+"Couldn't sort this feed": "Dieser Feed konnte nicht sortiert werden",
+"Couldn't load more posts": "Weitere Posts konnten nicht geladen werden",
+"Delete this feed?": "Diesen Feed löschen?",
+"Profile Stack": "Profil-Stapel",
+"Save Profile Stack": "Stapel speichern"
 }

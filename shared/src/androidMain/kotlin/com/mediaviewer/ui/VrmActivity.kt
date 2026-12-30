@@ -258,7 +258,7 @@ internal fun VrmActivityDialog(
                             Modifier.weight(1f).onGloballyPositioned { renameBounds = it.boundsInRoot() }
                         )
                         DropTarget(
-                            "Delete", Icons.Default.Delete, Color(0xFFFF6B61), overDelete,
+                            "Delete", Icons.Default.Delete, if (com.mediaviewer.util.UiToggles.v3Ui) Color.White else Color(0xFFFF6B61), overDelete,
                             Modifier.weight(1f).onGloballyPositioned { deleteBounds = it.boundsInRoot() }
                         )
                     }

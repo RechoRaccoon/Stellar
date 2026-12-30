@@ -2702,5 +2702,10 @@
 "Add Divider": "添加分隔条",
 "Edit Feed": "编辑信息流",
 "New Feed": "新建信息流",
-"Tags and @users": "标签和 @用户"
+"Tags and @users": "标签和 @用户",
+"Couldn't sort this feed": "无法对此信息流排序",
+"Couldn't load more posts": "无法加载更多帖子",
+"Delete this feed?": "删除此信息流？",
+"Profile Stack": "个人资料堆叠",
+"Save Profile Stack": "保存个人资料堆叠"
 }

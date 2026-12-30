@@ -44,7 +44,7 @@ import com.mediaviewer.util.rememberHapticTap
 /**
  * The app's confirmation popup — the same one the composer shows for
  * "Remove this image?": centred glass in the page's color that blurs
- * whatever is behind it, popping in with a haptic, with Cancel and a red
+ * whatever is behind it, popping in with a haptic, with Cancel and a
  * confirm button. Shared so every "are you sure?" in the app looks and
  * feels the same (deleting a list, Follow All, Block All …).
  *
@@ -65,7 +65,8 @@ fun ConfirmPopup(
     /** An image shown above the title (what's being removed). */
     preview: Any? = null,
     cancelLabel: String = "Cancel",
-    /** Red confirm button (delete/remove/block) or the page's own color. */
+    /** v2: a red confirm button (delete/remove/block). v3's is always the
+     *  page's own color, the same as Cancel's. */
     destructive: Boolean = true,
     /** The confirm action is running: shows a spinner, taps are ignored. */
     busy: Boolean = false,
@@ -98,8 +99,9 @@ fun ConfirmPopup(
     val shape = RoundedCornerShape(22.dp)
     // Glass over the Timeline, a filled panel elsewhere (see PopupStyle).
     val glass = PopupStyle.glass(liquidGlass)
-    val confirmColor = if (destructive) Color(0xFFE0245E) else tint
-    val confirmText = if (destructive && glass) Color(0xFFFF6B8A) else Color.White
+    val red = destructive && !com.mediaviewer.util.UiToggles.v3Ui
+    val confirmColor = if (red) Color(0xFFE0245E) else tint
+    val confirmText = if (red && glass) Color(0xFFFF6B8A) else Color.White
     // No keyboard padding here: the card is small and centred, and the
     // keyboard never reaches it, so padding for the keyboard would only
     // shove the popup up for no reason. It stays centred.

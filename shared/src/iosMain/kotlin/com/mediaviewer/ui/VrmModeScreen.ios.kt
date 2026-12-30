@@ -1038,7 +1038,8 @@ private fun VrmModeScreenLegacy(
             VrmConfirmDialog(
                 tint = tint, title = "Delete avatar?", message = "Remove \"${model.name}\" from your avatars?",
                 confirmLabel = "Delete",
-                onConfirm = { modelToDelete = null; deleteModel(model) }, onDismiss = { modelToDelete = null }
+                onConfirm = { modelToDelete = null; deleteModel(model) }, onDismiss = { modelToDelete = null },
+                red = !com.mediaviewer.util.UiToggles.v3Ui
             )
         }
     }

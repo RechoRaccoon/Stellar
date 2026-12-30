@@ -2702,5 +2702,10 @@
 "Add Divider": "Ajouter un séparateur",
 "Edit Feed": "Modifier le fil",
 "New Feed": "Nouveau fil",
-"Tags and @users": "Tags et @comptes"
+"Tags and @users": "Tags et @comptes",
+"Couldn't sort this feed": "Impossible de trier ce fil",
+"Couldn't load more posts": "Impossible de charger plus de posts",
+"Delete this feed?": "Supprimer ce fil ?",
+"Profile Stack": "Pile de profils",
+"Save Profile Stack": "Enregistrer la pile"
 }

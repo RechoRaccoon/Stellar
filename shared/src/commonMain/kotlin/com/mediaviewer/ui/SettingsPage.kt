@@ -1506,7 +1506,7 @@ internal fun SettingsPageContent(
                         modifier = Modifier.padding(horizontal = 6.dp).clickable(enabled = !exportWorking) { onExport() }
                     )
                     Text(
-                        "Delete", color = DangerRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        "Delete", color = if (com.mediaviewer.util.UiToggles.v3Ui) LocalSettingsAccent.current else DangerRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 8.dp).clickable(enabled = !taggingRunning) { onDelete() }
                     )
                 }
