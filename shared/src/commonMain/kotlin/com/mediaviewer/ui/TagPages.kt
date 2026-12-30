@@ -346,7 +346,7 @@ internal fun TagBar(
     Column(Modifier.fillMaxWidth()) {
     // (From the screen's own edge.)
     if (recent.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false) { onAdd(it) } }
+        items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { onAdd(it) } }
     }
     Column(Modifier.fillMaxWidth().background(v3Bar(tint)).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
@@ -488,13 +488,14 @@ private fun LinkPopup(tag: String, side: LinkSide, liquidGlass: Boolean, tint: C
 private fun TagFlow(modifier: Modifier, content: @Composable () -> Unit) =
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 
-/** A tag by itself: black, outlined in the color. */
+/** A tag by itself: black, outlined in the color. In a row that scrolls sideways
+ *  it needs a widest width ([modifier]): without one its name gets no room at all. */
 @Composable
-private fun TagBubble(tag: String, tint: Color, liquidGlass: Boolean, posts: Int? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun TagBubble(tag: String, tint: Color, liquidGlass: Boolean, modifier: Modifier = Modifier, posts: Int? = null, onRemove: (() -> Unit)? = null, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.height(36.dp).clip(shape)
+        modifier.height(36.dp).clip(shape)
             .then(if (UiToggles.v3Ui) Modifier.background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape) else Modifier.glassPanel(liquidGlass, tint, shape))
             .clickable { tap(); onClick() }.padding(start = 12.dp, end = if (onRemove != null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically

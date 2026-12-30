@@ -28,6 +28,7 @@ import com.mediaviewer.platform.PrivateFiles
 import com.mediaviewer.platform.currentTimeMillis
 import com.mediaviewer.platform.localFileExists
 import com.mediaviewer.platform.sharedPreferences
+import com.mediaviewer.platform.synchronizedCompat
 import com.mediaviewer.platform.writeLocalFile
 import com.mediaviewer.stream.IosAacEncoder
 import com.mediaviewer.stream.IosAudioRig
@@ -80,6 +81,7 @@ private const val AVATAR_FOLDER = "vrm"
  * offline SceneKit render of the take. v2's live recorder, streamer and
  * soundboard are never started.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun VrmCamV3Ios(
     liquidGlass: Boolean,
@@ -200,11 +202,11 @@ internal fun VrmCamV3Ios(
         recording = true
         stage.camRecordStartMs = recordStartMs
         stage.camRecordStartNanos = com.mediaviewer.platform.nanoTime()
-        stage.onCamSample = { sample -> synchronized(frames) { frames.add(sample) } }
+        stage.onCamSample = { sample -> synchronizedCompat(frames) { frames.add(sample) } }
         val path = IosPaths.cacheDir() + "/vrm-cam-${recordStartMs}.aac"
         audioPath = path
         val rig = IosAudioRig { frame, _ ->
-            synchronized(audioFrames) { audioFrames.add(IosAacEncoder.adts(frame, 44_100)) }
+            synchronizedCompat(audioFrames) { audioFrames.add(IosAacEncoder.adts(frame, 44_100)) }
         }
         rig.pitchSemitones = 0f
         if (rig.start(withMic = true)) audioRig = rig else audioRig = null
@@ -219,7 +221,7 @@ internal fun VrmCamV3Ios(
         runCatching { audioRig?.stop() }
         audioRig = null
         val duration = (currentTimeMillis() - recordStartMs).coerceAtLeast(1L)
-        val sound = synchronized(audioFrames) {
+        val sound = synchronizedCompat(audioFrames) {
             if (audioFrames.isEmpty()) null
             else {
                 val all = ByteArray(audioFrames.sumOf { it.size })
@@ -230,7 +232,7 @@ internal fun VrmCamV3Ios(
         }
         val path = audioPath
         if (sound != null && path != null) writeLocalFile(path, sound) else audioPath = null
-        take = VrmTake(startedAtMs = recordStartMs, durationMs = duration, frames = synchronized(frames) { frames.toList() }, audioFile = audioPath)
+        take = VrmTake(startedAtMs = recordStartMs, durationMs = duration, frames = synchronizedCompat(frames) { frames.toList() }, audioFile = audioPath)
         exportOpen = true
     }
 

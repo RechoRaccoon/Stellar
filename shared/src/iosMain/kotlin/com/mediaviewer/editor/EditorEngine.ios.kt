@@ -25,12 +25,14 @@ import platform.AVFoundation.AVMediaTypeAudio
 import platform.AVFoundation.AVMediaTypeVideo
 import platform.AVFoundation.AVMutableComposition
 import platform.AVFoundation.AVURLAsset
+import platform.AVFoundation.addMutableTrackWithMediaType
 import platform.AVFoundation.duration
 import platform.AVFoundation.naturalSize
 import platform.AVFoundation.tracksWithMediaType
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMake
 import platform.CoreMedia.CMTimeRangeMake
+import platform.CoreMedia.kCMPersistentTrackID_Invalid
 import platform.Foundation.NSURL
 import kotlin.coroutines.resume
 
@@ -75,8 +77,8 @@ actual object EditorEngine {
 
     private suspend fun exportComposition(timeline: EditorTimeline, out: String, fileType: String?, onProgress: (Float) -> Unit) {
         val composition = AVMutableComposition.composition()
-        val videoTrack = composition.addMutableTrackWithMediaType(AVMediaTypeVideo, 0)
-        val audioTrack = composition.addMutableTrackWithMediaType(AVMediaTypeAudio, 0)
+        val videoTrack = composition.addMutableTrackWithMediaType(AVMediaTypeVideo ?: "vide", kCMPersistentTrackID_Invalid)
+        val audioTrack = composition.addMutableTrackWithMediaType(AVMediaTypeAudio ?: "soun", kCMPersistentTrackID_Invalid)
         for (clip in timeline.clips.sortedWith(compareBy({ it.track }, { it.startMs }))) {
             val path = MediaBridge.pathOf(IosUri(clip.source))
             val asset = AVURLAsset.URLAssetWithURL(NSURL.fileURLWithPath(path), null)

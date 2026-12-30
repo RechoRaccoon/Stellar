@@ -18,7 +18,11 @@ object Features {
      *  list stays, so a theme that already stored these pictures still loads. */
     fun themeSlotShown(id: String) = when (id) {
         "vrmcam" -> VRM_CAM_ENABLED
-        "editor" -> EDITOR_ENABLED
+        // (Cut is only on the Editor's Split button.)
+        "editor", "cut" -> EDITOR_ENABLED
+        // Only on what v3 doesn't have, and themes are v3's: the Hub's Calculator,
+        // Timer and More button, and the follower scan. Nothing draws the quill.
+        "calc", "erase", "timer", "more", "person_search", "quill" -> false
         else -> true
     }
 }
