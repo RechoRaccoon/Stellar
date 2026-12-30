@@ -156,7 +156,8 @@ internal fun FeedMaker(
     val words = FeedQuery.words(text.text)
     val ready = !busy && (FeedQuery.finds(words) || words.isEmpty() && rest.isNotEmpty())
     // Only people: it can be a stack of them, too, and not of what they post.
-    val onlyPeople = words.isNotEmpty() && rest.isEmpty() && words.all { it.person && it.mark == null }
+    // ("~" before them says the same: any of them.)
+    val onlyPeople = words.isNotEmpty() && rest.isEmpty() && words.all { it.person && it.mark != '-' }
     fun save(profiles: Boolean) {
         if (!ready || profiles && !onlyPeople) return
         busy = true

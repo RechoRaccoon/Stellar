@@ -151,7 +151,8 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    With only people in the box, it can also be made into a **Profile Stack**
    (`LocalFeed.isProfiles`, `ui/PeopleStack.kt`): their icons on the stack, and a
    page of them three to a line, which its owner drags into any order. That
-   order is what everyone sees; whoever is added goes last. No tabs, no Sort. With a tag added it's just a feed
+   order is what everyone sees; whoever is added goes last. No tabs, no Sort. (On the stack each
+   icon has its own shape, with no card around it: `StackShape.ICONS`.) With a tag added it's just a feed
    again, and editing either one with only people in it can save it as the other.
    **How a feed is laid out follows what it shows** (`LocalFeed.videoLayout`):
    only tall videos looks like TikTok, only wide ones like YouTube, nothing

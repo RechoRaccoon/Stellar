@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 
 /** The first of [feed]'s people as a stack's cards: their icons. */
 internal fun peopleCards(feed: LocalFeed): List<StackCard> = People.of(feed.people).take(STACKED).map { who ->
-    StackCard(who.did) { IconPicture(who.did, who.avatarUrl, Modifier.fillMaxSize().background(Color.Black)) }
+    StackCard(who.did, icon = who.did) { IconPicture(who.did, who.avatarUrl, Modifier.fillMaxSize().background(Color.Black)) }
 }
 
 @Composable
@@ -141,8 +141,9 @@ internal fun PeoplePage(open: OpenPeople, liquidGlass: Boolean, tint: Color, onB
 @Composable
 private fun PersonTile(who: AuthorInfo, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
+    val shape = iconShape(who.did)
     Column(modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { tap(); onClick() }, horizontalAlignment = Alignment.CenterHorizontally) {
-        IconPicture(who.did, who.avatarUrl, Modifier.fillMaxWidth().aspectRatio(1f).flightTile(who.did).clip(iconShape(who.did)).background(Color.White.copy(alpha = 0.1f)))
+        IconPicture(who.did, who.avatarUrl, Modifier.fillMaxWidth().aspectRatio(1f).flightTile(who.did, icon = shape).clip(shape).background(Color.White.copy(alpha = 0.1f)))
         // (Someone's own words: never translated.)
         PlainText(
             who.displayName.ifBlank { who.handle }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,

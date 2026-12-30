@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -87,7 +88,11 @@ object StackFlight {
         /** It's a row, and this is the part of it the stack's card is (a cover). */
         val focus: ((LayoutCoordinates) -> Rect?)? = null,
         /** What's behind its words. */
-        val fill: () -> Color = { Color.Black }
+        val fill: () -> Color = { Color.Black },
+        /** It's a circle, however big it is. */
+        val round: Boolean = false,
+        /** It has an outline, like a stack's cards. */
+        val lined: Boolean = corner > 0f
     ) {
         var at: LayoutCoordinates? = null
         /** [focus], as a share of all of it. */
@@ -107,12 +112,12 @@ object StackFlight {
         }
         fun place(): Place? = at?.takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let {
             val part = part(Size(it.size.width.toFloat(), it.size.height.toFloat()))
-            Place(it.localToRoot(part.center), part.size, corner, lean)
+            Place(it.localToRoot(part.center), part.size, if (round) part.size.minDimension / 2 else corner, lean, lined)
         }
         /** What can be seen of it. */
         fun seen(): Rect? = at?.takeIf { it.isAttached }?.boundsInRoot()?.takeIf { it.width > 1f && it.height > 1f }
     }
-    internal class Place(val center: Offset, val size: Size, val corner: Float, val lean: Float)
+    internal class Place(val center: Offset, val size: Size, val corner: Float, val lean: Float, val lined: Boolean = corner > 0f)
     /** Something on its way. [picture]: what it was (its part [cut]), null if
      *  it wasn't on the old page. [end]: what it becomes, null if it only goes
      *  behind the stack. */
@@ -225,23 +230,28 @@ internal val LocalFlightPage = staticCompositionLocalOf { "" }
 /** A thing on a page, known by its [id]: where a stack's card lands, or a
  *  post leaves from. [words]: it's text, which the two don't lay out the same
  *  way. [picture]: which of the post's pictures it's showing. [focus]: a row the
- *  card is only a part of (where, in the row): all of the row grows out of it. */
-internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, picture: () -> Int = { 0 }): Modifier = composed {
+ *  card is only a part of (where, in the row): all of the row grows out of it.
+ *  [icon]: it's a profile icon of that shape, all the way. */
+internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, icon: Shape? = null, picture: () -> Int = { 0 }): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val page = LocalFlightPage.current
     val part by rememberUpdatedState(focus)
     val row = focus != null
-    val end = remember(id, layer, words, page, row) { StackFlight.End(id, layer, 0f, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null) }
+    val round = icon == com.mediaviewer.ui.theme.AvatarShape
+    val corner = if (icon == null || round || com.mediaviewer.util.UiToggles.squareCorners) 0f else with(LocalDensity.current) { 12.dp.toPx() }
+    val end = remember(id, layer, words, page, row, round, corner) {
+        StackFlight.End(id, layer, corner, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null, round = round, lined = false)
+    }
     DisposableEffect(end) { StackFlight.onPage.add(end); onDispose { StackFlight.onPage.remove(end) } }
     drawnUnlessAway(end)
 }
 
 /** A stack's card: where it leaves from, and comes back to. */
-internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean: Float): Modifier = composed {
+internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean: Float, round: Boolean = false): Modifier = composed {
     val layer = rememberGraphicsLayer()
     val key = StackFlight.cardKey(stack, id)
-    val end = remember(key, layer, corner, lean) { StackFlight.End(id, layer, corner, lean, words = false) }
+    val end = remember(key, layer, corner, lean, round) { StackFlight.End(id, layer, corner, lean, words = false, round = round) }
     DisposableEffect(end) {
         StackFlight.onStack[key] = end
         onDispose { if (StackFlight.onStack[key] === end) StackFlight.onStack.remove(key) }
@@ -475,7 +485,7 @@ fun StackFlightHost() {
                     drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
                     // (Not before they're drawn on top of it.)
                     if (StackFlight.flying.isNotEmpty()) StackFlight.left.forEach { p ->
-                        val edge = if (p.corner > 0f) 2.dp.toPx() else 0f
+                        val edge = if (p.lined) 2.dp.toPx() else 0f
                         placed(p.center - origin[0], p.size, p.lean) {
                             drawRoundRect(Color.Black, Offset(-edge, -edge), Size(p.size.width + 2 * edge, p.size.height + 2 * edge), CornerRadius(p.corner + edge))
                         }
@@ -536,7 +546,7 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
     val size = Size(mix(a.size.width, b.size.width, t), mix(a.size.height, b.size.height, t))
     val corner = mix(a.corner, b.corner, t)
     // (Only a stack's card has an outline. A text post draws its own.)
-    val outline = if (card.words) 0f else mix(if (a.corner > 0f) 1f else 0f, if (b.corner > 0f) 1f else 0f, t)
+    val outline = if (card.words) 0f else mix(if (a.lined) 1f else 0f, if (b.lined) 1f else 0f, t)
     placed(Offset(mix(a.center.x, b.center.x, t), mix(a.center.y, b.center.y, t)) - origin, size, mix(a.lean, b.lean, t)) {
         val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
         clipPath(shape) {

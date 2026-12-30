@@ -256,6 +256,8 @@ object LocalOverlays {
     var setFeedSort: ((Int) -> Unit)? = null
     /** Whether the open one can be. */
     var feedSortable: (() -> Boolean)? = null
+    /** Whether Stellar is on the screen (see [KeepFresh]). */
+    var onScreen: kotlinx.coroutines.flow.StateFlow<Boolean>? = null
     /** v3: the Profile Stack that's open, if it's one of those (see [PeoplePage]). */
     var openPeople: (() -> OpenPeople?)? = null
     var readPeopleAgain: ((com.mediaviewer.util.LocalFeed) -> Unit)? = null

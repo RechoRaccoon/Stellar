@@ -1564,6 +1564,7 @@ class MainViewModel(
     /** The same, to wait on: the polls below sleep until the app is back
      *  instead of waking every few seconds to find it still away. */
     private val foregroundState = MutableStateFlow(true)
+    val onScreen: StateFlow<Boolean> = foregroundState
     private suspend fun awaitForeground() { if (!appInForeground) foregroundState.first { it } }
     fun setAppForeground(foreground: Boolean) {
         val wasBackground = !appInForeground
@@ -13205,7 +13206,7 @@ class MainViewModel(
                             "tag", "folder", "publicFolder" -> {
                                 val from = c?.toIntOrNull() ?: 0
                                 // (A tag's posts go on for as long as there are any.)
-                                val read = if (src.kind == "tag") taggedPosts(src.value, from + 26) else null
+                                val read = if (src.kind == "tag") taggedPosts(src.value, from + 26, first = from == 0) else null
                                 val uris = read ?: feedSourceUris(src)
                                 val chunk = uris.drop(from).take(if (little) 6 else 25)
                                 if (chunk.isEmpty()) emptyList<MediaItem>() to null
@@ -13260,12 +13261,15 @@ class MainViewModel(
     private val tagReads = HashMap<String, TagRead>()
 
     /** The newest [many] posts [words] find, or all there are. */
-    private suspend fun taggedPosts(words: String, many: Int): List<String> {
+    private suspend fun taggedPosts(words: String, many: Int, first: Boolean = false): List<String> {
         val search = cloudSearch(words) ?: return emptyList()
         val key = words + if (com.mediaviewer.util.UiToggles.aiTagResults) " ai" else ""
         val now = com.mediaviewer.platform.currentTimeMillis()
-        var read = com.mediaviewer.platform.synchronizedCompat(tagReads) { tagReads[key] }?.takeIf { now - it.at < 10 * 60_000L }
-            ?: taggedBy(search, null, 1).let { (uris, next) -> TagRead(now, uris.distinct(), next) }
+        // (A feed that's read from its start wants what was tagged since. One that
+        // goes on wants the list it began with. No answer: what there was.)
+        val had = com.mediaviewer.platform.synchronizedCompat(tagReads) { tagReads[key] }?.takeIf { now - it.at < 10 * 60_000L }
+        var read = had?.takeIf { !first || now - it.at < 60_000L }
+            ?: taggedBy(search, null, 1).let { (uris, next) -> TagRead(now, uris.distinct(), next) }.let { if (it.uris.isEmpty() && had != null) had else it }
         while (read.uris.size < many) {
             val from = read.next ?: break
             val (more, next) = taggedBy(search, from, 1)
@@ -13329,6 +13333,8 @@ class MainViewModel(
             val changed = feedRowSpecs[key] != feed
             if (!more) {
                 if (cur?.loading == true) return
+                // (Open: what's new would only end up under what's being looked at.)
+                if (cur != null && !changed && !force && homeRowExploreKey == key) return
                 // A failed read only holds for a moment (the row asks again
                 // after 20 s — that retry used to be turned away as "fresh",
                 // leaving the feed empty until the app was restarted).

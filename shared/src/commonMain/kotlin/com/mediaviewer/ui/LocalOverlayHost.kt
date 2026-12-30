@@ -139,6 +139,7 @@ fun LocalOverlayHost(
         LocalOverlays.setSavedSort = viewModel::setSavedSort
         LocalOverlays.setFeedSort = viewModel::setFeedSort
         LocalOverlays.feedSortable = viewModel::feedSortable
+        LocalOverlays.onScreen = viewModel.onScreen
         LocalOverlays.openPeople = viewModel::openPeople
         LocalOverlays.readPeopleAgain = viewModel::readPeopleAgain
         com.mediaviewer.util.People.read = viewModel::readPeople

@@ -68,12 +68,15 @@ internal enum class StackShape(val width: Float, val height: Float, val lean: Fl
     // chose this).
     SQUARE(0.86f, 0.86f, 5f, 0.04f, 0.04f),
     TALL(0.573f, 0.86f, 5f, 0.306f, 0.042f),
-    WIDE(0.94f, 0.527f, 3.5f, 0.0165f, 0.3235f)
+    WIDE(0.94f, 0.527f, 3.5f, 0.0165f, 0.3235f),
+    // (Profile icons. Most are round, and a round one has no corners to poke out:
+    // those behind are further out, or there'd be next to nothing of them.)
+    ICONS(0.72f, 0.72f, 5f, 0.15f, 0.15f)
 }
 
 /** One card of a stack: what [id] names on the page the stack opens is where
  *  it goes then (see [StackFlight]). */
-internal class StackCard(val id: String, val content: @Composable BoxScope.() -> Unit)
+internal class StackCard(val id: String, /** Whose icon it is, and nothing around that: it has their icon's shape. */ val icon: String? = null, val content: @Composable BoxScope.() -> Unit)
 
 /** One stack on a profile: a playlist, or one of the profile's own kinds of
  *  things (posts, likes, reviews…). [cards] are its newest, front one first. */
@@ -137,7 +140,7 @@ internal fun playlistStacks(
 ): List<ProfileStack> = feeds.filterNot { onRemove == null && builtFeedHidden(it, stateOf(it)) && LocalOverlays.missesE621?.invoke(it) != true }.map { feed ->
     val state = stateOf(feed)
     if (feed.isProfiles) return@map ProfileStack(
-        key = feed.id, name = feed.name, shape = StackShape.SQUARE, cards = peopleCards(feed),
+        key = feed.id, name = feed.name, shape = StackShape.ICONS, cards = peopleCards(feed),
         loading = com.mediaviewer.util.People.loading(feed.people) && peopleCards(feed).isEmpty(), failed = com.mediaviewer.util.People.failed(feed.people),
         load = { BuiltFeedLoading(feed, state) { onLoad(feed) }; LoadPeople(feed) },
         onRetry = { LocalOverlays.readPeopleAgain?.invoke(feed) }, onEdit = onEdit?.let { edit -> { edit(feed) } },
@@ -289,7 +292,8 @@ private fun StackMark(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 internal fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier, line: Color = v3Fill(tint)) {
     val lie = stack.shape
     val card = stack.cards[depth]
-    val shape = RoundedCornerShape(12.dp)
+    val shape = if (card.icon != null) iconShape(card.icon) else RoundedCornerShape(12.dp)
+    val round = card.icon != null && shape == com.mediaviewer.ui.theme.AvatarShape
     val corner = with(LocalDensity.current) { 10.5.dp.toPx() }
     Box(
         modifier
@@ -303,7 +307,7 @@ internal fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier:
             .drawWithContent { if (StackFlight.lands(stack.key, card.id)) clipRect(0f, 0f, 0f, 0f) { this@drawWithContent.drawContent() } else drawContent() }
             .clip(shape).background(v3Bar(tint))
             .border(1.5.dp, line, shape).padding(1.5.dp).clip(shape)
-            .flightCard(stack.key, card.id, corner, lie.lean * depth),
+            .flightCard(stack.key, card.id, corner, lie.lean * depth, round),
         content = card.content
     )
 }

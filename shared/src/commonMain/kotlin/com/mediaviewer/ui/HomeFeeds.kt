@@ -147,7 +147,7 @@ private fun LazyGridItemScope.FeedStackButton(uri: String, state: com.mediaviewe
         val cards = peopleCards(people)
         StackButton(
             ProfileStack(
-                key = "feed:$uri", name = name, shape = StackShape.SQUARE, cards = cards,
+                key = "feed:$uri", name = name, shape = StackShape.ICONS, cards = cards,
                 loading = cards.isEmpty() && com.mediaviewer.util.People.loading(people.people), failed = com.mediaviewer.util.People.failed(people.people), named = true,
                 load = { LoadPeople(people) }, onRetry = { LocalOverlays.readPeopleAgain?.invoke(people) },
                 onOpen = { LocalOverlays.openFeedStack?.invoke(uri) }
@@ -166,7 +166,7 @@ private fun LazyGridItemScope.FeedStackButton(uri: String, state: com.mediaviewe
             loading = !needsE621 && (state == null || (state.loading && posts.isEmpty())), failed = state?.failed == true, named = true, notice = needsE621,
             // (Asked again each time it comes into view; it's only
             // read when what's there is old.)
-            load = { LaunchedEffect(uri) { LocalOverlays.loadFeedStack?.invoke(uri, false) } },
+            load = { KeepFresh(uri) { LocalOverlays.loadFeedStack?.invoke(uri, false) } },
             onRetry = { LocalOverlays.loadFeedStack?.invoke(uri, true) },
             onOpen = { LocalOverlays.openFeedStack?.invoke(uri) }
         ),

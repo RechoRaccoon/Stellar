@@ -1,5 +1,6 @@
 package com.mediaviewer.ui
 
+import kotlinx.coroutines.flow.collectLatest
 import com.mediaviewer.ui.theme.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -175,10 +176,25 @@ internal fun builtFeedHidden(feed: LocalFeed, state: MainViewModel.HubListState?
     return !builtFeedHasContent(feed, state)
 }
 
+/** [load]s what [key] shows, and (v3) asks again every minute while it's on the
+ *  page and Stellar on the screen, and as soon as Stellar is back on it: what's
+ *  read not long ago isn't read again (see MainViewModel.loadFeedStack). It was
+ *  only asked when it came onto the page, so a page left open stayed as it was
+ *  for as long as Stellar was running. */
+@Composable
+internal fun KeepFresh(key: Any?, load: () -> Unit) {
+    val now by rememberUpdatedState(load)
+    LaunchedEffect(key) {
+        val onScreen = LocalOverlays.onScreen
+        if (!com.mediaviewer.util.UiToggles.v3Ui || onScreen == null) { now(); return@LaunchedEffect }
+        onScreen.collectLatest { if (it) while (true) { now(); kotlinx.coroutines.delay(60_000) } }
+    }
+}
+
 /** Reads a built feed while it's on the page, and again after a failed read. */
 @Composable
 internal fun BuiltFeedLoading(feed: LocalFeed, state: MainViewModel.HubListState?, onLoad: () -> Unit) {
-    LaunchedEffect(feed) { onLoad() }
+    KeepFresh(feed, onLoad)
     LaunchedEffect(state?.failed, state?.loadedAt) {
         if (state?.failed == true) { kotlinx.coroutines.delay(20_000); onLoad() }
     }
