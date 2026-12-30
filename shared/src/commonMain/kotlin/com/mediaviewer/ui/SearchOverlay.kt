@@ -620,8 +620,9 @@ fun SearchOverlay(
                             val wideDp = rememberLandscapeWidthDp()
                             // Hold-to-select, like profile pages (see LocalPostSelectable):
                             // the shared tiles already pick, they only need this on.
-                            CompositionLocalProvider(LocalPostSelectable provides true) {
-                            LazyColumn(Modifier.fillMaxSize(), state = taggedList, contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
+                            val dragSelect = rememberDragSelect(taggedList, remember(likedTagResults, taggedKind) { likedTagResults.filter { taggedKind.matches(it) } })
+                            CompositionLocalProvider(LocalPostSelectable provides true, LocalDragSelect provides dragSelect) {
+                            LazyColumn(Modifier.fillMaxSize().dragSelects(dragSelect), state = taggedList, contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = likedTagResults, loading = taggedLoadingMore, filter = taggedKind,
@@ -759,9 +760,10 @@ fun SearchOverlay(
                             // Hold-to-select, like the Tagged tab (see
                             // LocalPostSelectable): the shared tiles already
                             // pick, they only need this on.
-                            CompositionLocalProvider(LocalPostSelectable provides true) {
+                            val dragSelect = rememberDragSelect(PostsSearchPlace.list, remember(state.posts, postsKind) { state.posts.filter { postsKind.matches(it) } })
+                            CompositionLocalProvider(LocalPostSelectable provides true, LocalDragSelect provides dragSelect) {
                             ComeBackTo(cameFrom, PostsSearchPlace.list, state.posts.filter { postsKind.matches(it) }) { resultsAt[0] }
-                            LazyColumn(Modifier.fillMaxSize(), state = PostsSearchPlace.list, contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
+                            LazyColumn(Modifier.fillMaxSize().dragSelects(dragSelect), state = PostsSearchPlace.list, contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = state.posts, loading = state.loadingMorePosts, filter = postsKind,

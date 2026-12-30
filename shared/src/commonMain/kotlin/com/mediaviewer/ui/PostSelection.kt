@@ -69,7 +69,8 @@ import com.mediaviewer.util.rememberHapticTap
  * Selection mode on the post grids (Explore, profiles): press and hold a
  * post, or right-click it, and it's picked — washed and outlined in your
  * own profile color, with its number — and from then on a tap picks or
- * drops posts instead of opening them. The order they were picked in is
+ * drops posts instead of opening them. Held and dragged, it picks every post
+ * it passes (see [DragSelect]). The order they were picked in is
  * kept, and every action on them ([SelectionBarButtons]) goes in that order.
  * Dropping the last one (or the bar's X, or Back) ends it.
  */
@@ -77,7 +78,19 @@ object PostSelection {
     /** The picked posts, in the order they were picked (Compose state). */
     val selected = mutableStateListOf<MediaItem>()
 
-    val active: Boolean get() = selected.isNotEmpty()
+    // (Its own state: who only asks this isn't told of every single pick.)
+    val active: Boolean by androidx.compose.runtime.derivedStateOf { selected.isNotEmpty() }
+
+    /** Posts are being dragged over (see [DragSelect]): the page's own swipes wait. */
+    internal var dragging = false
+
+    /** What a drag has [passed], on top of what was picked [before] it (or, not [adding], taken from that). */
+    internal fun pass(before: List<MediaItem>, passed: List<MediaItem>, adding: Boolean) {
+        val ids = (if (adding) before else passed).mapTo(HashSet()) { it.id }
+        val next = if (adding) before + passed.filter { ids.add(it.id) } else before.filter { it.id !in ids }
+        selected.clear(); selected.addAll(next)
+        if (next.isEmpty()) moreMenuOpen = false
+    }
 
     /** 1 for the first one picked, 2 for the next…; 0 = not picked. */
     fun orderOf(item: MediaItem): Int = selected.indexOfFirst { it.id == item.id } + 1
@@ -135,6 +148,13 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
     val latest by androidx.compose.runtime.rememberUpdatedState(item)
     // (Where the tile is, to tell a drag where the finger is on screen.)
     val coords = androidx.compose.runtime.remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val drag = LocalDragSelect.current
+    val dragNow by androidx.compose.runtime.rememberUpdatedState(drag)
+    androidx.compose.runtime.DisposableEffect(drag) {
+        val tile = DragSelect.Tile({ latest }, { coords[0] })
+        drag?.add(tile)
+        onDispose { drag?.remove(tile) }
+    }
     fun pick() {
         runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.LONG_PRESS) }
         PostSelection.toggle(latest)
@@ -206,7 +226,10 @@ fun Modifier.postSelectable(item: MediaItem, shape: Shape = RectangleShape): Mod
                         // Saved Posts: held from outside selection mode, picking
                         // it and then moving drags it to a new place instead.
                         val reorder = PostSelection.reorder.takeIf { !selecting }
+                        val before = PostSelection.selected.toList()
                         pick()
+                        // Moved from here on, it picks what it passes: the page takes it.
+                        if (reorder == null) dragNow?.begin(down.id, latest, before, PostSelection.orderOf(latest) > 0, coords[0], down.position)
                         var dragging = false
                         // The rest of this touch is selection's: the tile doesn't open.
                         while (true) {

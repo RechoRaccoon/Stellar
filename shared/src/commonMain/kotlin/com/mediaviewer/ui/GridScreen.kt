@@ -294,6 +294,7 @@ fun GridScreen(
         val idx = indexById[a.first]
         if (idx != null) centreOn(gridState, idx + GRID_HEADER_ITEMS, a.second) else gridState.scrollToItem(0)
     }
+    val dragSelect = rememberDragSelect(gridState, matched)
     // Picked posts don't outlive the page they were picked on.
     DisposableEffect(Unit) { onDispose { PostSelection.clear() } }
     // A profile's own posts (opened from it), Saved Posts, and the Explore
@@ -549,6 +550,7 @@ fun GridScreen(
             modifier = Modifier
                 .onGloballyPositioned { gridOrigin[0] = it.positionInRoot() }
                 .weight(1f).fillMaxHeight()
+                .dragSelects(dragSelect)
                 // Pinch OUT (fingers spreading apart) — the opposite of
                 // the pinch-in that opened the grid — goes back to the
                 // post you were on. Watched at the Initial pass and only
@@ -589,6 +591,8 @@ fun GridScreen(
                                 }
                                 break
                             }
+                            // (Dragging over posts to pick them: it's neither a pull nor a pinch.)
+                            if (PostSelection.dragging) { armed = false; startDist = -1f; continue }
                             if (pressed.size == 1 && !multiTouch) {
                                 val ch = pressed[0]
                                 val y = ch.position.y
@@ -683,7 +687,7 @@ fun GridScreen(
                 val item = matched[i]
                 val tile: @Composable () -> Unit = {
                     // (Only profile pages, Saved Posts, and Explore can be picked.)
-                    androidx.compose.runtime.CompositionLocalProvider(LocalPostSelectable provides selectablePage, LocalFlightPage provides StackFlight.GRID) {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalPostSelectable provides selectablePage, LocalDragSelect provides dragSelect, LocalFlightPage provides StackFlight.GRID) {
                     PostResultTile(
                         item = item, filter = layoutKind, gridMode = gridMode, tint = tint,
                         liquidGlass = liquidGlass, roundedGridTiles = roundedGridTiles,

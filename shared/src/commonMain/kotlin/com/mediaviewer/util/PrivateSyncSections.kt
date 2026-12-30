@@ -48,6 +48,11 @@ internal object Sections {
      *  look-and-feel toggles): dropped from the vault on the next sync. */
     val RETIRED = setOf("ui")
 
+    /** Sections whose values are only ever changed, never taken away. One
+     *  that's missing is from an older version, which doesn't know it and
+     *  leaves it out: that's no delete (see PrivateSync.merge). */
+    val LASTING = setOf("postTags")
+
     /** App settings that stay on their device. */
     private val SETTINGS_EXCLUDED = setOf(
         "bsky_access_jwt", "bsky_refresh_jwt", "bsky_did", "bsky_handle", "bsky_service_url",
@@ -104,7 +109,7 @@ internal object Sections {
 
     private class Prefs(val section: String, val file: String, private val rule: (key: String, did: String) -> Boolean) {
         fun keep(key: String, did: String) = rule(key, did) &&
-            (section == "status" || section == "recentSearches" || (!isViewingData(key) && !deviceOnly(key)))
+            (section == "status" || section == "recentSearches" || section == "postTags" || (!isViewingData(key) && !deviceOnly(key)))
     }
 
     private val PREFS = listOf(
@@ -118,6 +123,9 @@ internal object Sections {
         // travels only for that account, and the file's own note of whose
         // data is loaded stays on the device.
         Prefs("local", LocalData.PREFS) { key, did -> key !in LOCAL_SETTINGS && key != "local_active_did" && key != "local_slots_claimed" && key != "local_reclaimed_sources" && (!key.contains('@') || key.contains("@$did")) },
+        // Create's tags and their categories. (On their own: [deviceOnly] is about
+        // the tagger, and would keep them here for having "tag" in their name.)
+        Prefs("postTags", LocalData.PREFS) { key, did -> key == "post_tag_categories@$did" },
         Prefs("status", "status_history") { key, did -> key == "entries_$did" },
         Prefs("emojiAccounts", "emoji_accounts") { key, did -> key == "saved_$did" },
         // Asked to travel: Search's recent accounts and searches, and Add
@@ -233,7 +241,7 @@ internal object Sections {
             when (p.section) {
                 "hub" -> HubLayout.reload(ctx)
                 "hubLook" -> UiToggles.reload(ctx)
-                "local" -> LocalData.reload(ctx)
+                "local", "postTags" -> LocalData.reload(ctx)
                 "status" -> StatusHistory.reload(did)
                 "emojiAccounts" -> EmojiAccounts.reload()
                 "recentSearches" -> RecentAccountSearches.reload(ctx)

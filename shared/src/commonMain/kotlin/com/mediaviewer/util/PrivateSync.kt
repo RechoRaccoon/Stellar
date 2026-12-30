@@ -1161,6 +1161,20 @@ object PrivateSync {
         return JsonObject(out)
     }
 
+    /** One of [Sections.LASTING]: what only one side has is kept, whatever
+     *  was there before. */
+    internal fun mergeLasting(base: JsonElement?, local: JsonElement?, remote: JsonElement?, localWins: Boolean): JsonObject {
+        val b = (base as? JsonObject).orEmpty()
+        val l = (local as? JsonObject).orEmpty()
+        val r = (remote as? JsonObject).orEmpty()
+        val out = linkedMapOf<String, JsonElement>()
+        for (key in LinkedHashSet(l.keys + r.keys)) {
+            val here = l[key]; val there = r[key]
+            (if (here == null || there == null) here ?: there else JsonMerge.merge3(b[key], here, there, localWins))?.let { out[key] = it }
+        }
+        return JsonObject(out)
+    }
+
     /** Three-way merge of whole bundles (sections and the file list). */
     private fun merge(base: JsonObject?, local: JsonObject, remoteBundle: JsonObject?): JsonObject {
         if (remoteBundle == null) return buildJsonObject { put("v", VERSION); put("s", local); put("files", base?.get("files") ?: JsonObject(emptyMap())) }
@@ -1170,6 +1184,7 @@ object PrivateSync {
         val s = linkedMapOf<String, JsonElement>()
         for (name in names) {
             if (name in Sections.RETIRED) continue
+            if (name in Sections.LASTING) { s[name] = mergeLasting(b[name], local[name], r[name], localWins = base != null); continue }
             // The same thing changed here and elsewhere: this device's change
             // is the newer one (it's pushed within seconds), except on a
             // device joining for the first time, whose values are just its

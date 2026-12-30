@@ -41,7 +41,9 @@ import androidx.compose.material.icons.filled.Edit
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextLayoutResult
@@ -67,6 +73,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.i18n.tr
 import com.mediaviewer.ui.theme.RoundedCornerShape
@@ -87,6 +94,26 @@ private class PageCategory(val id: String, name: String, tags: List<String>) {
 }
 
 private const val LABELS = "labels"
+
+/** The tag being typed, for what's suggested for it: its text, its cell
+ *  on screen, and what a picked one does. */
+private class TagTyping {
+    var text by mutableStateOf("")
+        private set
+    var cell by mutableStateOf<State<Rect>?>(null)
+        private set
+    var pick: (String) -> Unit = {}
+        private set
+    private var who: Any? = null
+
+    fun here(who: Any, text: String, cell: State<Rect>, pick: (String) -> Unit) { this.who = who; this.text = text; this.cell = cell; this.pick = pick }
+    // (Its cell is kept: the page is still getting brighter around it.)
+    fun left(who: Any) { if (this.who === who) { this.who = null; text = ""; pick = {} } }
+}
+
+/** Where a cell is on screen. */
+private fun Modifier.placedIn(at: androidx.compose.runtime.MutableState<Rect>): Modifier =
+    onGloballyPositioned { at.value = Rect(it.positionInRoot(), it.size.toSize()) }
 
 /**
  * After Next, on a post with media: the tags it gets (PostTags), all of them
@@ -145,12 +172,20 @@ internal fun TagsPage(
     // (Everything there's nothing to edit about steps back.)
     val rest by animateFloatAsState(if (editing) 0.4f else 1f, motion(), label = "tagsRest")
 
-    Column(Modifier.fillMaxSize()) {
+    val typing = remember { TagTyping() }
+    var ideas by remember { mutableStateOf(false) }
+    var corner by remember { mutableStateOf(Offset.Zero) }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(
+        Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }
+            .dimmedForIdeas(ideas, CELL) { typing.cell?.value?.translate(-corner) }
+    ) {
         // (Until there are enough, the button says how many there are.)
         val enough = picked.size >= least
         CreateHeader(tint, ::back, if (enough) postLabel else "${picked.size}/$least", ready = enough && !editing, busy = posting, onGo = onPost, title = "Tags")
         Box(
-            Modifier.weight(1f).fillMaxWidth().imePadding()
+            Modifier.weight(1f).fillMaxWidth()
                 // A tap beside what's being typed is the end of it.
                 .clickable(interactionSource = null, indication = null) { focusManager.clearFocus() }
         ) {
@@ -171,14 +206,14 @@ internal fun TagsPage(
                     ) {
                         category.tags.forEach { tag ->
                             androidx.compose.runtime.key(tag) {
-                                if (editing) TagField(tag, tag.was in picked, tint) { if (tag.text.text.isBlank()) category.tags.remove(tag) }
+                                if (editing) TagField(tag, tag.was in picked, tint, typing) { if (tag.text.text.isBlank()) category.tags.remove(tag) }
                                 else TagCell(tag.was, tag.was in picked, tint, onHold = {
                                     asked = tag.was to { category.tags.remove(tag); onPicked(picked - tag.was); PostTags.save(result()) }
                                 }) { flip(tag.was) }
                             }
                         }
                         if (!editing && category === shown.firstOrNull()) others.forEach { tag -> TagCell(tag, tag in picked, tint) { flip(tag) } }
-                        AddTagCell(tint) { tag ->
+                        AddTagCell(tint, typing) { tag ->
                             if (category.tags.none { it.text.text == tag }) category.tags.add(PageTag(tag))
                             if (!editing) { PostTags.save(result()); onPicked(picked + tag) }
                         }
@@ -208,6 +243,9 @@ internal fun TagsPage(
                 )
             }
         }
+    }
+    // (Right on the keyboard. Only those a post's own record can have as they are.)
+    TagIdeas(typing.text, tint, fits = { PostTags.clean(it.tag) == it.tag }, onShown = { ideas = it }) { typing.pick(it.tag) }
     }
     asked?.let { (tag, remove) ->
         ConfirmPopup(
@@ -277,17 +315,29 @@ private fun TagCell(tag: String, on: Boolean, tint: Color, enabled: Boolean = tr
 /** A tag to type in, looking just like it does otherwise. [onLeft]: no longer
  *  being typed in. */
 @Composable
-private fun TagField(tag: PageTag, on: Boolean, tint: Color, onLeft: () -> Unit) {
+private fun TagField(tag: PageTag, on: Boolean, tint: Color, typing: TagTyping, onLeft: () -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val at = remember { mutableStateOf(Rect.Zero) }
     Box(
-        Modifier.height(CELL_HEIGHT).clip(CELL).background(if (on) v3Fill(tint) else v3Bar(tint)).border(1.dp, v3Fill(tint), CELL),
+        Modifier.placedIn(at).height(CELL_HEIGHT).clip(CELL).background(if (on) v3Fill(tint) else v3Bar(tint)).border(1.dp, v3Fill(tint), CELL),
         contentAlignment = Alignment.Center
-    ) { TagInput(tag.text, { tag.text = it }, bold = on, mark = true, onLeft = onLeft) }
+    ) {
+        TagInput(
+            tag.text, { tag.text = it }, bold = on, mark = true, typing = typing, cell = at,
+            // (Nothing's suggested for one that's only been tapped.)
+            asking = tag.text.text != tag.was,
+            // (In this order: a field that's left says once more what was in it.)
+            onPick = { focusManager.clearFocus(); tag.text = TextFieldValue(it, TextRange(it.length)) }, onLeft = onLeft
+        )
+    }
 }
 
 /** A +, which becomes the tag being typed, right where it is: as wide as the
  *  + was, and wider with every letter. Enter or a tap beside it adds it. */
 @Composable
-private fun AddTagCell(tint: Color, onAdd: (String) -> Unit) {
+private fun AddTagCell(tint: Color, ideas: TagTyping, onAdd: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val at = remember { mutableStateOf(Rect.Zero) }
     val tap = rememberHapticTap()
     var typing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(TextFieldValue("")) }
@@ -302,21 +352,33 @@ private fun AddTagCell(tint: Color, onAdd: (String) -> Unit) {
     }
     LaunchedEffect(typing) { if (typing) { androidx.compose.runtime.withFrameNanos { }; runCatching { focus.requestFocus() } } }
     Box(
-        Modifier.height(CELL_HEIGHT).widthIn(min = CELL_HEIGHT).clip(CELL).background(fill).border(1.dp, v3Fill(tint), CELL)
+        Modifier.placedIn(at).height(CELL_HEIGHT).widthIn(min = CELL_HEIGHT).clip(CELL).background(fill).border(1.dp, v3Fill(tint), CELL)
             .clickable(enabled = !typing) { tap(); typing = true },
         contentAlignment = Alignment.Center
     ) {
         if (!typing) Icon(Icons.Default.Add, contentDescription = tr("Add Tag"), tint = Color.White, modifier = Modifier.size(22.dp))
-        else TagInput(text, { text = it }, bold = false, mark = false, modifier = Modifier.focusRequester(focus), onLeft = ::done)
+        else TagInput(
+            text, { text = it }, bold = false, mark = false, modifier = Modifier.focusRequester(focus), typing = ideas, cell = at,
+            onPick = { typing = false; focusManager.clearFocus(); text = TextFieldValue(""); onAdd(it) }, onLeft = ::done
+        )
     }
 }
 
 /** The text of a tag, exactly as wide as what's typed. */
 @Composable
-private fun TagInput(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, bold: Boolean, mark: Boolean, modifier: Modifier = Modifier, onLeft: () -> Unit) {
+private fun TagInput(
+    value: TextFieldValue, onValue: (TextFieldValue) -> Unit, bold: Boolean, mark: Boolean, modifier: Modifier = Modifier,
+    typing: TagTyping, cell: State<Rect>, asking: Boolean = true, onPick: (String) -> Unit, onLeft: () -> Unit
+) {
     val focusManager = LocalFocusManager.current
     val left by androidx.compose.runtime.rememberUpdatedState(onLeft)
     var focused by remember { mutableStateOf(false) }
+    val me = remember { Any() }
+    val picked by androidx.compose.runtime.rememberUpdatedState(onPick)
+    LaunchedEffect(focused, value.text, asking) {
+        if (focused) typing.here(me, if (asking) value.text else "", cell) { picked(it) } else typing.left(me)
+    }
+    DisposableEffect(Unit) { onDispose { typing.left(me) } }
     var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
     val style = LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal))
     val measurer = rememberTextMeasurer()

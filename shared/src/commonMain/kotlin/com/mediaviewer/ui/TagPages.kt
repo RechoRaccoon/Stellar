@@ -45,6 +45,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -275,6 +277,8 @@ private fun AddedMark(size: Int = 16) =
 @Composable
 internal fun TagIdeas(
     typed: String, tint: Color, most: Int = 5,
+    /** Which of them can be picked here. */
+    fits: (AppView.Tag) -> Boolean = { true },
     /** Whether there are any to pick from now. */
     onShown: (Boolean) -> Unit = {}, onPick: (AppView.Tag) -> Unit
 ) {
@@ -282,7 +286,7 @@ internal fun TagIdeas(
     LaunchedEffect(typed) {
         if (typed.isBlank()) { ideas = emptyList(); return@LaunchedEffect }
         delay(80)
-        ideas = TagNames.suggest(typed, most)
+        ideas = TagNames.suggest(typed, most).filter(fits)
     }
     val there = typed.isNotBlank() && ideas.isNotEmpty()
     val tell by androidx.compose.runtime.rememberUpdatedState(onShown)
@@ -318,11 +322,24 @@ internal fun IdeaNote(idea: AppView.Tag, size: Int) {
 }
 
 /** While there are ideas over a [TagBar], everything behind them steps back:
- *  they're rows like a post's own tags, and the two read as one list. */
+ *  they're rows like a post's own tags, and the two read as one list. [but]: what
+ *  stays as bright as it is, in [shape] (a tag that's typed right in the page). */
 @Composable
-internal fun Modifier.dimmedForIdeas(on: Boolean): Modifier {
+internal fun Modifier.dimmedForIdeas(
+    on: Boolean, shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape, but: () -> androidx.compose.ui.geometry.Rect? = { null }
+): Modifier {
     val dark by androidx.compose.animation.core.animateFloatAsState(if (on) 0.7f else 0f, com.mediaviewer.ui.theme.motion(), label = "tagIdeas")
-    return drawWithContent { drawContent(); if (dark > 0f) drawRect(Color.Black, alpha = dark) }
+    return drawWithContent {
+        drawContent()
+        if (dark <= 0f) return@drawWithContent
+        val bright = but()
+        if (bright == null) { drawRect(Color.Black, alpha = dark); return@drawWithContent }
+        val cut = androidx.compose.ui.graphics.Path().apply {
+            addOutline(shape.createOutline(bright.size, layoutDirection, this@drawWithContent))
+            translate(bright.topLeft)
+        }
+        clipPath(cut, androidx.compose.ui.graphics.ClipOp.Difference) { drawRect(Color.Black, alpha = dark) }
+    }
 }
 
 /** Where tags are typed in v3: the dock's own place, with what they could be
@@ -342,11 +359,13 @@ internal fun TagBar(
         typed = ""
         scope.launch { words.forEach { onAdd(TagNames.official(it)?.tag ?: it) } }
     }
+    // (Asked about first, like a typed one: that's how what it also adds is known, and there at once.)
+    fun addRecent(tag: String) { scope.launch { onAdd(TagNames.official(tag)?.tag ?: tag) } }
     val recent = if (typed.isBlank()) TagCloud.recent.filter { it !in has } else emptyList()
     Column(Modifier.fillMaxWidth()) {
     // (From the screen's own edge.)
     if (recent.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { onAdd(it) } }
+        items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { addRecent(it) } }
     }
     Column(Modifier.fillMaxWidth().background(v3Bar(tint)).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }

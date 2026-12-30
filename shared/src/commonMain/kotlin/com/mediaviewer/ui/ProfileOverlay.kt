@@ -919,7 +919,7 @@ fun ProfileOverlay(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pressed = event.changes.filter { it.pressed }
-                            if (pressed.size < 2) {
+                            if (pressed.size < 2 || PostSelection.dragging) {
                                 if (pressed.isEmpty()) break
                                 startDist = -1f; fired = false
                                 continue
@@ -1177,7 +1177,9 @@ fun ProfileOverlay(
         }
         if (sideList || split) SideListEdge(blended)
         val board = rememberStackBoard(stacksState)
-        CompositionLocalProvider(LocalStackBoard provides board) { LazyColumn(
+        val shownItems = state.tabStates[state.selectedTab]?.items
+        val dragSelect = rememberDragSelect(listState, remember(shownItems, postKindFilter) { shownItems.orEmpty().filter { postKindFilter.matches(it) } })
+        CompositionLocalProvider(LocalStackBoard provides board, LocalDragSelect provides (if (stacks) null else dragSelect)) { LazyColumn(
             state = if (stacks) stacksState else listState,
             // Bug fix (per feedback): the last item in a tab (e.g. the
             // bottom-most Blogs card) used to end flush with the very
@@ -1199,7 +1201,7 @@ fun ProfileOverlay(
                 bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
             ),
             // (Edited: what's being typed stays above the keyboard.)
-            modifier = Modifier.weight(1f).fillMaxHeight().then(if (edit != null) Modifier.imePadding() else Modifier).then(
+            modifier = Modifier.weight(1f).fillMaxHeight().then(if (stacks) Modifier else Modifier.dragSelects(dragSelect)).then(if (edit != null) Modifier.imePadding() else Modifier).then(
                 // (Your profile being edited: its stacks can be dragged about.)
                 if (stacks && isOwn && edit != null) Modifier.dragSort(
                     board.sort, canMove = { it in board.shown }, onMove = board::move,
