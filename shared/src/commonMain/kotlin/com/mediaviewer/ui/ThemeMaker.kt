@@ -124,7 +124,7 @@ private val SLOT_ICONS: Map<String, Pair<String, ImageVector>> = mapOf(
     "drag" to ("Move" to Icons.Default.DragIndicator), "copy" to ("Copy" to Icons.Default.ContentCopy), "paste" to ("Paste" to Icons.Default.ContentPaste),
     "buzz" to ("Haptics" to Icons.Default.Vibration), "translate" to ("Translate" to Icons.Default.Translate), "timer" to ("Timer" to Icons.Default.Timer),
     "thumbup" to ("Show more like this" to Icons.Default.ThumbUp), "thumbdown" to ("Show less like this" to Icons.Default.ThumbDown),
-    "film" to ("Movies" to Icons.Default.Theaters), "game" to ("Games" to Icons.Default.SportsEsports), "speed" to ("Speed" to Icons.Default.Speed),
+    "film" to ("Movies" to Icons.Default.Theaters), "cut" to ("Cut" to Icons.Default.ContentCut), "game" to ("Games" to Icons.Default.SportsEsports), "speed" to ("Speed" to Icons.Default.Speed),
     "nochat" to ("Hide Text Only Posts" to Icons.Default.SpeakerNotesOff), "review" to ("Reviews" to Icons.Default.RateReview),
     "media" to ("Media" to Icons.Default.PermMedia), "money" to ("Support" to Icons.Default.AttachMoney), "mic" to ("Microphone" to Icons.Default.Mic),
     "fire" to ("Streak" to Icons.Default.LocalFireDepartment), "cup" to ("Coffee" to Icons.Default.LocalCafe), "key" to ("Password" to Icons.Default.Key),

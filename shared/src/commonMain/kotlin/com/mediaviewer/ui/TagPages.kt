@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -172,16 +173,18 @@ internal fun PostTagList(item: MediaItem, tint: Color, canEdit: Boolean, modifie
     // (Off, what only an AI found stays off this list, implied and voted-down ones too.)
     val hidden = TagCloud.hiddenAi(uri)
     val gone = TagCloud.deleted[uri].orEmpty()
+    // (What you posted it with: the AppView only has it once it's added up.)
+    val posted = TagCloud.authored[uri]
     val scope = rememberCoroutineScope()
     val may = Moderation.links
     val showAi = UiToggles.aiTagResults
     val approvedNow = TagCloud.approvedOn(uri)
-    val tags = remember(item.tags, all, said, localAi, byAi, hidden, gone, may, showAi, approvedNow) {
+    val tags = remember(item.tags, all, said, posted, localAi, byAi, hidden, gone, may, showAi, approvedNow) {
         val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
         val from = all?.from.orEmpty()
         // (What you said is there at once, though everyone else has it tomorrow.
         // AI tags too: /tagged names them in [ai], and this device's finds in [here].)
-        val own = (item.tags.split(" ") + said?.add.orEmpty() + said?.down.orEmpty() + localAi.orEmpty() + all?.ai.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
+        val own = (item.tags.split(" ") + posted.orEmpty() + said?.add.orEmpty() + said?.down.orEmpty() + localAi.orEmpty() + all?.ai.orEmpty()).filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
         val approved = TagCloud.approvedOn(uri)
         val there = (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden && (it !in gone || said != null && it in said.add || it in approved) && it !in all?.low.orEmpty() && it !in all?.removed.orEmpty() }.sortedWith(compareBy({ it in byAi }, { it.lowercase() }))
         val added = LinkedHashMap<String, String>()
@@ -270,14 +273,21 @@ private fun AddedMark(size: Int = 16) =
 /** Tags for what's being typed, out of all there are, right above where it's
  *  typed: by which other name one was found. */
 @Composable
-internal fun TagIdeas(typed: String, tint: Color, most: Int = 5, onPick: (AppView.Tag) -> Unit) {
+internal fun TagIdeas(
+    typed: String, tint: Color, most: Int = 5,
+    /** Whether there are any to pick from now. */
+    onShown: (Boolean) -> Unit = {}, onPick: (AppView.Tag) -> Unit
+) {
     var ideas by remember { mutableStateOf<List<AppView.Tag>>(emptyList()) }
     LaunchedEffect(typed) {
         if (typed.isBlank()) { ideas = emptyList(); return@LaunchedEffect }
         delay(80)
         ideas = TagNames.suggest(typed, most)
     }
-    if (typed.isBlank() || ideas.isEmpty()) return
+    val there = typed.isNotBlank() && ideas.isNotEmpty()
+    val tell by androidx.compose.runtime.rememberUpdatedState(onShown)
+    androidx.compose.runtime.DisposableEffect(there) { tell(there); onDispose { if (there) tell(false) } }
+    if (!there) return
     val tap = rememberHapticTap()
     val word = TagCloud.clean(typed)
     val line = v3Fill(tint)
@@ -307,10 +317,22 @@ internal fun IdeaNote(idea: AppView.Tag, size: Int) {
     if (other != null) PlainText("${other} → ${idea.tag}", color = Color.White.copy(alpha = 0.72f), fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** Where tags are typed in v3: the dock's own place, with what they could be
- *  above it. [onAdd] gets each by the name it really has. */
+/** While there are ideas over a [TagBar], everything behind them steps back:
+ *  they're rows like a post's own tags, and the two read as one list. */
 @Composable
-internal fun TagBar(tint: Color, sendLabel: String = "Add", named: Boolean = false, onSend: (() -> Unit)? = null, onAdd: (String) -> Unit) {
+internal fun Modifier.dimmedForIdeas(on: Boolean): Modifier {
+    val dark by androidx.compose.animation.core.animateFloatAsState(if (on) 0.7f else 0f, com.mediaviewer.ui.theme.motion(), label = "tagIdeas")
+    return drawWithContent { drawContent(); if (dark > 0f) drawRect(Color.Black, alpha = dark) }
+}
+
+/** Where tags are typed in v3: the dock's own place, with what they could be
+ *  above it, or the ones used last while nothing is typed. [onAdd] gets each by the name it really has. */
+@Composable
+internal fun TagBar(
+    tint: Color, sendLabel: String = "Add", named: Boolean = false, onSend: (() -> Unit)? = null,
+    /** What's there already, which isn't offered again. */
+    has: Collection<String> = emptyList(), onIdeas: (Boolean) -> Unit = {}, onAdd: (String) -> Unit
+) {
     var typed by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     // (Several at once, with commas between them, and maybe a space after.)
@@ -320,8 +342,14 @@ internal fun TagBar(tint: Color, sendLabel: String = "Add", named: Boolean = fal
         typed = ""
         scope.launch { words.forEach { onAdd(TagNames.official(it)?.tag ?: it) } }
     }
+    val recent = if (typed.isBlank()) TagCloud.recent.filter { it !in has } else emptyList()
+    Column(Modifier.fillMaxWidth()) {
+    // (From the screen's own edge.)
+    if (recent.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false) { onAdd(it) } }
+    }
     Column(Modifier.fillMaxWidth().background(v3Bar(tint)).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
-        TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
+        TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
         MessageInputBox(
             liquidGlass = true, tint = tint, backdrop = null, canSend = writing || onSend != null, sending = false,
@@ -333,6 +361,7 @@ internal fun TagBar(tint: Color, sendLabel: String = "Add", named: Boolean = fal
                 TagInput(typed, { typed = it }) { add(typed) }
             }
         }
+    }
     }
 }
 
@@ -501,12 +530,14 @@ internal fun ManyTagsPage(posts: List<MediaItem>, viewModel: MainViewModel, liqu
     val byAi = remember(on) { counts.keys.filter { t -> on.orEmpty().values.none { it[t] == false } }.toSet() }
     val showAi = UiToggles.aiTagResults
     val tags = remember(counts, new, byAi, showAi, plus) { new + counts.keys.filter { it !in new && (showAi || it in plus || it !in byAi) }.sortedWith(compareBy<String> { it in byAi }.thenByDescending { counts[it] }.thenBy { it }) }
+    var ideas by remember { mutableStateOf(false) }
     BackHandler { ModPages.back() }
     DockWears(tint)
     DockGivesWay(true) { reach ->
         Box(reach.fillMaxSize().background(dimSpaceColor(tint)).blockClicksBehind()) {
             SpaceSky(tint, Modifier.matchParentSize())
             Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxWidth().dimmedForIdeas(ideas)) {
                 Spacer(Modifier.height(rememberTopCutoutClearance() + 6.dp))
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProfileBackBubble(liquidGlass, tint, null, Icons.Default.Close, "Close") { ModPages.back() }
@@ -530,12 +561,13 @@ internal fun ManyTagsPage(posts: List<MediaItem>, viewModel: MainViewModel, liqu
                         }
                     }
                 }
+                }
                 val change = plus.isNotEmpty() || minus.isNotEmpty()
                 TagBar(tint, sendLabel = "Save", named = true, onSend = if (!change) null else ({
                     viewModel.editTags(posts, plus.toList(), minus.toList())
                     PostSelection.clear()
                     ModPages.back()
-                })) { t -> if (t !in tags) new = listOf(t) + new; minus -= t; if (TagCloud.canAddHuman(on.orEmpty(), t, n)) plus += t }
+                }), has = plus, onIdeas = { ideas = it }) { t -> if (t !in tags) new = listOf(t) + new; minus -= t; if (TagCloud.canAddHuman(on.orEmpty(), t, n)) plus += t }
             }
         }
     }

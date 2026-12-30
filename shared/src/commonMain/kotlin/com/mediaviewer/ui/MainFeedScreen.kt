@@ -3798,9 +3798,9 @@ private fun TimelineButtons(
         if (item.isBlocked) FlippingButtons(listOf(TimelineButton(ButtonMove.FLIP, Icons.Default.Block, "Unblock", on = true, onClick = onUnblock)), emptyList(), false, {}, tint, still)
         else if (appMode != AppMode.BLUESKY) FlippingButtons(
             listOf(
-                TimelineButton(ButtonMove.DROP, Icons.Default.Download, "Download", on = item.isDownloaded, onClick = onDownload),
+                TimelineButton(ButtonMove.FALL, Icons.Default.Download, "Download", on = item.isDownloaded, again = com.mediaviewer.util.PostDownloads.again(item.id), onClick = onDownload),
                 TimelineButton(ButtonMove.SPIN, Icons.Outlined.StarBorder, "Favorite", on = item.isBookmarked, onIcon = Icons.Filled.Star, onClick = onBookmark),
-                TimelineButton(ButtonMove.DROP, Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) },
+                TimelineButton(ButtonMove.FALL, Icons.Default.ArrowDownward, "Downvote", on = item.e621UserVote == -1) { onVote(-1) },
                 TimelineButton(ButtonMove.RISE, Icons.Default.ArrowUpward, "Upvote", on = item.e621UserVote == 1) { onVote(1) }
             ), emptyList(), false, {}, tint, still
         )
@@ -3810,8 +3810,8 @@ private fun TimelineButtons(
                     ButtonMove.TURN, Icons.Default.Menu, "More", tip = "tl.more",
                     place = Modifier.onGloballyPositioned { onMoreBounds(it.positionInRoot(), it.size) }, onClick = onMore
                 ),
+                TimelineButton(ButtonMove.FALL, Icons.Default.Download, "Download", on = item.isDownloaded, again = com.mediaviewer.util.PostDownloads.again(item.id), tip = "tl.download", onClick = onDownload),
                 TimelineButton(ButtonMove.FLIP, Icons.Default.Send, "Share", eachPress = true, tip = "tl.send", onClick = onShare),
-                TimelineButton(ButtonMove.DROP, Icons.Default.Download, "Download", on = item.isDownloaded, eachPress = true, tip = "tl.download", onClick = onDownload),
                 TimelineButton(ButtonMove.RISE, Icons.Outlined.BookmarkBorder, "Save", on = item.isBookmarked, onIcon = Icons.Filled.Bookmark, tip = "tl.save", onClick = onBookmark),
                 TimelineButton(
                     ButtonMove.TURN, Icons.Default.Repeat, "Repost", on = item.isReposted || item.isQuoteReposted, open = repostOpen, openIcon = Icons.Default.Close,
@@ -3849,6 +3849,9 @@ internal class TimelineButton(
     val open: Boolean = false, val openIcon: ImageVector? = null,
     /** Nothing to turn on: it plays on every press. */
     val eachPress: Boolean = false,
+    /** Goes up each time it's done once more while it's on already, wherever
+     *  that was asked for (this button or the shortcuts wheel): it plays then. */
+    val again: Int = 0,
     val tip: String? = null, val enabled: Boolean = true, val place: Modifier = Modifier,
     val onLongClick: (() -> Unit)? = null, val onClick: () -> Unit
 )
@@ -3957,7 +3960,7 @@ internal fun FlippingButtons(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
                         .filled(if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
-                ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses, button.open, button.openIcon) { playing = it } }
+                ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses + button.again, button.open, button.openIcon) { playing = it } }
                 if (action != null && (open || hasBack)) Box(
                     // (Seen from behind, so it's turned the right way round again.)
                     Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }

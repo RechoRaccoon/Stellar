@@ -4312,6 +4312,8 @@ private fun MasonryWindowed(
     if (item.isTextOnly && !item.isEmojiTextshot) { tile(); return }
     var y by remember { mutableStateOf(Float.NaN) }
     var h by remember { mutableStateOf(0f) }
+    val searched = LocalFlightPage.current.isEmpty()
+    if (searched) androidx.compose.runtime.DisposableEffect(item.id) { onDispose { StackFlight.far.remove(item.id) } }
     val near by remember {
         androidx.compose.runtime.derivedStateOf {
             val top = viewTop.value
@@ -4321,6 +4323,7 @@ private fun MasonryWindowed(
     Box(Modifier.fillMaxWidth().onPlaced { c ->
         // (The tile's place in its column = its place in the masonry.)
         y = c.positionInParent().y; h = c.size.height.toFloat()
+        if (searched) StackFlight.far[item.id] = c
     }) {
         if (near) tile()
         else Box(Modifier.fillMaxWidth().aspectRatio(item.tileAspectRatio()).clip(shape).background(Color.White.copy(alpha = 0.05f)))

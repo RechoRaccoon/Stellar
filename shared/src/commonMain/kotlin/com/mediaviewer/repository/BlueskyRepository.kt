@@ -330,8 +330,14 @@ class BlueskyRepository {
     suspend fun refreshToken(refreshJwt: String): Result<BskyRefreshResponse> = runCatching {
         oauthRefresh(refreshJwt)?.let { return@runCatching it }
         val resp = api.refreshSession("Bearer $refreshJwt")
-        resp.body() ?: error("Refresh failed: ${resp.code()}")
+        resp.body() ?: throw refreshRefused(resp)
     }
+
+    /** Only the server saying the sign-in itself is no good means it's over.
+     *  Busy, unreachable or anything else, and it's as good as before. */
+    private fun refreshRefused(resp: com.mediaviewer.network.Response<*>): Exception =
+        if (resp.code() == 400 || resp.code() == 401) com.mediaviewer.util.oauth.SignInOver("Refresh failed: ${resp.code()}")
+        else IllegalStateException("Refresh failed: ${resp.code()}")
 
     /** Refreshes a session that lives on [serviceUrl] (an account that
      *  isn't the active one — it may be on another server). */
@@ -498,16 +504,24 @@ class BlueskyRepository {
 
     // ── Feed ──────────────────────────────────────────────────────────────────
 
+    /** A feed's page, its first one never older than what was there before
+     *  (see [com.mediaviewer.util.FreshAnswer]). */
+    private suspend fun fresh(
+        key: String, cursor: String?, call: suspend () -> com.mediaviewer.network.Response<BskyTimelineResponse>
+    ): com.mediaviewer.network.Response<BskyTimelineResponse> =
+        if (!cursor.isNullOrBlank()) call()
+        else com.mediaviewer.util.FreshAnswer.of(key, { r -> r.body()?.feed?.mapNotNull { com.mediaviewer.util.isoMs(it.reason?.indexedAt?.takeIf { t -> t.isNotBlank() } ?: it.post.indexedAt) } }, call)
+
     suspend fun getTimeline(token: String, cursor: String? = null, limit: Int = 50)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getTimeline("Bearer $token", limit, cursor)
+        val resp = fresh(com.mediaviewer.util.FreshAnswer.feed(FOLLOWING_FEED_URI), cursor) { api.getTimeline("Bearer $token", limit, cursor) }
         val body = resp.body() ?: error("Timeline ${resp.code()}: ${resp.message()}")
         Pair(body.feed.flatMap { withReposter(it, parseFeedItemSafe(it)) }, body.cursor)
     }
 
     suspend fun getFeed(token: String, feedUri: String, cursor: String? = null, limit: Int = 50)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getFeed("Bearer $token", feedUri, limit, cursor)
+        val resp = fresh(com.mediaviewer.util.FreshAnswer.feed(feedUri), cursor) { api.getFeed("Bearer $token", feedUri, limit, cursor) }
         val body = resp.body() ?: error("Feed ${resp.code()}: ${resp.message()}")
         Pair(body.feed.flatMap { withReposter(it, parseFeedItemSafe(it)) }, body.cursor)
     }
@@ -816,7 +830,7 @@ class BlueskyRepository {
 
     suspend fun getAuthorFeed(token: String, actorDid: String, cursor: String? = null)
         : Result<Pair<List<MediaItem>, String?>> = runCatching {
-        val resp = api.getAuthorFeed("Bearer $token", actorDid, 50, cursor, "posts_no_replies")
+        val resp = authorFeed(token, actorDid, 50, cursor, null)
         val body = resp.body() ?: error("AuthorFeed ${resp.code()}")
         // Filter out reposts — items with a non-null reason are reposts by the author of someone else's post
         val ownPosts = body.feed.filter { it.reason == null }
@@ -903,9 +917,10 @@ class BlueskyRepository {
     }
 
     /** (With [myDid], whichever way is soonest: see [soonest].) */
-    private suspend fun authorFeed(token: String, did: String, limit: Int, cursor: String?, myDid: String?) =
+    private suspend fun authorFeed(token: String, did: String, limit: Int, cursor: String?, myDid: String?) = fresh(com.mediaviewer.util.FreshAnswer.author(did), cursor) {
         if (myDid == null) api.getAuthorFeed("Bearer $token", did, limit, cursor, "posts_no_replies")
         else soonest(token, myDid, "app.bsky.feed.getAuthorFeed") { a, auth -> a.getAuthorFeed(auth, did, limit, cursor, "posts_no_replies") }
+    }
 
     /** One of an account's own posts, as just its numbers and kind — what a
      *  sorted profile needs to know about every post without keeping them. */
@@ -3230,7 +3245,13 @@ class BlueskyRepository {
 
     /** Deletes one of the signed-in account's own posts. */
     suspend fun deletePost(token: String, did: String, postUri: String): Result<Unit> =
-        deleteRecord(token, did, "app.bsky.feed.post", postUri.rkey()).onSuccess { forgetPostRecords(token, did, listOf(postUri)) }
+        deleteRecord(token, did, "app.bsky.feed.post", postUri.rkey()).onSuccess { goneHere(did, listOf(postUri)); forgetPostRecords(token, did, listOf(postUri)) }
+
+    /** Posts of yours that were just deleted: nothing keeps them on your profile. */
+    private fun goneHere(did: String, uris: List<String>) {
+        com.mediaviewer.util.JustPosted.forget(uris)
+        com.mediaviewer.util.FreshAnswer.forget(com.mediaviewer.util.FreshAnswer.author(did))
+    }
 
     /** Marks your post as made in Stellar, with [tags] on it (see PostTags):
      *  one record under the post's own key, replacing the one there was. */
@@ -4209,8 +4230,8 @@ class BlueskyRepository {
         /** Also their quote posts (Feed Builder's Quotes). */
         includeQuotes: Boolean = false
     ): Result<Pair<List<Pair<Long, MediaItem>>, String?>> = runCatching {
-        val resp = viaAppView(token, myDid, "app.bsky.feed.getAuthorFeed") { a, auth ->
-            a.getAuthorFeed(auth, memberDid, limit, cursor, "posts_no_replies")
+        val resp = fresh(com.mediaviewer.util.FreshAnswer.author(memberDid), cursor) {
+            viaAppView(token, myDid, "app.bsky.feed.getAuthorFeed") { a, auth -> a.getAuthorFeed(auth, memberDid, limit, cursor, "posts_no_replies") }
         }
         val body = resp.body() ?: error("Author feed ${resp.code()}")
         val out = ArrayList<Pair<Long, MediaItem>>()
@@ -4245,7 +4266,7 @@ class BlueskyRepository {
     suspend fun getHubListContent(token: String, myDid: String, listUri: String, maxMembers: Int = 300): Result<HubListContent> = runCatching {
         coroutineScope {
             val feedJob = async {
-                val resp = viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, 100, null) }
+                val resp = fresh(com.mediaviewer.util.FreshAnswer.list(listUri), null) { viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, 100, null) } }
                 // A failed call (e.g. an access token that expired while the
                 // app sat in the background) must fail the load — it used
                 // to read as an empty list and stick until a restart.
@@ -4347,7 +4368,7 @@ class BlueskyRepository {
         var pages = 0
         while (true) {
             val cur = c
-            val resp = viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, limit, cur) }
+            val resp = fresh(com.mediaviewer.util.FreshAnswer.list(listUri), cur) { viaAppView(token, myDid, "app.bsky.feed.getListFeed") { a, auth -> a.getListFeed(auth, listUri, limit, cur) } }
             if (!resp.isSuccessful) error("ListFeed ${resp.code()}: ${errorBodyText(resp)}")
             val body = resp.body() ?: error("ListFeed ${resp.code()}")
             out += hubListOriginalPosts(body.feed, includeQuotes).withoutRecho(listUri)

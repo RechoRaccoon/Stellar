@@ -23,6 +23,8 @@ object PostDownloads {
     private class Pending(val postId: String, val asGif: Boolean, val jobs: MutableSet<String>, var failed: Boolean = false)
 
     private val entries = mutableStateMapOf<String, Entry>()
+    /** How many times each post was downloaded again, once it had been. */
+    private val repeats = mutableStateMapOf<String, Int>()
     private val pending = HashMap<String, Pending>()
     private val jobToPost = HashMap<String, String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -35,6 +37,11 @@ object PostDownloads {
             entries[postId] = Entry(asGif, Stage.RUNNING)
         }
     }
+
+    /** [postId] is downloaded once more: its button is lit already, so this is
+     *  what makes it play. */
+    fun startedAgain(postId: String) { repeats[postId] = (repeats[postId] ?: 0) + 1 }
+    fun again(postId: String): Int = repeats[postId] ?: 0
 
     /** A platform download job has finished (successfully or not). */
     fun jobDone(jobId: String, ok: Boolean) {

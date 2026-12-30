@@ -40,16 +40,22 @@ fun AltTextDialog(
     val overLimit = text.length > IMAGE_ALT_TEXT_LIMIT
     val focus = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // (Opened while something else was being typed in, that keyboard is still on
+    // its way out: it isn't this one closing.)
+    var settled by remember(image) { mutableStateOf(false) }
     LaunchedEffect(image) {
         kotlinx.coroutines.delay(120)
         runCatching { focus.requestFocus() }
         keyboard?.show()
+        kotlinx.coroutines.delay(400)
+        settled = true
     }
     // Like Quote Repost: closing the keyboard closes the popup (unsaved).
     val density = androidx.compose.ui.platform.LocalDensity.current
     val imeBottom = WindowInsets.ime.getBottom(density)
     var keyboardWasShown by remember(image) { mutableStateOf(false) }
-    LaunchedEffect(imeBottom > 0) {
+    LaunchedEffect(imeBottom > 0, settled) {
+        if (!settled) return@LaunchedEffect
         if (imeBottom > 0) keyboardWasShown = true
         else if (keyboardWasShown) onDismiss()
     }

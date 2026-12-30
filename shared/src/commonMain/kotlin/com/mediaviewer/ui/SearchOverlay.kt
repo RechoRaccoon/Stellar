@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
@@ -178,8 +179,13 @@ fun SearchOverlay(
     // into a round back button — mirroring the search button on the right.
     // Closing plays it backwards, so the bar is whole again as the Hub
     // reappears.
-    val split = remember { androidx.compose.animation.core.Animatable(0f) }
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    // (v3: from a post, the page is just there again, for it to land on.)
+    val cameFrom = remember { arrayOf(SearchReturn.take()) }
+    val split = remember { androidx.compose.animation.core.Animatable(if (v3 && cameFrom[0] != null) 1f else 0f) }
+    // (Only for the tab it's come back to, not one that's opened later.)
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1_000); cameFrom[0] = null }
+    val resultsAt = remember { arrayOf(androidx.compose.ui.geometry.Rect.Zero) }
     // (v3: from where Home has it, to the top of this page.)
     val barFrom = remember { SearchBarV3.from.also { SearchBarV3.from = null } }
     var barAt by remember { mutableStateOf<Float?>(null) }
@@ -267,7 +273,11 @@ fun SearchOverlay(
     var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
     // Posts / Tagged: which content type is shown (profile-style sub-tabs)
     // and, per sub-tab, which layout (the interaction bar's Grid button).
-    var postsKind by remember { mutableStateOf(PostKindFilter.ALL) }
+    // (Posts' are kept only for coming back from one of them.)
+    var postsKind by remember {
+        if (cameFrom[0] == null) { PostsSearchPlace.kind = PostKindFilter.ALL; PostsSearchPlace.top() }
+        mutableStateOf(PostsSearchPlace.kind)
+    }
     // (The Tagged tab's sub-tab and scroll position are kept outside the
     // page: opening a post takes the Search page away, and coming back
     // should find it as it was left — see TaggedSearchPlace.)
@@ -527,7 +537,10 @@ fun SearchOverlay(
             @Composable
             fun KindTabs() {
             if (isPosts && state.posts.isNotEmpty()) {
-                PostKindSubTabRow(state.posts, postsKind, liquidGlass, profileTint, showAll = true) { postsKind = it }
+                PostKindSubTabRow(state.posts, postsKind, liquidGlass, profileTint, showAll = true) {
+                    if (it != postsKind) PostsSearchPlace.top()
+                    postsKind = it; PostsSearchPlace.kind = it
+                }
             } else if (isLiked && likedTagResults.isNotEmpty()) {
                 PostKindSubTabRow(
                     likedTagResults, taggedKind, liquidGlass, profileTint,
@@ -542,7 +555,10 @@ fun SearchOverlay(
             @Composable
             fun Results(m: Modifier) {
             Box(m
-                .onGloballyPositioned { barBackdropOrigin = it.positionInRoot() }
+                .onGloballyPositioned {
+                    barBackdropOrigin = it.positionInRoot()
+                    resultsAt[0] = androidx.compose.ui.geometry.Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+                }
                 .then(
                     if (liquidGlass) Modifier.drawWithContent {
                         if (LiteGlass.LIVE) barBackdropLayer.record { this@drawWithContent.drawContent() }
@@ -595,11 +611,8 @@ fun SearchOverlay(
                                 }
                             }
                         } else if (likedTagResults.isEmpty()) EmptyResultsText() else {
-                            val taggedList = androidx.compose.foundation.lazy.rememberLazyListState(TaggedSearchPlace.index, TaggedSearchPlace.offset)
-                            LaunchedEffect(taggedList) {
-                                androidx.compose.runtime.snapshotFlow { taggedList.firstVisibleItemIndex to taggedList.firstVisibleItemScrollOffset }
-                                    .collect { (index, offset) -> TaggedSearchPlace.index = index; TaggedSearchPlace.offset = offset }
-                            }
+                            val taggedList = TaggedSearchPlace.list
+                            ComeBackTo(cameFrom, taggedList, likedTagResults.filter { taggedKind.matches(it) }) { resultsAt[0] }
                             // A new sort starts at the top.
                             val sortNow = com.mediaviewer.util.UiToggles.taggedSort
                             val lastSort = remember { intArrayOf(sortNow) }
@@ -622,7 +635,8 @@ fun SearchOverlay(
                     }
                     isE621Filter && com.mediaviewer.util.UiToggles.v3Ui -> if (state.e621.isEmpty()) { if (state.hasSearched && !state.loading) EmptyResultsText() } else {
                         val wideDp = rememberLandscapeWidthDp()
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = barRoom(96.dp))) {
+                        ComeBackTo(cameFrom, E621SearchPlace.list, state.e621) { resultsAt[0] }
+                        LazyColumn(Modifier.fillMaxSize(), state = E621SearchPlace.list, contentPadding = PaddingValues(bottom = barRoom(96.dp))) {
                             sharedPostResults(
                                 wideDp = wideDp,
                                 items = state.e621, loading = state.e621Loading, filter = PostKindFilter.ALL,
@@ -746,7 +760,8 @@ fun SearchOverlay(
                             // LocalPostSelectable): the shared tiles already
                             // pick, they only need this on.
                             CompositionLocalProvider(LocalPostSelectable provides true) {
-                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
+                            ComeBackTo(cameFrom, PostsSearchPlace.list, state.posts.filter { postsKind.matches(it) }) { resultsAt[0] }
+                            LazyColumn(Modifier.fillMaxSize(), state = PostsSearchPlace.list, contentPadding = PaddingValues(top = postGap(4.dp), bottom = barRoom(96.dp))) {
                                 sharedPostResults(
                                     wideDp = wideDp,
                                     items = state.posts, loading = state.loadingMorePosts, filter = postsKind,
@@ -866,10 +881,11 @@ fun SearchOverlay(
                     Column(Modifier.fillMaxSize().graphicsLayer { alpha = split.value.coerceIn(0f, 1f) }) {
                         // The tabs and filters are a part of the page: they
                         // scroll away with what's under them.
-                        val away = remember(state.filter, kindForTab) { androidx.compose.runtime.mutableFloatStateOf(if (isLiked) TaggedSearchPlace.away else 0f) }
+                        val place = if (isLiked) TaggedSearchPlace else if (isE621Filter) E621SearchPlace else if (isPosts) PostsSearchPlace else null
+                        val away = remember(state.filter, kindForTab) { androidx.compose.runtime.mutableFloatStateOf(place?.away ?: 0f) }
                         val asked = remember(away) { state.query }
                         LaunchedEffect(away, state.query) { if (state.query != asked) away.floatValue = 0f }
-                        if (isLiked) LaunchedEffect(away) { androidx.compose.runtime.snapshotFlow { away.floatValue }.collect { TaggedSearchPlace.away = it } }
+                        if (place != null) LaunchedEffect(away) { androidx.compose.runtime.snapshotFlow { away.floatValue }.collect { place.away = it } }
                         ScrolledHeader(away, Modifier.weight(1f).fillMaxWidth(), header = {
                             // (One line between the bar and the tabs.)
                             Column(Modifier.offset(y = (-1).dp)) {
@@ -945,8 +961,7 @@ fun SearchOverlay(
         }
 
         // Tagged › Sort: most liked, reposted, saved, commented, recently
-        // uploaded, recently tagged — top to bottom; the chosen one lit in
-        // your color.
+        // uploaded, oldest — top to bottom; the chosen one lit in your color.
         if (isLiked) Box(Modifier.fillMaxSize().onGloballyPositioned { sortRootOrigin = it.positionInRoot() }) {
             val bounds = sortBounds
             val origin = sortRootOrigin
@@ -1058,19 +1073,54 @@ fun SearchOverlay(
 }
 
 /**
- * Where the Tagged tab was left: its sub-tab and how far down its results
- * were scrolled. Opening a post from the results takes the whole Search
- * page off the screen, so this is what lets it come back to the same spot
- * instead of the top. A new search, another sub-tab, or opening the tab
- * afresh starts from the top again.
+ * Where one of Search's tabs was left. Opening a post from the results takes
+ * the whole Search page off the screen, so the list's own state is kept here:
+ * it comes back to the same spot instead of the top. A new search, another
+ * sub-tab, or opening the tab afresh starts from the top again.
  */
-internal object TaggedSearchPlace {
-    var kind = PostKindFilter.ALL
-    var index = 0
-    var offset = 0
+internal open class SearchPlace {
+    var list by mutableStateOf(androidx.compose.foundation.lazy.LazyListState())
+        private set
     /** v3: how far the tabs above it were scrolled away. */
     var away = 0f
-    fun top() { index = 0; offset = 0; away = 0f }
+    fun top() { list = androidx.compose.foundation.lazy.LazyListState(); away = 0f }
+}
+internal object TaggedSearchPlace : SearchPlace() { var kind = PostKindFilter.ALL }
+internal object E621SearchPlace : SearchPlace()
+internal object PostsSearchPlace : SearchPlace() { var kind = PostKindFilter.ALL }
+
+/** The post Search is come back to from: the one that was open last, which
+ *  goes to its own place in the results. */
+internal object SearchReturn {
+    /** The one that was tapped. */
+    var opened: String? = null
+    var from: String? = null
+    fun take(): String? = from.also { from = null }
+}
+
+/** Brings the post [from] holds into the [list] of [items], once, if it isn't
+ *  there to be seen. [view]: where the list is. */
+@Composable
+private fun ComeBackTo(from: Array<String?>, list: androidx.compose.foundation.lazy.LazyListState, items: List<MediaItem>, view: () -> androidx.compose.ui.geometry.Rect) {
+    LaunchedEffect(Unit) {
+        val id = from[0] ?: return@LaunchedEffect
+        from[0] = null
+        androidx.compose.runtime.withFrameNanos { }
+        var at = StackFlight.spot(id)
+        if (at == null) {
+            // (Rows are only made once they're near.)
+            val i = items.indexOfFirst { it.id == id }
+            val rows = list.layoutInfo.totalItemsCount
+            if (i < 0 || rows == 0) return@LaunchedEffect
+            list.scrollToItem((i.toLong() * rows / items.size).toInt().coerceIn(0, rows - 1))
+            androidx.compose.runtime.withFrameNanos { }
+            at = StackFlight.spot(id) ?: return@LaunchedEffect
+        }
+        val page = view()
+        val seen = (minOf(at.bottom, page.bottom) - maxOf(at.top, page.top)).coerceAtLeast(0f)
+        // (The one that was tapped is right where it was, unless it's nowhere.)
+        if (seen <= 0f || id != SearchReturn.opened && seen < minOf(at.height, page.height) / 2) list.scrollBy(at.center.y - page.center.y)
+    }
 }
 
 /** The orders Tagged's posts can be in, by their number (UiToggles.taggedSort). */
@@ -1080,7 +1130,6 @@ private val TAGGED_SORTS = listOf(
     "Most saved" to Icons.Filled.Bookmark,
     "Most comments" to Icons.Filled.ChatBubble,
     "Most recently uploaded" to Icons.Filled.Schedule,
-    "Most recently tagged" to Icons.Filled.LocalOffer,
     "Oldest first" to Icons.Filled.History
 )
 

@@ -133,7 +133,9 @@ private fun GlassCell(modifier: Modifier, onClick: () -> Unit, tint: Color, on: 
 }
 
 @Composable
-private fun AltCell(modifier: Modifier, tint: Color, on: Boolean, onClick: () -> Unit) = GlassCell(modifier, onClick, tint, on) {
+private fun AltCell(modifier: Modifier, tint: Color, on: Boolean, onClick: () -> Unit) =
+    // (Its popup is typed in, so the keyboard stays up under the tap.)
+    GlassCell(modifier.keyboardRegion(0.dp), onClick, tint, on) {
     Text("ALT", color = if (on) v3LitIcon(tint) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 

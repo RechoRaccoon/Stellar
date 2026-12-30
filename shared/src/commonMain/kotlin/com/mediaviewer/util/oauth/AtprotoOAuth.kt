@@ -247,7 +247,11 @@ object AtprotoOAuth {
             listOf("grant_type" to "refresh_token", "refresh_token" to s.refresh, "client_id" to s.clientId),
             dpop, s.issuer
         )
-        if (!resp.isSuccessful) throw OAuthException(errorText(resp, "Your sign-in has expired"))
+        if (!resp.isSuccessful) {
+            val why = errorText(resp, "Your sign-in has expired")
+            // (Anything else is the server's trouble, or the way to it: the sign-in is still good.)
+            throw if ("invalid_grant" in resp.bodyString()) SignInOver(why) else OAuthException(why)
+        }
         val tokens = json.parseToJsonElement(resp.bodyString()) as JsonObject
         if (tokens.str("sub") != s.did) throw OAuthException("Your sign-in has expired")
         val fresh = s.copy(
@@ -538,3 +542,6 @@ expect object OAuthPlatform {
      *  [OAuthCallbacks.deliver]. */
     fun open(url: String)
 }
+
+/** The account's server said its sign-in is over: only then is anyone signed out. */
+class SignInOver(message: String) : Exception(message)

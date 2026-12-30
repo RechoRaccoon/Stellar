@@ -45,8 +45,9 @@ internal enum class ButtonMove {
     TURN,
     /** Save: the old one leaves through the top, the new one lands from below. */
     RISE,
-    /** Download: drops down, and the new one comes back up from below. */
-    DROP,
+    /** Download, Downvote: the old one falls out through the bottom, the new one falls in
+     *  from the top. Never up, not even to settle. */
+    FALL,
     /** Share: flips over forwards as it takes off, and comes back down. */
     FLIP
 }
@@ -98,7 +99,7 @@ internal fun PostButtonIcon(
 
     CompositionLocalProvider(LocalIconAlwaysLit provides true) { Box(
         Modifier.fillMaxSize().drawBehind { val p = at(); if (p > 0f && p < 1f && !back) fireworks(move, p) }
-            .then(if (move == ButtonMove.RISE || move == ButtonMove.DROP) Modifier.clipToBounds() else Modifier),
+            .then(if (move == ButtonMove.RISE || move == ButtonMove.FALL) Modifier.clipToBounds() else Modifier),
         contentAlignment = Alignment.Center
     ) {
         val size = Modifier.size(26.dp)
@@ -133,14 +134,18 @@ private fun changes(move: ButtonMove) = if (move == ButtonMove.SPIN) 0.31f else 
 
 private fun GraphicsLayerScope.leave(move: ButtonMove, p: Float, back: Boolean) {
     when (move) {
-        ButtonMove.RISE, ButtonMove.DROP -> {
-            val up = (if (move == ButtonMove.RISE) -1f else 1f) * if (back) -1f else 1f
+        ButtonMove.RISE -> {
+            val up = if (back) 1f else -1f
             val q = part(p, 0f, 0.3f)
-            // Download drops straight down. Save still crouches first, then
-            // shoots off, stretched by its speed.
+            // Save crouches first, then shoots off, stretched by its speed.
             translationY = if (up > 0f) up * 40.dp.toPx() * out(q)
             else up * 40.dp.toPx() * (q * q * 1.25f - q * 0.25f)
             scaleY = 1f + 0.35f * q; scaleX = 1f - 0.2f * q
+            alpha = if (p >= 0.3f) 0f else 1f
+        }
+        ButtonMove.FALL -> {
+            val q = part(p, 0f, 0.3f)
+            translationY = 40.dp.toPx() * q * q
             alpha = if (p >= 0.3f) 0f else 1f
         }
         else -> { inPlace(move, p, back); alpha = if (p < changes(move)) 1f else 0f }
@@ -149,17 +154,20 @@ private fun GraphicsLayerScope.leave(move: ButtonMove, p: Float, back: Boolean) 
 
 private fun GraphicsLayerScope.arrive(move: ButtonMove, p: Float, back: Boolean) {
     when (move) {
-        ButtonMove.RISE, ButtonMove.DROP -> {
-            val up = (if (move == ButtonMove.RISE) -1f else 1f) * if (back) -1f else 1f
+        ButtonMove.RISE -> {
+            val up = if (back) 1f else -1f
             val q = part(p, 0.16f, 0.72f)
-            // The dropped icon comes back from below and stops at rest, so
-            // Download never jumps above where it sits. Save still lands
-            // from below and overshoots a little.
+            // Save lands from below and overshoots a little. Taken back, it
+            // stops at rest.
             translationY = if (up > 0f) 40.dp.toPx() * (1f - out(q))
             else -up * 40.dp.toPx() * (1f - past(q, 2.4f))
             // Squashed as it lands, then itself again.
             val land = hump(part(p, 0.45f, 0.95f))
             scaleY = 1f - 0.2f * land; scaleX = 1f + 0.16f * land
+            alpha = if (p < 0.16f) 0f else 1f
+        }
+        ButtonMove.FALL -> {
+            translationY = -40.dp.toPx() * (1f - out(part(p, 0.16f, 0.72f)))
             alpha = if (p < 0.16f) 0f else 1f
         }
         else -> { inPlace(move, p, back); alpha = if (p < changes(move)) 0f else 1f }
@@ -226,7 +234,7 @@ private fun DrawScope.fireworks(move: ButtonMove, p: Float) {
                 style = Stroke(2.dp.toPx(), cap = StrokeCap.Round), alpha = 1f - p
             )
         }
-        ButtonMove.RISE, ButtonMove.DROP -> {
+        ButtonMove.RISE, ButtonMove.FALL -> {
             // Lines rushing past on both sides, the way it goes.
             val up = if (move == ButtonMove.RISE) -1f else 1f
             val q = part(p, 0f, 0.6f)

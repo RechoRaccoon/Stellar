@@ -17,8 +17,10 @@ class PostStat(
 )
 
 /**
- * The like / repost / save / comment counts and post dates of every post in
- * the tagged dataset, kept on the phone — the Tagged search's index.
+ * The like / repost / save / comment counts of tagged posts, kept on the
+ * phone — what Tagged is sorted by counts with. (The AppView has no counts. It
+ * does have the posts in the order they were made, so a sort by date needs
+ * none of this.)
  *
  * This is how sites like e621 sort fast: the numbers every sort needs are
  * stored next to the posts, so "most liked" is a sort of a few thousand
@@ -59,6 +61,9 @@ object TaggedStats {
 
     fun get(uri: String): PostStat? = synchronizedCompat(map) { map[uri] }
 
+    /** Whether [sort] goes by any of these numbers. */
+    fun needed(sort: Int): Boolean = sort in 0..3
+
     /** Of [uris], the ones with no numbers yet. */
     fun missing(uris: List<String>): List<String> = synchronizedCompat(map) { uris.filter { it !in map } }
 
@@ -86,9 +91,8 @@ object TaggedStats {
 
     /**
      * [uris] in [sort]'s order (0 most liked, 1 most reposted, 2 most saved,
-     * 3 most comments, 4 most recently uploaded, 5 most recently tagged —
-     * [uris] is already in that last order). Deleted posts are left out.
-     * Ties keep their most-recently-tagged order.
+     * 3 most comments, 4 most recently uploaded, 5 oldest first). [uris] come newest first, as the AppView has them.
+     * Deleted posts are left out. Ties stay newest first.
      */
     fun order(uris: List<String>, sort: Int): List<String> {
         val stats = synchronizedCompat(map) { uris.associateWith { map[it] } }
@@ -100,12 +104,10 @@ object TaggedStats {
                 1 -> s.reposts.toLong()
                 2 -> s.saves.toLong()
                 3 -> s.replies.toLong()
-                4 -> s.createdMs
                 else -> 0L
             }
         }
-        // 6: oldest uploaded first (posts with no date known go last).
-        if (sort == 6) return alive.sortedBy { stats[it]?.createdMs?.takeIf { c -> c > 0 } ?: Long.MAX_VALUE }
-        return if (sort !in 0..4) alive else alive.sortedByDescending { key(it) }
+        if (sort == 5) return alive.reversed()
+        return if (!needed(sort)) alive else alive.sortedByDescending { key(it) }
     }
 }

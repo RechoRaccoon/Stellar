@@ -101,6 +101,31 @@ object TagCloud {
     /** By post of yours: the tags you posted it with. */
     val authored = mutableStateMapOf<String, Set<String>>()
 
+    // ── The ones you used last ──
+
+    /** Tags you gave posts, the last one first (above the box they're typed in). */
+    val recent = androidx.compose.runtime.mutableStateListOf<String>()
+    private const val RECENT = 30
+    private var recentAsked = ""
+
+    private fun keepRecent(list: List<String>) { recent.clear(); recent.addAll(list); prefs?.edit()?.putString("recent:$did", list.joinToString(" "))?.apply() }
+
+    fun noteRecent(tags: Collection<String>) {
+        val now = tags.mapNotNull { clean(it) }.distinct().ifEmpty { return }
+        scope.launch(Dispatchers.Main) { keepRecent((now + recent).distinct().take(RECENT)) }
+    }
+
+    /** Whether none are known, and nobody looked for older ones yet. */
+    fun needsRecent(): Boolean = did.isNotBlank() && recent.isEmpty() && recentAsked != did
+
+    /** [tags] [of] gave posts before, the last one first. */
+    suspend fun seedRecent(of: String, tags: List<String>) = withContext(Dispatchers.Main) {
+        if (of != did) return@withContext
+        recentAsked = of
+        val before = tags.mapNotNull { clean(it) }.distinct()
+        if (before.isNotEmpty()) keepRecent((recent + before).distinct().take(RECENT))
+    }
+
     /** By post: tags of your own you just took back. */
     val deleted = mutableStateMapOf<String, Set<String>>()
 
@@ -137,7 +162,7 @@ object TagCloud {
         val hidden = hiddenAi(uri)
         val from = all?.from.orEmpty()
         val names = all?.words.orEmpty().entries.flatMap { (name, words) -> words.map { it to name } }.toMap()
-        val own = (itemTags + said?.add.orEmpty() + said?.down.orEmpty() + here[uri].orEmpty() + all?.ai.orEmpty())
+        val own = (itemTags + (authored[uri].orEmpty() - deleted[uri].orEmpty()) + said?.add.orEmpty() + said?.down.orEmpty() + here[uri].orEmpty() + all?.ai.orEmpty())
             .filter { it.isNotBlank() && it !in from }.map { names[it] ?: it }
         return (all?.tags.orEmpty().filter { it !in from } + own).distinct().filter { it !in hidden }
     }
@@ -187,7 +212,9 @@ object TagCloud {
         com.mediaviewer.platform.synchronizedCompat(pending) { pending.values.forEach { it.cancel() }; pending.clear() }
         scope.launch {
             lock.withLock { written.clear() }
-            withContext(Dispatchers.Main) { mine.clear(); everyones.clear(); here.clear(); authored.clear(); deleted.clear(); before.clear() }
+            withContext(Dispatchers.Main) { mine.clear(); everyones.clear(); here.clear(); authored.clear(); deleted.clear(); before.clear()
+                recent.clear(); recent.addAll(prefs?.getString("recent:$now", null)?.split(' ')?.filter { it.isNotEmpty() }.orEmpty())
+            }
             com.mediaviewer.platform.synchronizedCompat(judged) { judged.clear() }
             shareLater(FIRST_MS)
         }

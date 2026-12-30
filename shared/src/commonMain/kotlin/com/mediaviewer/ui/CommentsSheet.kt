@@ -248,7 +248,6 @@ fun CommentsSheet(
     var gifPanelOpen by remember { mutableStateOf(false) }
     // (v3: where the keyboard is, whichever is open.)
     val menusInPlace = com.mediaviewer.util.UiToggles.v3Ui && !rememberLandscape()
-    val menuPlace = rememberMenuPlace(emojiPanelOpen && menusInPlace, emojiTabEditing, gifPanelOpen && menusInPlace)
     fun toggleEmojiPanel() {
         if (emojiPanelOpen) {
             emojiPanelOpen = false
@@ -349,7 +348,12 @@ fun CommentsSheet(
     LaunchedEffect(currentItem?.postUri, showTags, canEditTags, showAi) { if (showTags && (canEditTags || currentItem?.e621PostId == null)) LocalOverlays.loadPostTags?.invoke() }
 
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    // Tags to pick from are up, over the box they're typed in.
+    var tagIdeas by remember(currentItem?.id) { mutableStateOf(false) }
     DockGivesWay(v3 && (!showTags || canEditTags) && !closing && !sideList && ModPages.open == null) { reach ->
+    // (Asked for in here: once the dock has given way, the phone's own bar is
+    // this page's, and the box stands on it. Asked for outside, that was 0.)
+    val menuPlace = rememberMenuPlace(emojiPanelOpen && menusInPlace, emojiTabEditing, gifPanelOpen && menusInPlace)
     Box(
         reach
             .fillMaxSize()
@@ -365,6 +369,7 @@ fun CommentsSheet(
         // Behind a comment's media opened full screen: blurred, not dimmed.
         val viewerBlur = if (viewerMedia != null) 26.dp else 0.dp
         Column(Modifier.fillMaxSize().pageBlur(viewerBlur)) {
+            Column(Modifier.weight(1f).fillMaxWidth().dimmedForIdeas(tagIdeas && showTags)) {
             // ── Header: grab it anywhere to drag the sheet ──
             Column(
                 Modifier
@@ -569,7 +574,13 @@ fun CommentsSheet(
                 }
             }
 
-            if (showTags && v3 && canEditTags) TagBar(dominantColor) { LocalOverlays.editPostTag?.invoke(null, it) }
+            }
+
+            if (showTags && v3 && canEditTags && currentItem != null) {
+                val uri = currentItem.postUri
+                val cloud = com.mediaviewer.util.TagCloud
+                TagBar(dominantColor, has = cloud.tagsOnPost(uri, currentItem.tags.split(" ")).toSet() - cloud.mine[uri]?.down.orEmpty(), onIdeas = { tagIdeas = it }) { LocalOverlays.editPostTag?.invoke(null, it) }
+            }
 
             // ── Input — same look and keyboard behaviour as the DM box ──
             if (!showTags) {
@@ -851,7 +862,7 @@ fun CommentsSheet(
                         )
                     }
                 }
-                if (menusInPlace) MenuRoom(menuPlace) { Menus() } else Menus()
+                if (menusInPlace) MenuRoom(menuPlace, Modifier.background(v3Bar(dominantColor))) { Menus() } else Menus()
                 // (The first time the emoji menu opens: custom emoji are public.)
                 if (emojiPanelOpen) PublicDataNotice(PublicDataKind.EMOJI, liquidGlass = liquidGlass, tint = dominantColor, backdrop = backdrop)
             }

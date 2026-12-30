@@ -2546,6 +2546,11 @@ class MainViewModel(
             if ("/app.bsky.feed.post/" !in uri) return@forEachIndexed
             // (In a thread, the tags are for the posts that have media, if any do.)
             val on = if (uris.size == 1 || onlyWords || draft.posts.getOrNull(i)?.let { it.images.isNotEmpty() || it.video != null } == true) tags else emptyList()
+            // (On its Tags page at once, not only once everyone's have been added up.)
+            val own = on.map { com.mediaviewer.util.PostTags.clean(it) }.filter { it.isNotEmpty() }.toSet()
+            val had = com.mediaviewer.util.TagCloud.authored[uri]
+            withContext(Dispatchers.Main) { com.mediaviewer.util.TagCloud.authored[uri] = own }
+            com.mediaviewer.util.TagCloud.noteRecent(on)
             var saved = bskyRepo.savePostRecord(bskyToken, _bskyDid.value, uri, on)
             if (saved.isFailure) {
                 delay(1000)
@@ -2553,6 +2558,7 @@ class MainViewModel(
                 saved = bskyRepo.savePostRecord(bskyToken, _bskyDid.value, uri, on)
             }
             // (Without tags there's nothing anyone would miss.)
+            if (saved.isFailure) withContext(Dispatchers.Main) { if (had == null) com.mediaviewer.util.TagCloud.authored.remove(uri) else com.mediaviewer.util.TagCloud.authored[uri] = had }
             if (saved.isFailure && on.isNotEmpty()) { showToast("Posted, but the tags couldn't be saved"); return }
         }
     }
@@ -2601,6 +2607,8 @@ class MainViewModel(
                 val order = uris.withIndex().associate { (i, u) -> u to i }
                 val sorted = items.sortedBy { order[it.postUri] ?: Int.MAX_VALUE }
                 if (sorted.isEmpty()) return { showOwnProfileWith(ProfileTab.POSTS) }
+                // (A thread's others aren't on your profile by themselves.)
+                sorted.firstOrNull { it.postUri == uris.first() }?.let { com.mediaviewer.util.JustPosted.add(it) }
                 return { openPublishedPosts(sorted) }
             }
         }
@@ -2855,6 +2863,7 @@ class MainViewModel(
     fun setSearchFilter(filter: SearchFilter) {
         // (e621's tab shows something without a search; the others don't.)
         if (_searchState.value.filter == SearchFilter.E621 && _searchState.value.query.isBlank()) runSearch("")
+        if (filter == SearchFilter.POSTS && _searchState.value.filter != filter) com.mediaviewer.ui.PostsSearchPlace.top()
         _searchState.value = _searchState.value.copy(filter = filter)
         if (filter == SearchFilter.LIKED_TAGS) {
             // Item 2: switching to the Liked tab always (re)loads its
@@ -2902,6 +2911,7 @@ class MainViewModel(
 
     fun runSearch(query: String) {
         searchJob?.cancel()
+        if (query != _searchState.value.query) com.mediaviewer.ui.PostsSearchPlace.top()
         _searchState.value = _searchState.value.copy(query = query)
         if (query.isBlank()) {
             _searchState.value = _searchState.value.copy(
@@ -3018,6 +3028,7 @@ class MainViewModel(
         searchJob?.cancel()
         val mine = ++e621TabSearch
         val typed = _searchState.value.query.trim()
+        com.mediaviewer.ui.E621SearchPlace.top()
         _searchState.value = _searchState.value.copy(loading = true, e621 = emptyList(), e621Page = 0, e621Loading = false)
         searchJob = viewModelScope.launch(ioDispatcher) {
             suspend fun ask(tags: String) = e621Repo.searchPage(e621Username, e621ApiKey, tags).onFailure { if (mine == e621TabSearch) _errorMessage.value = it.message }.getOrNull()
@@ -3073,6 +3084,7 @@ class MainViewModel(
             _searchOpen.value = false
             _searchHiddenBehindPost.value = true
             _screenState.value = ScreenState.FEED
+            com.mediaviewer.ui.SearchReturn.opened = item.id
             followPagerSource(PagerSource.SEARCH_E621, _searchState.map { it.e621 }.distinctUntilChanged())
         }
     }
@@ -3269,6 +3281,7 @@ class MainViewModel(
         _searchOpen.value = false
         _searchHiddenBehindPost.value = true
         _screenState.value = ScreenState.FEED
+        com.mediaviewer.ui.SearchReturn.opened = results[index].id
         followPagerSource(PagerSource.SEARCH_POSTS, _searchState.map { it.posts }.distinctUntilChanged())
     }
 
@@ -5247,9 +5260,14 @@ class MainViewModel(
     private val tokenRefreshLock = kotlinx.coroutines.sync.Mutex()
     private suspend fun refreshBskyTokenIfPossible(): Boolean {
         val tokenBefore = bskyToken
-        return tokenRefreshLock.withLock {
-            if (bskyToken.isNotBlank() && bskyToken != tokenBefore) true
-            else refreshBskyTokenLocked()
+        // (Never stopped halfway, though the page that needed it was left: the
+        // old sign-in is used up as soon as the server has seen it, so without
+        // its answer there was none left, and you were signed out.)
+        return withContext(kotlinx.coroutines.NonCancellable) {
+            tokenRefreshLock.withLock {
+                if (bskyToken.isNotBlank() && bskyToken != tokenBefore) true
+                else refreshBskyTokenLocked()
+            }
         }
     }
 
@@ -5265,7 +5283,7 @@ class MainViewModel(
                 prefs.saveBskySession(refreshed.accessJwt, refreshed.refreshJwt, refreshed.did, refreshed.handle)
                 true
             },
-            onFailure = {
+            onFailure = { why ->
                 // The background notification check may have renewed the
                 // session since (see adoptSavedSessionIfNewer): if a newer
                 // one is saved, that's the live one — use it.
@@ -5276,6 +5294,8 @@ class MainViewModel(
                     bskyRefreshToken = savedRefresh
                     return true
                 }
+                // No connection, or a server that's busy: it's tried again later.
+                if (why !is com.mediaviewer.util.oauth.SignInOver) return false
                 // Refresh token itself is dead — force re-login
                 prefs.clearBskySession()
                 _bskyLoggedIn.value = false
@@ -5297,10 +5317,11 @@ class MainViewModel(
     private suspend fun renewSessionIfExpired(marginSeconds: Long = 60) {
         val exp = tokenExpirySeconds(bskyToken) ?: return
         if (exp - com.mediaviewer.platform.currentTimeMillis() / 1000 > marginSeconds) return
-        tokenRefreshLock.withLock {
-            if (bskyRefreshToken.isBlank()) return
-            val expNow = tokenExpirySeconds(bskyToken) ?: return
-            if (expNow - com.mediaviewer.platform.currentTimeMillis() / 1000 > marginSeconds) return
+        // (Not stopped halfway either: see refreshBskyTokenIfPossible.)
+        withContext(kotlinx.coroutines.NonCancellable) { tokenRefreshLock.withLock {
+            if (bskyRefreshToken.isBlank()) return@withContext
+            val expNow = tokenExpirySeconds(bskyToken) ?: return@withContext
+            if (expNow - com.mediaviewer.platform.currentTimeMillis() / 1000 > marginSeconds) return@withContext
             bskyRepo.refreshToken(bskyRefreshToken).onSuccess { refreshed ->
                 bskyToken        = refreshed.accessJwt
                 bskyRefreshToken = refreshed.refreshJwt
@@ -5308,7 +5329,7 @@ class MainViewModel(
                 bskyHandle       = refreshed.handle
                 prefs.saveBskySession(refreshed.accessJwt, refreshed.refreshJwt, refreshed.did, refreshed.handle)
             }
-        }
+        } }
     }
 
     /** When [token] runs out (seconds): its JWT "exp", or for an OAuth
@@ -5829,6 +5850,7 @@ class MainViewModel(
         // exactly as if nothing were cached, and will replace/correct
         // anything shown here once they resolve.
         val cached = cachedProfileTabsFor(author.did)
+        cached?.let { com.mediaviewer.util.FreshAnswer.shown(com.mediaviewer.util.FreshAnswer.author(author.did), it.posts) }
         val seededAvailableTabs = setOf(ProfileTab.POSTS, ProfileTab.REPOSTS, ProfileTab.LIKES) +
             (cached?.availableTabs?.mapNotNull { name -> runCatching { ProfileTab.valueOf(name) }.getOrNull() } ?: emptyList())
         val seededTabStates = buildMap {
@@ -6817,7 +6839,9 @@ class MainViewModel(
                 val page = result.getOrNull() ?: break
                 succeeded = true
                 val (fetchedItems, cursor) = page
-                accumulated += filterForTab(fetchedItems)
+                accumulated += filterForTab(
+                    if (tab == ProfileTab.POSTS && reset && pagesFetched == 1 && did == _bskyDid.value) com.mediaviewer.util.JustPosted.joined(did, fetchedItems) else fetchedItems
+                )
                 cursorNow = cursor
                 if (cursor == null || (if (preview) accumulated.size >= com.mediaviewer.ui.STACKED else accumulated.any { it.id !in known })) break
             }
@@ -6986,6 +7010,15 @@ class MainViewModel(
         if (id == null) go() else com.mediaviewer.ui.StackFlight.closePost(id, go)
     }
 
+    /** Search, as it was left for a post: at the one that's open now. */
+    private fun searchAgain() {
+        val source = currentPagerSource()
+        com.mediaviewer.ui.SearchReturn.from =
+            if (source == PagerSource.TAGGED || source == PagerSource.SEARCH_E621 || source == PagerSource.SEARCH_POSTS) _mediaItems.value.getOrNull(_currentIndex.value)?.id else null
+        _searchHiddenBehindPost.value = false
+        _searchOpen.value = true
+    }
+
     private fun backFromPost() {
         // A feed opened from a profile: pinching in on a post goes to that
         // feed's Explore grid (pinching in again there returns to the profile).
@@ -6998,8 +7031,7 @@ class MainViewModel(
             screenUnderProfilePost = null
             if (under != null && under != ScreenState.FEED && under != ScreenState.COMMENTS) { _navDirection.value = 0; _screenState.value = under }
         } else if (_searchHiddenBehindPost.value) {
-            _searchHiddenBehindPost.value = false
-            _searchOpen.value = true
+            searchAgain()
         } else {
             _screenState.value = ScreenState.GRID
         }
@@ -7562,6 +7594,9 @@ class MainViewModel(
                 ?.takeIf { it.did == me } ?: return@launch
             withContext(Dispatchers.Main) {
                 if (feedStacksOf != me) return@withContext
+                saved.feeds.forEach { (uri, was) ->
+                    com.mediaviewer.util.FreshAnswer.shown(if (com.mediaviewer.util.StellarOfficial.isListUri(uri)) com.mediaviewer.util.FreshAnswer.list(uri) else com.mediaviewer.util.FreshAnswer.feed(uri), was.posts)
+                }
                 saved.home?.let { com.mediaviewer.util.ProfileHome.seed(me, it, saved.order, saved.hidden) }
                 _feedStacks.update { now ->
                     now + saved.feeds.filter { (uri, was) -> was.posts.isNotEmpty() && now[uri]?.posts.isNullOrEmpty() }
@@ -9662,8 +9697,7 @@ class MainViewModel(
         // behind it): swiping down goes back to search, not the Hub.
         // The same restore pinchInFromPost() does for a search post.
         if (screen == ScreenState.SETTINGS && _screenState.value == ScreenState.FEED && _searchHiddenBehindPost.value) {
-            _searchHiddenBehindPost.value = false
-            _searchOpen.value = true
+            searchAgain()
             return
         }
         // Back to the Hub from Saved Posts or History: they're left, and the
@@ -9758,11 +9792,26 @@ class MainViewModel(
     fun loadCurrentPostTags() {
         val item = _mediaItems.value.getOrNull(_currentIndex.value) ?: return
         if (_appMode.value != AppMode.BLUESKY || item.postUri.isBlank() || item.e621PostId != null) return
+        loadRecentTags()
         viewModelScope.launch(ioDispatcher) {
             if (item.author.did == _bskyDid.value) tagsOfPost(item.postUri)?.let { own -> withContext(Dispatchers.Main) { com.mediaviewer.util.TagCloud.authored[item.postUri] = own.toSet() } }
             val all = com.mediaviewer.util.TagCloud.load(item.postUri)
             cloudTags = cloudTags + (item.postUri to (all + cloudTags[item.postUri].orEmpty()).distinct())
             refreshPostTagsFromDataset(item.postUri)
+        }
+    }
+
+    /** The tags you gave posts before this device kept them, off your own
+     *  records: once, while it knows of none. */
+    private fun loadRecentTags() {
+        val did = _bskyDid.value
+        if (did.isBlank() || !com.mediaviewer.util.TagCloud.needsRecent()) return
+        viewModelScope.launch(ioDispatcher) {
+            fun kotlinx.serialization.json.JsonObject.list(k: String) = (this[k] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty()
+            val given = listOf(com.mediaviewer.util.TagCloud.COLLECTION to "add", com.mediaviewer.util.PostTags.COLLECTION to "tags").flatMap { (collection, key) ->
+                runCatching { bskyRepo.stellarRecords(did, collection) }.getOrNull().orEmpty().map { (it["createdAt"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty() to it.list(key) }
+            }
+            if (did == _bskyDid.value) com.mediaviewer.util.TagCloud.seedRecent(did, given.sortedByDescending { it.first }.flatMap { it.second })
         }
     }
 
@@ -9855,6 +9904,8 @@ class MainViewModel(
         if (add.isEmpty() && remove.isEmpty()) return
         // (Taken off by its real name, it goes by whatever it was put there as.)
         val words = remove.flatMap { com.mediaviewer.util.TagCloud.everyones[postUri]?.words?.get(it) ?: listOf(it) }
+        com.mediaviewer.util.TagCloud.noteRecent(add)
+        if (words.isNotEmpty()) withContext(Dispatchers.Main) { com.mediaviewer.util.TagCloud.authored[postUri]?.let { com.mediaviewer.util.TagCloud.authored[postUri] = it - words.toSet() } }
         // (Taken out of what you posted it with, there's nothing to vote against.)
         val own = if (remove.isEmpty() || !postUri.startsWith("at://${_bskyDid.value}/")) emptyList() else tagsOfPost(postUri).orEmpty()
         com.mediaviewer.util.TagCloud.change(postUri) { s ->
@@ -10424,8 +10475,10 @@ class MainViewModel(
         }
     }
 
+    /** The Timeline's Download, from its button and from the shortcuts wheel alike. */
     fun downloadCurrentItem() {
         val item = currentItem.value ?: return
+        if (item.isDownloaded) com.mediaviewer.util.PostDownloads.startedAgain(item.id)
         downloadItem(item)
         updateItem(item) { it.copy(isDownloaded = true) }
     }
@@ -11621,10 +11674,11 @@ class MainViewModel(
         val uris = everyones.distinct()
         val sort = com.mediaviewer.util.UiToggles.taggedSort
         com.mediaviewer.util.TaggedStats.init(platform.context)
-        // A sort by counts or date needs every match's numbers: the ones
-        // never fetched are fetched once now (just the numbers, 25 a
+        // (By date there's nothing to look up: the AppView has them in that
+        // order.) It has no counts though, so a sort by those needs every
+        // match's numbers: the ones never fetched are fetched once now (just the numbers, 25 a
         // request), and kept, so after the first time this is instant.
-        if (bluesky && (sort in 0..4 || sort == 6)) {
+        if (bluesky && com.mediaviewer.util.TaggedStats.needed(sort)) {
             val missing = com.mediaviewer.util.TaggedStats.missing(uris)
             if (missing.isNotEmpty()) {
                 var done = 0
@@ -11712,7 +11766,8 @@ class MainViewModel(
                 if (generation != likedSearchGeneration.get()) return
                 val known = likedTagOrder.toHashSet()
                 val fresh = uris.filter { it !in known }
-                com.mediaviewer.util.TaggedStats.putAll(bskyRepo.getPostStats(bskyToken, com.mediaviewer.util.TaggedStats.missing(fresh)))
+                if (com.mediaviewer.util.TaggedStats.needed(com.mediaviewer.util.UiToggles.taggedSort))
+                    com.mediaviewer.util.TaggedStats.putAll(bskyRepo.getPostStats(bskyToken, com.mediaviewer.util.TaggedStats.missing(fresh)))
                 likedTagOrder = likedTagOrder + com.mediaviewer.util.TaggedStats.order(fresh, com.mediaviewer.util.UiToggles.taggedSort)
                 likedTagMore = more?.let { search to it }
             }
@@ -11807,6 +11862,7 @@ class MainViewModel(
                 _searchOpen.value = false
                 _searchHiddenBehindPost.value = true
                 _screenState.value = ScreenState.FEED
+                com.mediaviewer.ui.SearchReturn.opened = results[index].id
                 followPagerSource(PagerSource.TAGGED, _likedTagSearchResults)
             }
         }

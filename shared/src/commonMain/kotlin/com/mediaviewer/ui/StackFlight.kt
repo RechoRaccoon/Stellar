@@ -156,6 +156,12 @@ object StackFlight {
     internal var profileHidden = false
     private fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
     internal fun tile(id: String): End? = onPage.lastOrNull { it.id == id && shown(it) }
+    /** Where each of a masonry's tiles is, also one that's too far off to be
+     *  drawn (so it's no [End]). Only Search's, which looks for one there. */
+    internal val far = HashMap<String, LayoutCoordinates>()
+    /** Where the post [id] is on the page, on the screen or off it. */
+    internal fun spot(id: String): Rect? = tile(id)?.place()?.let { Rect(it.center - Offset(it.size.width / 2, it.size.height / 2), it.size) }
+        ?: far[id]?.takeIf { it.isAttached }?.let { Rect(it.localToRoot(Offset.Zero), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
     internal fun parts(id: String): List<End> = onPost.filter { it.id == id && it.place() != null }
 
     /** [change] opens [stack], which shows [cards]. */
