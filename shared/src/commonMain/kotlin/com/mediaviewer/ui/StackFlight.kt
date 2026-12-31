@@ -92,7 +92,11 @@ object StackFlight {
         /** It's a circle, however big it is. */
         val round: Boolean = false,
         /** It has an outline, like a stack's cards. */
-        val lined: Boolean = corner > 0f
+        val lined: Boolean = corner > 0f,
+        /** A post opened from here flies from it. False: only a stack's
+         *  cards land on it (a Timeline post's words, which aren't laid out
+         *  as its card in the Timeline is). */
+        val opensPost: Boolean = true
     ) {
         var at: LayoutCoordinates? = null
         /** [focus], as a share of all of it. */
@@ -175,7 +179,8 @@ object StackFlight {
     /** The profile waits, not drawn, behind a post opened from it. */
     internal var profileHidden = false
     private fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
-    internal fun tile(id: String): End? = onPage.lastOrNull { it.id == id && shown(it) }
+    // (Where a post shows each of its pictures, its first.)
+    internal fun tile(id: String): End? = onPage.filter { it.id == id && shown(it) }.let { all -> all.firstOrNull { it.picture() == 0 } ?: all.lastOrNull() }
     /** Every place the post [id] is on the page: one for each of its pictures
      *  where they're all shown (the Timeline sub-tab), or just the one. */
     internal fun tiles(id: String): List<End> = onPage.filter { it.id == id && shown(it) }
@@ -235,7 +240,7 @@ internal val LocalFlightPage = staticCompositionLocalOf { "" }
  *  way. [picture]: which of the post's pictures it's showing. [focus]: a row the
  *  card is only a part of (where, in the row): all of the row grows out of it.
  *  [icon]: it's a profile icon of that shape, all the way. */
-internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, icon: Shape? = null, picture: () -> Int = { 0 }): Modifier = composed {
+internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, icon: Shape? = null, opensPost: Boolean = true, picture: () -> Int = { 0 }): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val page = LocalFlightPage.current
@@ -243,8 +248,8 @@ internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((La
     val row = focus != null
     val round = icon == com.mediaviewer.ui.theme.AvatarShape
     val corner = if (icon == null || round || com.mediaviewer.util.UiToggles.squareCorners) 0f else with(LocalDensity.current) { 12.dp.toPx() }
-    val end = remember(id, layer, words, page, row, round, corner) {
-        StackFlight.End(id, layer, corner, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null, round = round, lined = false)
+    val end = remember(id, layer, words, page, row, round, corner, opensPost) {
+        StackFlight.End(id, layer, corner, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null, round = round, lined = false, opensPost = opensPost)
     }
     DisposableEffect(end) { StackFlight.onPage.add(end); onDispose { StackFlight.onPage.remove(end) } }
     drawnUnlessAway(end)
@@ -333,7 +338,7 @@ fun StackFlightHost() {
                 StackFlight.Kind.OPEN_STACK -> stack?.cards.orEmpty().mapNotNull { f.onStack[f.cardKey(stack!!.stack, it)] }
                 StackFlight.Kind.CLOSE_STACK -> stack?.cards.orEmpty().mapNotNull { f.tile(it) }
                 // (Every picture of it, where the page shows them all.)
-                StackFlight.Kind.OPEN_POST -> f.tiles(request.key).ifEmpty { listOfNotNull(f.tile(request.key)) }
+                StackFlight.Kind.OPEN_POST -> f.tiles(request.key).filter { it.opensPost }
                 StackFlight.Kind.CLOSE_POST -> f.parts(request.key)
             }.filter { it.place() != null }
             // Both at once: neither may keep the tap waiting.
@@ -398,10 +403,10 @@ fun StackFlightHost() {
                     val front = parts.getOrNull(source.end.picture().coerceAtMost(parts.lastIndex))
                     (listOfNotNull(front) + parts.filter { it !== front }).map { (if (it === front) source else null) to it }
                 }
-                StackFlight.Kind.CLOSE_POST -> f.tiles(request.key).let { tiles ->
+                StackFlight.Kind.CLOSE_POST -> f.tiles(request.key).filter { it.opensPost }.let { tiles ->
                     // (Back to a page that shows every picture: each to its own.)
                     if (tiles.size > 1) sources.map { s -> s to (tiles.firstOrNull { it.picture() == s.end.picture() } ?: tiles.first()) }
-                    else f.tile(request.key)?.let { tile ->
+                    else tiles.firstOrNull()?.let { tile ->
                         val showing = tile.picture().coerceAtMost(sources.maxOfOrNull { it.end.picture() } ?: 0)
                         sources.sortedBy { if (it.end.picture() == showing) -1 else it.end.picture() }.map { it to tile }
                     }.orEmpty()
@@ -414,7 +419,7 @@ fun StackFlightHost() {
             val cards = lands.mapIndexedNotNull { i, (was, end) ->
                 val from = was ?: sources.first()
                 // (The post's other pictures only go behind the one its tile shows.)
-                if (i > 0 && kind == StackFlight.Kind.CLOSE_POST && f.tiles(request.key).size <= 1) return@mapIndexedNotNull StackFlight.Card(
+                if (i > 0 && kind == StackFlight.Kind.CLOSE_POST && f.tiles(request.key).count { it.opensPost } <= 1) return@mapIndexedNotNull StackFlight.Card(
                     from.picture, from.cut, from.place, end.place() ?: return@mapIndexedNotNull null, null, opens = false, words = false, still = false
                 )
                 StackFlight.Card(

@@ -2,6 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -602,8 +603,16 @@ private fun OneBubble(b: Bubble, h: Float, backdrop: GlassBackdrop?, timeState: 
                 }
             } else Modifier
         )
-    if (backdrop != null && popped < 0f) {
-        LiquidGlassSurface(place, shape = CircleShape, tint = Color.White, backdrop = backdrop) {
+    if (backdrop != null && popped < 0f && com.mediaviewer.util.UiToggles.v4Ui) {
+        // (v4: round, whatever the one corner is, and clear: glass that only
+        // bends what's behind it, with the soap film's skin over it.)
+        Box(place.clip(com.mediaviewer.ui.theme.TrueCircleShape)) {
+            Box(Modifier.matchParentSize().liquidGlass(backdrop, Color.White, com.mediaviewer.ui.theme.TrueCircleShape, clear = true))
+            Canvas(Modifier.matchParentSize()) { drawBubble(glass = true, popping = 0f) }
+        }
+    } else if (backdrop != null && popped < 0f && com.mediaviewer.util.UiToggles.glassLook) {
+        // (v2's glass. v3 has none: a solid panel there; it's drawn below.)
+        LiquidGlassSurface(place, shape = com.mediaviewer.ui.theme.TrueCircleShape, tint = Color.White, backdrop = backdrop) {
             Canvas(Modifier.matchParentSize()) { drawBubble(glass = true, popping = 0f) }
         }
     } else {

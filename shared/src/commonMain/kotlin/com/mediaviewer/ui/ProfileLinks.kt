@@ -183,12 +183,13 @@ fun ProfileLinkPill(
     val pillShape = RoundedCornerShape(50)
     Row(
         (if (v3Links) modifier.linkButton(tint) else modifier
+            .then(if (com.mediaviewer.util.UiToggles.v4Ui) Modifier.linkChip(tint) else Modifier
             .height(FILTER_CHIP_HEIGHT)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = pillShape)
                 else Modifier.clip(pillShape).background(Color.White.copy(alpha = 0.08f))
             )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), pillShape)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), pillShape))
             .clip(pillShape))
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -289,6 +290,10 @@ private val LINK_GAP = 6.dp
 
 /** v3: each link is a button of its own, just big enough for its words. */
 private fun Modifier.linkButton(tint: Color) = height(LINK_BUTTON).v3Panel(tint, RoundedCornerShape(50))
+
+/** v4: a link, or the button that adds one, as a profile's tabs are (one
+ *  that isn't picked): glass, outlined in the profile's color. */
+private fun Modifier.linkChip(tint: Color) = height(FILTER_CHIP_HEIGHT).glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = RoundedCornerShape(20.dp))
 
 /** v3: from the profile's own edge, and to the screen's when they go on past it. */
 @Composable
@@ -504,7 +509,10 @@ fun LinksEditorRow(
     val v3 = v3Links
     @Composable
     fun AddLink() {
-        if (!v3) HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
+        if (com.mediaviewer.util.UiToggles.v4Ui) Box(Modifier.linkChip(tint).clickable { tap(); onEdit(null) }.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            com.mediaviewer.ui.theme.Icon(Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("Add link"), tint = Color.White, modifier = Modifier.size(16.dp))
+        }
+        else if (!v3) HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
         else Box(Modifier.linkButton(tint).clickable { tap(); onEdit(null) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
             com.mediaviewer.ui.theme.Icon(Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("Add link"), tint = Color.White, modifier = Modifier.size(18.dp))
         }
@@ -606,12 +614,13 @@ private fun LinkEditorPill(
     val pillShape = RoundedCornerShape(50)
     Box(
         if (v3Links) modifier.linkButton(tint) else modifier
+            .then(if (com.mediaviewer.util.UiToggles.v4Ui) Modifier.linkChip(tint) else Modifier
             .height(FILTER_CHIP_HEIGHT)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = pillShape)
                 else Modifier.clip(pillShape).background(Color.White.copy(alpha = 0.08f))
             )
-            .border(1.dp, Color.White.copy(alpha = 0.22f), pillShape)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), pillShape))
             .clip(pillShape),
         contentAlignment = Alignment.Center
     ) {

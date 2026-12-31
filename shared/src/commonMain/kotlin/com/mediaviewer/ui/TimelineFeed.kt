@@ -165,9 +165,12 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
                 // (A post of only words doesn't fly: its words here aren't laid
                 // out as its card in the Timeline is, so on the way they had to
                 // be filled in behind, and it flashed. It opens as a page does.)
+                // (A stack's card still lands on them: opening a stack, every
+                // post on screen flies to its place.)
+                val wordsLand = item.isTextOnly && item.quoted == null
                 if (item.text.isNotBlank()) DmMessageText(
                     item.text, item.facets, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 2.dp).then(if (wordsLand) Modifier.flightTile(item.id, words = true, opensPost = false) else Modifier),
                     maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis, links = fill
                 )
                 TimelineFeedMedia(item, fill)

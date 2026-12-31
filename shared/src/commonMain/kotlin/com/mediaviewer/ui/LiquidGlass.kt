@@ -244,7 +244,11 @@ internal expect fun liquidShaderSupported(): Boolean
  * lit (see [LiquidGlass]). The lens follows [shape]'s corner (v4's shapes
  * are square or have the one corner). [edges]: which of its edges bend.
  */
-fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape, edges: GlassEdges = GlassEdges.ALL): Modifier = composed {
+fun Modifier.liquidGlass(
+    backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape, edges: GlassEdges = GlassEdges.ALL,
+    /** Clear as a soap bubble: no tint and nothing made darker, only bent. */
+    clear: Boolean = false
+): Modifier = composed {
     // (Where it is, read while drawing: kept in state, a page being scrolled
     // was composed again for every panel on it, every frame.)
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -257,7 +261,7 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
             val corner = (shape.createOutline(size, androidx.compose.ui.unit.LayoutDirection.Ltr, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
             renderEffect = if (bends) liquidGlassEffect(
                 size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),
-                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges, light
+                tint, if (clear) 0f else LiquidGlass.TINT, if (clear) 1f else LiquidGlass.DIM, blur, edges, light
             ) else if (LiteGlass.LIVE && LiquidGlass.quality >= 1) androidx.compose.ui.graphics.BlurEffect(maxOf(blur, 2.dp.toPx()) * 3f, maxOf(blur, 2.dp.toPx()) * 3f, androidx.compose.ui.graphics.TileMode.Clamp)
             else null
             this.shape = shape
@@ -274,7 +278,7 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
             // along with it.)
             if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
             // (Frosted, where it can't bend: the shader's tint and dimming by hand.)
-            if (!bends || inside) {
+            if ((!bends || inside) && !clear) {
                 drawRect(Color.Black.copy(alpha = 1f - LiquidGlass.DIM))
                 drawRect(tint.copy(alpha = LiquidGlass.TINT))
             }

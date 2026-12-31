@@ -684,8 +684,11 @@ fun ProfileOverlay(
     if (v3 && (stackOpen || v4) && !state.hidden) androidx.compose.runtime.SideEffect {
         Dock.keepPlace = { onSaveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
     }
+    // (v3: a stack opened goes back to where its page was. v4 has tabs: a tab
+    // opened stays where the page is, not where it was when a post was
+    // last opened, which jumped it down.)
     LaunchedEffect(stackOpen, state.selectedTab) {
-        if (stackOpen || v4) listState.scrollToItem(state.scrollIndex, state.scrollOffset)
+        if (stackOpen && !v4) listState.scrollToItem(state.scrollIndex, state.scrollOffset)
     }
 
     // Item 0 = header, item 1 = tabs+divider. Once both have fully scrolled
@@ -712,6 +715,14 @@ fun ProfileOverlay(
     var mediaKindFilter by remember(author.did, state.selectedTab) { mutableStateOf(MediaKindFilter.ALL) }
     // (v4 has no Text: what was left on it is the Timeline.)
     val postKindFilter = state.postKindFilter.let { if (v4 && it.profileParent() == PostKindFilter.TEXT_POSTS) PostKindFilter.ALL else it }
+    // (v4: Timeline and Media lay the same posts out differently, so the same
+    // row number is somewhere else: scrolled into them, it's their top again,
+    // with the tabs in sight.)
+    val lastKind = remember { arrayOf(postKindFilter.profileParent()) }
+    LaunchedEffect(postKindFilter.profileParent()) {
+        val was = lastKind[0]; lastKind[0] = postKindFilter.profileParent()
+        if (v4 && was != lastKind[0] && listState.firstVisibleItemIndex >= 1) listState.scrollToItem(1)
+    }
     val reviewKindFilter = state.reviewKindFilter
 
     // Adjustment #5: "Grid" interaction-bar button — now a 3-way cycle
