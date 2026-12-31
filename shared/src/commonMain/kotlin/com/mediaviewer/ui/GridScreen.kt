@@ -824,7 +824,8 @@ fun GridScreen(
         // Back-to-top arrow, same as on profiles (glass that blurs the grid).
         androidx.compose.animation.AnimatedVisibility(
             visible = showScrollTop,
-            modifier = Modifier.align(Alignment.TopCenter).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance() + 8.dp),
+            // (Level with Back: the same top, and the same size.)
+            modifier = Modifier.align(Alignment.TopCenter).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance()),
             enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
             exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {

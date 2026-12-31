@@ -276,7 +276,7 @@ private fun DrawScope.drawHearts(t: Float, seed: Long, colors: List<Color>, dura
  * round) and then just placed, so the effect looks the same for a
  * fraction of the work.
  */
-private class HeartSprites(private val base: Color, private val s: Float) {
+internal class HeartSprites(private val base: Color, private val s: Float) {
     /** The picture's side: room for the heart and its edge at any angle. */
     val px: Int = (s * 2.9f).toInt().coerceAtLeast(8)
     private val frames = arrayOfNulls<androidx.compose.ui.graphics.ImageBitmap>(FRAMES)
@@ -300,6 +300,16 @@ private class HeartSprites(private val base: Color, private val s: Float) {
 
     companion object {
         const val FRAMES = 40
+    }
+}
+
+/** The like heart's pictures (see [HeartSprites]), kept for each color and
+ *  size: every like after the first only places them. */
+internal object LikeHeartSprites {
+    private val cache = HashMap<Pair<Color, Int>, HeartSprites>()
+    fun of(color: Color, s: Float): HeartSprites = cache.getOrPut(color to s.toInt()) {
+        if (cache.size > 12) cache.clear()
+        HeartSprites(color, s)
     }
 }
 

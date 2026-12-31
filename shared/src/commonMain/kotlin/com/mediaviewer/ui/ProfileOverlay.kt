@@ -6154,7 +6154,8 @@ private fun BlogDetailOverlay(
         val showTop by remember { androidx.compose.runtime.derivedStateOf { blogScroll.value > with(density) { 320.dp.toPx() } } }
         androidx.compose.animation.AnimatedVisibility(
             visible = showTop,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = rememberTopCutoutClearance() + 8.dp),
+            // (Level with Back: the same top, and the same size.)
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = rememberTopCutoutClearance()),
             enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
             exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {

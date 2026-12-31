@@ -176,6 +176,9 @@ object StackFlight {
     internal var profileHidden = false
     private fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
     internal fun tile(id: String): End? = onPage.lastOrNull { it.id == id && shown(it) }
+    /** Every place the post [id] is on the page: one for each of its pictures
+     *  where they're all shown (the Timeline sub-tab), or just the one. */
+    internal fun tiles(id: String): List<End> = onPage.filter { it.id == id && shown(it) }
     /** Where each of a masonry's tiles is, also one that's too far off to be
      *  drawn (so it's no [End]). Only Search's, which looks for one there. */
     internal val far = HashMap<String, LayoutCoordinates>()
@@ -329,7 +332,8 @@ fun StackFlightHost() {
             val leaving = when (kind) {
                 StackFlight.Kind.OPEN_STACK -> stack?.cards.orEmpty().mapNotNull { f.onStack[f.cardKey(stack!!.stack, it)] }
                 StackFlight.Kind.CLOSE_STACK -> stack?.cards.orEmpty().mapNotNull { f.tile(it) }
-                StackFlight.Kind.OPEN_POST -> listOfNotNull(f.tile(request.key))
+                // (Every picture of it, where the page shows them all.)
+                StackFlight.Kind.OPEN_POST -> f.tiles(request.key).ifEmpty { listOfNotNull(f.tile(request.key)) }
                 StackFlight.Kind.CLOSE_POST -> f.parts(request.key)
             }.filter { it.place() != null }
             // Both at once: neither may keep the tap waiting.
@@ -389,13 +393,19 @@ fun StackFlightHost() {
                 // others come out from behind it.
                 StackFlight.Kind.OPEN_POST -> f.parts(request.key).sortedBy { it.picture() }.let { parts ->
                     val source = sources.firstOrNull() ?: return@let emptyList()
+                    // (Each picture the page showed goes from its own place to its own.)
+                    if (sources.size > 1) return@let parts.map { p -> sources.firstOrNull { it.end.picture() == p.picture() } to p }.sortedBy { if (it.first != null) 0 else 1 }
                     val front = parts.getOrNull(source.end.picture().coerceAtMost(parts.lastIndex))
                     (listOfNotNull(front) + parts.filter { it !== front }).map { (if (it === front) source else null) to it }
                 }
-                StackFlight.Kind.CLOSE_POST -> f.tile(request.key)?.let { tile ->
-                    val showing = tile.picture().coerceAtMost(sources.maxOfOrNull { it.end.picture() } ?: 0)
-                    sources.sortedBy { if (it.end.picture() == showing) -1 else it.end.picture() }.map { it to tile }
-                }.orEmpty()
+                StackFlight.Kind.CLOSE_POST -> f.tiles(request.key).let { tiles ->
+                    // (Back to a page that shows every picture: each to its own.)
+                    if (tiles.size > 1) sources.map { s -> s to (tiles.firstOrNull { it.picture() == s.end.picture() } ?: tiles.first()) }
+                    else f.tile(request.key)?.let { tile ->
+                        val showing = tile.picture().coerceAtMost(sources.maxOfOrNull { it.end.picture() } ?: 0)
+                        sources.sortedBy { if (it.end.picture() == showing) -1 else it.end.picture() }.map { it to tile }
+                    }.orEmpty()
+                }
             }
             var frames = 0
             while (frames < 2 || (frames < 8 && landings().size < sources.size)) { withFrameNanos { }; frames++ }
@@ -404,7 +414,7 @@ fun StackFlightHost() {
             val cards = lands.mapIndexedNotNull { i, (was, end) ->
                 val from = was ?: sources.first()
                 // (The post's other pictures only go behind the one its tile shows.)
-                if (i > 0 && kind == StackFlight.Kind.CLOSE_POST) return@mapIndexedNotNull StackFlight.Card(
+                if (i > 0 && kind == StackFlight.Kind.CLOSE_POST && f.tiles(request.key).size <= 1) return@mapIndexedNotNull StackFlight.Card(
                     from.picture, from.cut, from.place, end.place() ?: return@mapIndexedNotNull null, null, opens = false, words = false, still = false
                 )
                 StackFlight.Card(

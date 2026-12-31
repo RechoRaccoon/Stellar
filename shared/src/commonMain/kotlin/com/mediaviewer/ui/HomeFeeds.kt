@@ -143,7 +143,8 @@ internal fun HomeFeeds(
 @Composable
 internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSort, tint: Color) = AnimatedVisibility(
     sort.held != null || (sort.landing != null && sort.overTrash),
-    Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.2f),
+    // (v4: the page runs on under the dock, so it stands on the dock's top.)
+    Modifier.align(Alignment.BottomCenter).padding(bottom = dockRoom()).fillMaxWidth(0.2f),
     enter = slideInVertically(motion()) { it } + fadeIn(motion()), exit = slideOutVertically(motion()) { it } + fadeOut(motion())
 ) {
     val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")

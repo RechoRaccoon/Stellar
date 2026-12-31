@@ -235,7 +235,7 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    the right, back to the open menu (`PageSlide.go`, `toMenu`); Back again
    closes that.
    **Saved Posts** opens on a stack for each folder (`SavedStacks.kt`),
-   Bookmarks first; Back goes from a folder to the stacks, then to the menu.
+   Bookmarks first until it's dragged elsewhere among them ("" in the order); Back goes from a folder to the stacks, then to the menu.
    Folders are private, always (`util/PublicFolders.kt` only takes down what's
    left of public ones), and have a name and nothing else: no cover, layout or
    privacy. They're dragged and trashed like Home's stacks, never sorted by

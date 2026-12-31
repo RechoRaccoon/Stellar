@@ -134,6 +134,9 @@ object PopupStyle {
 fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
     // (v3 UI: black like the pages, outlined in the color so its edge shows
     // over them; its buttons are the solid color.)
+    // (v4: glass, dark enough under it that its words always read, with
+    // v2's outline and a line of light along its top.)
+    if (com.mediaviewer.util.UiToggles.v4Ui) return this.clip(shape).background(v3Bar(tint).copy(alpha = 0.82f)).glassSheen(v3Fill(tint), shape)
     if (com.mediaviewer.util.UiToggles.v3Ui) return this.clip(shape).v3Surface(tint).border(1.dp, v3Fill(tint), shape)
     val panel = PopupStyle.panel(tint)
     return this.clip(shape)
@@ -174,6 +177,14 @@ fun PopupSheetSurface(
     val sheet = moving.then(modifier)
     if (PopupStyle.glass(liquidGlass)) {
         LiquidGlassSurface(modifier = sheet.then(absorb), shape = shape, tint = tint, backdrop = backdrop, content = content)
+    } else if (com.mediaviewer.util.UiToggles.v4Ui) {
+        // (v4: glass, bending the page under it where that's given, over a
+        // little of a page's dark shade so what lies on it reads.)
+        if (backdrop != null && LiteGlass.LIVE) Box(sheet.clip(shape).then(absorb)) {
+            Box(Modifier.matchParentSize().liquidGlass(backdrop, glassTint(tint), shape))
+            Box(Modifier.matchParentSize().background(v3SpaceColor(tint).copy(alpha = 0.45f)).glassSheen(v3Fill(tint), shape))
+            content()
+        } else Box(sheet.popupPanel(tint, shape).then(absorb), content = content)
     } else {
         // (v3: a sheet has things of its own lying on it, black like on any
         // page, so it has a page's dark shade. A small popup is just black.)

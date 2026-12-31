@@ -65,7 +65,43 @@ uniform float dim;
 uniform float edges;
 uniform float light;
 float sd(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float dot2(float2 v) { return dot(v, v); }
+// (A heart, its tip at the bottom: Inigo Quilez's.)
+float sdHeart(float2 p) {
+    p.x = abs(p.x);
+    if (p.y + p.x > 1.0) return sqrt(dot2(p - float2(0.25, 0.75))) - 0.35355;
+    return sqrt(min(dot2(p - float2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+}
+// (The like heart, 30: [edge] is its size, [radius] how much of its face is
+// turned toward you, in pixels from its middle.)
+float heartAt(float2 xy) {
+    float2 c = size * 0.5;
+    float2 q = float2((xy.x - c.x) / (edge * radius), (c.y - xy.y) / edge + 0.55);
+    return sdHeart(q) * edge;
+}
 half4 main(float2 xy) {
+    if (edges > 29.5) {
+        float hd = heartAt(xy);
+        float a = clamp(0.5 - hd, 0.0, 1.0);
+        if (a <= 0.0) return half4(0.0);
+        float2 hn = normalize(float2(heartAt(xy + float2(1.0, 0.0)) - heartAt(xy - float2(1.0, 0.0)),
+                                     heartAt(xy + float2(0.0, 1.0)) - heartAt(xy - float2(0.0, 1.0))) + 0.00001);
+        // Thick glass: bent most at its edges, a little all through.
+        float ht = clamp(1.0 + hd / (edge * 0.55), 0.0, 1.0);
+        float2 hoff = -hn * (ht * ht * strength) - (xy - size * 0.5) * 0.12;
+        half3 hc = half3(content.eval(xy + hoff * 1.12).r, content.eval(xy + hoff).g, content.eval(xy + hoff * 0.88).b);
+        half hl = dot(hc, half3(0.299, 0.587, 0.114));
+        hc = mix(half3(hl), hc, 1.2) * half(dim);
+        hc = mix(hc, half3(tint.rgb), half(tint.a));
+        // Lit along its top left, deeper along its bottom right.
+        float hband = smoothstep(edge * 0.16, 0.0, -hd);
+        hc += half3(hband * max(-hn.y * 0.8 - hn.x * 0.4, 0.0) * 0.7);
+        hc *= half(1.0 - hband * max(hn.y, 0.0) * 0.35);
+        // And a shine on its upper left lobe, where the light is.
+        float2 shine = (xy - size * 0.5) / edge - float2(-0.28 * radius, -0.38);
+        hc += half3(smoothstep(0.16, 0.0, length(float2(shine.x / max(radius, 0.2), shine.y))) * 0.35);
+        return half4(hc * half(a), half(a));
+    }
     float2 c = size * 0.5;
     float2 p = xy - c;
     float d = sd(p, c, radius);
@@ -135,6 +171,23 @@ half4 main(float2 xy) {
     /** The backdrops being recorded right now. Glass inside one of them can't
      *  show it (it would be drawing itself), so it's frosted instead. */
     internal val recording = HashSet<androidx.compose.ui.graphics.layer.GraphicsLayer>()
+
+    /** How many times each backdrop has been recorded (v4): glass reads it
+     *  while it's drawn, so it's drawn again whenever what's under it is.
+     *  Glass that wasn't drawn along with its backdrop (the comments, over a
+     *  post) showed whatever was there the first time, or nothing, and never
+     *  changed. */
+    private val versions = HashMap<androidx.compose.ui.graphics.layer.GraphicsLayer, androidx.compose.runtime.MutableIntState>()
+
+    internal fun versionOf(layer: androidx.compose.ui.graphics.layer.GraphicsLayer): androidx.compose.runtime.MutableIntState =
+        versions.getOrPut(layer) {
+            // (Those of pages that are gone go with them.)
+            if (versions.size > 48) versions.keys.filter { it.isReleased }.forEach { versions.remove(it) }
+            androidx.compose.runtime.mutableIntStateOf(0)
+        }
+
+    /** [layer] was just recorded again. */
+    internal fun recorded(layer: androidx.compose.ui.graphics.layer.GraphicsLayer) { versions[layer]?.let { it.intValue++ } }
 }
 
 /** Which edges of a glass panel bend what's under them. One from one side of
@@ -151,7 +204,9 @@ enum class GlassEdges(internal val code: Float) {
     /** One of a column of buttons at the screen's right edge: only its left. */
     COLUMN(11f),
     /** The top one of them: its left and its top (and the corner between). */
-    COLUMN_TOP(13f);
+    COLUMN_TOP(13f),
+    /** Not a panel: the like heart, glass all through (see LikeHeart). */
+    HEART(30f);
 
     /** From one side of the screen to the other: a bar, with no sides of its own. */
     internal val across: Boolean get() = this == TOP || this == TOP_AND_BOTTOM
@@ -212,6 +267,9 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
             val at = place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
             val delta = at - backdrop.originInRoot()
             val inside = backdrop.layer in LiquidGlass.recording
+            // (Drawn again whenever its backdrop is: not from inside it, which
+            // would record it again, and again.)
+            if (!inside && com.mediaviewer.util.UiToggles.v4Ui) LiquidGlass.versionOf(backdrop.layer).intValue
             // (Only what's under it: the rest of the page, drawn too, was blurred
             // along with it.)
             if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
@@ -311,6 +369,8 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             val at = givenAt?.invoke() ?: place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
             val delta = at - backdrop.originInRoot()
             val inside = backdrop.layer in LiquidGlass.recording
+            // (Drawn again whenever its backdrop is: see LiquidGlass.versionOf.)
+            if (!inside) LiquidGlass.versionOf(backdrop.layer).intValue
             glass.record {
                 if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
                 if (!bends || inside) {

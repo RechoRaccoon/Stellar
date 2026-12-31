@@ -58,6 +58,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -2881,7 +2883,7 @@ private fun PostContent(
         if (likeBursts.isNotEmpty()) Box(Modifier.fillMaxSize().zIndex(8f)) {
             likeBursts.forEach { b ->
                 androidx.compose.runtime.key(b.id) {
-                    LikeHeart(b, vividAccent(dominantColor), boxTop) { likeBursts.remove(b) }
+                    LikeHeart(b, vividAccent(dominantColor), boxTop, glassBackdrop) { likeBursts.remove(b) }
                 }
             }
         }
@@ -2900,12 +2902,13 @@ private class LikeBurst(val id: Long, val at: Offset, val big: Boolean)
  * post's box starts on screen, so it knows how far up "off screen" is.
  */
 @Composable
-private fun LikeHeart(burst: LikeBurst, color: Color, topInRoot: Float, onDone: () -> Unit) {
+private fun LikeHeart(burst: LikeBurst, color: Color, topInRoot: Float, backdrop: GlassBackdrop? = null, onDone: () -> Unit) {
     // Settings › UI Customization › Like Animation (3D by default).
     val threeD = remember { com.mediaviewer.util.UiToggles.likeAnimation != com.mediaviewer.util.UiToggles.LikeAnimation.HEART_2D }
     if (!threeD) { FlatLikeHeart(burst, color, topInRoot, onDone); return }
     val done by rememberUpdatedState(onDone)
-    var elapsed by remember { mutableStateOf(0f) }
+    // (Read only while it's drawn: nothing is put together again each frame.)
+    val elapsed = remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val sizeDp = if (burst.big) 48.dp else 26.dp
     val s = with(density) { sizeDp.toPx() }
@@ -2921,25 +2924,16 @@ private fun LikeHeart(burst: LikeBurst, color: Color, topInRoot: Float, onDone: 
         val start = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
-            elapsed = (now - start) / 1_000_000_000f
-            if (elapsed >= duration) break
+            elapsed.floatValue = (now - start) / 1_000_000_000f
+            if (elapsed.floatValue >= duration) break
         }
         done()
     }
-    val light = color
-    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        val t = elapsed
+    // Where it is, how big and how far turned, at [t] seconds.
+    class Pose(val x: Float, val y: Float, val scale: Float, val angle: Float)
+    fun pose(t: Float): Pose {
         val p = (t / duration).coerceIn(0f, 1f)
-        // The same ring as the 2D heart's, at the spot it came from.
-        val ringP = (t / 0.4f).coerceIn(0f, 1f)
-        if (ringP < 1f) {
-            val e = 1f - (1f - ringP) * (1f - ringP) * (1f - ringP)
-            drawCircle(
-                light.copy(alpha = 0.6f * (1f - ringP)), radius = s * (0.6f + 1.5f * e), center = burst.at,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = s * 0.12f * (1f - ringP) + dpPx)
-            )
-        }
-        // The heart: moving up from the very first frame, then faster.
+        // Moving up from the very first frame, then faster.
         val y = burst.at.y - travel * (0.42f * p + 0.58f * p * p)
         val x = burst.at.x + swayDir * kotlin.math.sin(p * kotlin.math.PI.toFloat() * 1.5f) * s * 0.55f * (p * 3f).coerceAtMost(1f)
         // Pops to a bit over full size, settles, then swells as it goes.
@@ -2949,7 +2943,60 @@ private fun LikeHeart(burst: LikeBurst, color: Color, topInRoot: Float, onDone: 
         val scale = pop.coerceAtLeast(0f) * (1f + 0.18f * p)
         // A quick half turn as it pops, then a steady spin.
         val angle = spinDir * (kotlin.math.PI.toFloat() * (1f - (1f - pp) * (1f - pp)) + p * 2.2f * kotlin.math.PI.toFloat())
-        drawHeart3D(Offset(x, y), s * scale, angle, color)
+        return Pose(x, y, scale, angle)
+    }
+    // v4: a heart of glass, bending the post behind it (see LiquidGlass.SHADER).
+    // Elsewhere the solid one, from pictures drawn once for each angle: drawn
+    // anew, it was dozens of slices every frame.
+    val glass = com.mediaviewer.util.UiToggles.v4Ui && backdrop != null && LiquidGlass.bends
+    val sprites = if (glass) null else remember(color, s) { LikeHeartSprites.of(color, s * 1.6f) }
+    val light = color
+    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val t = elapsed.floatValue
+        // The same ring as the 2D heart's, at the spot it came from.
+        val ringP = (t / 0.4f).coerceIn(0f, 1f)
+        if (ringP < 1f) {
+            val e = 1f - (1f - ringP) * (1f - ringP) * (1f - ringP)
+            drawCircle(
+                light.copy(alpha = 0.6f * (1f - ringP)), radius = s * (0.6f + 1.5f * e), center = burst.at,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = s * 0.12f * (1f - ringP) + dpPx)
+            )
+        }
+        if (sprites == null) return@Canvas
+        val at = pose(t)
+        val image = sprites.frame(at.angle, this)
+        val drawn = (sprites.px * at.scale / 1.6f).toInt().coerceAtLeast(1)
+        drawImage(
+            image,
+            dstOffset = androidx.compose.ui.unit.IntOffset((at.x - drawn / 2f).toInt(), (at.y - drawn / 2f).toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize(drawn, drawn),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+        )
+    }
+    if (glass && backdrop != null) {
+        // (Its own small layer, as big as it ever gets, moved each frame: the
+        // shader only ever runs over that.)
+        val side = s * 3.8f
+        Box(
+            Modifier.size(with(density) { side.toDp() })
+                .graphicsLayer {
+                    val at = pose(elapsed.floatValue)
+                    translationX = at.x - side / 2f
+                    translationY = at.y - side / 2f
+                    val face = kotlin.math.abs(kotlin.math.cos(at.angle)).coerceAtLeast(0.15f)
+                    val unit = s * at.scale / 0.6f
+                    renderEffect = liquidGlassEffect(
+                        side, side, face, unit, unit * 0.35f, color, 0.32f, 0.95f, 0f, GlassEdges.HEART
+                    )
+                }
+                .drawBehind {
+                    // (What's behind it: the post, from where the heart is.)
+                    val at = pose(elapsed.floatValue)
+                    if (!backdrop.layer.isReleased) translate(-(at.x - side / 2f), -(at.y - side / 2f)) { drawLayer(backdrop.layer) }
+                }
+        )
+    }
     }
 }
 

@@ -70,10 +70,14 @@ internal class FolderMaking {
 internal fun LazyGridScope.folderStacks(
     folders: List<BookmarkFolder>, making: FolderMaking, stacks: Map<String, com.mediaviewer.viewmodel.MainViewModel.FeedStack>,
     liquidGlass: Boolean, tint: Color, sort: DragSort? = null, fly: Boolean = true,
-    picked: (BookmarkFolder?) -> Boolean = { false }, onMade: (BookmarkFolder) -> Unit = {}, onOpen: (BookmarkFolder?) -> Unit
+    picked: (BookmarkFolder?) -> Boolean = { false }, onMade: (BookmarkFolder) -> Unit = {},
+    /** How many folders come before Bookmarks (it's dragged like them). */
+    bookmarksAt: Int = LocalData.bookmarksPlace,
+    onOpen: (BookmarkFolder?) -> Unit
 ) {
     val new = making.naming?.takeIf { id -> folders.none { it.id == id } }?.let { BookmarkFolder(id = it) }
-    items(listOf(null) + folders + listOfNotNull(new), key = { SAVED_STACK + it?.id.orEmpty() }) { folder ->
+    val shown = folders.toMutableList<BookmarkFolder?>().apply { add(bookmarksAt.coerceIn(0, size), null) }
+    items(shown + listOfNotNull(new), key = { SAVED_STACK + it?.id.orEmpty() }) { folder ->
         val uri = SAVED_STACK + folder?.id.orEmpty()
         val state = stacks[uri]
         val posts = state?.posts.orEmpty()
@@ -93,7 +97,7 @@ internal fun LazyGridScope.folderStacks(
                 onNamed = if (new != null && folder === new) ({ name -> making.named(new.id, name)?.let(onMade) }) else null,
                 onOpen = { onOpen(folder) }
             ),
-            tint, if (sort != null && folder != null && folder !== new) Modifier.dragSorted(sort, uri, slide) else slide,
+            tint, if (sort != null && folder !== new) Modifier.dragSorted(sort, uri, slide) else slide,
             held = { sort?.held != null }, fly = fly, picked = picked(folder)
         )
     }
@@ -138,11 +142,13 @@ internal fun SavedStacksPage(liquidGlass: Boolean, tint: Color, onBack: () -> Un
     val wide = rememberLandscapeWidthDp() > 0
     val making = remember { FolderMaking() }
     val byId = LocalData.bookmarkFolders.associateBy { it.id }
-    // While one is held, the order it's being dragged into.
+    // While one is held, the order it's being dragged into. ("" is
+    // Bookmarks: it's dragged among the folders too.)
     var dragged by remember { mutableStateOf<List<String>?>(null) }
-    val order = (dragged ?: byId.keys.toList()).filter { it in byId }.let { known -> known + (byId.keys - known.toSet()) }
+    val saved = byId.keys.toMutableList().apply { add(LocalData.bookmarksPlace.coerceIn(0, size), "") }
+    val order = (dragged ?: saved).filter { it == "" || it in byId }.let { known -> known + (saved - known.toSet()) }
     val sort = rememberDragSort(savedScroll).also { it.overlaid = true }
-    fun idOf(key: Any) = (key as? String)?.takeIf { it.startsWith(SAVED_STACK) }?.removePrefix(SAVED_STACK)?.takeIf { it in byId }
+    fun idOf(key: Any) = (key as? String)?.takeIf { it.startsWith(SAVED_STACK) }?.removePrefix(SAVED_STACK)?.takeIf { it == "" || it in byId }
     val pull = rememberPullRefresh(on = making.naming == null, refreshing = LocalOverlays.shownRefreshing) { LocalOverlays.refreshShown?.invoke() }
     KeepNamedInSight(making, savedScroll)
     Box(Modifier.fillMaxSize()) {
@@ -172,7 +178,7 @@ internal fun SavedStacksPage(liquidGlass: Boolean, tint: Color, onBack: () -> Un
                     Text("Saved Posts", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
-            folderStacks(order.mapNotNull { byId[it] }, making, stacks, liquidGlass, tint, sort) { LocalOverlays.openSavedStack?.invoke(it?.id) }
+            folderStacks(order.mapNotNull { byId[it] }, making, stacks, liquidGlass, tint, sort, bookmarksAt = order.indexOf("").coerceAtLeast(0)) { LocalOverlays.openSavedStack?.invoke(it?.id) }
         }
         Box(Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = rememberTopCutoutClearance())) {
             ProfileBackBubble(liquidGlass, tint, backdrop = null, onClick = onBack)

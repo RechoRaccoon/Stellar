@@ -45,6 +45,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -113,8 +117,20 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
     val edited = LocalPageEdited.current
     // (Behind it, its author's own page: their shade and stars, in place of
     // the page's, as their profile has them. Then the line in their color.)
-    Box(Modifier.fillMaxWidth()) {
-    SpaceSky(tint, Modifier.matchParentSize())
+    // (Not under v4's dock, though: its glass is over your own page, so their
+    // shade stops at its top and yours goes on under it.)
+    val dockTop = with(androidx.compose.ui.platform.LocalDensity.current) {
+        val room = dockRoom().toPx()
+        if (room <= 0f) Float.MAX_VALUE else androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height - room
+    }
+    // (Watched while it's drawn: scrolled, the cut moves with it.)
+    val rowTop = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxWidth().then(if (dockTop == Float.MAX_VALUE) Modifier else Modifier.onGloballyPositioned { rowTop.floatValue = it.positionInRoot().y })) {
+    SpaceSky(tint, Modifier.matchParentSize().drawWithContent {
+        val stop = dockTop - rowTop.floatValue
+        if (stop >= size.height) drawContent()
+        else if (stop > 0f) clipRect(0f, 0f, size.width, stop) { this@drawWithContent.drawContent() }
+    })
     Column(
         Modifier.fillMaxWidth()
             .offWhileEdited(edited)
@@ -146,12 +162,12 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
                     val ago = item.createdAt?.let { com.mediaviewer.util.formatRelativeTime(it) }.orEmpty()
                     if (ago.isNotEmpty()) PlainText(" · $ago", color = DimGray, fontSize = 15.sp, maxLines = 1)
                 }
-                // (A post of only words flies from its words to the Timeline,
-                // as one with pictures does from its first picture.)
-                val wordsFly = item.isTextOnly && item.quoted == null
+                // (A post of only words doesn't fly: its words here aren't laid
+                // out as its card in the Timeline is, so on the way they had to
+                // be filled in behind, and it flashed. It opens as a page does.)
                 if (item.text.isNotBlank()) DmMessageText(
                     item.text, item.facets, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
-                    modifier = Modifier.padding(top = 2.dp).then(if (wordsFly) Modifier.flightTile(item.id, words = true) else Modifier),
+                    modifier = Modifier.padding(top = 2.dp),
                     maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis, links = fill
                 )
                 TimelineFeedMedia(item, fill)
@@ -176,11 +192,12 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
     if (pictures.isEmpty()) return
     val gap = 4.dp
     val shape = RoundedCornerShape(12.dp)
-    // (Opened, the post flies from its first picture into the Timeline, as it
-    // does from a tile of Media: see StackFlight.)
+    // (Opened, each of its pictures flies to its own place in the Timeline, as
+    // a tile of Media does: see StackFlight.)
+    // (Each picture flies to its own place: StackFlight matches them by number.)
     @Composable
     fun Picture(url: String, modifier: Modifier) = Box(
-        modifier.then(if (url == pictures[0]) Modifier.flightTile(item.id) else Modifier).clip(shape).background(Color.Black).border(1.dp, fill, shape)
+        modifier.flightTile(item.id) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black).border(1.dp, fill, shape)
     ) {
         SoonPicture(url)
         if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {

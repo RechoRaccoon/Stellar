@@ -246,7 +246,10 @@ object ProfileHome {
         val out = linkedMapOf<String, Any>(
             "\$type" to COLLECTION,
             "name" to feed.name,
-            "sources" to feed.sources.map { s -> linkedMapOf("kind" to s.kind, "value" to s.value).also { if (s.label.isNotBlank()) it["label"] = s.label } },
+            // (A bookmark folder is private: only its random id goes in this
+            // public record, which your own devices find it by. Its name
+            // stays in your private space.)
+            "sources" to feed.sources.map { s -> linkedMapOf("kind" to s.kind, "value" to s.value).also { if (s.label.isNotBlank() && s.kind != "folder") it["label"] = s.label } },
             "shows" to KINDS.filter { it.second(feed) }.map { it.first }
         )
         if (feed.sort != "recent") out["sort"] = feed.sort

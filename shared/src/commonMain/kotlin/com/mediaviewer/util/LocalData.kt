@@ -749,8 +749,18 @@ object LocalData {
         if (was?.public == true) PublicFolders.deleted(id)
     }
 
-    /** Your folders in the order you dragged them into. */
+    /** Your folders in the order you dragged them into. Bluesky's own
+     *  Bookmarks is "" among them, wherever it was dragged to. */
     fun saveBookmarkFolderOrder(ids: List<String>) { if (ids != folderOrderSlot.value) folderOrderSlot.save(prefs, ids) }
+
+    /** Where Bookmarks is among [bookmarkFolders]: how many of them come
+     *  before it (0, first, until it's dragged). */
+    val bookmarksPlace: Int get() {
+        val order = folderOrderSlot.value
+        val at = order.indexOf("").takeIf { it >= 0 } ?: return 0
+        val known = folderSlot.value.mapTo(HashSet()) { it.id }
+        return order.take(at).count { it in known }
+    }
 
     /** What used to be public, taken into your private folders: a folder
      *  that isn't here comes back, and one that is gets the posts it's missing. */

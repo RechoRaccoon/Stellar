@@ -700,7 +700,11 @@ object GradientGlass {
     /** Whether a page records its backdrop for glass right now: no one sees
      *  it with Gradient Buttons on, so that work stops — unless the
      *  comments are showing. */
-    val recording: Boolean get() = LiteGlass.LIVE && com.mediaviewer.util.UiToggles.glassLook && (!on || commentsShowing)
+    val recording: Boolean get() = LiteGlass.LIVE && com.mediaviewer.util.UiToggles.glassLook &&
+        // (v4 has no Gradient Buttons: its glass is always glass. Off, the post
+        // under the comments wasn't recorded till the page was put together
+        // again, so they were solid at first.)
+        (com.mediaviewer.util.UiToggles.v4Ui || !on || commentsShowing)
 }
 
 /** True inside the comments, which stay glass with Gradient Buttons on. */
@@ -721,6 +725,8 @@ fun Modifier.recordBackdrop(layer: GraphicsLayer, enabled: Boolean = true, follo
     else this.drawWithContent {
         LiquidGlass.recording.add(layer)
         try { layer.record { this@drawWithContent.drawContent() } } finally { LiquidGlass.recording.remove(layer) }
+        // (v4: glass drawn apart from it is drawn again too.)
+        if (com.mediaviewer.util.UiToggles.v4Ui) LiquidGlass.recorded(layer)
         // (v4: what was just recorded is drawn, not the page a second time.)
         if (com.mediaviewer.util.UiToggles.v4Ui) drawLayer(layer) else drawContent()
     }
