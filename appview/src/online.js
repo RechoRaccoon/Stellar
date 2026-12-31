@@ -1,5 +1,6 @@
 // Who has Stellar open right now: only how many, kept in memory and nowhere
-// else. Each open app says so every so often (POST /online), and is told how
+// else. An app is known here by a random id it made up itself, hashed with a
+// salt that's new each day; nothing about where it asked from comes here. Each open app says so every so often (POST /online), and is told how
 // long to wait before the next time; one that hasn't said so by then (and a
 // half again) isn't counted any more. Nothing is written anywhere, so
 // this costs the database nothing, and when no app has asked for a while the
@@ -18,33 +19,32 @@ export const STOP_AT = 20_000;
 export const LEAST_S = 5 * 60;
 /** …and at most this long. */
 export const MOST_S = 6 * 60 * 60;
-/** Apps counted from one address at most: more is somebody inflating it. */
-const PER_ADDRESS = 5;
-/** And at most this many in all, so memory can't be filled. */
+/** At most this many in all, so memory can't be filled. */
 const MOST = 100_000;
 
 export class Online extends DurableObject {
-  /** An app's key → until when it counts as open, and where from. */
+  /** An app's key → until when it counts as open. */
   seen = new Map();
   day = "";
   pings = 0;
+  /** Made up again each day and never kept: the keys of one day can't be
+   *  matched with another's. */
+  salt = "";
 
-  /** [key] (a hash: of the app's random id and its address) is open now.
-   *  Returns how many are, and how long it should wait before saying so again. */
-  async ping(key, address) {
+  /** The app whose random [id] this is is open now. Nothing else of it is
+   *  known here, not even where it asked from. Returns how many are, and how
+   *  long it should wait before saying so again. */
+  async ping(id) {
     const now = Date.now();
     const today = new Date(now).toISOString().slice(0, 10);
-    if (today !== this.day) { this.day = today; this.pings = 0; }
+    if (today !== this.day) { this.day = today; this.pings = 0; this.salt = crypto.randomUUID(); this.seen.clear(); }
+    const key = await hashOf(this.salt, id);
     this.pings++;
     for (const [k, v] of this.seen) if (now > v.until) this.seen.delete(k);
     const every = this.pings >= STOP_AT ? untilTomorrow(now) : waitFor(this.seen.size);
-    if (!this.seen.has(key)) {
-      let fromThere = 0;
-      for (const v of this.seen.values()) if (v.address === address) fromThere++;
-      if (fromThere >= PER_ADDRESS || this.seen.size >= MOST) return { online: this.seen.size, every };
-    }
+    if (!this.seen.has(key) && this.seen.size >= MOST) return { online: this.seen.size, every };
     // (Counted until a while after its next ping should have come.)
-    this.seen.set(key, { until: now + Math.min(every, MOST_S) * 1500, address });
+    this.seen.set(key, { until: now + Math.min(every, MOST_S) * 1500 });
     return { online: this.seen.size, every };
   }
 }
@@ -59,7 +59,7 @@ const untilTomorrow = (now) => {
   return Math.ceil((next.getTime() - now) / 1000) + 60 + Math.floor(Math.random() * 1800);
 };
 
-/** A short hash of [parts], so neither an address nor an id is kept as it is. */
+/** A short hash of [parts], so an id is never kept as it is. */
 export async function hashOf(...parts) {
   const data = new TextEncoder().encode(parts.join("\n"));
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", data));

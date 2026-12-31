@@ -21,13 +21,12 @@
 //   …and moderation: see mod.js
 export { Reader } from "./reader.js";
 export { Online } from "./online.js";
-import { hashOf } from "./online.js";
 import { UNTOLD, metered, share } from "./budget.js";
 import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
-import { addressOf, holdAddress, read, wrote } from "./guard.js";
+import { holdAddress, read, wrote } from "./guard.js";
 import { getState, putState } from "./store.js";
 import { browse, themeAt } from "./themes.js";
 
@@ -230,8 +229,8 @@ const ROUTES = {
     const body = await request.json().catch(() => null);
     const id = typeof body?.id === "string" ? body.id.slice(0, 64) : "";
     if (id.length < 16) throw new Bad("No id");
-    const address = await hashOf(addressOf(request));
-    const { online: now, every } = await online(env).ping(await hashOf(id, address), address);
+    // (Only the app's own random id goes on: not where it asked from.)
+    const { online: now, every } = await online(env).ping(id);
     if (users === null || Date.now() - usersAt > USERS_MS) {
       users = JSON.parse((await getState(env.DB, "counts")) ?? "{}").users ?? null;
       usersAt = Date.now();
