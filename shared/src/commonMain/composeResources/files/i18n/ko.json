@@ -2708,5 +2708,7 @@
 "Delete this feed?": "이 피드를 삭제할까요?",
 "Profile Stack": "프로필 스택",
 "Save Profile Stack": "프로필 스택 저장",
-"Glass Blur": "유리 흐림"
+"Glass Blur": "유리 흐림",
+"{0} users": "사용자 {0}명",
+"{0} online": "{0}명 접속 중"
 }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Search
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,10 +82,21 @@ internal fun HomeFeeds(
     val sort = rememberDragSort(homeScroll).also { it.overlaid = true }
     fun keyOf(uri: String) = "feed:$uri"
     fun uriOf(key: Any) = (key as String).removePrefix("feed:")
+    // v4: the search bar is glass, pinned at the top over the stacks, which
+    // pass behind it (recorded for it to bend, only what's under it is drawn
+    // again; see LiquidGlass). Stellar's users and who's online are either
+    // side of the camera above it.
+    val v4 = com.mediaviewer.util.UiToggles.v4Ui
+    val gridLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val gridAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val gridBackdrop = remember(gridLayer) { GlassBackdrop(gridLayer) { gridAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero } }
+    val headTall = glassHeadHeight()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (wide) 4 else 2), state = homeScroll,
-            modifier = Modifier.fillMaxSize().dragSort(
+            modifier = Modifier.fillMaxSize().then(
+                if (v4) Modifier.onPlaced { gridAt[0] = it }.recordBackdrop(gridLayer, followsGradient = false) else Modifier
+            ).dragSort(
                 sort, canMove = { it is String && it.startsWith("feed:") },
                 onMove = { from, to ->
                     val at = order.indexOf(uriOf(to))
@@ -99,10 +112,10 @@ internal fun HomeFeeds(
                     else LocalOverlays.confirm = ConfirmRequest(deleteFeedTitle(names[uri].orEmpty()), "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
                 }
             ),
-            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp),
+            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (v4) headTall + 14.dp else 0.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item(key = "search", span = { GridItemSpan(maxLineSpan) }) { 
+            if (!v4) item(key = "search", span = { GridItemSpan(maxLineSpan) }) { 
                 var top by remember { mutableStateOf<Float?>(null) }
                 SearchBar(tint, Modifier.reachEdges(PROFILE_EDGE).onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
             }
@@ -112,6 +125,10 @@ internal fun HomeFeeds(
                     LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                 }
             }
+        }
+        if (v4) {
+            var top by remember { mutableStateOf<Float?>(null) }
+            GlassSearchHead(tint, gridBackdrop, Modifier.onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
         }
         StackTrash(sort, tint)
         DragOverlay(sort, Modifier.fillMaxSize())
@@ -188,6 +205,65 @@ private fun SearchBar(tint: Color, modifier: Modifier, onClick: () -> Unit) {
         Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         Text("Search", color = Color.White, fontSize = 15.sp, maxLines = 1)
     }
+}
+
+/** v4's homescreen top: black around the camera, with Stellar's users at its
+ *  left and who's online at its right (once the AppView has told them),
+ *  fading into the glass search bar. */
+@Composable
+private fun GlassSearchHead(tint: Color, backdrop: GlassBackdrop, modifier: Modifier, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val band = glassHeadBand()
+    val fill = v3Fill(tint)
+    Box(modifier.fillMaxWidth().height(band + GLASS_SEARCH)) {
+        Box(Modifier.matchParentSize().liquidGlass(backdrop, fill))
+        // (Black where the camera is, and down into the glass.)
+        val fade = band + GLASS_SEARCH * 0.75f
+        Box(Modifier.fillMaxWidth().height(fade).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, band / fade to Color.Black, 1f to Color.Transparent)))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
+        val users = StellarCounts.users
+        val online = StellarCounts.online
+        Row(Modifier.fillMaxWidth().height(band).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (users != null) {
+                Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                Text("${grouped(users)} users", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            if (online != null) {
+                Box(Modifier.size(8.dp).background(ONLINE_GREEN, com.mediaviewer.ui.theme.TrueCircleShape))
+                androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
+                Text("${grouped(online)} online", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text("Search", color = Color.White, fontSize = 15.sp, maxLines = 1)
+        }
+    }
+}
+
+private val GLASS_SEARCH = 44.dp
+private val ONLINE_GREEN = Color(0xFF3DDC84)
+
+/** The camera's row: room for the counts even where there's no camera. */
+@Composable
+private fun glassHeadBand(): Dp = maxOf(rememberTopCutoutClearance(), 30.dp)
+
+@Composable
+private fun glassHeadHeight(): Dp = glassHeadBand() + GLASS_SEARCH
+
+/** 12481 → "12,481". */
+internal fun grouped(n: Int): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
+
+/** How many people have used Stellar, and how many have it open now: from
+ *  the AppView, null until it's said. */
+object StellarCounts {
+    var users by mutableStateOf<Int?>(null)
+    var online by mutableStateOf<Int?>(null)
 }
 
 /** Out over the [edge] a list keeps at its sides, to the screen's own. */
