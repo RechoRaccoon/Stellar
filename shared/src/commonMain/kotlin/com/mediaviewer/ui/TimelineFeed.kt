@@ -83,7 +83,8 @@ class TimelineFeedActions(
     val like: (MediaItem) -> Unit, val repost: (MediaItem) -> Unit, val quote: (MediaItem) -> Unit,
     val save: (MediaItem) -> Unit, val share: (MediaItem) -> Unit, val download: (MediaItem) -> Unit,
     val addToList: (MediaItem) -> Unit, val report: (MediaItem) -> Unit, val block: (MediaItem) -> Unit,
-    val delete: (MediaItem) -> Unit, val selfDid: () -> String
+    val delete: (MediaItem) -> Unit, val selfDid: () -> String,
+    val openProfile: (com.mediaviewer.model.AuthorInfo) -> Unit = {}
 )
 
 internal fun LazyListScope.postsTimelineRows(
@@ -111,7 +112,9 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
     // (The profile being edited: out of reach.)
     val edited = LocalPageEdited.current
     Column(
-        Modifier.fillMaxWidth().v3Surface(tint)
+        // (Nothing behind it: the page's own shade and stars, with the line in
+        // the author's color between posts.)
+        Modifier.fillMaxWidth()
             .offWhileEdited(edited)
             .clickable { tap(); onOpen() }
             .padding(start = PROFILE_EDGE + 6.dp, end = PROFILE_EDGE + 9.dp, top = 8.dp)
@@ -126,13 +129,15 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
                 PlainText(by.displayName.ifBlank { by.handle }, color = DimGray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        // (Their picture or name: their profile.)
+        val toProfile = Modifier.clickable(enabled = author.did.isNotBlank() && !edited) { tap(); LocalOverlays.timelineActions?.openProfile?.invoke(author) }
         Row {
-            if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.size(AVATAR).clip(iconShape(author.did)))
-            else Box(Modifier.size(AVATAR).clip(iconShape(author.did)).background(Color.Black))
+            if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.size(AVATAR).clip(iconShape(author.did)).then(toProfile))
+            else Box(Modifier.size(AVATAR).clip(iconShape(author.did)).background(Color.Black).then(toProfile))
             Spacer(Modifier.width(AVATAR_GAP))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    NameAndHandle(Modifier.weight(1f, fill = false), gap = 4.dp) {
+                    NameAndHandle(Modifier.weight(1f, fill = false).then(toProfile), gap = 4.dp) {
                         PlainText(author.displayName.ifBlank { author.handle }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (author.handle.isNotBlank()) PlainText("@${author.handle}", color = DimGray, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -145,7 +150,7 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
                 if (item.text.isNotBlank()) DmMessageText(
                     item.text, item.facets, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
                     modifier = Modifier.padding(top = 2.dp).then(if (wordsFly) Modifier.flightTile(item.id, words = true) else Modifier),
-                    maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis
+                    maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis, links = fill
                 )
                 TimelineFeedMedia(item, fill)
                 item.quoted?.let { TimelineFeedQuote(it, fill) }
@@ -238,7 +243,11 @@ private fun TimelineFeedButtons(item: MediaItem, tint: Color, onReply: () -> Uni
     val blocked = item.authorBlocksViewer
     Row(Modifier.padding(top = 4.dp, bottom = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).widthIn(max = 320.dp)) {
-            TimelineFeedButton(Icons.Outlined.ChatBubbleOutline, "Reply", item.replyCount, false, tint, Modifier.weight(1f), onClick = onReply)
+            TimelineFeedButton(Icons.Outlined.ChatBubbleOutline, "Reply", item.replyCount, false, tint, Modifier.weight(1f)) {
+                // (Opened with its comments up and the box ready.)
+                LocalOverlays.commentOnOpen = item.id
+                onReply()
+            }
             TimelineFeedButton(
                 Icons.Default.Repeat, "Repost", item.repostCount, item.isReposted || item.isQuoteReposted, tint, Modifier.weight(1f), enabled = !blocked,
                 onLongClick = { act?.quote?.invoke(item) }

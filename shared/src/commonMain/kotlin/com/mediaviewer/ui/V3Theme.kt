@@ -145,6 +145,11 @@ fun Modifier.v3BarGlass(tint: Color, edges: GlassEdges = GlassEdges.TOP): Modifi
     else this.v3Surface(tint)
 }
 
+/** A link in a post's words: in the post's color (v4, on glass that only
+ *  has a little of it), or white where the post is filled with that color
+ *  already (v3), underlined either way. */
+fun linkInk(tint: Color): Color = if (UiToggles.v4Ui) v3Fill(tint) else Color.White
+
 /** The style of words on [v3Glass]. */
 @Composable
 fun v3GlassText(): TextStyle = with(LocalDensity.current) {

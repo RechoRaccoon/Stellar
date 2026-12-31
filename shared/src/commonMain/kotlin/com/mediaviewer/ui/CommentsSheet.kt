@@ -248,6 +248,15 @@ fun CommentsSheet(
     var gifPanelOpen by remember { mutableStateOf(false) }
     // (v3: where the keyboard is, whichever is open.)
     val menusInPlace = com.mediaviewer.util.UiToggles.v3Ui && !rememberLandscape()
+    // (Opened from a Timeline list's Reply: the box is ready to type in, once
+    // the sheet is up.)
+    LaunchedEffect(Unit) {
+        if (!LocalOverlays.typeComment) return@LaunchedEffect
+        LocalOverlays.typeComment = false
+        kotlinx.coroutines.delay(360)
+        runCatching { commentFocus.requestFocus() }
+        keyboardController?.show()
+    }
     fun toggleEmojiPanel() {
         if (emojiPanelOpen) {
             emojiPanelOpen = false

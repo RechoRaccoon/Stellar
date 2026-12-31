@@ -482,6 +482,16 @@ fun MainFeedScreen(
     // faded) rather than replacing it. commentsOpenAnim drives the blur/fade;
     // the sheet's own drag-to-close eases it back off as it's pulled down.
     val commentsOpen = screenState == ScreenState.COMMENTS
+    // (Opened from a Timeline list's Reply: its comments come up once it's
+    // in place, with the box ready to type in.)
+    val commentWanted = LocalOverlays.commentOnOpen
+    LaunchedEffect(commentWanted, currentItem?.id, screenState) {
+        if (commentWanted == null || screenState != ScreenState.FEED || currentItem?.id != commentWanted) return@LaunchedEffect
+        kotlinx.coroutines.delay(Motion.FLIGHT.toLong() + 40)
+        LocalOverlays.commentOnOpen = null
+        LocalOverlays.typeComment = true
+        onSetScreen(ScreenState.COMMENTS)
+    }
     // (The comments keep their glass with Gradient Buttons on, so the post
     // under them keeps being recorded while they're open.)
     androidx.compose.runtime.SideEffect { GradientGlass.commentsShowing = commentsOpen }
@@ -3476,7 +3486,7 @@ private fun TextOnlyPostCard(
                     .padding(horizontal = hPad, vertical = vPad).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                if (emojiSpans.isEmpty()) {
+                if (emojiSpans.isEmpty() && remember(displayText, facets) { com.mediaviewer.util.PostLinks.of(displayText, facets).isEmpty() }) {
                     Text(
                         displayText,
                         color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
@@ -3494,7 +3504,7 @@ private fun TextOnlyPostCard(
                     DmMessageText(
                         displayText, facets,
                         color = Color.White, fontSize = fontSizeSp.sp, lineHeight = (fontSizeSp * 1.37f).sp,
-                        textAlign = TextAlign.Center, fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center, fontWeight = FontWeight.Medium, links = linkInk(dominantColor),
                         modifier = if (toggleable) {
                             Modifier.clickable(
                                 indication = null, interactionSource = remember { MutableInteractionSource() },
@@ -4167,7 +4177,8 @@ private fun PostTextBubble(
                             t, if (t == centeredText) null else facets,
                             color = Color.White.copy(alpha = 0.95f), fontSize = 13.sp, lineHeight = 18.sp,
                             modifier = Modifier.fillMaxWidth(),
-                            textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start
+                            textAlign = if (t == centeredText) TextAlign.Center else TextAlign.Start,
+                            links = if (t == centeredText) null else linkInk(tint)
                         )
                         if (stats != null && t != centeredText) PostStatsRow(stats, style)
                     }

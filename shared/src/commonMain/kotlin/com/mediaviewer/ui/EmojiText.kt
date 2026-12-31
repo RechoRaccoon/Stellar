@@ -84,20 +84,23 @@ internal fun DmMessageText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
     textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Unspecified,
-    fontWeight: androidx.compose.ui.text.font.FontWeight? = null
+    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+    /** Its links in this color, and tappable (a post's words). Null: as they're written. */
+    links: Color? = null
 ) {
     val spans = remember(text, facets) { EmojiCloud.emojiSpans(text, facets) }
-    if (spans.isEmpty()) {
+    val linked = remember(text, facets, links != null) { if (links == null) emptyList() else com.mediaviewer.util.PostLinks.of(text, facets) }
+    if (spans.isEmpty() && linked.isEmpty()) {
         // (Someone's own words: never translated.)
         com.mediaviewer.ui.theme.PlainText(text, color = color, fontSize = fontSize, lineHeight = lineHeight,
             modifier = modifier, maxLines = maxLines, overflow = overflow, textAlign = textAlign, fontWeight = fontWeight)
         return
     }
-    val onlyEmoji = remember(text, spans) { EmojiCloud.isOnlyEmoji(text, spans) }
+    val onlyEmoji = remember(text, spans) { spans.isNotEmpty() && EmojiCloud.isOnlyEmoji(text, spans) }
     // Discord-sized: about a line and three quarters tall among words, and
     // big ("jumbo") when the message is only emoji.
     val side = if (onlyEmoji) JUMBO_EM.em else INLINE_EM.em
-    val annotated = remember(text, spans) {
+    val annotated = remember(text, spans, linked, links) {
         buildAnnotatedString {
             var at = 0
             spans.forEachIndexed { i, s ->
@@ -106,6 +109,17 @@ internal fun DmMessageText(
                 at = s.end
             }
             append(text.substring(at))
+            // (An emoji keeps its own letters' place, so the links' places hold.)
+            if (links != null) linked.forEach { l ->
+                addLink(
+                    androidx.compose.ui.text.LinkAnnotation.Url(
+                        l.url, androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(
+                            color = links, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                        ))
+                    ), l.start, l.end
+                )
+            }
         }
     }
     val inline = remember(spans, side, onlyEmoji) {

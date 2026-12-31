@@ -57,7 +57,7 @@ private fun posts(): List<MediaItem> = (0 until 12).map { i ->
     MediaItem(
         id = "p$i", mediaUrl = img("post$i.png"), thumbUrl = img("post$i.png"),
         postUri = "at://did:plc:shotself/app.bsky.feed.post/$i", author = me,
-        text = if (i % 4 == 1) "" else "Post number $i: a little about what this one is, so the words wrap onto a second line here.", aspectRatio = listOf(0.75f, 1.333f, 1f)[i % 3], likeCount = i * 3,
+        text = if (i % 4 == 1) "" else "Post number $i: more at https://example.com/art and so on.", aspectRatio = listOf(0.75f, 1.333f, 1f)[i % 3], likeCount = i * 3,
         replyCount = i, repostCount = i * 2, isLiked = i == 1, createdAt = com.mediaviewer.util.isoFromMillis(System.currentTimeMillis() - i * 3_600_000L)
     )
 }

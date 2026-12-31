@@ -120,7 +120,8 @@ fun LocalOverlayHost(
             save = { viewModel.toggleBookmark(it) }, share = { viewModel.openSendPopupFor(listOf(it)) },
             download = { viewModel.downloadCurrentItem(it) }, addToList = { viewModel.openListPickerForCurrentAuthor(it) },
             report = { viewModel.openReportForCurrentPost(it) }, block = { viewModel.toggleBlockCurrentAuthor(it) },
-            delete = { viewModel.deleteCurrentPost(it) }, selfDid = { viewModel.bskyDid.value }
+            delete = { viewModel.deleteCurrentPost(it) }, selfDid = { viewModel.bskyDid.value },
+            openProfile = { viewModel.openProfile(it) }
         )
         LocalOverlays.votePostTag = viewModel::voteCurrentPostTag
         LocalOverlays.deletePostTag = viewModel::deleteOwnPostTag

@@ -206,6 +206,10 @@ object LocalOverlays {
     var loadPostTags: (() -> Unit)? = null
     /** v4's Timeline sub-tab: what its posts' buttons do, to the post they're on. */
     var timelineActions: TimelineFeedActions? = null
+    /** Its Reply: the post with this id opens with its comments up, and the
+     *  box under them ready to type in ([typeComment]). */
+    var commentOnOpen by mutableStateOf<String?>(null)
+    var typeComment = false
     /** Your vote on one of its tags; null takes it back. */
     /** Takes back one you added yourself. */
     var deletePostTag: ((tag: String) -> Unit)? = null
