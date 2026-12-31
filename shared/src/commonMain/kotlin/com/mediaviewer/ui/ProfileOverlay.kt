@@ -394,7 +394,8 @@ private fun <T> ProfileSubFilterRow(
         }
         return
     }
-    if (com.mediaviewer.util.UiToggles.v3Ui && trailing == null) {
+    // (v4: the Reviews tab's chips, on every tab.)
+    if (com.mediaviewer.util.UiToggles.v3Ui && !com.mediaviewer.util.UiToggles.v4Ui && trailing == null) {
         EdgeCells(options.map(labelOf), options.indexOf(selected), tint) { onSelect(options[it]) }
         return
     }
@@ -884,7 +885,7 @@ fun ProfileOverlay(
     }
     val isSupporter = com.mediaviewer.util.StellarSupporters.isSupporter(author.did)
     // (A profile's posts can be picked — see PostSelection.)
-    CompositionLocalProvider(LocalHateFunBlurNsfw provides hateFunBlurNsfw, LocalPostSelectable provides true, LocalPageEdited provides (edit != null), LocalFlightPage provides StackFlight.PROFILE) {
+    CompositionLocalProvider(LocalHateFunBlurNsfw provides hateFunBlurNsfw, LocalPostSelectable provides (edit == null), LocalPageEdited provides (edit != null), LocalFlightPage provides StackFlight.PROFILE) {
     Box(Modifier.fillMaxSize().onGloballyPositioned { edit?.linkDrag?.rootOrigin = it.positionInRoot() }) {
     // Item 19: the whole page blurs behind the edit popup.
     Box(Modifier.fillMaxSize().pageBlur(if (editingProfile || edit?.popupOpen == true) 18.dp else if (viewingAvatar || viewingBanner) 26.dp else 0.dp)) {
@@ -973,7 +974,7 @@ fun ProfileOverlay(
                 // (Settings → Classic Profile Tabs) for anyone who
                 // preferred it to the new icon row below.
                 // (v3: only the filters of the stack that's open.)
-                if (!v3 || v4) Box(Modifier.fillMaxWidth().tipAnchor("profile.tabs")) {
+                if (!v3 || v4) Box(Modifier.fillMaxWidth().tipAnchor("profile.tabs").offWhileEdited(edit != null)) {
                 ProfileTabsRow(
                     tabs = availableTabs,
                     selected = if (state.selectedTab == MainViewModel.ProfileTab.BACKLOG && MainViewModel.ProfileTab.BACKLOG !in availableTabs)
@@ -993,7 +994,7 @@ fun ProfileOverlay(
                 // visible even at zero matches, so picking a filter
                 // can't make its own pill disappear out from under
                 // the selection.
-                Box(Modifier.fillMaxWidth().tipAnchor("profile.kinds")) {
+                Box(Modifier.fillMaxWidth().tipAnchor("profile.kinds").offWhileEdited(edit != null)) {
                 when (state.selectedTab) {
                     MainViewModel.ProfileTab.POSTS -> {
                         val loadedPosts = subFilterTabState?.items ?: emptyList()
@@ -1270,8 +1271,10 @@ fun ProfileOverlay(
                 // hidden behind the post that's about to open — see
                 // onSaveScroll's doc comment above.
                 onTapItem = { list, index ->
+                    // (Being edited: its posts are out of reach.)
+                    if (edit != null) Unit
                     // (Picking posts: a tap anywhere else on a tile picks it too.)
-                    if (PostSelection.active) list.getOrNull(index)?.let { PostSelection.toggle(it) }
+                    else if (PostSelection.active) list.getOrNull(index)?.let { PostSelection.toggle(it) }
                     else {
                         onSaveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
                         onTapItem(list, index)
@@ -3666,10 +3669,7 @@ private fun LazyListScope.profileResultsContent(
     fun postsLayoutRowsInner(allItems: List<MediaItem>, loading: Boolean) {
         // v4: the Timeline sub-tab, the posts one under the other (see TimelineFeed).
         if (com.mediaviewer.util.UiToggles.v4Ui && postKindFilter == PostKindFilter.ALL && wideDp == 0) {
-            postsTimelineRows(
-                allItems, loading, profileTint, onTapItem, onLoadMore,
-                onLike = { LocalOverlays.likePost?.invoke(it) }, onRepost = { LocalOverlays.repostPost?.invoke(it) }
-            )
+            postsTimelineRows(allItems, loading, profileTint, onTapItem, onLoadMore)
             return
         }
         sharedPostResults(
@@ -7020,7 +7020,7 @@ fun TitleDetailOverlay(
 
                 // Room for the fixed bottom bar so it never covers the tail
                 // end of the scrolled content.
-                Spacer(Modifier.height(barRoom(90.dp)))
+                Spacer(Modifier.height(listEnd(90.dp)))
                 }
             }
 

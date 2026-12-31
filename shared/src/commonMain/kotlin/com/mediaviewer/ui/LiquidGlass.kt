@@ -63,6 +63,7 @@ uniform float strength;
 uniform float4 tint;
 uniform float dim;
 uniform float edges;
+uniform float light;
 float sd(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 half4 main(float2 xy) {
     float2 c = size * 0.5;
@@ -82,7 +83,7 @@ half4 main(float2 xy) {
     half l = dot(col, half3(0.299, 0.587, 0.114));
     col = mix(half3(l), col, 1.15) * half(dim);
     col = mix(col, half3(tint.rgb), half(tint.a));
-    float rim = smoothstep(edge * 0.3, 0.0, -d) * max(-n.y, 0.0);
+    float rim = smoothstep(edge * 0.3, 0.0, -d) * max(-n.y * light, 0.0);
     col += half3(rim * 0.45);
     return half4(col, 1.0);
 }
@@ -127,11 +128,28 @@ enum class GlassEdges(internal val code: Float) {
     TOP_AND_BOTTOM(2f)
 }
 
+/** Where the line of light along a glass panel's edge is: where it meets
+ *  the page, never where it meets the screen's own edge (a bar at the top
+ *  has it at its bottom) or another panel (a column of buttons has it only
+ *  on the top one). */
+enum class GlassLight(internal val code: Float) {
+    TOP(1f), BOTTOM(-1f), NONE(0f)
+}
+
+/** Which panels below have their light where: the default, unless they're
+ *  told otherwise (see [GlassLight]). */
+val LocalGlassLight = androidx.compose.runtime.staticCompositionLocalOf { GlassLight.TOP }
+
+/** A panel whose place on screen is worked out by whoever lays it out (a
+ *  button turning around on itself, whose own place goes wherever the turn
+ *  takes it): glass under it shows what's at this place instead. */
+val LocalGlassAt = androidx.compose.runtime.staticCompositionLocalOf<(() -> Offset)?> { null }
+
 /** The shader's effect, for a layer [width] × [height] with [corner] corners.
  *  [blur] is the soft blur under it, in pixels. Null where it can't run. */
 internal expect fun liquidGlassEffect(
     width: Float, height: Float, corner: Float, edge: Float, bend: Float,
-    tint: Color, tintAlpha: Float, dim: Float, blur: Float, edges: GlassEdges
+    tint: Color, tintAlpha: Float, dim: Float, blur: Float, edges: GlassEdges, light: GlassLight = GlassLight.TOP
 ): RenderEffect?
 
 /** Whether [liquidGlassEffect] can be made on this device. */
@@ -147,6 +165,7 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
     // was composed again for every panel on it, every frame.)
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val bends = LiquidGlass.bends
+    val light = LocalGlassLight.current
     this.onPlaced { place[0] = it }
         .graphicsLayer {
             LiquidGlass.drawn++
@@ -154,7 +173,7 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
             val corner = (shape.createOutline(size, androidx.compose.ui.unit.LayoutDirection.Ltr, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
             renderEffect = if (bends) liquidGlassEffect(
                 size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),
-                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges
+                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges, light
             ) else if (LiteGlass.LIVE && LiquidGlass.quality >= 1) androidx.compose.ui.graphics.BlurEffect(maxOf(blur, 2.dp.toPx()) * 3f, maxOf(blur, 2.dp.toPx()) * 3f, androidx.compose.ui.graphics.TileMode.Clamp)
             else null
             this.shape = shape
@@ -176,20 +195,28 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
 }
 
 /** v2's outline in [tint] and a line of light along the top, on what's see-through already. */
-fun Modifier.glassRim(tint: Color, shape: Shape): Modifier =
+fun Modifier.glassRim(tint: Color, shape: Shape, light: GlassLight = GlassLight.TOP): Modifier =
     this.drawWithContent {
         drawContent()
         val outline = shape.createOutline(size, layoutDirection, this)
         val line = 1.dp.toPx()
         drawOutline(outline, tint.copy(alpha = 0.85f), style = Stroke(line))
-        drawOutline(outline, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.35f), 0.5f to Color.Transparent), style = Stroke(line))
+        glassLightLine(outline, line, light)
     }
+
+/** The line of light along the [light] edge of [outline], gone by its middle. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.glassLightLine(outline: Outline, line: Float, light: GlassLight) {
+    if (light == GlassLight.NONE) return
+    val brush = if (light == GlassLight.TOP) Brush.verticalGradient(0f to Color.White.copy(alpha = 0.35f), 0.5f to Color.Transparent)
+        else Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.White.copy(alpha = 0.35f))
+    drawOutline(outline, brush, style = Stroke(line))
+}
 
 /**
  * v4's glass on a plain page: the wash of [tint] with v2's outline, and a
  * line of light along its top. Nothing under it is drawn again.
  */
-fun Modifier.glassSheen(tint: Color, shape: Shape, rim: Boolean = true): Modifier =
+fun Modifier.glassSheen(tint: Color, shape: Shape, rim: Boolean = true, light: GlassLight = GlassLight.TOP): Modifier =
     this.drawWithContent {
         val outline = shape.createOutline(size, layoutDirection, this)
         drawOutline(outline, Brush.verticalGradient(listOf(tint.copy(alpha = tint.alpha * 0.30f), tint.copy(alpha = tint.alpha * 0.14f))))
@@ -197,7 +224,7 @@ fun Modifier.glassSheen(tint: Color, shape: Shape, rim: Boolean = true): Modifie
             val line = 1.dp.toPx()
             drawOutline(outline, tint.copy(alpha = 0.85f * tint.alpha.coerceAtLeast(0.6f)), style = Stroke(line))
             // (The light: brightest along the top, gone by the middle.)
-            drawOutline(outline, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.35f), 0.5f to Color.Transparent), style = Stroke(line))
+            glassLightLine(outline, line, light)
         }
         drawContent()
     }
@@ -215,6 +242,8 @@ val LocalGlassUnder = androidx.compose.runtime.staticCompositionLocalOf<GlassBac
 fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape, edges: GlassEdges = GlassEdges.ALL): Modifier = composed {
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val bends = LiquidGlass.bends
+    val light = LocalGlassLight.current
+    val givenAt = LocalGlassAt.current
     this.onPlaced { place[0] = it }.drawWithCache {
         val glass = obtainGraphicsLayer()
         val outline = shape.createOutline(size, layoutDirection, this)
@@ -227,12 +256,12 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             val blur = LiquidGlass.blur.toPx()
             glass.renderEffect = if (bends) liquidGlassEffect(
                 size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),
-                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges
+                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges, light
             ) else if (LiteGlass.LIVE && LiquidGlass.quality >= 1) androidx.compose.ui.graphics.BlurEffect(maxOf(blur, 2.dp.toPx()) * 3f, maxOf(blur, 2.dp.toPx()) * 3f, androidx.compose.ui.graphics.TileMode.Clamp)
             else null
             glass.setOutline(outline)
             glass.clip = true
-            val at = place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
+            val at = givenAt?.invoke() ?: place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
             val delta = at - backdrop.originInRoot()
             val inside = backdrop.layer in LiquidGlass.recording
             glass.record {

@@ -106,7 +106,7 @@ internal fun PeoplePage(open: OpenPeople, liquidGlass: Boolean, tint: Color, onB
                         }
                     )
                 ),
-                contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp),
+                contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, bottom = 14.dp + dockRoom()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 item(key = "name", span = { GridItemSpan(maxLineSpan) }) {

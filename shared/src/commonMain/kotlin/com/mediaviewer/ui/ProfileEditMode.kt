@@ -1,5 +1,9 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -208,6 +212,15 @@ internal class SavedPictures(edit: ProfileEdit, author: AuthorInfo, profile: Pro
  *  dimmed and doesn't open. */
 internal val LocalPageEdited = staticCompositionLocalOf { false }
 
+/** What can't be changed while the page is edited ([edited]): dimmed, and
+ *  out of reach (a tab, a post). */
+internal fun Modifier.offWhileEdited(edited: Boolean): Modifier =
+    if (!edited) this else this.graphicsLayer { alpha = 0.4f }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+
 /** Opens the photo picker, for a picture, a GIF or a video alike, and puts
  *  what's picked where it goes. Call the result with true for the icon. */
 @Composable
@@ -367,7 +380,7 @@ internal fun ProfileEditDock(edit: ProfileEdit, tint: Color) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         listOf("Profile Color", "Profile Effect").forEachIndexed { i, label ->
             Box(
-                Modifier.weight(1f).fillMaxHeight().background(tint).clickable(enabled = !edit.busy) {
+                Modifier.weight(1f).fillMaxHeight().dockCell(tint).clickable(enabled = !edit.busy) {
                     tap()
                     if (!Supporter.active) Supporter.openPage()
                     else if (i == 0) edit.colorOpen = true else edit.effectOpen = true

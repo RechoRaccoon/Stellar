@@ -13,6 +13,7 @@ import com.mediaviewer.repository.RockskyRepository
 import com.mediaviewer.repository.StreamplaceRepository
 import com.mediaviewer.repository.WikipediaRepository
 import com.mediaviewer.ui.PostKindFilter
+import com.mediaviewer.ui.profileParent
 import com.mediaviewer.ui.matchesBits
 import com.mediaviewer.ui.ReviewKindFilter
 import com.mediaviewer.ui.matches
@@ -6132,7 +6133,7 @@ class MainViewModel(
             }
         }
         _profileOverlay.value = ProfileOverlayState(
-            author = author, selectedTab = initialTab,
+            author = author, selectedTab = initialTab, postKindFilter = rememberedPostKind(),
             // (v4 has a profile's tabs, not stacks: what's picked is always all there.)
             stackOpen = initialTab != ProfileTab.POSTS || com.mediaviewer.util.UiToggles.v4Ui, parent = parent, cameFrom = cameFrom, openReview = review, openBlog = blog,
             openTitle = title, openTitlePreselectedReview = preselectedReview,
@@ -6552,7 +6553,7 @@ class MainViewModel(
         // to a profile that's already mid-browse) that's supposed to leave
         // postKindFilter/reviewKindFilter alone; see ProfileOverlayState's
         // own doc comment on these two fields.
-        _profileOverlay.value = cur.copy(selectedTab = tab, postKindFilter = PostKindFilter.ALL, reviewKindFilter = ReviewKindFilter.ALL, musicYear = 0)
+        _profileOverlay.value = cur.copy(selectedTab = tab, postKindFilter = rememberedPostKind(), reviewKindFilter = ReviewKindFilter.ALL, musicYear = 0)
         val state = cur.tabStates[tab]
         if (state == null || (!state.loaded && !state.loading) || (state.fromCache && !state.loading)) loadProfileTab(tab, reset = true)
         if (tab == ProfileTab.MUSIC_HISTORY) loadMusicYears(cur.author.did)
@@ -6694,8 +6695,14 @@ class MainViewModel(
     // parent-chain restore (see ProfileOverlayState.parent) lost whichever
     // sub-tab had been active. Promoting them into the state object that
     // `parent` snapshots fixes that.
+    /** v4: what a profile's posts open on, Timeline or Media, as last picked
+     *  anywhere (see UiToggles.feedMedia). */
+    private fun rememberedPostKind(): PostKindFilter =
+        if (com.mediaviewer.util.UiToggles.v4Ui && com.mediaviewer.util.UiToggles.feedMedia) PostKindFilter.MEDIA else PostKindFilter.ALL
+
     fun selectPostKindFilter(filter: PostKindFilter) {
         val cur = _profileOverlay.value ?: return
+        if (com.mediaviewer.util.UiToggles.v4Ui) com.mediaviewer.util.UiToggles.updateFeedMedia(filter.profileParent() == PostKindFilter.MEDIA)
         _profileOverlay.value = cur.copy(postKindFilter = filter)
         if (cur.selectedTab == ProfileTab.POSTS) setProfileSortKind(filter)
     }
@@ -6934,10 +6941,13 @@ class MainViewModel(
     /** Profile › Sort. 4 (newest) is the normal, unsorted Posts tab. */
     fun setProfileSort(sort: Int) {
         val cur = _profileOverlay.value ?: return
-        val tabs = if (cur.selectedTab == ProfileTab.POSTS) cur.tabStates else cur.tabStates - ProfileTab.POSTS
+        // (A new order is a new list: what was shown stays where it was
+        // otherwise, so going back to Newest kept the posts in the order they
+        // had been sorted in, and a sort that has to be worked out first
+        // looked as if it hadn't been picked.)
         _profileOverlay.value = cur.copy(
             postSort = sort, selectedTab = ProfileTab.POSTS, sortProgress = null,
-            tabStates = tabs + (ProfileTab.POSTS to (tabs[ProfileTab.POSTS] ?: ProfileTabState()).copy(loading = false)),
+            tabStates = cur.tabStates + (ProfileTab.POSTS to ProfileTabState()),
             scrollIndex = 0, scrollOffset = 0
         )
         profileSortGen.incrementAndGet()
@@ -7074,6 +7084,7 @@ class MainViewModel(
         val existing = cur.tabStates[tab] ?: ProfileTabState()
         if (existing.loading) return
         val cursorToUse = if (reset) null else existing.cursor
+        val sortAtStart = cur.postSort
         _profileOverlay.value = cur.copy(tabStates = cur.tabStates + (tab to existing.copy(loading = true)))
 
         viewModelScope.launch(ioDispatcher) {
@@ -7168,6 +7179,8 @@ class MainViewModel(
                 return@launch
             }
             val cur2 = _profileOverlay.value?.takeIf { it.author.did == did } ?: return@launch
+            // (Sorted some other way since: these are for an order that's gone.)
+            if (tab == ProfileTab.POSTS && cur2.postSort != sortAtStart) return@launch
             if (succeeded) {
                 val shown = cur2.tabStates[tab]?.items ?: emptyList()
                 val prevItems = if (reset) emptyList() else shown
@@ -8515,8 +8528,8 @@ class MainViewModel(
         }
     }
 
-    fun toggleBlockCurrentAuthor() {
-        val item = currentItem.value ?: return
+    fun toggleBlockCurrentAuthor(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
         val targetDid = item.author.did
         if (item.isBlocked) {
@@ -8684,8 +8697,8 @@ class MainViewModel(
     }
 
     /** More menu → Delete, on the signed-in account's own post. */
-    fun deleteCurrentPost() {
-        val item = currentItem.value ?: return
+    fun deleteCurrentPost(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
         if (item.postUri.isBlank() || item.author.did != _bskyDid.value) return
         viewModelScope.launch(ioDispatcher) {
@@ -8695,6 +8708,10 @@ class MainViewModel(
                     val remaining = _mediaItems.value.filterNot { it.postUri == item.postUri }
                     _mediaItems.value = remaining
                     _currentIndex.value = _currentIndex.value.coerceAtMost((remaining.size - 1).coerceAtLeast(0))
+                    // (Gone from a profile's lists too, where v4's Timeline can delete it.)
+                    withContext(Dispatchers.Main) {
+                        _profileOverlay.value?.let { o -> _profileOverlay.value = o.copy(tabStates = o.tabStates.mapValues { (_, t) -> t.copy(items = t.items.filterNot { it.postUri == item.postUri }) }) }
+                    }
                 }
                 .onFailure { _errorMessage.value = "Couldn't delete the post: ${it.message}" }
         }
@@ -9140,8 +9157,8 @@ class MainViewModel(
     // (see openListPicker above) — just manually triggered for whichever
     // post's author is currently on screen, instead of automatically after a
     // follow.
-    fun openListPickerForCurrentAuthor() {
-        val item = currentItem.value ?: return
+    fun openListPickerForCurrentAuthor(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
         openListPicker(item.author.did)
     }
@@ -9226,8 +9243,8 @@ class MainViewModel(
     val reportSubmitting: StateFlow<Boolean> = _reportSubmitting
 
     /** The post on screen's More → Report. */
-    fun openReportForCurrentPost() {
-        val item = currentItem.value ?: return
+    fun openReportForCurrentPost(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item) || item.postUri.isBlank() || item.postCid.isBlank()) return
         _reportTarget.value = com.mediaviewer.model.ReportTarget(
             author = item.author, postUri = item.postUri, postCid = item.postCid,
@@ -9301,8 +9318,8 @@ class MainViewModel(
 
     // ── Quote repost (item 5) ──────────────────────────────────────────────────
 
-    fun openQuoteRepost() {
-        val item = currentItem.value ?: return
+    fun openQuoteRepost(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
         if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         _quoteRepostTarget.value = item
@@ -10390,8 +10407,8 @@ class MainViewModel(
         }
     }
 
-    fun toggleBookmark() {
-        val item = currentItem.value ?: return
+    fun toggleBookmark(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) {
             val pid = item.e621PostId ?: return
             if (needsE621()) return
@@ -10749,8 +10766,8 @@ class MainViewModel(
     }
 
     /** The Timeline's Download, from its button and from the shortcuts wheel alike. */
-    fun downloadCurrentItem() {
-        val item = currentItem.value ?: return
+    fun downloadCurrentItem(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (item.isDownloaded) com.mediaviewer.util.PostDownloads.startedAgain(item.id)
         downloadItem(item)
         updateItem(item) { it.copy(isDownloaded = true) }

@@ -43,6 +43,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatAlignCenter
@@ -165,9 +166,10 @@ fun NewPostScreen(
 
     // ── What's being made ──
     val straightIn = editPost != null || initialImageUri != null || initialVideoUri != null
-    var kind by remember { mutableStateOf(if (editBlog != null) CreateKind.BLOG else if (straightIn) CreateKind.POST else null) }
-    // (Opened on one of the two there's no choice to go back to.)
-    val chose = remember { kind == null }
+    // (Create opens on a post, a blog being one tap away on its bar: there's
+    // no page of what to make before it any more.)
+    var kind by remember { mutableStateOf<CreateKind?>(if (editBlog != null) CreateKind.BLOG else CreateKind.POST) }
+    val chose = false
     var tagging by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Asking?>(null) }
 
@@ -554,7 +556,9 @@ fun NewPostScreen(
                         CreateHeader(
                             tint, onBack = ::back, go = "Next",
                             ready = ready && !fetching, busy = submitting || fetching,
-                            onGo = { focusManager.clearFocus(); closeMenus(); tagging = true }
+                            onGo = { focusManager.clearFocus(); closeMenus(); tagging = true },
+                            // (What's being made, between Back and Next.)
+                            title = if (blog) "Blog" else if (shot) "Textshot" else "Post"
                         ) {
                             if (!blog && editPost == null) Box(
                                 Modifier.size(BACK_BUBBLE_SIZE).clickable(interactionSource = null, indication = null) {
@@ -577,6 +581,14 @@ fun NewPostScreen(
                                     row = (i - 1).coerceAtLeast(0)
                                 }
                             ) else {
+                                // A Textshot's caption: on top, as big as a blog's title.
+                                if (shot) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)) {
+                                    GrowingTextField(
+                                        value = caption, onValueChange = { if (it.text.length <= POST_CHAR_LIMIT) caption = it }, placeholder = "Post Caption",
+                                        onFocus = { closeMenus(); onCaption = true }, focusRequester = field(CAPTION), emojiStore = emojiStore,
+                                        textStyle = TextStyle(color = Color.White, fontSize = 28.sp, lineHeight = (28 * 1.35f).sp, fontWeight = FontWeight.Bold)
+                                    )
+                                }
                                 parts.forEachIndexed { i, part ->
                                     key(part.id) {
                                         PostWriter(
@@ -595,15 +607,9 @@ fun NewPostScreen(
                                         )
                                     }
                                 }
-                                if (shot) {
-                                    if (parts.first().text.text.isNotBlank()) TextshotPreview(parts.first().text.text, false, tint, emojiStore)
-                                    Box(Modifier.fillMaxWidth().padding(start = 14.dp + WRITER_ICON + 10.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
-                                        GrowingTextField(
-                                            value = caption, onValueChange = { if (it.text.length <= POST_CHAR_LIMIT) caption = it }, placeholder = "Caption",
-                                            onFocus = { closeMenus(); onCaption = true }, focusRequester = field(CAPTION), emojiStore = emojiStore, textStyle = POST_TEXT
-                                        )
-                                    }
-                                }
+                                // (There before anything's written, with what the field
+                                // says until then.)
+                                if (shot) TextshotPreview(parts.first().text.text.ifBlank { com.mediaviewer.i18n.tr("What's on your mind?") }, false, tint, emojiStore)
                             }
                         }
                         val part = parts[active.coerceIn(0, parts.lastIndex)]
@@ -631,6 +637,14 @@ fun NewPostScreen(
                                     }, "Change alignment", enabled = row > 0
                                 ) { rows[row] = here.copy(align = LeafletAlign.entries[(here.align.ordinal + 1) % LeafletAlign.entries.size]) }
                             } else if (editPost == null) CreateKey(tint, TextshotIcon, "Textshot", enabled = !hasMedia, on = shot, size = 24) { closeMenus(); flipShot() }
+                            // A blog, right of Textshot (and lit while it's one: tapped
+                            // again, it's a post). What's written in either is kept.
+                            if (editPost == null && editBlog == null) CreateKey(tint, Icons.Rounded.AutoStories, "Blog", on = blog, size = 24) {
+                                closeMenus(); focusManager.clearFocus()
+                                if (shot) flipShot()
+                                kind = if (blog) CreateKind.POST else CreateKind.BLOG
+                                refocus++
+                            }
                             Spacer(Modifier.weight(1f))
                             if (!blog) {
                                 if (!shot) LettersLeft(tint, part.text.text.length, POST_CHAR_LIMIT)

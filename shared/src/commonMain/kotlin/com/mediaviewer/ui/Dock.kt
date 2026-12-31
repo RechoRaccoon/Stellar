@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.i18n.tr
 import com.mediaviewer.ui.compat.platformNavBarSpace
+import com.mediaviewer.ui.compat.navBarSpace
 import com.mediaviewer.ui.theme.spring
 
 /** The dock's buttons, left to right. */
@@ -167,6 +168,22 @@ val LocalDockBelow = staticCompositionLocalOf { false }
 /** v4: true for the pages, which run on behind the dock's glass. What
  *  leaves room at their bottom leaves the dock's too (see navBarSpace). */
 val LocalDockBehind = staticCompositionLocalOf { false }
+
+/** v4: the room a page that runs on behind the dock leaves at its end, so
+ *  what's last on it can be scrolled up above the dock. 0 elsewhere. */
+@Composable
+fun dockRoom(): androidx.compose.ui.unit.Dp =
+    if (!LocalDockBehind.current) 0.dp
+    else { val density = LocalDensity.current; val room = WindowInsets.navBarSpace; with(density) { room.getBottom(density).toDp() } }
+
+/** [barRoom], with v4's dock's room (see [dockRoom]). */
+@Composable
+fun listEnd(v2: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = if (com.mediaviewer.util.UiToggles.v3Ui) dockRoom() else v2
+
+/** A cell of what takes the dock's place (picking posts, a profile being
+ *  edited): filled with [tint] in v3, glass on the dock's glass in v4. */
+fun Modifier.dockCell(tint: Color): Modifier =
+    if (com.mediaviewer.util.UiToggles.v4Ui) this.glassSheen(tint, androidx.compose.ui.graphics.RectangleShape) else this.background(tint)
 
 /** v4's dock is glass over the pages, where that can be drawn. */
 val glassDock: Boolean get() = com.mediaviewer.util.UiToggles.v4Ui && LiteGlass.LIVE

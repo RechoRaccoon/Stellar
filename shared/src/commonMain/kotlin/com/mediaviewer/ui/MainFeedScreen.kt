@@ -87,6 +87,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import com.mediaviewer.ui.compat.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
@@ -2453,7 +2454,7 @@ private fun PostContent(
                     onToggleFollow = if ((appMode != AppMode.BLUESKY && item.e621PostId == null) || isOwnPost || item.isBlocked) null else onToggleFollow,
                     followEnabled = !authorBlocksViewer
                 )
-                sentBy?.let { sender ->
+                sentBy?.let { sender -> CompositionLocalProvider(LocalGlassLight provides GlassLight.BOTTOM) {
                     SentByHeader(
                         sender = sender, message = item.sentByMessage,
                         expanded = sentByExpanded, onToggleExpanded = onToggleSentByExpanded,
@@ -2467,7 +2468,7 @@ private fun PostContent(
                             .padding(top = if (v3) 0.dp else if (landscape) 6.dp else rememberTopCutoutClearance())
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
-                }
+                } }
                 // Item 5: blocking hides the username/text bubble and follow
                 // bubble along with the media blur/"Blocked" overlay — nothing
                 // identifying or interactive should remain visible for a
@@ -3728,7 +3729,8 @@ private fun TimelineTopBar(
 ) {
     val author = item.author
     val tap = rememberHapticTap()
-    androidx.compose.material3.ProvideTextStyle(v3GlassText()) {
+    // (Its top is the screen's edge: the light is along its bottom, where the post is.)
+    androidx.compose.material3.ProvideTextStyle(v3GlassText()) { CompositionLocalProvider(LocalGlassLight provides GlassLight.BOTTOM) {
         Row(
             Modifier.fillMaxWidth().flightOver().horizontalSwipeWatcher(onHorizontalSwipe).v3Glass(tint, edges = GlassEdges.TOP_AND_BOTTOM).padding(top = cutout).height(TIMELINE_BAR),
             verticalAlignment = Alignment.CenterVertically
@@ -3783,7 +3785,7 @@ private fun TimelineTopBar(
                 }
             }
         }
-    }
+    } }
 }
 
 /** How wide v3's Timeline buttons are. */
@@ -3910,8 +3912,14 @@ internal fun FlippingButtons(
             flipping = false
         }
     }
+    // (Where the column is: a button's glass shows what's under the place
+    // its turn has it at, read from here. Its own place, turned on its side
+    // halfway, was somewhere else entirely, and the glass went wrong.)
+    val column = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val stepPx = with(LocalDensity.current) { step.toPx() }
+    val barPx = with(LocalDensity.current) { TIMELINE_BAR.toPx() }
     // (Always as tall as the front: what's above it stays where it is.)
-    Box(Modifier.width(TIMELINE_BUTTON).height(step * front.size - 1.dp).tipAnchor("tl.actions"), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.width(TIMELINE_BUTTON).height(step * front.size - 1.dp).tipAnchor("tl.actions").onPlaced { column[0] = it }, contentAlignment = Alignment.BottomCenter) {
         for (spot in 0 until spots) key(spot) {
             // [spot]: where it is once they're turned, from the bottom.
             val button = front.getOrNull(spot - up)
@@ -3944,6 +3952,12 @@ internal fun FlippingButtons(
             val held by rememberUpdatedState(button?.onLongClick)
             // (Nothing on the side that's showing: there's no button there.)
             val there = (if (open) action != null else button != null) && !flipping
+            val glassAt: () -> Offset = {
+                val c = column[0]?.takeIf { it.isAttached }
+                if (c == null) Offset.Zero
+                else c.positionInRoot() + Offset(0f, c.size.height - barPx - (spot - up + up * turn.value) * stepPx)
+            }
+            CompositionLocalProvider(LocalGlassAt provides glassAt) {
             Box(
                 Modifier.zIndex(if (playing) 1f else 0f).size(TIMELINE_BUTTON, TIMELINE_BAR).tipAnchor(button?.tip)
                     .graphicsLayer {
@@ -3969,12 +3983,13 @@ internal fun FlippingButtons(
                         }
                     )
             ) {
-                if (button != null) Box(
+                // (One column: the light is only along the top of the top one.)
+                if (button != null) CompositionLocalProvider(LocalGlassLight provides if (spot - up == front.lastIndex) GlassLight.TOP else GlassLight.NONE) { Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
                         .filled(if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
-                ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses + button.again, button.open, button.openIcon) { playing = it } }
-                if (action != null && (open || hasBack)) Box(
+                ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses + button.again, button.open, button.openIcon) { playing = it } } }
+                if (action != null && (open || hasBack)) CompositionLocalProvider(LocalGlassLight provides if (spot == backs.lastIndex) GlassLight.TOP else GlassLight.NONE) { Box(
                     // (Seen from behind, so it's turned the right way round again.)
                     Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }
                         .filled(if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
@@ -3986,7 +4001,8 @@ internal fun FlippingButtons(
                     val size = (if (lit) Modifier.background(Color.White, RoundedCornerShape(12.dp)) else Modifier).size(28.dp).padding(if (lit) 3.dp else 2.dp)
                     if (action.iconContent != null) action.iconContent.invoke(size, ink)
                     else if (action.icon != null) Icon(action.icon, contentDescription = com.mediaviewer.i18n.tr(action.label), tint = ink, modifier = size)
-                }
+                } }
+            }
             }
         }
     }

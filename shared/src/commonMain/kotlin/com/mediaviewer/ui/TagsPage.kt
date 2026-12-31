@@ -229,7 +229,7 @@ internal fun TagsPage(
                     }
                 }
             }
-            if (!locked) Box(Modifier.align(Alignment.BottomEnd)) {
+            if (!locked) Box(Modifier.align(Alignment.BottomEnd).padding(bottom = dockRoom())) {
                 FlippingButtons(
                     front = listOf(TimelineButton(ButtonMove.FLIP, Icons.Default.Edit, "Edit") { focusManager.clearFocus(); editing = true }),
                     back = listOf(BubbleAction("New Category", icon = Icons.Default.Add, keepOpen = true) {

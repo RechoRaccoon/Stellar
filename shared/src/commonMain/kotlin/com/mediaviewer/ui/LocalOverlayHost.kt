@@ -115,8 +115,13 @@ fun LocalOverlayHost(
         LocalOverlays.onEditCurrentPost = viewModel::editCurrentPost
         LocalOverlays.editPostTag = viewModel::editCurrentPostTag
         LocalOverlays.loadPostTags = viewModel::loadCurrentPostTags
-        LocalOverlays.likePost = { viewModel.toggleLike(it) }
-        LocalOverlays.repostPost = { viewModel.toggleRepost(it) }
+        LocalOverlays.timelineActions = TimelineFeedActions(
+            like = { viewModel.toggleLike(it) }, repost = { viewModel.toggleRepost(it) }, quote = { viewModel.openQuoteRepost(it) },
+            save = { viewModel.toggleBookmark(it) }, share = { viewModel.openSendPopupFor(listOf(it)) },
+            download = { viewModel.downloadCurrentItem(it) }, addToList = { viewModel.openListPickerForCurrentAuthor(it) },
+            report = { viewModel.openReportForCurrentPost(it) }, block = { viewModel.toggleBlockCurrentAuthor(it) },
+            delete = { viewModel.deleteCurrentPost(it) }, selfDid = { viewModel.bskyDid.value }
+        )
         LocalOverlays.votePostTag = viewModel::voteCurrentPostTag
         LocalOverlays.deletePostTag = viewModel::deleteOwnPostTag
         LocalOverlays.reportPostTag = viewModel::openReportForTag

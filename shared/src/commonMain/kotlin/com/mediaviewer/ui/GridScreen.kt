@@ -195,7 +195,8 @@ fun GridScreen(
         ?.handle?.removePrefix(PROFILE_FEED_HANDLE_PREFIX)
         ?.takeIf { it.contains("/app.bsky.feed.generator/") && availableFeeds.none { f -> f.uri == it } }
     val openedFeedName = authorFeedState?.author?.displayName.orEmpty().ifBlank { "Feed" }
-    var kind by remember { mutableStateOf(PostKindFilter.ALL) }
+    // (v4: Timeline or Media, as last picked on any page of posts.)
+    var kind by remember { mutableStateOf(if (com.mediaviewer.util.UiToggles.v4Ui && com.mediaviewer.util.UiToggles.feedMedia) PostKindFilter.MEDIA else PostKindFilter.ALL) }
     val gridScreen = "feed_grid"
     // Landscape: the slider's column count, and two layouts instead of three
     // (see Landscape and effectiveGridMode).
@@ -212,6 +213,9 @@ fun GridScreen(
         else -> null
     }
     val layoutKind = exploreLayout?.first ?: kind
+    // v4: Timeline, the posts one under the other (see TimelineFeed). Not for
+    // a feed of only videos, which keeps its own layout, nor sideways.
+    val timeline = com.mediaviewer.util.UiToggles.v4Ui && kind == PostKindFilter.ALL && (exploreLayout == null || exploreLayout.first == PostKindFilter.ALL)
     val gridMode = effectiveGridMode(layoutKind, exploreLayout?.second ?: resultsGridMode(gridScreen, layoutKind), wideDp > 0)
     val spec = resultsLayoutSpec(layoutKind, gridMode, roundedGridTiles, wideDp)
     // Saved Posts / From Friends / History all use your own DID, so the
@@ -494,6 +498,7 @@ fun GridScreen(
             if (items.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.kinds")) {
                 PostKindSubTabRow(items, kind, liquidGlass, tint, sort = sorts) { newKind ->
+                    if (com.mediaviewer.util.UiToggles.v4Ui) com.mediaviewer.util.UiToggles.updateFeedMedia(newKind.profileParent() == PostKindFilter.MEDIA)
                     if (newKind != kind) {
                         pendingAnchor = middleAnchor(gridState)
                         kind = newKind
@@ -530,7 +535,7 @@ fun GridScreen(
         if (!PageCover.covered) LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(spec.lanes),
             state = gridState,
-            contentPadding = PaddingValues(start = spec.horizontalPadding, end = spec.horizontalPadding, top = 0.dp, bottom = barRoom(96.dp)),
+            contentPadding = PaddingValues(start = spec.horizontalPadding, end = spec.horizontalPadding, top = 0.dp, bottom = listEnd(96.dp)),
             horizontalArrangement = Arrangement.spacedBy(spec.spacing),
             verticalItemSpacing = spec.spacing,
             modifier = Modifier
@@ -658,7 +663,16 @@ fun GridScreen(
                     }
                 }
             }
-            items(
+            if (timeline && wideDp == 0) items(
+                count = matched.size, key = { i -> POST_KEY_PREFIX + matched[i].id }, span = { StaggeredGridItemSpan.FullLine }, contentType = { "timeline" }
+            ) { i ->
+                val item = matched[i]
+                TimelineFeedPost(item, tint) {
+                    if (PostSelection.active) { PostSelection.toggle(item); return@TimelineFeedPost }
+                    val idx = latestItems.indexOfFirst { it.id == item.id }
+                    if (idx >= 0) { exitFeedIndex = idx; onItemClick(idx, 0) }
+                }
+            } else items(
                 count = matched.size,
                 key = { i -> POST_KEY_PREFIX + matched[i].id },
                 // (A tile scrolled away is made into the next one that comes in, so

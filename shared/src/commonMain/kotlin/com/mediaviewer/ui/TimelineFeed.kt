@@ -20,6 +20,22 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -61,14 +77,22 @@ private val AVATAR_GAP = 10.dp
 /** Words longer than this many lines are cut short in the list. */
 private const val MAX_LINES = 25
 
+/** What a post's buttons in the Timeline sub-tab do, to the post they're on
+ *  (set by LocalOverlayHost, see LocalOverlays.timelineActions). */
+class TimelineFeedActions(
+    val like: (MediaItem) -> Unit, val repost: (MediaItem) -> Unit, val quote: (MediaItem) -> Unit,
+    val save: (MediaItem) -> Unit, val share: (MediaItem) -> Unit, val download: (MediaItem) -> Unit,
+    val addToList: (MediaItem) -> Unit, val report: (MediaItem) -> Unit, val block: (MediaItem) -> Unit,
+    val delete: (MediaItem) -> Unit, val selfDid: () -> String
+)
+
 internal fun LazyListScope.postsTimelineRows(
     items: List<MediaItem>, loading: Boolean, tint: Color,
-    onTapItem: (List<MediaItem>, Int) -> Unit, onLoadMore: () -> Unit,
-    onLike: (MediaItem) -> Unit, onRepost: (MediaItem) -> Unit
+    onTapItem: (List<MediaItem>, Int) -> Unit, onLoadMore: () -> Unit
 ) {
     itemsIndexed(items, key = { i, item -> "timeline_${item.id}_$i" }) { i, item ->
         if (!loading && i >= items.size - 4) LaunchedEffect(i, items.size) { onLoadMore() }
-        TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) }, onLike = { onLike(item) }, onRepost = { onRepost(item) })
+        TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) })
     }
     if (loading && items.isNotEmpty()) item(key = "timeline_loading_more") {
         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
@@ -78,14 +102,17 @@ internal fun LazyListScope.postsTimelineRows(
 }
 
 @Composable
-private fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Unit, onLike: () -> Unit, onRepost: () -> Unit) {
+internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Unit) {
     val tap = rememberHapticTap()
     val author = item.author
     // (Their own color, on a post of theirs in somebody else's Likes.)
     val tint = if (author.did.isNotBlank()) rememberAuthorProfileTint(author.did, author.avatarUrl) else pageTint
     val fill = v3Fill(tint)
+    // (The profile being edited: out of reach.)
+    val edited = LocalPageEdited.current
     Column(
         Modifier.fillMaxWidth().v3Surface(tint)
+            .offWhileEdited(edited)
             .clickable { tap(); onOpen() }
             .padding(start = PROFILE_EDGE + 6.dp, end = PROFILE_EDGE + 9.dp, top = 8.dp)
     ) {
@@ -118,7 +145,7 @@ private fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Uni
                 )
                 TimelineFeedMedia(item, fill)
                 item.quoted?.let { TimelineFeedQuote(it, fill) }
-                TimelineFeedButtons(item, tint, onReply = onOpen, onLike = onLike, onRepost = onRepost)
+                TimelineFeedButtons(item, tint, onReply = onOpen)
             }
         }
     }
@@ -194,23 +221,41 @@ private fun TimelineFeedQuote(quoted: QuotedPost, fill: Color) {
     }
 }
 
-/** Reply, Repost and Like, as wide as Bluesky has them (320dp at most).
- *  What's on is in the color on a white cell. */
+/** Bluesky's row: Reply, Repost and Like at the start (320dp at most
+ *  between them), Save, Share and More at the end, with Stellar's own icons.
+ *  What's on is in the color on a white cell. Repost held: Quote. */
 @Composable
-private fun TimelineFeedButtons(item: MediaItem, tint: Color, onReply: () -> Unit, onLike: () -> Unit, onRepost: () -> Unit) {
-    Row(Modifier.padding(top = 4.dp, bottom = 4.dp).widthIn(max = 320.dp).fillMaxWidth()) {
-        TimelineFeedButton(Icons.Outlined.ChatBubbleOutline, "Reply", item.replyCount, false, tint, Modifier.weight(1f), onReply)
-        TimelineFeedButton(Icons.Default.Repeat, "Repost", item.repostCount, item.isReposted || item.isQuoteReposted, tint, Modifier.weight(1f), onRepost)
-        TimelineFeedButton(if (item.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Like", item.likeCount, item.isLiked, tint, Modifier.weight(1f), onLike)
+private fun TimelineFeedButtons(item: MediaItem, tint: Color, onReply: () -> Unit) {
+    val act = LocalOverlays.timelineActions
+    val blocked = item.authorBlocksViewer
+    Row(Modifier.padding(top = 4.dp, bottom = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).widthIn(max = 320.dp)) {
+            TimelineFeedButton(Icons.Outlined.ChatBubbleOutline, "Reply", item.replyCount, false, tint, Modifier.weight(1f), onClick = onReply)
+            TimelineFeedButton(
+                Icons.Default.Repeat, "Repost", item.repostCount, item.isReposted || item.isQuoteReposted, tint, Modifier.weight(1f), enabled = !blocked,
+                onLongClick = { act?.quote?.invoke(item) }
+            ) { act?.repost?.invoke(item) }
+            TimelineFeedButton(if (item.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Like", item.likeCount, item.isLiked, tint, Modifier.weight(1f), enabled = !blocked) { act?.like?.invoke(item) }
+        }
+        TimelineFeedButton(if (item.isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, "Save", 0, item.isBookmarked, tint) { act?.save?.invoke(item) }
+        TimelineFeedButton(Icons.Default.Send, "Share", 0, false, tint) { act?.share?.invoke(item) }
+        TimelineFeedMore(item, tint, act)
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun TimelineFeedButton(icon: ImageVector, label: String, count: Int, on: Boolean, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun TimelineFeedButton(
+    icon: ImageVector, label: String, count: Int, on: Boolean, tint: Color, modifier: Modifier = Modifier,
+    enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit
+) {
     val tap = rememberHapticTap()
     Box(modifier, contentAlignment = Alignment.CenterStart) {
         Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).clickable { tap(); onClick() }.padding(horizontal = 4.dp, vertical = 4.dp),
+            Modifier.clip(RoundedCornerShape(12.dp))
+                .combinedClickable(enabled = enabled, onLongClick = onLongClick?.let { { tap(); it() } }) { tap(); onClick() }
+                .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box((if (on) Modifier.v3LitCell(tint) else Modifier).padding(3.dp)) {
@@ -219,6 +264,54 @@ private fun TimelineFeedButton(icon: ImageVector, label: String, count: Int, on:
             if (count > 0) {
                 Spacer(Modifier.width(4.dp))
                 PlainText(compactNumber(count), color = DimGray, fontSize = 13.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** More: what Stellar's More has for a post, in a list that drops down from
+ *  it (as Sort's does). */
+@Composable
+private fun TimelineFeedMore(item: MediaItem, tint: Color, act: TimelineFeedActions?) {
+    val tap = rememberHapticTap()
+    var open by remember { mutableStateOf(false) }
+    // (Delete is two taps, as in the Timeline's More: the first asks.)
+    var confirmDelete by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (!open) confirmDelete = false }
+    val own = act != null && item.author.did == act.selfDid()
+    // (Label, icon, keeps the list open, what it does.)
+    val choices = buildList<Pair<Triple<String, ImageVector, Boolean>, () -> Unit>> {
+        add(Triple("Download", Icons.Default.Download, false) to { act?.download?.invoke(item); Unit })
+        if (!own) {
+            add(Triple("Add To", Icons.Filled.PlaylistAdd, false) to { act?.addToList?.invoke(item); Unit })
+            add(Triple("Report", Icons.Default.Flag, false) to { act?.report?.invoke(item); Unit })
+            add(Triple("Block", Icons.Default.Block, false) to { act?.block?.invoke(item); Unit })
+        } else add(Triple(if (confirmDelete) "Tap again to delete" else "Delete", if (confirmDelete) Icons.Default.DeleteForever else Icons.Default.Delete, !confirmDelete) to {
+            if (confirmDelete) act?.delete?.invoke(item) else confirmDelete = true
+        })
+    }
+    val place = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize, layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize) =
+                androidx.compose.ui.unit.IntOffset((anchorBounds.right - popupContentSize.width).coerceAtLeast(0),
+                    if (anchorBounds.bottom + popupContentSize.height <= windowSize.height) anchorBounds.bottom else (anchorBounds.top - popupContentSize.height).coerceAtLeast(0))
+        }
+    }
+    Box {
+        TimelineFeedButton(Icons.Default.Menu, "More", 0, open, tint) { open = !open }
+        if (open) androidx.compose.ui.window.Popup(place, onDismissRequest = { open = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+            Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).v3Surface(tint).border(1.dp, v3Fill(tint))) {
+                choices.forEach { (what, run) ->
+                    val (label, icon, stays) = what
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp).background(v3Bar(tint)).border(0.5.dp, v3Fill(tint))
+                            .clickable { tap(); if (!stays) open = false; run() }.padding(start = 14.dp, end = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(label, color = Color.White, fontSize = 14.sp, maxLines = 1)
+                    }
+                }
             }
         }
     }

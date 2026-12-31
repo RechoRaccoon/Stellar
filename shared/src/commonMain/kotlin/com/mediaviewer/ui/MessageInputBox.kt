@@ -75,7 +75,7 @@ internal fun MessageInputBox(
 ) {
     val tap = rememberHapticTap()
     if (com.mediaviewer.util.UiToggles.v3Ui) {
-        DockInput(tint, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, sendIcon, sendLabel, sendNamed, field)
+        DockInput(tint, backdrop, canSend, sending, onSend, modifier, onMedia, mediaEnabled, onEmoji, onGif, gifEnabled, singleLine, sendIcon, sendLabel, sendNamed, field)
         return
     }
 
@@ -149,7 +149,7 @@ internal fun MessageInputBox(
  */
 @Composable
 private fun DockInput(
-    tint: Color, canSend: Boolean, sending: Boolean, onSend: () -> Unit, modifier: Modifier,
+    tint: Color, backdrop: GlassBackdrop?, canSend: Boolean, sending: Boolean, onSend: () -> Unit, modifier: Modifier,
     onMedia: (() -> Unit)?, mediaEnabled: Boolean, onEmoji: (() -> Unit)?, onGif: (() -> Unit)?, gifEnabled: Boolean,
     singleLine: Boolean, sendIcon: ImageVector, sendLabel: String, sendNamed: Boolean, field: @Composable BoxScope.() -> Unit
 ) {
@@ -162,8 +162,16 @@ private fun DockInput(
             Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = if (enabled) 1f else 0.4f), modifier = Modifier.size(size))
         }
 
+    // v4: glass, as the dock is: on a bar that's glass already (the
+    // comments'), nothing of its own; over what it can show, bent glass.
+    val surface = when {
+        !com.mediaviewer.util.UiToggles.v4Ui -> Modifier.v3Surface(tint)
+        LocalGlassUnder.current != null -> Modifier
+        backdrop != null && LiteGlass.LIVE -> Modifier.liquidGlassBehind(backdrop, glassTint(tint), edges = GlassEdges.TOP).glassRim(line, androidx.compose.ui.graphics.RectangleShape)
+        else -> Modifier.v3Surface(tint)
+    }
     Row(
-        modifier.fillMaxWidth().v3Surface(tint).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
+        modifier.fillMaxWidth().then(surface).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
         verticalAlignment = Alignment.Bottom
     ) {
         if (onMedia != null) Key(Icons.Default.Image, "Add media", mediaEnabled, 24.dp, onMedia)

@@ -114,7 +114,7 @@ internal fun HomeFeeds(
                     else LocalOverlays.confirm = ConfirmRequest(deleteFeedTitle(names[uri].orEmpty()), "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
                 }
             ),
-            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (v4) headTall + 14.dp else 0.dp, bottom = 14.dp),
+            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = if (v4) headTall + 14.dp else 0.dp, bottom = 14.dp + dockRoom()),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (!v4) item(key = "search", span = { GridItemSpan(maxLineSpan) }) { 
@@ -235,7 +235,10 @@ private fun GlassSearchHead(tint: Color, backdrop: GlassBackdrop, modifier: Modi
             }
         }
         Box(Modifier.fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }) {
-            Box(Modifier.matchParentSize().liquidGlass(backdrop, fill, edges = GlassEdges.TOP_AND_BOTTOM))
+            // (Its light is along its bottom, where the stacks pass: its top is the black bar's.)
+            androidx.compose.runtime.CompositionLocalProvider(LocalGlassLight provides GlassLight.BOTTOM) {
+                Box(Modifier.matchParentSize().liquidGlass(backdrop, fill, edges = GlassEdges.TOP_AND_BOTTOM))
+            }
             // (A line in the color under it.)
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
             Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

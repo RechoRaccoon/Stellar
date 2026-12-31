@@ -27,6 +27,7 @@ object UiToggles {
     private const val KEY_V3_UI = "v3_ui"
     private const val KEY_UI_VERSION = "ui_version"
     private const val KEY_GLASS_BLUR = "glass_blur"
+    private const val KEY_FEED_MEDIA = "feed_media_picked"
     private const val KEY_SQUARE_CORNERS = "square_corners"
     private const val KEY_PROFILE_LAYOUT = "profile_layout"
     private const val KEY_STATUS_POSITION = "status_position"
@@ -143,6 +144,17 @@ object UiToggles {
     fun updateGlassBlur(i: Int) {
         glassBlur = i.coerceIn(0, GLASS_BLURS.size - 1)
         prefs?.edit()?.putInt(KEY_GLASS_BLUR, glassBlur)?.apply()
+    }
+
+    /** v4: Media picked over Timeline last, on a profile or a feed: every page
+     *  of posts opens on it (kept on this device). */
+    var feedMedia by mutableStateOf(false)
+        private set
+
+    fun updateFeedMedia(on: Boolean) {
+        if (feedMedia == on) return
+        feedMedia = on
+        prefs?.edit()?.putBoolean(KEY_FEED_MEDIA, on)?.apply()
     }
 
     /** How posts are laid out in every grid: pictures in 2 uneven columns, 3
@@ -594,6 +606,7 @@ object UiToggles {
         v3Ui = version >= 3
         v4Ui = version == 4
         glassBlur = p.getInt(KEY_GLASS_BLUR, 0).coerceIn(0, GLASS_BLURS.size - 1)
+        feedMedia = p.getBoolean(KEY_FEED_MEDIA, false)
         squareCorners = p.getBoolean(KEY_SQUARE_CORNERS, false)
         profileLayout = p.getInt(KEY_PROFILE_LAYOUT, DEFAULT_PROFILE_LAYOUT).coerceIn(1, PROFILE_LAYOUTS)
         statusPosition = p.getInt(KEY_STATUS_POSITION, 4).coerceIn(1, STATUS_POSITIONS)

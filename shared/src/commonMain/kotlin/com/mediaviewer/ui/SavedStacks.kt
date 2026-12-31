@@ -164,7 +164,7 @@ internal fun SavedStacksPage(liquidGlass: Boolean, tint: Color, onBack: () -> Un
                     }
                 }
             ),
-            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = rememberTopCutoutClearance(), bottom = 14.dp),
+            contentPadding = PaddingValues(start = PROFILE_EDGE, end = PROFILE_EDGE, top = rememberTopCutoutClearance(), bottom = 14.dp + dockRoom()),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {

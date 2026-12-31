@@ -362,7 +362,7 @@ internal fun SelectionDock(tint: Color, turn: () -> Float) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         keys.forEach { (label, icon, act) ->
             Box(
-                Modifier.weight(1f).fillMaxHeight().background(tint).clickable(enabled = PostSelection.active) { tap(); act() },
+                Modifier.weight(1f).fillMaxHeight().dockCell(tint).clickable(enabled = PostSelection.active) { tap(); act() },
                 contentAlignment = Alignment.Center
             ) {
                 Box(Modifier.graphicsLayer { rotationZ = turn() }) {

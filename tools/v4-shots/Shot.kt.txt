@@ -62,6 +62,8 @@ private fun posts(): List<MediaItem> = (0 until 12).map { i ->
     )
 }
 
+private var shotBlog = false
+
 private fun profileState(): MainViewModel.ProfileOverlayState {
     val profile = ProfileData(
         author = me, bannerUrl = img("banner.png"),
@@ -77,6 +79,7 @@ private fun profileState(): MainViewModel.ProfileOverlayState {
     return MainViewModel.ProfileOverlayState(
         author = me, profile = profile, loadingProfile = false,
         stackOpen = UiToggles.v4Ui,
+        openBlog = if (shotBlog) com.mediaviewer.model.LeafletBlog(uri = "at://did:plc:shotself/pub.leaflet.document/1", title = "A blog post", bodyText = "Some words of a blog, long enough to fill a few lines on the page so it looks like a real one. ".repeat(12), createdAt = "2026-12-01T10:00:00Z") else null,
         tabStates = mapOf(
             MainViewModel.ProfileTab.POSTS to MainViewModel.ProfileTabState(items = items, loaded = true),
             MainViewModel.ProfileTab.REPOSTS to MainViewModel.ProfileTabState(items = items.reversed().take(6), loaded = true),
@@ -390,6 +393,13 @@ fun main(args: Array<String>) {
                 else if (page == "home" || page == "homescroll") HomePage()
                 else if (page.startsWith("hometop")) HomeTopExample(page.removePrefix("hometop-"))
                 else if (page == "timeline" || page == "comments") TimelinePage(page == "comments")
+                else if (page == "blog") { shotBlog = true; ProfilePage(me.did) }
+                else if (page == "create") WithDock(me.did, DockTab.CREATE) {
+                    com.mediaviewer.ui.NewPostScreen(
+                        selfProfile = me, dominantColor = Color(0xFF5A6FD8), submitting = false, initialImageUri = null, initialVideoUri = null,
+                        editBlog = null, showing = true, tagsOf = { null }, onClose = {}, onSubmit = {}
+                    )
+                }
                 else if (page == "bench-glass") GlassBench()
                 else if (page == "bench-profile") ProfilePage(me.did)
                 else if (page == "liquid") LiquidDockPreview(com.mediaviewer.ui.v3Fill(Color(0xFF7C3AED))) { ProfileOnly(me.did) }
