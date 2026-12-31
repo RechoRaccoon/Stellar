@@ -1570,6 +1570,7 @@ class MainViewModel(
      *  have it open (appview/src/online.js): while the app is open, it says so
      *  every few minutes, and hears both back. Only in v4, the one that shows them. */
     private var onlineJob: Job? = null
+    private var nextOnlineAt = 0L
     private val onlineId: String by lazy {
         val p = platform.context.sharedPreferences("online")
         p.getString("id", null) ?: (1..32).map { "0123456789abcdef"[kotlin.random.Random.nextInt(16)] }.joinToString("").also { p.edit().putString("id", it).apply() }
@@ -1578,15 +1579,24 @@ class MainViewModel(
         if (onlineJob?.isActive == true) return
         onlineJob = viewModelScope.launch(ioDispatcher) {
             while (appInForeground) {
+                // (Back in the app before the wait was up: the rest of it first.)
+                val early = nextOnlineAt - com.mediaviewer.platform.currentTimeMillis()
+                if (early > 0) { delay(early); if (!appInForeground) break }
+                // (As long as the AppView says: longer as more people are open,
+                // so a day stays under Cloudflare's free plan. Five minutes when
+                // it couldn't be asked.)
+                var wait = 5 * 60L
                 if (_bskyLoggedIn.value && com.mediaviewer.util.UiToggles.v4Ui) {
                     runCatching { appView.online(onlineId).body() }.getOrNull()?.let { r ->
+                        r.every?.let { wait = it.toLong().coerceIn(5 * 60L, 26 * 60 * 60L) }
                         withContext(Dispatchers.Main) {
                             r.users?.let { com.mediaviewer.ui.StellarCounts.users = it }
                             r.online?.let { com.mediaviewer.ui.StellarCounts.online = it }
                         }
                     }
                 }
-                delay(5 * 60_000L)
+                nextOnlineAt = com.mediaviewer.platform.currentTimeMillis() + wait * 1000L
+                delay(wait * 1000L)
             }
         }
     }

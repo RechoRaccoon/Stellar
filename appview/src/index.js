@@ -231,12 +231,12 @@ const ROUTES = {
     const id = typeof body?.id === "string" ? body.id.slice(0, 64) : "";
     if (id.length < 16) throw new Bad("No id");
     const address = await hashOf(addressOf(request));
-    const now = await online(env).ping(await hashOf(id, address), address);
+    const { online: now, every } = await online(env).ping(await hashOf(id, address), address);
     if (users === null || Date.now() - usersAt > USERS_MS) {
       users = JSON.parse((await getState(env.DB, "counts")) ?? "{}").users ?? null;
       usersAt = Date.now();
     }
-    return answerOne({ users, online: now });
+    return answerOne({ users, online: now, every });
   },
 
   "GET /stats": async (_, { DB }) => {

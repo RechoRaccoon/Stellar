@@ -78,7 +78,9 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         val background: String? = null, val icons: String? = null, val has: List<String> = emptyList(), val count: Int = 0
     )
     @Serializable data class ThemesAnswer(val themes: List<Theme> = emptyList(), val cursor: String? = null)
-    @Serializable data class OnlineAnswer(val users: Int? = null, val online: Int? = null)
+    /** [every]: seconds to wait before saying so again (longer as more are
+     *  open, so a day's stay under the free plan's limits). */
+    @Serializable data class OnlineAnswer(val users: Int? = null, val online: Int? = null, val every: Int? = null)
     @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())
     @Serializable data class Title(
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,
