@@ -2658,7 +2658,8 @@ private fun PostContent(
                             },
                             onPrevPost = { haptic(context); onSwipeRight() },
                             onNextPost = { haptic(context); onSwipeLeft() },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = if (v3) 10.dp else 2.dp),
+                            // (v3: standing on the dock, as the text bar does.)
+                            modifier = Modifier.fillMaxWidth().padding(bottom = if (v3) 0.dp else 2.dp),
                             blurred = nsfwBlurred
                         )
                     } else if (bubbleText.isNotBlank()) {
@@ -4810,6 +4811,7 @@ private fun ImageSelectorRow(
     val context = LocalContext.current
     val density = LocalDensity.current
     val n = images.size
+    if (com.mediaviewer.util.UiToggles.v3Ui) { FlatImageSelector(images, currentPage, tint, onSelect, onPrevPost, onNextPost, modifier, blurred); return }
     val arrowSize = 40.dp
     Row(modifier.padding(horizontal = 6.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
         SelectorArrow(Icons.Default.ChevronLeft, "Previous post", liquidGlass, tint, backdrop, arrowSize, onPrevPost)
@@ -4888,6 +4890,88 @@ private fun ImageSelectorRow(
         SelectorArrow(Icons.Default.ChevronRight, "Next post", liquidGlass, tint, backdrop, arrowSize, onNextPost)
     }
 }
+
+/**
+ * v3: the pictures of a post, in the text bar's place: one flat bar from the
+ * screen's edge to the buttons, as the text bar is, its pictures filling it,
+ * square and 1dp apart, with the way to the post before and after as cells at
+ * its ends. A tap goes to one, holding (or dragging) scrubs along them.
+ */
+@Composable
+private fun FlatImageSelector(
+    images: List<MediaGroupItem>, currentPage: Int, tint: Color,
+    onSelect: (Int, Boolean) -> Unit, onPrevPost: () -> Unit, onNextPost: () -> Unit,
+    modifier: Modifier, blurred: Boolean
+) {
+    val context = LocalContext.current
+    val n = images.size
+    val fill = v3Fill(tint)
+    val gap = 1.dp
+    val tap = rememberHapticTap()
+    val latestPage = rememberUpdatedState(currentPage)
+    val latestSelect = rememberUpdatedState(onSelect)
+    // (The text bar's own shape: its one free corner rounded, beside the buttons.)
+    val shape = RoundedCornerShape(topEnd = 12.dp)
+    @Composable
+    fun Arrow(icon: ImageVector, label: String, onClick: () -> Unit) = Box(
+        Modifier.width(TIMELINE_BUTTON).fillMaxHeight().v3Glass(tint, edges = GlassEdges.TOP).clickable { tap(); onClick() },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = Color.White, modifier = Modifier.size(26.dp)) }
+    Row(modifier.height(SELECTOR_HEIGHT).clip(shape), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        Arrow(Icons.Default.ChevronLeft, "Previous post", onPrevPost)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            val stepPx = with(LocalDensity.current) { ((maxWidth + gap) / n).toPx() }
+            Row(
+                Modifier.fillMaxSize().pointerInput(n, stepPx) {
+                    // Tap = go there; hold (or drag) = scrub along the row.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun indexAt(x: Float) = (x / stepPx).toInt().coerceIn(0, n - 1)
+                        var scrubbing = false
+                        var last = indexAt(down.position.x)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) { if (!scrubbing) latestSelect.value(last, true); break }
+                            val held = change.uptimeMillis - down.uptimeMillis > 220L
+                            val dragged = abs(change.position.x - down.position.x) > viewConfiguration.touchSlop
+                            if (!scrubbing && (held || dragged)) {
+                                scrubbing = true
+                                if (last != latestPage.value) latestSelect.value(last, false)
+                                haptic(context)
+                            }
+                            if (scrubbing) {
+                                val i = indexAt(change.position.x)
+                                if (i != last) { last = i; latestSelect.value(i, false); haptic(context) }
+                                change.consume()
+                            }
+                        }
+                    }
+                },
+                horizontalArrangement = Arrangement.spacedBy(gap)
+            ) {
+                images.forEachIndexed { i, img ->
+                    val selected = i == currentPage
+                    val shown by animateFloatAsState(if (selected) 1f else 0.55f, tween(Motion.QUICK), label = "thumbShown")
+                    Box(Modifier.weight(1f).fillMaxHeight().background(Color.Black)) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context.coilContext).data(img.thumbUrl.ifBlank { img.mediaUrl }).build(),
+                            contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = shown }.then(if (blurred) Modifier.blur(14.dp) else Modifier)
+                        )
+                        // (The one showing: outlined in the color, inside its edges.)
+                        if (selected) Box(Modifier.matchParentSize().border(2.dp, fill))
+                    }
+                }
+            }
+        }
+        Arrow(Icons.Default.ChevronRight, "Next post", onNextPost)
+    }
+}
+
+/** How tall v3's picture bar is: the text bar's height and a little more,
+ *  so the pictures can be told apart. */
+private val SELECTOR_HEIGHT = 56.dp
 
 @Composable
 private fun SelectorArrow(
