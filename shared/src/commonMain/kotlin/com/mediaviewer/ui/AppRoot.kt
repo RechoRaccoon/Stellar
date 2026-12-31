@@ -21,6 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
@@ -712,6 +714,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     val appLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val appBackdrop = remember(appLayer) { GlassBackdrop(appLayer) { androidx.compose.ui.geometry.Offset.Zero } }
     com.mediaviewer.ui.NotchGeometry.backdrop = appBackdrop
+    // v4: the pages, recorded for the dock's glass to bend (they run on
+    // behind it). Only while that glass is there.
+    val pagesLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val pagesAt = remember { floatArrayOf(0f, 0f) }
+    val pagesBackdrop = remember(pagesLayer) { GlassBackdrop(pagesLayer) { androidx.compose.ui.geometry.Offset(pagesAt[0], pagesAt[1]) } }
     Box(Modifier.fillMaxSize().then(if (v3) Modifier.movedByPageSlide().pushedByProfileMenu().background(Color.Black) else Modifier).then(
         if (localPopupShown) Modifier.recordBackdrop(appLayer, followsGradient = false) else Modifier
     ).then(
@@ -764,13 +771,23 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 selfDid = bskyDid, selfAvatarUrl = selfProfile?.author?.avatarUrl,
                 onOpen = viewModel::openDockTab, edge = dockEdge,
                 otherAccounts = otherBskyAccounts, switching = accountSwitching, onSwitchAccount = viewModel::switchBskyAccount, onAddAccount = viewModel::openAddAccount,
+                backdrop = if (com.mediaviewer.ui.glassDock && dockEdge == com.mediaviewer.ui.DockEdge.BOTTOM) pagesBackdrop else null,
                 // (In front of the pages: a post on its way in or out slides
                 // behind it.)
             )
             }
         }
-        CompositionLocalProvider(LocalDockBelow provides (dockShown && dockEdge == com.mediaviewer.ui.DockEdge.BOTTOM)) {
-        Box(if (dockShown) Modifier.fillMaxSize().aboveDock() else Modifier.fillMaxSize()) {
+        val pagesBehindDock = dockShown && dockEdge == com.mediaviewer.ui.DockEdge.BOTTOM && com.mediaviewer.ui.glassDock
+        CompositionLocalProvider(
+            LocalDockBelow provides (dockShown && dockEdge == com.mediaviewer.ui.DockEdge.BOTTOM && !pagesBehindDock),
+            com.mediaviewer.ui.LocalDockBehind provides pagesBehindDock
+        ) {
+        Box(
+            if (pagesBehindDock) Modifier.fillMaxSize()
+                .onGloballyPositioned { val p = it.positionInRoot(); pagesAt[0] = p.x; pagesAt[1] = p.y }
+                .recordBackdrop(pagesLayer, followsGradient = false)
+            else if (dockShown) Modifier.fillMaxSize().aboveDock() else Modifier.fillMaxSize()
+        ) {
         // Feature request #8: lifted out of MainFeedScreen so a multi-image
         // grid tile in ProfileOverlay's Pinterest/All layout can seed which
         // image within a post's group the pager should open on, before

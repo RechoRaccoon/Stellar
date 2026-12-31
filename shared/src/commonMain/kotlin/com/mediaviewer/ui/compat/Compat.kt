@@ -1,5 +1,6 @@
 package com.mediaviewer.ui.compat
 
+import androidx.compose.foundation.layout.add
 import com.mediaviewer.ui.compat.rememberPlatformView
 
 import com.mediaviewer.ui.compat.jformat
@@ -154,6 +155,10 @@ expect val androidx.compose.foundation.layout.WindowInsets.Companion.platformNav
 /** [platformNavBarSpace], or nothing above v3's dock, which already covers it. */
 val androidx.compose.foundation.layout.WindowInsets.Companion.navBarSpace: androidx.compose.foundation.layout.WindowInsets
     @Composable get() = if (com.mediaviewer.ui.LocalDockBelow.current) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+        // (v4: the page runs on behind the dock's glass, so it's the dock's room too.)
+        else if (com.mediaviewer.ui.LocalDockBehind.current) platformNavBarSpace.add(
+            androidx.compose.foundation.layout.WindowInsets(bottom = com.mediaviewer.ui.Dock.HEIGHT)
+        )
         else platformNavBarSpace
 
 /** How a phone or tablet is being held: how many quarter turns the screen has

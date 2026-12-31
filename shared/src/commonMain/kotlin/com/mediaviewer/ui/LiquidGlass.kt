@@ -1,0 +1,172 @@
+package com.mediaviewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.dp
+import com.mediaviewer.util.UiToggles
+
+/*
+ * v4's glass (UiToggles.v4Ui).
+ *
+ * v2's glass drew the whole recorded page again for every panel, magnified,
+ * blurred it with a big radius, laid three more see-through layers over it,
+ * and wrote each panel's place on screen into state every frame, so a page
+ * being scrolled was composed again for every panel on it. That's what made
+ * it slow.
+ *
+ * Here a panel over something ([liquidGlass]) is one layer, with one effect:
+ * what's under it (blurred a little, if [LiquidGlass.blur] asks), then one small shader that bends it at the
+ * edges like a lens, parts its colors a little there, tints it, lifts its
+ * colors and draws a line of light along the top. The shader is made once
+ * for the whole app. Where the panel is, is read while it's drawn, never kept
+ * in state. The blur itself is the platform's own (Android's and Skia's
+ * shrink the picture before blurring it, so a soft blur costs little).
+ *
+ * A panel lying on a plain page ([glassSheen]) has nothing under it worth
+ * bending: it's the wash of its color with v2's outline and that line of
+ * light, and draws no picture at all.
+ *
+ * Where the shader can't run (Android before 13, the web, Performance Mode)
+ * the same panel is frosted instead: blurred and tinted, not bent.
+ */
+object LiquidGlass {
+    /** The shader, AGSL and SkSL alike (AGSL is a part of SkSL). */
+    const val SHADER = """
+uniform shader content;
+uniform float2 size;
+uniform float radius;
+uniform float edge;
+uniform float strength;
+uniform float4 tint;
+uniform float dim;
+float sd(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+half4 main(float2 xy) {
+    float2 c = size * 0.5;
+    float2 p = xy - c;
+    float d = sd(p, c, radius);
+    float2 n = normalize(float2(sd(p + float2(1.0, 0.0), c, radius) - sd(p - float2(1.0, 0.0), c, radius),
+                                sd(p + float2(0.0, 1.0), c, radius) - sd(p - float2(0.0, 1.0), c, radius)) + 0.00001);
+    float t = clamp(1.0 + d / edge, 0.0, 1.0);
+    float2 off = -n * (t * t * t * strength);
+    half3 col = half3(content.eval(xy + off * 1.1).r, content.eval(xy + off).g, content.eval(xy + off * 0.9).b);
+    half l = dot(col, half3(0.299, 0.587, 0.114));
+    col = mix(half3(l), col, 1.15) * half(dim);
+    col = mix(col, half3(tint.rgb), half(tint.a));
+    float rim = smoothstep(edge * 0.3, 0.0, -d) * max(-n.y, 0.0);
+    col += half3(rim * 0.45);
+    return half4(col, 1.0);
+}
+"""
+
+    /** How soft what's under it is: 0 is clear glass, which only bends and
+     *  tints it, and costs the least by far (the blur is nearly all of what
+     *  glass costs to draw). */
+    var blur by androidx.compose.runtime.mutableStateOf(0.dp)
+    /** How far in from the edge it bends, and how far. */
+    val EDGE = 18.dp
+    val BEND = 20.dp
+    /** How much of the color is laid over it, and how much darker it is, so
+     *  white words on it can always be read. */
+    const val TINT = 0.22f
+    const val DIM = 0.78f
+
+    /** How much of it is drawn: 2 bent, 1 frosted (blurred, not bent), 0 only
+     *  its sheen. (For measuring what each costs.) */
+    var quality by androidx.compose.runtime.mutableIntStateOf(2)
+
+    /** Bent glass (the shader) can run here. */
+    val bends: Boolean get() = quality >= 2 && LiteGlass.LIVE && liquidShaderSupported()
+
+    /** Counted by the benchmark: glass layers drawn since it last looked. */
+    var drawn = 0
+
+    /** The backdrops being recorded right now. Glass inside one of them can't
+     *  show it (it would be drawing itself), so it's frosted instead. */
+    internal val recording = HashSet<androidx.compose.ui.graphics.layer.GraphicsLayer>()
+}
+
+/** The shader's effect, for a layer [width] × [height] with [corner] corners.
+ *  [blur] is the soft blur under it, in pixels. Null where it can't run. */
+internal expect fun liquidGlassEffect(
+    width: Float, height: Float, corner: Float, edge: Float, bend: Float,
+    tint: Color, tintAlpha: Float, dim: Float, blur: Float
+): RenderEffect?
+
+/** Whether [liquidGlassEffect] can be made on this device. */
+internal expect fun liquidShaderSupported(): Boolean
+
+/**
+ * v4's glass over something: what's in [backdrop] under it, bent, tinted and
+ * lit (see [LiquidGlass]). The lens follows [shape]'s corner (v4's shapes
+ * are square or have the one corner).
+ */
+fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape): Modifier = composed {
+    // (Where it is, read while drawing: kept in state, a page being scrolled
+    // was composed again for every panel on it, every frame.)
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val bends = LiquidGlass.bends
+    this.onPlaced { place[0] = it }
+        .graphicsLayer {
+            LiquidGlass.drawn++
+            val blur = LiquidGlass.blur.toPx()
+            val corner = (shape.createOutline(size, androidx.compose.ui.unit.LayoutDirection.Ltr, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
+            renderEffect = if (bends) liquidGlassEffect(
+                size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),
+                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur
+            ) else if (LiteGlass.LIVE && LiquidGlass.quality >= 1) androidx.compose.ui.graphics.BlurEffect(maxOf(blur, 2.dp.toPx()) * 3f, maxOf(blur, 2.dp.toPx()) * 3f, androidx.compose.ui.graphics.TileMode.Clamp)
+            else null
+            this.shape = shape
+            clip = true
+        }
+        .drawBehind {
+            val at = place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
+            val delta = at - backdrop.originInRoot()
+            val inside = backdrop.layer in LiquidGlass.recording
+            // (Only what's under it: the rest of the page, drawn too, was blurred
+            // along with it.)
+            if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
+            // (Frosted, where it can't bend: the shader's tint and dimming by hand.)
+            if (!bends || inside) {
+                drawRect(Color.Black.copy(alpha = 1f - LiquidGlass.DIM))
+                drawRect(tint.copy(alpha = LiquidGlass.TINT))
+            }
+        }
+}
+
+/**
+ * v4's glass on a plain page: the wash of [tint] with v2's outline, and a
+ * line of light along its top. Nothing under it is drawn again.
+ */
+fun Modifier.glassSheen(tint: Color, shape: Shape, rim: Boolean = true): Modifier =
+    this.drawWithContent {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        drawOutline(outline, Brush.verticalGradient(listOf(tint.copy(alpha = tint.alpha * 0.30f), tint.copy(alpha = tint.alpha * 0.14f))))
+        if (rim) {
+            val line = 1.dp.toPx()
+            drawOutline(outline, tint.copy(alpha = 0.85f * tint.alpha.coerceAtLeast(0.6f)), style = Stroke(line))
+            // (The light: brightest along the top, gone by the middle.)
+            drawOutline(outline, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.35f), 0.5f to Color.Transparent), style = Stroke(line))
+        }
+        drawContent()
+    }

@@ -719,8 +719,10 @@ fun gradientGlassHere(): Boolean = GradientGlass.on && !LocalKeepGlass.current
 fun Modifier.recordBackdrop(layer: GraphicsLayer, enabled: Boolean = true, followsGradient: Boolean = true): Modifier =
     if (!enabled || !LiteGlass.LIVE || !com.mediaviewer.util.UiToggles.glassLook || (followsGradient && !GradientGlass.recording)) this
     else this.drawWithContent {
-        layer.record { this@drawWithContent.drawContent() }
-        drawContent()
+        LiquidGlass.recording.add(layer)
+        try { layer.record { this@drawWithContent.drawContent() } } finally { LiquidGlass.recording.remove(layer) }
+        // (v4: what was just recorded is drawn, not the page a second time.)
+        if (com.mediaviewer.util.UiToggles.v4Ui) drawLayer(layer) else drawContent()
     }
 
 /** Blurs a whole page behind a popup — in v3, and on the web, where a
@@ -862,7 +864,7 @@ fun Modifier.glassPanel(
 ): Modifier = composed {
     // (v4: v2's glass, in v3's shapes, in the theme's shade of the color.)
     if (!com.mediaviewer.util.UiToggles.glassLook) return@composed this.v3Panel(tint, shape)
-    if (com.mediaviewer.util.UiToggles.v4Ui) return@composed this.glassPanelIn(liquidGlass, glassTint(tint), shape, rim)
+    if (com.mediaviewer.util.UiToggles.v4Ui) return@composed this.clip(shape).glassSheen(glassTint(tint), shape, rim)
     // (Gradient Buttons: the filled popups' gradient, glass or not.)
     if (gradientGlassHere()) return@composed this.popupButtonFill(tint, shape)
     this.glassPanelIn(liquidGlass, tint, shape, rim)
@@ -1039,8 +1041,20 @@ fun LiquidGlassSurface(
         Box(modifier.v3Panel(tint, shape), contentAlignment = contentAlignment, content = content)
         return
     }
-    // (v4: in the theme's shade of the color.)
-    val tint = if (com.mediaviewer.util.UiToggles.v4Ui) glassTint(tint) else tint
+    // v4: bent glass over what's under it, or on a plain page its sheen (see
+    // LiquidGlass), in the theme's shade of the color.
+    if (com.mediaviewer.util.UiToggles.v4Ui) {
+        val glass = glassTint(tint)
+        if (backdrop == null) { Box(modifier.clip(shape).glassSheen(glass, shape), contentAlignment = contentAlignment, content = content); return }
+        Box(modifier.clip(shape), contentAlignment = contentAlignment) {
+            // (Its own layer underneath: the effect bends what's under the
+            // panel, never the words and icons on it.)
+            Box(Modifier.matchParentSize().liquidGlass(backdrop, glass, shape))
+            Box(Modifier.matchParentSize().border(1.dp, glass.copy(alpha = 0.85f * glass.alpha.coerceAtLeast(0.6f)), shape))
+            content()
+        }
+        return
+    }
     // Gradient Buttons: every glass surface (buttons, tabs, bars,
     // bubbles) is filled with the filled popups' gradient instead.
     if (gradientGlassHere()) {

@@ -147,7 +147,7 @@ fun DockWears(tint: Color) {
  */
 @Composable
 fun DockGivesWay(here: Boolean, content: @Composable (Modifier) -> Unit) {
-    val takes = here && LocalDockBelow.current && !rememberLandscape()
+    val takes = here && (LocalDockBelow.current || LocalDockBehind.current) && !rememberLandscape()
     if (takes) DisposableEffect(Unit) {
         val box = Any()
         Dock.inputs.add(box)
@@ -155,13 +155,21 @@ fun DockGivesWay(here: Boolean, content: @Composable (Modifier) -> Unit) {
     }
     val tall = Modifier.behindDock()
     val below = LocalDockBelow.current && !takes
-    androidx.compose.runtime.CompositionLocalProvider(LocalDockBelow provides below) { content(if (takes) tall else Modifier) }
+    val behind = LocalDockBehind.current && !takes
+    androidx.compose.runtime.CompositionLocalProvider(LocalDockBelow provides below, LocalDockBehind provides behind) { content(if (takes) tall else Modifier) }
 }
 
 /** True for everything laid out above the dock. The dock already covers the
  *  phone's navigation bar, so nothing there leaves room for it again (see
  *  navBarSpace). */
 val LocalDockBelow = staticCompositionLocalOf { false }
+
+/** v4: true for the pages, which run on behind the dock's glass. What
+ *  leaves room at their bottom leaves the dock's too (see navBarSpace). */
+val LocalDockBehind = staticCompositionLocalOf { false }
+
+/** v4's dock is glass over the pages, where that can be drawn. */
+val glassDock: Boolean get() = com.mediaviewer.util.UiToggles.v4Ui && LiteGlass.LIVE
 
 /** The edge of the screen the dock is on: always the same edge of the phone,
  *  its bottom when it's held upright, so turned on its side that's the
@@ -247,7 +255,9 @@ fun BottomDock(
     selected: DockTab?, tint: Color, inboxUnread: Int, dmUnread: Int, selfDid: String, selfAvatarUrl: String?,
     onOpen: (DockTab) -> Unit, modifier: Modifier = Modifier, edge: DockEdge = DockEdge.BOTTOM,
     otherAccounts: List<com.mediaviewer.util.StoredBskyAccount> = emptyList(), switching: Boolean = false,
-    onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {}
+    onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {},
+    /** v4: the pages, which run on behind it, for its glass to bend. */
+    backdrop: GlassBackdrop? = null
 ) {
     val fan = remember { AccountFan() }
     // (The app starts again as that account. If it couldn't, yours is back.)
@@ -275,7 +285,11 @@ fun BottomDock(
     val bar by animateColorAsState(if (com.mediaviewer.util.UiToggles.v4Ui) v3Fill(tint).copy(alpha = 0.16f).compositeOver(v3Bar(tint).copy(alpha = 0.55f)) else v3Bar(tint), tween(Motion.STANDARD), label = "dockBar")
     val barRoom = if (edge == DockEdge.BOTTOM) Modifier.windowInsetsPadding(WindowInsets.platformNavBarSpace)
         else Modifier.padding(bottom = dockSideWidth() - Dock.HEIGHT)
-    Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(bar).then(barRoom)) {
+    val glass = backdrop != null && com.mediaviewer.util.UiToggles.v4Ui && edge == DockEdge.BOTTOM
+    Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().then(if (glass) Modifier else Modifier.background(bar))) {
+    // (v4: glass, under the icons, down over the navigation bar's room too.)
+    if (glass) Box(Modifier.matchParentSize().liquidGlass(backdrop!!, accent))
+    Box(Modifier.fillMaxWidth().then(barRoom)) {
         // (Picking posts, it's what to do with them.)
         Crossfade(
             Dock.editing ?: PostSelection.takeIf { it.active }, Modifier.fillMaxWidth().height(Dock.HEIGHT)
@@ -315,6 +329,7 @@ fun BottomDock(
             }
         }
         }
+    }
     }
 }
 
