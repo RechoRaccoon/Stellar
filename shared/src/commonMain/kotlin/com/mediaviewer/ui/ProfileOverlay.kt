@@ -219,7 +219,7 @@ private fun MediaKindFilter.matches(item: MediaItem) = when (this) {
 // top-level tabs with a single POSTS tab and this five-way sub-filter row.
 // Each option gets its own distinct layout — see PostsLayoutRows below.
 private fun PostKindFilter.label() = when (this) {
-    PostKindFilter.ALL               -> "All"
+    PostKindFilter.ALL               -> if (com.mediaviewer.util.UiToggles.v4Ui) "Timeline" else "All"
     PostKindFilter.IMAGES             -> "Images"
     PostKindFilter.TEXT_POSTS         -> if (com.mediaviewer.util.UiToggles.v3Ui) "Text" else "Text Posts"
     PostKindFilter.HORIZONTAL_VIDEOS  -> "Horizontal Videos"
@@ -709,7 +709,8 @@ fun ProfileOverlay(
     // local Compose state — see ProfileOverlayState.postKindFilter's own
     // doc comment for why (adjustment #7).
     var mediaKindFilter by remember(author.did, state.selectedTab) { mutableStateOf(MediaKindFilter.ALL) }
-    val postKindFilter = state.postKindFilter
+    // (v4 has no Text: what was left on it is the Timeline.)
+    val postKindFilter = state.postKindFilter.let { if (v4 && it.profileParent() == PostKindFilter.TEXT_POSTS) PostKindFilter.ALL else it }
     val reviewKindFilter = state.reviewKindFilter
 
     // Adjustment #5: "Grid" interaction-bar button — now a 3-way cycle
@@ -3235,7 +3236,9 @@ private fun PostKindRowWithFacets(
     val facets = if (parent == PostKindFilter.MEDIA && !homeOn) listOf(PostKindFilter.IMAGES, PostKindFilter.VIDEOS) else emptyList()
     val customizeLabel = customizing?.let { if (it) "Done" else "Customize" }
     // (null stands for Home.)
-    val options: List<PostKindFilter?> = (if (home) listOf(null) else emptyList<PostKindFilter?>()) + PROFILE_POST_KINDS
+    // (v4 has no Text: the Timeline shows them along with the rest.)
+    val options: List<PostKindFilter?> = (if (home) listOf(null) else emptyList<PostKindFilter?>()) +
+        PROFILE_POST_KINDS.filter { !com.mediaviewer.util.UiToggles.v4Ui || it != PostKindFilter.TEXT_POSTS }
     fun pick(option: PostKindFilter?) {
         if (option == null) { onHome(true); return }
         if (homeOn) onHome(false)
@@ -3272,6 +3275,45 @@ private fun PostKindRowWithFacets(
                 ) { pick(option) }
             }
             if (sort != null) Box(Modifier.fillMaxWidth().height(38.dp)) { SortCell(sort, tint) }
+        }
+        return
+    }
+    // v4: the Reviews tab's chips, Timeline and Media at the start and Sort at
+    // the end. (Media, tapped again, drops down its two halves.)
+    if (com.mediaviewer.util.UiToggles.v4Ui) {
+        val media = MEDIA_KINDS.indexOfFirst { it.first == selected }
+        val tap = rememberHapticTap()
+        @Composable
+        fun Chip(label: String, on: Boolean, onClick: () -> Unit) = Box(
+            Modifier.glassPanel(true, tint = if (on) tint else tint.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp))
+                .clickable { tap(); onClick() }.height(FILTER_CHIP_HEIGHT).padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center
+        ) { Text(label, color = if (on) Color.White else DimGray, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = PROFILE_EDGE),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (home) Chip("Home", homeOn) { pick(null) }
+                Chip(PostKindFilter.ALL.label(), !homeOn && parent == PostKindFilter.ALL) { pick(PostKindFilter.ALL) }
+                DropCell(
+                    (if (media >= 0) selected else PostKindFilter.MEDIA).label(),
+                    SortChoices(MEDIA_KINDS.map { (kind, icon) -> kind.label() to icon }, media) { if (homeOn) onHome(false); onSelect(MEDIA_KINDS[it].first) },
+                    tint, on = !homeOn && parent == PostKindFilter.MEDIA, fromStart = true, chip = true
+                ) { pick(PostKindFilter.MEDIA) }
+            }
+            val end: (@Composable () -> Unit)? = when {
+                homeOn && customizeLabel != null -> ({
+                    FacetPill(listOf(customizeLabel), if (customizing == true) 0 else -1, liquidGlass, tint) { onCustomize(customizing != true) }
+                })
+                sort != null && !homeOn -> ({ SortCell(sort, tint, chip = true) })
+                else -> null
+            }
+            if (end != null) {
+                Spacer(Modifier.width(8.dp))
+                end()
+                Spacer(Modifier.width(PROFILE_EDGE))
+            }
         }
         return
     }
@@ -3622,6 +3664,14 @@ private fun LazyListScope.profileResultsContent(
     // three further layouts per that sub-tab's own remembered grid-mode
     // index (adjustment #5). HORIZONTAL_VIDEOS is always the list.
     fun postsLayoutRowsInner(allItems: List<MediaItem>, loading: Boolean) {
+        // v4: the Timeline sub-tab, the posts one under the other (see TimelineFeed).
+        if (com.mediaviewer.util.UiToggles.v4Ui && postKindFilter == PostKindFilter.ALL && wideDp == 0) {
+            postsTimelineRows(
+                allItems, loading, profileTint, onTapItem, onLoadMore,
+                onLike = { LocalOverlays.likePost?.invoke(it) }, onRepost = { LocalOverlays.repostPost?.invoke(it) }
+            )
+            return
+        }
         sharedPostResults(
             items = allItems, loading = loading, filter = postKindFilter, gridMode = gridModeFor(postKindFilter),
             tint = profileTint, liquidGlass = liquidGlass, roundedGridTiles = roundedGridTiles,

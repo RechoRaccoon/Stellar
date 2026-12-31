@@ -115,7 +115,7 @@ internal fun AddStack(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val cards = androidx.compose.runtime.remember(tint) {
         List(STACKED) { i ->
             StackCard("add:$i") {
-                Box(Modifier.fillMaxSize().v3Surface(tint, filled = true), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().v3Surface(tint, filled = true, shape = STACK_CARD_INSIDE), contentAlignment = Alignment.Center) {
                     if (i == 0) Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(56.dp))
                 }
             }
@@ -288,11 +288,17 @@ private fun StackMark(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     ) { Icon(icon, contentDescription = tr(label), tint = if (on) v3Fill(tint) else Color.White, modifier = Modifier.size(22.dp)) }
 }
 
+/** The inside of a stacked card's outline. */
+internal val STACK_CARD_INSIDE: androidx.compose.ui.graphics.Shape get() = com.mediaviewer.ui.theme.insideOutline(1.5.dp)
+
 @Composable
 internal fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier: Modifier, line: Color = v3Fill(tint)) {
     val lie = stack.shape
     val card = stack.cards[depth]
     val shape = if (card.icon != null) iconShape(card.icon) else RoundedCornerShape(12.dp)
+    // (Inside its outline: as much less round as the outline is thick, or
+    // the corners of what's in it stand off the outline's.)
+    val inside = if (card.icon != null) shape else STACK_CARD_INSIDE
     val round = card.icon != null && shape == com.mediaviewer.ui.theme.AvatarShape
     val corner = with(LocalDensity.current) { 10.5.dp.toPx() }
     Box(
@@ -306,7 +312,7 @@ internal fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier:
             // (On its way back here: not even its outline is, yet.)
             .drawWithContent { if (StackFlight.lands(stack.key, card.id)) clipRect(0f, 0f, 0f, 0f) { this@drawWithContent.drawContent() } else drawContent() }
             .clip(shape).v3Surface(tint)
-            .border(1.5.dp, line, shape).padding(1.5.dp).clip(shape)
+            .border(1.5.dp, line, shape).padding(1.5.dp).clip(inside)
             .flightCard(stack.key, card.id, corner, lie.lean * depth, round),
         content = card.content
     )

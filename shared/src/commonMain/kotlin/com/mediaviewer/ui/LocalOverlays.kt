@@ -204,6 +204,9 @@ object LocalOverlays {
     var editPostTag: ((oldTag: String?, newTag: String?) -> Unit)? = null
     /** The Tags page of the post on screen was opened: everyone's tags of it. */
     var loadPostTags: (() -> Unit)? = null
+    /** v4's Timeline sub-tab: a post of the list liked or reposted where it is. */
+    var likePost: ((com.mediaviewer.model.MediaItem) -> Unit)? = null
+    var repostPost: ((com.mediaviewer.model.MediaItem) -> Unit)? = null
     /** Your vote on one of its tags; null takes it back. */
     /** Takes back one you added yourself. */
     var deletePostTag: ((tag: String) -> Unit)? = null

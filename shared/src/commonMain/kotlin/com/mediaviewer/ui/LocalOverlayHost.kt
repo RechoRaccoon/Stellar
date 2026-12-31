@@ -115,6 +115,8 @@ fun LocalOverlayHost(
         LocalOverlays.onEditCurrentPost = viewModel::editCurrentPost
         LocalOverlays.editPostTag = viewModel::editCurrentPostTag
         LocalOverlays.loadPostTags = viewModel::loadCurrentPostTags
+        LocalOverlays.likePost = { viewModel.toggleLike(it) }
+        LocalOverlays.repostPost = { viewModel.toggleRepost(it) }
         LocalOverlays.votePostTag = viewModel::voteCurrentPostTag
         LocalOverlays.deletePostTag = viewModel::deleteOwnPostTag
         LocalOverlays.reportPostTag = viewModel::openReportForTag

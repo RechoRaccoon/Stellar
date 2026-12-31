@@ -35,6 +35,8 @@ import com.mediaviewer.i18n.Text
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import com.mediaviewer.ui.theme.spring
 import com.mediaviewer.util.rememberHapticTap
+import com.mediaviewer.ui.compat.navBarSpace
+import androidx.compose.foundation.layout.windowInsetsPadding
 
 /** One thing that can be done on a page. [on]: lit, like a liked post. */
 internal class PageAction(
@@ -53,7 +55,10 @@ internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modif
     val fill = v3Fill(tint)
     // (A black line around them: what they lie on can be filled with the same color.)
     Column(
-        modifier.v3Surface(tint, shape = RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
+        modifier
+            // (v4: the page runs on behind the dock, so they're lifted onto it.)
+            .then(if (LocalDockBehind.current) Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navBarSpace) else Modifier)
+            .v3Surface(tint, shape = RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
             .then(if (words) Modifier.width(IntrinsicSize.Max) else Modifier),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {

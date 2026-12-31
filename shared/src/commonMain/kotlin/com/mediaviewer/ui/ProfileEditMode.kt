@@ -357,7 +357,7 @@ internal fun EditProfileBubble(edit: ProfileEdit?, liquidGlass: Boolean, tint: C
         }
     }
     if (liquidGlass) LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { content() }
-    else Box(base.v3Surface(tint, filled = true)) { content() }
+    else Box(base.v3Surface(tint, filled = true, shape = shape)) { content() }
 }
 
 /** In the dock's place while a profile is edited: its two buttons. */

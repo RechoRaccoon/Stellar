@@ -3211,7 +3211,7 @@ private fun SettingsGridButton(
 /** A count bubble for the Hub's Inbox/DMs buttons: pops in with a little
  *  spring when something new arrives, and is gone entirely at zero. */
 @Composable
-internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifier) {
+internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifier, color: Color? = null) {
     val shown = count > 0
     val scale by animateFloatAsState(
         if (shown) 1f else 0f,
@@ -3220,7 +3220,8 @@ internal fun HubCountBadge(count: Int, tint: Color, modifier: Modifier = Modifie
     var last by remember { mutableStateOf(count) }
     if (count > 0) last = count
     if (scale <= 0.01f && !shown) return
-    val accent = Color(0xFFFF3B6B)
+    // (The dock's is in your own color.)
+    val accent = color ?: Color(0xFFFF3B6B)
     Box(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }

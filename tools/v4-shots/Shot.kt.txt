@@ -57,7 +57,8 @@ private fun posts(): List<MediaItem> = (0 until 12).map { i ->
     MediaItem(
         id = "p$i", mediaUrl = img("post$i.png"), thumbUrl = img("post$i.png"),
         postUri = "at://did:plc:shotself/app.bsky.feed.post/$i", author = me,
-        text = "Post number $i", aspectRatio = listOf(0.75f, 1.333f, 1f)[i % 3], likeCount = i * 3
+        text = if (i % 4 == 1) "" else "Post number $i: a little about what this one is, so the words wrap onto a second line here.", aspectRatio = listOf(0.75f, 1.333f, 1f)[i % 3], likeCount = i * 3,
+        replyCount = i, repostCount = i * 2, isLiked = i == 1, createdAt = com.mediaviewer.util.isoFromMillis(System.currentTimeMillis() - i * 3_600_000L)
     )
 }
 
@@ -411,11 +412,11 @@ fun main(args: Array<String>) {
             println(line); File(OUT, "bench.txt").appendText(line + "\n")
         }
         if (page == "ownscroll") {
-            repeat(1) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
+            repeat((System.getenv("SHOT_SCROLL") ?: "1").toInt()) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
         }
         if (page.startsWith("hometop") || page == "homescroll") {
-            repeat(4) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
+            repeat(if (page == "homescroll") 12 else 4) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
         }
         val image = scene.render(t)

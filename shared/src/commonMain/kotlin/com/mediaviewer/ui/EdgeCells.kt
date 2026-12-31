@@ -71,6 +71,8 @@ import coil3.compose.AsyncImage
 import com.mediaviewer.i18n.Text
 import com.mediaviewer.ui.theme.motion
 import com.mediaviewer.util.rememberHapticTap
+import com.mediaviewer.ui.theme.RoundedCornerShape
+import com.mediaviewer.ui.theme.DimGray
 import kotlin.math.roundToInt
 
 /**
@@ -186,7 +188,7 @@ internal fun sortMenuOrder(options: List<Pair<String, ImageVector>>): List<Int> 
 /** The last cell of a row of filters: Sort, with its choices in a list that
  *  drops down from it. */
 @Composable
-internal fun SortCell(choices: SortChoices, tint: Color) = DropCell("Sort", choices, tint)
+internal fun SortCell(choices: SortChoices, tint: Color, chip: Boolean = false) = DropCell("Sort", choices, tint, chip = chip)
 
 /** A cell with [choices] in a list that drops down from it. Filled while
  *  it's [on]. Until then a tap only picks it, if there's an [onPick]. */
@@ -194,7 +196,11 @@ internal fun SortCell(choices: SortChoices, tint: Color) = DropCell("Sort", choi
 internal fun DropCell(
     label: String, choices: SortChoices, tint: Color, on: Boolean = false,
     /** The list starts where the cell does, instead of ending there. */
-    fromStart: Boolean = false, onPick: (() -> Unit)? = null
+    fromStart: Boolean = false,
+    /** A chip, as a profile's filters are drawn (see ProfileSubFilterRow),
+     *  not a cell from edge to edge. */
+    chip: Boolean = false,
+    onPick: (() -> Unit)? = null
 ) {
     val tap = rememberHapticTap()
     var open by remember { mutableStateOf(false) }
@@ -211,8 +217,18 @@ internal fun DropCell(
         }
     }
     Box {
-        Row(
-            Modifier.fillMaxSize().background(fill).border(1.dp, v3Fill(tint)).clickable { tap(); if (onPick != null && !on) onPick() else open = !open },
+        val press = Modifier.clickable { tap(); if (onPick != null && !on) onPick() else open = !open }
+        if (chip) Row(
+            Modifier.height(FILTER_CHIP_HEIGHT)
+                .glassPanel(true, tint = if (on || open) tint else tint.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp))
+                .then(press).padding(start = 9.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = if (on || open) Color.White else DimGray, fontSize = 11.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = if (on || open) Color.White else DimGray, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = turn })
+        }
+        else Row(
+            Modifier.fillMaxSize().background(fill).border(1.dp, v3Fill(tint)).then(press),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
         ) {
             Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)

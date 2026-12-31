@@ -572,7 +572,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                     if (v3) Text(
                         if (unread > 99) "99+" else unread.toString(),
                         color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).v3Surface(rowTint, filled = true).padding(horizontal = 6.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).v3Surface(rowTint, filled = true, shape = RoundedCornerShape(9.dp)).padding(horizontal = 6.dp)
                     ) else Text(
                         "(${if (unread > 99) "99+" else unread}) unread",
                         color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,

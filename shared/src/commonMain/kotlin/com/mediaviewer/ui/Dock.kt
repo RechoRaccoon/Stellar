@@ -257,7 +257,9 @@ fun BottomDock(
     otherAccounts: List<com.mediaviewer.util.StoredBskyAccount> = emptyList(), switching: Boolean = false,
     onSwitchAccount: (String) -> Unit = {}, onAddAccount: () -> Unit = {},
     /** v4: the pages, which run on behind it, for its glass to bend. */
-    backdrop: GlassBackdrop? = null
+    backdrop: GlassBackdrop? = null,
+    /** Your own color, for what's unread in the Inbox and DMs. */
+    selfTint: Color? = null
 ) {
     val fan = remember { AccountFan() }
     // (The app starts again as that account. If it couldn't, yours is back.)
@@ -323,7 +325,7 @@ fun BottomDock(
                     else DockIcon(tab, if (lit) accentNow else null)
                     }
                     val unread = when (tab) { DockTab.INBOX -> inboxUnread; DockTab.DMS -> dmUnread; else -> 0 }
-                    if (tab == DockTab.INBOX || tab == DockTab.DMS) HubCountBadge(unread, tint, Modifier.offset(x = 13.dp, y = (-10).dp))
+                    if (tab == DockTab.INBOX || tab == DockTab.DMS) HubCountBadge(unread, tint, Modifier.offset(x = 13.dp, y = (-10).dp), color = selfTint?.let { v3Fill(it) })
                     }
                 }
             }

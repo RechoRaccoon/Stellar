@@ -10330,8 +10330,9 @@ class MainViewModel(
         else if (!item.isBookmarked) toggleBookmark()
     }
 
-    fun toggleLike() {
-        val item = currentItem.value ?: return
+    /** [target]: a post of a list (v4's Timeline sub-tab), not the one on screen. */
+    fun toggleLike(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         if (!isE621(item)) {
             if (item.isLiked) {
@@ -10361,8 +10362,8 @@ class MainViewModel(
         }
     }
 
-    fun toggleRepost() {
-        val item = currentItem.value ?: return
+    fun toggleRepost(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
         if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         if (item.isReposted) {

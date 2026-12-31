@@ -57,6 +57,15 @@ fun RoundedCornerShape(topStartPercent: Int = 0, topEndPercent: Int = 0, bottomE
         topStartPercent = topStartPercent, topEndPercent = topEndPercent, bottomEndPercent = bottomEndPercent, bottomStartPercent = bottomStartPercent
     )
 
+/** What's inside an outline [inset] thick drawn along the one corner: as
+ *  much less round, so its corners lie against the outline's. */
+fun insideOutline(inset: Dp): RoundedCornerShape = if (squared) Square else FoundationRoundedCornerShape(object : CornerSize {
+    override fun toPx(shapeSize: Size, density: Density): Float = with(density) {
+        val outer = if (v3) minOf(12.dp.toPx(), (shapeSize.minDimension + inset.toPx() * 2) / 3f) else 12.dp.toPx()
+        (outer - inset.toPx()).coerceAtLeast(0f)
+    }
+})
+
 /** A circle — or, with Squared-Off Corners on, a square; in v3, the one corner. */
 val CircleShape: RoundedCornerShape get() = if (squared) Square else if (v3) V3 else FoundationCircleShape
 

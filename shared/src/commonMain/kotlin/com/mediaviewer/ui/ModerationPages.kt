@@ -419,7 +419,7 @@ private fun VoteRow(action: ModAction, mine: Boolean?, tint: Color, onVote: (Boo
         val ink = if (on && v3) v3Fill(tint) else Color.White
         Row(
             modifier.height(38.dp).clip(shape)
-                .then(if (!v3) Modifier.popupButtonFill(tint, shape, strong = on) else if (on) Modifier.background(v3Picked(tint)) else Modifier.v3Surface(tint, filled = true))
+                .then(if (!v3) Modifier.popupButtonFill(tint, shape, strong = on) else if (on) Modifier.background(v3Picked(tint)) else Modifier.v3Surface(tint, filled = true, shape = shape))
                 .clickable { tap(); onVote(if (on) null else which) },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {

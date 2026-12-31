@@ -35,6 +35,6 @@ SHOT_IMG=/path/to/pictures SHOT_OUT=/path/to/out SHOT_VERSIONS=2,3,4 SHOT_PAGES=
 ```
 
 Pages: `own`, `other`, `themed` (a made-up light theme), `ownscroll`, `home`,
-`homescroll`, `timeline`, `comments`, `bench-glass` and `bench-profile` (frame times, appended to
+`homescroll` (and `ownscroll`: `SHOT_SCROLL` steps), `timeline`, `comments`, `bench-glass` and `bench-profile` (frame times, appended to
 `bench.txt`). `SHOT_BLUR=5` draws glass with a 5dp blur. Network errors in the
 output are expected (the stand-in account doesn't exist).

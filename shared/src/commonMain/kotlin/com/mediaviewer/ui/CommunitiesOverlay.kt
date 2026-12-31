@@ -374,7 +374,7 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
     fun Cell(image: androidx.compose.ui.graphics.vector.ImageVector, label: String, picked: Boolean, onClick: () -> Unit) {
         Box(
             Modifier.size(size).clip(shape)
-                .then(if (picked) Modifier.v3Surface(tint, filled = true) else Modifier.v3Surface(tint).border(1.dp, v3Fill(tint), shape))
+                .then(if (picked) Modifier.v3Surface(tint, filled = true, shape = shape) else Modifier.v3Surface(tint).border(1.dp, v3Fill(tint), shape))
                 .clickable { tap(); onClick() },
             contentAlignment = Alignment.Center
         ) { Icon(image, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp)) }
@@ -396,7 +396,7 @@ internal fun SpaceRow(c: CommunitiesController, tint: Color, onPick: () -> Unit)
                 val picked = c.spaceOpen && s.did == c.selectedSpace
                 Box(
                     Modifier.dragSorted(sort, s.did, Modifier.animateItem(placementSpec = com.mediaviewer.ui.theme.motion()))
-                        .size(size).clip(shape).v3Surface(tint, filled = true)
+                        .size(size).clip(shape).v3Surface(tint, filled = true, shape = shape)
                         .clickable { if (sort.held == null) { tap(); onPick(); c.pickSpace(s.did) } },
                     contentAlignment = Alignment.Center
                 ) {

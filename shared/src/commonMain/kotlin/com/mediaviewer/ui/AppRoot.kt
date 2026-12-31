@@ -772,6 +772,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 onOpen = viewModel::openDockTab, edge = dockEdge,
                 otherAccounts = otherBskyAccounts, switching = accountSwitching, onSwitchAccount = viewModel::switchBskyAccount, onAddAccount = viewModel::openAddAccount,
                 backdrop = if (com.mediaviewer.ui.glassDock && dockEdge == com.mediaviewer.ui.DockEdge.BOTTOM) pagesBackdrop else null,
+                selfTint = selfProfileTint,
                 // (In front of the pages: a post on its way in or out slides
                 // behind it.)
             )
