@@ -182,6 +182,7 @@ internal fun settingIcon(name: String): ImageVector? = when (name) {
     "Open Bluesky Links in Stellar" -> Icons.Default.Link
     "Language" -> Icons.Default.Language
     "UI Version" -> Icons.Default.Smartphone
+    "Glass Blur" -> Icons.Default.BlurOn
     "Themes" -> Icons.Default.Palette
     "Override App Colors" -> Icons.Default.FormatPaint
     "Like Animation" -> Icons.Default.Favorite

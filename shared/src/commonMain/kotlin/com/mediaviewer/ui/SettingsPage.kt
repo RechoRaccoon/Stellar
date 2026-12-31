@@ -1038,6 +1038,17 @@ internal fun SettingsPageContent(
                 }
             }
             }
+            // v4's glass: how soft what's under it is (see LiquidGlass).
+            if (com.mediaviewer.util.UiToggles.v4Ui) On(SettingsGroup.APPEARANCE) {
+                SettingsBubble(liquidGlass, tint, backdrop) {
+                    BubbleRow { RowLabel("Glass Blur", Modifier.weight(1f)) }
+                    SettingChoice(
+                        com.mediaviewer.util.UiToggles.GLASS_BLURS.indices.toList(), com.mediaviewer.util.UiToggles.glassBlur, tint,
+                        onPick = { com.mediaviewer.util.UiToggles.updateGlassBlur(it) },
+                        name = { option, ink -> ChoiceName(glassBlurName(option), ink) }
+                    )
+                }
+            }
             // Override App Colors: everywhere the app would wear your profile
             // color, it wears the color picked here instead. Your own profile
             // page keeps its real colors.
@@ -3354,3 +3365,6 @@ private fun PrivateSyncBubble(liquidGlass: Boolean, tint: Color, backdrop: Glass
 
 /** Settings → UI Version's name for 2, 3 or 4. */
 private fun uiVersionName(version: Int): String = when (version) { 4 -> "v4"; 3 -> "v3"; else -> "v2" }
+
+/** Settings → Glass Blur's name for each of UiToggles.GLASS_BLURS. */
+private fun glassBlurName(i: Int): String = when (i) { 0 -> "None"; 1 -> "Low"; 2 -> "Medium"; else -> "High" }

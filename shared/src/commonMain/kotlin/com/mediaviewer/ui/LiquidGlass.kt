@@ -82,7 +82,9 @@ half4 main(float2 xy) {
     /** How soft what's under it is: 0 is clear glass, which only bends and
      *  tints it, and costs the least by far (the blur is nearly all of what
      *  glass costs to draw). */
-    var blur by androidx.compose.runtime.mutableStateOf(0.dp)
+    val blur: androidx.compose.ui.unit.Dp get() = blurOverride ?: UiToggles.GLASS_BLURS[UiToggles.glassBlur].dp
+    /** (For measuring: a blur in place of the setting's.) */
+    var blurOverride by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
     /** How far in from the edge it bends, and how far. */
     val EDGE = 18.dp
     val BEND = 20.dp

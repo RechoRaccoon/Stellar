@@ -26,6 +26,7 @@ object UiToggles {
     private const val KEY_AI_TAG_RESULTS = "ai_tag_results"
     private const val KEY_V3_UI = "v3_ui"
     private const val KEY_UI_VERSION = "ui_version"
+    private const val KEY_GLASS_BLUR = "glass_blur"
     private const val KEY_SQUARE_CORNERS = "square_corners"
     private const val KEY_PROFILE_LAYOUT = "profile_layout"
     private const val KEY_STATUS_POSITION = "status_position"
@@ -132,6 +133,17 @@ object UiToggles {
     }
 
     fun updateV3Ui(on: Boolean) = updateUiVersion(if (on) 3 else 2)
+
+    /** Settings → Glass Blur (v4): how soft what's under its glass is, as an
+     *  index into [GLASS_BLURS]. None is clear glass, and costs the least. */
+    val GLASS_BLURS = listOf(0, 2, 5, 10)
+    var glassBlur by mutableStateOf(0)
+        private set
+
+    fun updateGlassBlur(i: Int) {
+        glassBlur = i.coerceIn(0, GLASS_BLURS.size - 1)
+        prefs?.edit()?.putInt(KEY_GLASS_BLUR, glassBlur)?.apply()
+    }
 
     /** How posts are laid out in every grid: pictures in 2 uneven columns, 3
      *  of them or squares; text posts as a list or in 2 or 3 columns. */
@@ -581,6 +593,7 @@ object UiToggles {
         val version = p.getInt(KEY_UI_VERSION, if (p.getBoolean(KEY_V3_UI, true)) 4 else 2)
         v3Ui = version >= 3
         v4Ui = version == 4
+        glassBlur = p.getInt(KEY_GLASS_BLUR, 0).coerceIn(0, GLASS_BLURS.size - 1)
         squareCorners = p.getBoolean(KEY_SQUARE_CORNERS, false)
         profileLayout = p.getInt(KEY_PROFILE_LAYOUT, DEFAULT_PROFILE_LAYOUT).coerceIn(1, PROFILE_LAYOUTS)
         statusPosition = p.getInt(KEY_STATUS_POSITION, 4).coerceIn(1, STATUS_POSITIONS)
