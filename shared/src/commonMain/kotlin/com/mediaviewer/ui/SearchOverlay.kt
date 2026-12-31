@@ -1015,7 +1015,7 @@ fun SearchOverlay(
                     .offset { androidx.compose.ui.unit.IntOffset((barBottomLeft.x - overlayOrigin.x).toInt(), (barBottomLeft.y - overlayOrigin.y).toInt()) }
                     .width(with(density) { barWidthPx.toDp() })
                     .then(
-                        if (v3) Modifier.offset(y = (-1).dp).background(v3Bar(profileTint)).border(1.dp, v3Fill(profileTint))
+                        if (v3) Modifier.offset(y = (-1).dp).v3Surface(profileTint).border(1.dp, v3Fill(profileTint))
                         else Modifier.opaqueMaskPanel(backdrop = searchBackdrop, tint = profileTint, shape = suggestionsShape)
                     )
             ) {

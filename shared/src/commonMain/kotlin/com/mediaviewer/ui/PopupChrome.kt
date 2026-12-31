@@ -134,7 +134,7 @@ object PopupStyle {
 fun Modifier.popupPanel(tint: Color, shape: Shape): Modifier {
     // (v3 UI: black like the pages, outlined in the color so its edge shows
     // over them; its buttons are the solid color.)
-    if (com.mediaviewer.util.UiToggles.v3Ui) return this.clip(shape).background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape)
+    if (com.mediaviewer.util.UiToggles.v3Ui) return this.clip(shape).v3Surface(tint).border(1.dp, v3Fill(tint), shape)
     val panel = PopupStyle.panel(tint)
     return this.clip(shape)
         .background(Brush.verticalGradient(listOf(lerp(panel, tint, 0.12f).copy(alpha = 0.97f), panel.copy(alpha = 0.97f))))

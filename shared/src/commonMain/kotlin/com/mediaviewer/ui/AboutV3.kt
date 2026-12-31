@@ -43,7 +43,7 @@ internal fun AboutV3(tint: Color) {
             )
             com.mediaviewer.ui.theme.PlainText(com.mediaviewer.AppVersion.NAME, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
         }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(v3Bar(tint))) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).v3Surface(tint)) {
             Person("Recho Raccoon", "Created by", Color(0xFF00FF07), Modifier.weight(1f))
             Person("Rose (SomeDudeGT)", "Stellar logo, GitHub builds", Color(0xFFE0245E), Modifier.weight(1f))
         }
@@ -110,11 +110,11 @@ private fun Part(name: String) =
 
 /** Things that are only a name: cells, [across] to a line, sharing their lines. */
 @Composable
-private fun Names(names: List<String>, across: Int, tint: Color, struck: Set<String> = emptySet()) = Column(Modifier.fillMaxWidth().background(v3Fill(tint)).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+private fun Names(names: List<String>, across: Int, tint: Color, struck: Set<String> = emptySet()) = Column(Modifier.fillMaxWidth().v3Surface(tint, filled = true).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
     names.chunked(across).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             row.forEach { name ->
-                Box(Modifier.weight(1f).height(44.dp).background(v3Bar(tint)).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).height(44.dp).v3Surface(tint).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                     com.mediaviewer.ui.theme.PlainText(
                         name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2,
                         textDecoration = if (name in struck) TextDecoration.LineThrough else null
@@ -130,12 +130,12 @@ private fun Names(names: List<String>, across: Int, tint: Color, struck: Set<Str
 /** A name, and under it what it's there for: black rows with a line between. */
 @Composable
 private fun Credits(rows: List<Pair<String, String>>, wide: Boolean, tint: Color) = Column(
-    Modifier.fillMaxWidth().background(v3Fill(tint)).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)
+    Modifier.fillMaxWidth().v3Surface(tint, filled = true).padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)
 ) {
     rows.chunked(if (wide) 2 else 1).forEach { line ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             line.forEach { (name, use) ->
-                Column(Modifier.weight(1f).background(v3Bar(tint)).padding(horizontal = 16.dp, vertical = 9.dp)) {
+                Column(Modifier.weight(1f).v3Surface(tint).padding(horizontal = 16.dp, vertical = 9.dp)) {
                     com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(use, color = FAINT, fontSize = 13.sp)
                 }
@@ -148,7 +148,7 @@ private fun Credits(rows: List<Pair<String, String>>, wide: Boolean, tint: Color
 private fun Way(icon: ImageVector, name: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Row(
-        modifier.height(56.dp).background(v3Fill(tint)).clickable { tap(); onClick() },
+        modifier.height(56.dp).v3Surface(tint, filled = true).clickable { tap(); onClick() },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))

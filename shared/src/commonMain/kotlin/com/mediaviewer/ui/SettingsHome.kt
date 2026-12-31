@@ -115,7 +115,7 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
     val wide = rememberLandscape()
     Column(Modifier.fillMaxSize().verticalScroll(SettingsPages.scroll), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         if (handle.isNotBlank()) Row(
-            Modifier.fillMaxWidth().background(v3Fill(tint)).clickable { tap(); SettingsPages.go(SettingsGroup.ACCOUNTS) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().v3Surface(tint, filled = true).clickable { tap(); SettingsPages.go(SettingsGroup.ACCOUNTS) }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             IconPicture(com.mediaviewer.util.Supporter.selfDid, avatarUrl, Modifier.size(52.dp).clip(iconShape(com.mediaviewer.util.Supporter.selfDid)).background(Color.Black))
@@ -132,7 +132,7 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 row.forEach { group ->
                     Column(
-                        Modifier.weight(1f).height(112.dp).background(v3Fill(tint)).clickable { tap(); SettingsPages.go(group) }.padding(16.dp),
+                        Modifier.weight(1f).height(112.dp).v3Surface(tint, filled = true).clickable { tap(); SettingsPages.go(group) }.padding(16.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Icon(group.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
@@ -159,7 +159,7 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
 private fun WideTile(title: String, icon: ImageVector, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Row(
-        modifier.height(76.dp).background(v3Fill(tint)).clickable { tap(); onClick() }.padding(start = 16.dp, end = 8.dp),
+        modifier.height(76.dp).v3Surface(tint, filled = true).clickable { tap(); onClick() }.padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))

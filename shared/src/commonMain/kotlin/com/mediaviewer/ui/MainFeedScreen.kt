@@ -3886,7 +3886,7 @@ internal fun FlippingButtons(
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
     val scope = rememberCoroutineScope()
-    fun Modifier.filled(shape: Shape) = if (solid) background(fill, shape) else v3Glass(tint, shape)
+    fun Modifier.filled(shape: Shape) = if (solid) v3Surface(tint, filled = true, shape = shape) else v3Glass(tint, shape)
     val backs = if (back.isEmpty()) emptyList() else listOf(close) + back.asReversed()
     val up = (backs.size - front.size).coerceAtLeast(0)
     val step = TIMELINE_BAR + 1.dp
@@ -4994,7 +4994,7 @@ private fun ActionRow(
 
     if (com.mediaviewer.util.UiToggles.v3Ui) {
         // Edge to edge, standing on the dock.
-        Box(modifier.padding(top = 8.dp).then(boundsModifier).tipAnchor("tl.actions").background(v3Fill(dominantColor))) { content() }
+        Box(modifier.padding(top = 8.dp).then(boundsModifier).tipAnchor("tl.actions").v3Surface(dominantColor, filled = true)) { content() }
     } else if (liquidGlass) {
         val shape = RoundedCornerShape(26.dp)
         LiquidGlassSurface(

@@ -106,7 +106,7 @@ internal fun CreateChoices(tint: Color, onPick: (CreateKind) -> Unit, onVrmCam: 
 private fun CreateChoice(tint: Color, name: String, icon: ImageVector, side: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Box(
-        Modifier.size(side).clip(RoundedCornerShape(12.dp)).background(v3Fill(tint)).clickable { tap(); onClick() },
+        Modifier.size(side).clip(RoundedCornerShape(12.dp)).v3Surface(tint, filled = true).clickable { tap(); onClick() },
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(side * 0.05f)) {
@@ -279,7 +279,7 @@ internal fun CreateHeader(
             extra()
             Box(
                 Modifier.height(BACK_BUBBLE_SIZE).widthIn(min = 72.dp).clip(shape)
-                    .then(if (ready || busy) Modifier.background(v3Fill(tint)) else Modifier.background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape))
+                    .then(if (ready || busy) Modifier.v3Surface(tint, filled = true) else Modifier.v3Surface(tint).border(1.dp, v3Fill(tint), shape))
                     .clickable(enabled = ready && !busy) { tap(); onGo() }.padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -296,7 +296,7 @@ internal fun CreateHeader(
 internal fun CreateBar(tint: Color, keys: @Composable RowScope.() -> Unit) {
     val line = v3Fill(tint)
     Row(
-        Modifier.fillMaxWidth().height(Dock.HEIGHT).background(v3Bar(tint))
+        Modifier.fillMaxWidth().height(Dock.HEIGHT).v3Surface(tint)
             .drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }.padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically, content = keys
     )

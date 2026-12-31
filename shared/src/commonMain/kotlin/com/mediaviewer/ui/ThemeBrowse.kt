@@ -123,7 +123,7 @@ private fun BrowsePage(tint: Color) {
             }
             items(ThemeBrowse.all, key = { it.uri }) { theme ->
                 val tap = rememberHapticTap()
-                Column(Modifier.background(v3Bar(tint)).border(1.dp, fill).clickable { tap(); ThemeBrowse.picked = theme }) {
+                Column(Modifier.v3Surface(tint).border(1.dp, fill).clickable { tap(); ThemeBrowse.picked = theme }) {
                     PublishedCard(theme, tint, Modifier.fillMaxWidth().aspectRatio(0.75f))
                     ThemeWords(theme, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp))
                 }

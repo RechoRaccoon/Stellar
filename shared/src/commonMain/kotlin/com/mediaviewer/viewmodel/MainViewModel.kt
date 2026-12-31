@@ -1582,17 +1582,18 @@ class MainViewModel(
                 // (Back in the app before the wait was up: the rest of it first.)
                 val early = nextOnlineAt - com.mediaviewer.platform.currentTimeMillis()
                 if (early > 0) { delay(early); if (!appInForeground) break }
+                // (The app has only just started: the account is still being
+                // read. Not a ping, so looked at again soon, not in minutes.)
+                if (!_bskyLoggedIn.value || !com.mediaviewer.util.UiToggles.v4Ui) { delay(5_000L); continue }
                 // (As long as the AppView says: longer as more people are open,
                 // so a day stays under Cloudflare's free plan. Five minutes when
                 // it couldn't be asked.)
                 var wait = 5 * 60L
-                if (_bskyLoggedIn.value && com.mediaviewer.util.UiToggles.v4Ui) {
-                    runCatching { appView.online(onlineId).body() }.getOrNull()?.let { r ->
-                        r.every?.let { wait = it.toLong().coerceIn(5 * 60L, 26 * 60 * 60L) }
-                        withContext(Dispatchers.Main) {
-                            r.users?.let { com.mediaviewer.ui.StellarCounts.users = it }
-                            r.online?.let { com.mediaviewer.ui.StellarCounts.online = it }
-                        }
+                runCatching { appView.online(onlineId).body() }.getOrNull()?.let { r ->
+                    r.every?.let { wait = it.toLong().coerceIn(5 * 60L, 26 * 60 * 60L) }
+                    withContext(Dispatchers.Main) {
+                        r.users?.let { com.mediaviewer.ui.StellarCounts.users = it }
+                        r.online?.let { com.mediaviewer.ui.StellarCounts.online = it }
                     }
                 }
                 nextOnlineAt = com.mediaviewer.platform.currentTimeMillis() + wait * 1000L
@@ -12114,22 +12115,23 @@ class MainViewModel(
     fun openLikedPostFromSearch(index: Int) {
         val results = _likedTagSearchResults.value
         if (index !in results.indices) return
-        viewModelScope.launch(ioDispatcher) {
-            withContext(Dispatchers.Main) {
-                _mediaItems.value = results
-                _currentIndex.value = index
-                _navDirection.value = 0
-                _authorFeedState.value = null
-                activeFeedMode = ActiveFeedMode.NORMAL
-                activeFeedActorDid = null
-                _selectedFeedUri.value = null
-                _searchOpen.value = false
-                _searchHiddenBehindPost.value = true
-                _screenState.value = ScreenState.FEED
-                com.mediaviewer.ui.SearchReturn.opened = results[index].id
-                followPagerSource(PagerSource.TAGGED, _likedTagSearchResults)
-            }
-        }
+        // (Its tile grows into the post, as from the Posts tab.)
+        com.mediaviewer.ui.StackFlight.openPost(results[index].id) { showLikedPost(results, index) }
+    }
+
+    private fun showLikedPost(results: List<MediaItem>, index: Int) {
+        _mediaItems.value = results
+        _currentIndex.value = index
+        _navDirection.value = 0
+        _authorFeedState.value = null
+        activeFeedMode = ActiveFeedMode.NORMAL
+        activeFeedActorDid = null
+        _selectedFeedUri.value = null
+        _searchOpen.value = false
+        _searchHiddenBehindPost.value = true
+        _screenState.value = ScreenState.FEED
+        com.mediaviewer.ui.SearchReturn.opened = results[index].id
+        followPagerSource(PagerSource.TAGGED, _likedTagSearchResults)
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

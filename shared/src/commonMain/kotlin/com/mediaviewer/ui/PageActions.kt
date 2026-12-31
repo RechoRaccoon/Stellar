@@ -53,7 +53,7 @@ internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modif
     val fill = v3Fill(tint)
     // (A black line around them: what they lie on can be filled with the same color.)
     Column(
-        modifier.background(v3Bar(tint), RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
+        modifier.v3Surface(tint, shape = RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
             .then(if (words) Modifier.width(IntrinsicSize.Max) else Modifier),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
@@ -65,7 +65,7 @@ internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modif
                 var presses by remember { mutableStateOf(0) }
                 val shape = if (i == 0) RoundedCornerShape(topStart = 12.dp) else RectangleShape
                 Box(
-                    (if (words) Modifier.fillMaxWidth() else Modifier.width(48.dp)).height(TIMELINE_BAR).clip(shape).background(fill)
+                    (if (words) Modifier.fillMaxWidth() else Modifier.width(48.dp)).height(TIMELINE_BAR).v3Surface(tint, filled = true, shape = shape)
                         .clickable(interactionSource = press, indication = null) { tap(); if (action.move == ButtonMove.FLIP) presses++; action.onClick() },
                     contentAlignment = Alignment.CenterStart
                 ) {

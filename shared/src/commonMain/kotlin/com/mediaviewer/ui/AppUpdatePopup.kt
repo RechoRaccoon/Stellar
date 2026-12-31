@@ -80,14 +80,14 @@ private fun UpdateSheet(release: AppUpdates.Release, tint: Color) {
                     Text("You have v${com.mediaviewer.AppVersion.NAME}", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                 }
                 if (notes.isNotBlank()) Box(
-                    Modifier.fillMaxWidth().weight(1f, fill = false).background(v3Bar(tint)).verticalScroll(rememberScrollState()).padding(16.dp)
+                    Modifier.fillMaxWidth().weight(1f, fill = false).v3Surface(tint).verticalScroll(rememberScrollState()).padding(16.dp)
                 ) { MarkdownView(notes, tint, Modifier.fillMaxWidth(), onLink = { openUrl(context, it) }) }
-                AppUpdates.error?.let { Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(v3Bar(tint)).padding(horizontal = 16.dp, vertical = 10.dp)) }
+                AppUpdates.error?.let { Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().v3Surface(tint).padding(horizontal = 16.dp, vertical = 10.dp)) }
                 if (progress != null) {
                     // The buttons' place fills with the color as it comes in.
                     val fill = v3Fill(tint)
                     Box(
-                        Modifier.fillMaxWidth().height(BUTTONS).background(v3Bar(tint))
+                        Modifier.fillMaxWidth().height(BUTTONS).v3Surface(tint)
                             .drawBehind { drawRect(fill, size = size.copy(width = size.width * progress.coerceIn(0f, 1f))) },
                         contentAlignment = Alignment.Center
                     ) { Text("Downloading…", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }

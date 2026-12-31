@@ -147,7 +147,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSo
     enter = slideInVertically(motion()) { it } + fadeIn(motion()), exit = slideOutVertically(motion()) { it } + fadeOut(motion())
 ) {
     val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")
-    val fill by animateColorAsState(if (sort.overTrash) v3Fill(tint) else v3Bar(tint), motion(), label = "trash")
+    val fill by animateColorAsState(v3Cell(sort.overTrash, tint), motion(), label = "trash")
     Box(
         Modifier.fillMaxWidth().height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
             .background(fill).border(1.dp, v3Fill(tint)),
@@ -200,7 +200,7 @@ private fun LazyGridItemScope.FeedStackButton(uri: String, state: com.mediaviewe
 private fun SearchBar(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     Row(
-        modifier.fillMaxWidth().background(v3Bar(tint)).clickable { tap(); onClick() }
+        modifier.fillMaxWidth().v3Surface(tint).clickable { tap(); onClick() }
             .drawBehind { val line = 1.dp.toPx(); drawRect(v3Fill(tint), Offset(0f, size.height - line), Size(size.width, line)) }
             .padding(top = rememberTopCutoutClearance()).height(44.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)

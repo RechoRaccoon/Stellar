@@ -284,7 +284,7 @@ private fun marked(either: Color) = VisualTransformation { typed ->
 
 @Composable
 private fun PersonRow(who: AuthorInfo, tint: Color, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().height(48.dp).background(v3Bar(tint)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+    Modifier.fillMaxWidth().height(48.dp).v3Surface(tint).clickable(onClick = onClick).padding(horizontal = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
 ) {
     IconPicture(who.did, who.avatarUrl, Modifier.size(32.dp).clip(iconShape(who.did)))

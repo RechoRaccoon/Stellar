@@ -253,7 +253,7 @@ internal fun IconShapeToggle(edit: ProfileEdit, tint: Color) {
     val shape = RoundedCornerShape(12.dp)
     val label = tr("Square Profile Icon")
     Row(
-        Modifier.clip(shape).background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape)
+        Modifier.clip(shape).v3Surface(tint).border(1.dp, v3Fill(tint), shape)
             .semantics { contentDescription = label }
             .clickable(enabled = !edit.saving) {
                 tap()
@@ -357,7 +357,7 @@ internal fun EditProfileBubble(edit: ProfileEdit?, liquidGlass: Boolean, tint: C
         }
     }
     if (liquidGlass) LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { content() }
-    else Box(base.background(v3Fill(tint))) { content() }
+    else Box(base.v3Surface(tint, filled = true)) { content() }
 }
 
 /** In the dock's place while a profile is edited: its two buttons. */

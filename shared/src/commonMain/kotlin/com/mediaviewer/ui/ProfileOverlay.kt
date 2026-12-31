@@ -5393,7 +5393,7 @@ private fun ReviewCard(review: PopfeedReview, tint: Color, onOpen: (PopfeedRevie
     val tap = rememberHapticTap()
     val shape = RoundedCornerShape(12.dp)
     Column(
-        modifier.flightTile(review.uri).clip(shape).background(v3Bar(tint)).border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
+        modifier.flightTile(review.uri).clip(shape).v3Surface(tint).border(1.5.dp, v3Fill(tint), shape).padding(1.5.dp).clip(shape)
             .clickable { tap(); onOpen(review) }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {

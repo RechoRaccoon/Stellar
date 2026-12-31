@@ -40,7 +40,7 @@ internal fun TitleTile(title: AppView.Title, tint: Color, review: com.mediaviewe
     val tap = rememberHapticTap()
     val ids = remember(title) { StellarJson.default.encodeToString<Map<String, String>>(title.ids) }
     val cover = rememberTitleCover(title.coverUrl, title.title, title.kind, ids, title.year?.toString(), imdbId = title.ids["imdbId"])
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(v3Bar(tint)).clickable { tap(); onClick() }) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().v3Surface(tint).clickable { tap(); onClick() }) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
             Text(
                 listOfNotNull(title.title, title.year?.toString()).joinToString("\n"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
@@ -49,7 +49,7 @@ internal fun TitleTile(title: AppView.Title, tint: Color, review: com.mediaviewe
             if (cover != null) AsyncImage(model = pictureAt(cover), contentDescription = title.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color.Black))
         }
         Row(
-            Modifier.fillMaxWidth().height(28.dp).background(v3Fill(tint)), verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().height(28.dp).v3Surface(tint, filled = true), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
         ) {
             if (review != null) BlockedAvatar(review.author, 18.dp)

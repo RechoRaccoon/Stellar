@@ -1,0 +1,396 @@
+package com.mediaviewer.desktop
+
+// Renders pages offscreen for screenshots: see tools/v4-shots/README.md.
+// Copied into desktopApp to run, and kept out of git there.
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.sp
+import com.mediaviewer.ui.liquidGlass
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.mediaviewer.model.AuthorInfo
+import com.mediaviewer.model.BskyProfileLinkView
+import com.mediaviewer.model.MediaItem
+import com.mediaviewer.model.ProfileData
+import com.mediaviewer.platform.DesktopContext
+import com.mediaviewer.ui.BottomDock
+import com.mediaviewer.ui.DockTab
+import com.mediaviewer.ui.ProfileOverlay
+import com.mediaviewer.ui.recordBackdrop
+import com.mediaviewer.ui.SharedAppStartup
+import com.mediaviewer.ui.theme.MediaViewerTheme
+import com.mediaviewer.util.DesktopImageLoading
+import com.mediaviewer.util.UiToggles
+import com.mediaviewer.viewmodel.MainViewModel
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+
+private val IMG = System.getenv("SHOT_IMG") ?: error("Set SHOT_IMG: the folder of test pictures (see README.md)")
+private val OUT = System.getenv("SHOT_OUT") ?: error("Set SHOT_OUT: where the screenshots go")
+
+private fun img(n: String) = File(IMG, n).toURI().toString()
+
+private val me = AuthorInfo(did = "did:plc:shotself", handle = "stellar.example", displayName = "Stellar Tester", avatarUrl = img("avatar.png"))
+
+private fun posts(): List<MediaItem> = (0 until 12).map { i ->
+    MediaItem(
+        id = "p$i", mediaUrl = img("post$i.png"), thumbUrl = img("post$i.png"),
+        postUri = "at://did:plc:shotself/app.bsky.feed.post/$i", author = me,
+        text = "Post number $i", aspectRatio = listOf(0.75f, 1.333f, 1f)[i % 3], likeCount = i * 3
+    )
+}
+
+private fun profileState(): MainViewModel.ProfileOverlayState {
+    val profile = ProfileData(
+        author = me, bannerUrl = img("banner.png"),
+        description = "Just a test profile for screenshots. Art, games and space things.",
+        followersCount = 1234, followsCount = 321, postsCount = 456,
+        links = listOf(
+            BskyProfileLinkView(url = "https://example.com", title = "My site"),
+            BskyProfileLinkView(url = "https://ko-fi.com/example", title = "Ko-fi"),
+            BskyProfileLinkView(url = "https://github.com/example", title = "GitHub")
+        )
+    )
+    val items = posts()
+    return MainViewModel.ProfileOverlayState(
+        author = me, profile = profile, loadingProfile = false,
+        stackOpen = UiToggles.v4Ui,
+        tabStates = mapOf(
+            MainViewModel.ProfileTab.POSTS to MainViewModel.ProfileTabState(items = items, loaded = true),
+            MainViewModel.ProfileTab.REPOSTS to MainViewModel.ProfileTabState(items = items.reversed().take(6), loaded = true),
+            MainViewModel.ProfileTab.LIKES to MainViewModel.ProfileTabState(items = items.shuffled(java.util.Random(4)).take(6), loaded = true),
+        )
+    )
+}
+
+// ── Liquid glass prototype ──────────────────────────────────────────────
+// One light blur of what's under it, then a lens at its edges (the picture
+// bent inward, the colors parted a little), a rim of light, the color's
+// wash and a little more saturation.
+private const val LIQUID = """
+uniform shader content;
+uniform float2 size;
+uniform float radius;
+uniform float edge;
+uniform float strength;
+uniform float4 tint;
+float sd(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+half4 main(float2 xy) {
+    float2 c = size * 0.5;
+    float2 p = xy - c;
+    float d = sd(p, c, radius);
+    float2 n = normalize(float2(sd(p + float2(1, 0), c, radius) - sd(p - float2(1, 0), c, radius),
+                                sd(p + float2(0, 1), c, radius) - sd(p - float2(0, 1), c, radius)) + 0.00001);
+    float t = clamp(1.0 + d / edge, 0.0, 1.0);
+    float bend = t * t * t * strength;
+    float2 off = -n * bend;
+    half3 col = half3(content.eval(xy + off * 1.10).r, content.eval(xy + off).g, content.eval(xy + off * 0.90).b);
+    half l = dot(col, half3(0.299, 0.587, 0.114));
+    col = mix(half3(l), col, 1.15) * 0.78;
+    col = mix(col, half3(tint.rgb), half(tint.a));
+    float rim = smoothstep(edge * 0.3, 0.0, -d) * max(-n.y, 0.0);
+    col += half3(rim * 0.45);
+    return half4(col, 1.0);
+}
+"""
+
+@Composable
+private fun LiquidDockPreview(tint: Color, page: @Composable () -> Unit) {
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val effect = androidx.compose.runtime.remember { org.jetbrains.skia.RuntimeEffect.makeForShader(LIQUID) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val h = com.mediaviewer.ui.Dock.HEIGHT
+        val top = with(density) { (maxHeight - h).toPx() }
+        Box(Modifier.fillMaxSize().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) { page() }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(h)) {
+            Box(Modifier.matchParentSize().graphicsLayer {
+                val b = org.jetbrains.skia.RuntimeShaderBuilder(effect)
+                b.uniform("size", size.width, size.height)
+                b.uniform("radius", 0f)
+                b.uniform("edge", 18.dp.toPx())
+                b.uniform("strength", 22.dp.toPx())
+                b.uniform("tint", tint.red, tint.green, tint.blue, 0.22f)
+                val blur = org.jetbrains.skia.ImageFilter.makeBlur(5.dp.toPx(), 5.dp.toPx(), org.jetbrains.skia.FilterTileMode.CLAMP)
+                renderEffect = org.jetbrains.skia.ImageFilter.makeRuntimeShader(b, "content", blur).asComposeRenderEffect()
+                clip = true
+            }.drawBehind { translate(0f, -top) { drawLayer(layer) } })
+            // A line in the color on top, as the dock has.
+            Box(Modifier.fillMaxWidth().height(1.dp).background(tint))
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                DockTab.entries.filter { it != DockTab.PROFILE }.map { it.icon }.forEach {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { com.mediaviewer.ui.theme.Icon(it, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Image(org.jetbrains.skia.Image.makeFromEncoded(File(IMG, "avatar.png").readBytes()).toComposeImageBitmap(), null, Modifier.size(30.dp).clip(androidx.compose.foundation.shape.CircleShape).border(2.dp, tint, androidx.compose.foundation.shape.CircleShape))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileOnly(selfDid: String) {
+    ProfileOverlay(
+        state = profileState(), liquidGlass = true, reducedAnimations = true, selfDid = selfDid,
+        onClose = {}, onSelectTab = {}, onLoadMore = {}, onToggleFollow = {}, onTapItem = { _, _ -> },
+        onSeedSubImageIndex = { _, _ -> }, onOpenBlog = {}, onCloseBlog = {}, onOpenReview = {}, onCloseReview = {},
+        onPinchOut = {}, onSaveScroll = { _, _ -> }, onSelectPostKindFilter = {}, onSelectReviewKindFilter = {}
+    )
+}
+
+// As AppRoot lays them out: the page above v3's dock, or (v4) on behind its glass.
+@Composable
+private fun WithDock(selfDid: String, tab: DockTab? = null, over: (@Composable (com.mediaviewer.ui.GlassBackdrop?) -> Unit)? = null, page: @Composable () -> Unit) {
+    val v3 = UiToggles.v3Ui
+    val behind = v3 && com.mediaviewer.ui.glassDock
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val backdrop = androidx.compose.runtime.remember(layer) { com.mediaviewer.ui.GlassBackdrop(layer) { androidx.compose.ui.geometry.Offset.Zero } }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        CompositionLocalProvider(
+            com.mediaviewer.ui.LocalDockBelow provides (v3 && !behind),
+            com.mediaviewer.ui.LocalDockBehind provides behind
+        ) {
+            Box(Modifier.fillMaxSize().then(
+                if (behind) Modifier.recordBackdrop(layer, followsGradient = false)
+                else Modifier.padding(bottom = if (v3) com.mediaviewer.ui.Dock.HEIGHT else 0.dp)
+            )) { page() }
+        }
+        over?.invoke(if (behind) backdrop else null)
+        if (v3) BottomDock(
+            selected = tab ?: if (selfDid == me.did) DockTab.PROFILE else null, tint = Color(0xFF5A6FD8),
+            inboxUnread = 2, dmUnread = 0, selfDid = me.did, selfAvatarUrl = me.avatarUrl,
+            onOpen = {}, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            backdrop = if (behind) backdrop else null
+        )
+    }
+}
+
+@Composable
+private fun ProfilePage(selfDid: String) = WithDock(selfDid) { ProfileOnly(selfDid) }
+
+// ── Home: v2's Hub, v3/v4's feeds as stacks ─────────────────────────────
+private val feeds = listOf("Following", "Art", "Furry Art", "Games", "Space", "Mutuals").mapIndexed { i, n ->
+    com.mediaviewer.model.BskyFeedInfo(uri = "at://did:plc:feeds/app.bsky.feed.generator/f$i", displayName = n)
+}
+private val homeStacks = kotlinx.coroutines.flow.MutableStateFlow(feeds.mapIndexed { i, f ->
+    f.uri to MainViewModel.FeedStack(posts = posts().drop(i).take(4) + posts().take(i), loadedAt = 1L)
+}.toMap())
+
+@Composable
+private fun HomePage() = WithDock(me.did, DockTab.HOME) { HomeOnly() }
+
+@Composable
+private fun HomeOnly() {
+    com.mediaviewer.ui.LocalOverlays.feedStacks = homeStacks
+    com.mediaviewer.ui.SettingsSheet(
+        appMode = com.mediaviewer.model.AppMode.BLUESKY, hasVisitedFeed = true, bskyLoggedIn = true, bskyHandle = me.handle,
+        availableFeeds = feeds, selectedFeedUri = null, authorFeedState = null, downloadOnLike = false, downloadProgress = null,
+        reducedAnimations = true, liquidGlass = true, onToggleLiquidGlass = {}, combineListsAndPacks = false, isLoading = false,
+        onLoginBluesky = { _, _ -> }, onLogoutBluesky = {}, onSelectFeed = {}, onToggleDownloadOnLike = {}, onDownloadAllLiked = {},
+        onCancelDownload = {}, tagPostWhenLiked = false, onToggleTagPostWhenLiked = {}, taggingRunning = false, taggingScanned = 0,
+        taggingTagged = 0, onLocallyTagAllLiked = {}, onShowLikes = {}, onShowFriends = {}, onToggleReducedAnimations = {},
+        onToggleCombineListsPacks = {}, autoAddToOnFollow = false, onToggleAutoAddToOnFollow = {}, onSwitchMode = {}, onSwipeToFeed = {},
+        selfProfile = profileState().profile, hideTextOnlyPosts = false, onToggleHideTextOnlyPosts = {}, onOpenOwnProfile = {},
+        onShowSaves = {}, onShowHistory = {}, onOpenDmInbox = {},
+        e621LoggedIn = false, e621Username = "", e621SearchTags = "", onSaveE621Credentials = { _, _ -> }, onLogoutE621 = {},
+        onShowE621Following = {}, onSearchE621 = {}, onShowE621Favorites = {}
+    )
+}
+
+// ── Examples: the homescreen's top, with Stellar's users and who's online ──
+@Composable
+private fun HomeTopExample(variant: String) = WithDock(me.did, DockTab.HOME, over = { backdrop -> HomeTop(variant, backdrop) }) { HomeOnly() }
+
+@Composable
+private fun HomeTop(variant: String, backdrop: com.mediaviewer.ui.GlassBackdrop?) {
+    val tint = com.mediaviewer.ui.v3Fill(Color(0xFF5A6FD8))
+    val band = 34.dp      // the camera's row
+    val bar = 46.dp       // the search bar
+    val white = Color.White
+    val dim = Color.White.copy(alpha = 0.6f)
+    val green = Color(0xFF3DDC84)
+    Box(Modifier.fillMaxWidth().height(band + bar + 1.dp)) {
+        // The glass search bar, under everything: pinned, the stacks pass behind it.
+        Box(Modifier.fillMaxWidth().height(band + bar).then(if (backdrop != null) Modifier.liquidGlass(backdrop, tint) else Modifier.background(Color.Black)))
+        // Black at the camera, fading into the glass.
+        Box(Modifier.fillMaxWidth().height(band + bar * 0.75f).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, (band / (band + bar * 0.75f)) to Color.Black, 1f to Color.Transparent)))
+        // The line in the color under it.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(tint))
+        // The camera.
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 9.dp).size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF111114)))
+        // The search bar's own words.
+        androidx.compose.foundation.layout.Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(bar).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            com.mediaviewer.ui.theme.Icon(icon("Search"), contentDescription = null, tint = white, modifier = Modifier.size(22.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            T("Search", color = white, fontSize = 17.sp)
+        }
+        // The two counts, either side of the camera.
+        val row = Modifier.fillMaxWidth().height(band).padding(horizontal = 16.dp)
+        when (variant) {
+            "a" -> androidx.compose.foundation.layout.Row(row, verticalAlignment = Alignment.CenterVertically) {
+                com.mediaviewer.ui.theme.Icon(icon("Group"), contentDescription = null, tint = white, modifier = Modifier.size(16.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                T("12,481", color = white, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(green))
+                androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
+                T("63 online", color = white, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+            "b" -> androidx.compose.foundation.layout.Row(row, verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Column {
+                    T("TOTAL STELLAR USERS", color = dim, fontSize = 8.sp, letterSpacing = 0.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    T("12,481", color = white, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+                    T("ONLINE", color = dim, fontSize = 8.sp, letterSpacing = 0.8.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(green))
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                        T("63", color = white, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    }
+                }
+            }
+            else -> androidx.compose.foundation.layout.Row(row, verticalAlignment = Alignment.CenterVertically) {
+                val pill = com.mediaviewer.ui.theme.RoundedCornerShape(12.dp)
+                androidx.compose.foundation.layout.Row(Modifier.height(24.dp).clip(pill).border(1.dp, tint, pill).background(tint.copy(alpha = 0.25f)).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.mediaviewer.ui.theme.Icon(icon("Group"), contentDescription = null, tint = white, modifier = Modifier.size(14.dp))
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                    T("12,481 users", color = white, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                androidx.compose.foundation.layout.Row(Modifier.height(24.dp).clip(pill).border(1.dp, tint, pill).background(tint.copy(alpha = 0.25f)).padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape).background(green))
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                    T("63 online", color = white, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun T(text: String, color: Color, fontSize: androidx.compose.ui.unit.TextUnit, fontWeight: androidx.compose.ui.text.font.FontWeight? = null, letterSpacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified) =
+    androidx.compose.foundation.text.BasicText(text, style = androidx.compose.ui.text.TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, letterSpacing = letterSpacing))
+
+/** One of Material's filled icons, by name (this module can't see them itself). */
+private fun icon(name: String): androidx.compose.ui.graphics.vector.ImageVector {
+    val filled = Class.forName("androidx.compose.material.icons.Icons\$Filled")
+    val holder = filled.getField("INSTANCE").get(null)
+    return Class.forName("androidx.compose.material.icons.filled.${name}Kt").getMethod("get$name", filled).invoke(null, holder) as androidx.compose.ui.graphics.vector.ImageVector
+}
+
+// ── Glass benchmark: ten panels over a grid of pictures that scrolls ─────
+@Composable
+private fun GlassBench() {
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val backdrop = androidx.compose.runtime.remember(layer) { com.mediaviewer.ui.GlassBackdrop(layer) { androidx.compose.ui.geometry.Offset.Zero } }
+    val tint = Color(0xFF7C3AED)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+            Modifier.fillMaxSize().recordBackdrop(layer, followsGradient = false)
+        ) {
+            items(400) { i ->
+                androidx.compose.foundation.Image(benchPictures[i % benchPictures.size], null, Modifier.fillMaxWidth().height(200.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            }
+        }
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly) {
+            repeat(5) {
+                androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly) {
+                    repeat(2) {
+                        com.mediaviewer.ui.LiquidGlassSurface(Modifier.size(150.dp, 56.dp), shape = com.mediaviewer.ui.theme.RoundedCornerShape(12.dp), tint = tint, backdrop = backdrop) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val benchPictures by lazy { (0 until 12).map { org.jetbrains.skia.Image.makeFromEncoded(File(IMG, "post$it.png").readBytes()).toComposeImageBitmap() } }
+
+fun main(args: Array<String>) {
+    DesktopImageLoading.install()
+    SharedAppStartup.init(DesktopContext)
+    val versions = (System.getenv("SHOT_VERSIONS") ?: "2,3,4").split(",").map { it.trim().toInt() }
+    val pages = (System.getenv("SHOT_PAGES") ?: "own,other,themed").split(",")
+    val w = 412; val h = 892; val d = 2f
+    for (v in versions) for (page in pages) {
+        UiToggles.updateUiVersion(v)
+        com.mediaviewer.ui.StellarCounts.users = 12481; com.mediaviewer.ui.StellarCounts.online = 63
+        com.mediaviewer.ui.LiquidGlass.quality = (System.getenv("SHOT_QUALITY") ?: "2").toInt()
+        com.mediaviewer.ui.LiquidGlass.blurOverride = System.getenv("SHOT_BLUR")?.toFloat()?.dp
+        // ("themed": your own profile, wearing a made-up theme with light
+        // shades and a tiled background, as if it were being made.)
+        com.mediaviewer.util.ThemeStore.draft = if (page != "themed") null else com.mediaviewer.util.ThemeDraft(
+            com.mediaviewer.util.AppTheme(
+                id = "shot", name = "Shot",
+                fill = com.mediaviewer.util.ThemeShade(0.8f, 0.7f), page = com.mediaviewer.util.ThemeShade(0.7f, 0.3f),
+                bar = com.mediaviewer.util.ThemeShade(0.6f, 0.15f), background = "bg", tiled = true, strength = 1f
+            ),
+            null, File(IMG, "pattern.png").readBytes(), backgroundChanged = true
+        )
+        val scene = ImageComposeScene((w * d).toInt(), (h * d).toInt(), Density(d), coroutineContext = Dispatchers.Unconfined) {
+            MediaViewerTheme {
+                if (page == "ownscroll") ProfilePage(me.did)
+                else if (page == "home" || page == "homescroll") HomePage()
+                else if (page.startsWith("hometop")) HomeTopExample(page.removePrefix("hometop-"))
+                else if (page == "bench-glass") GlassBench()
+                else if (page == "bench-profile") ProfilePage(me.did)
+                else if (page == "liquid") LiquidDockPreview(com.mediaviewer.ui.v3Fill(Color(0xFF7C3AED))) { ProfileOnly(me.did) }
+                else ProfilePage(if (page != "other") me.did else "did:plc:someoneelse")
+            }
+        }
+        var t = 0L
+        repeat(60) { scene.render(t); t += 50_000_000L; Thread.sleep(60) }
+        if (page.startsWith("bench")) {
+            // Scrolled a little every frame, so everything under the glass moves.
+            val times = ArrayList<Double>()
+            repeat(150) { i ->
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2),
+                    scrollDelta = androidx.compose.ui.geometry.Offset(0f, if (i % 60 < 30) 1f else -1f))
+                val a = System.nanoTime(); scene.render(t); t += 16_000_000L
+                if (i >= 30) times += (System.nanoTime() - a) / 1e6
+            }
+            times.sort()
+            val line = "%s v%d q${com.mediaviewer.ui.LiquidGlass.quality}: median %.1f ms, p95 %.1f ms".format(page, v, times[times.size / 2], times[(times.size * 0.95).toInt()])
+            println(line); File(OUT, "bench.txt").appendText(line + "\n")
+        }
+        if (page == "ownscroll") {
+            repeat(1) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
+            repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+        }
+        if (page.startsWith("hometop") || page == "homescroll") {
+            repeat(4) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
+            repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+        }
+        val image = scene.render(t)
+        val png = image.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
+        File(OUT, "profile-$page-v$v.png").writeBytes(png)
+        scene.close()
+        println("wrote profile-$page-v$v.png")
+    }
+    kotlin.system.exitProcess(0)
+}

@@ -371,7 +371,7 @@ private fun ModField(
             val past = CARD_PADDING.roundToPx()
             val placed = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + 2 * past, maxWidth = constraints.maxWidth + 2 * past))
             layout(constraints.maxWidth, placed.height) { placed.place(-past, 0) }
-        } else Modifier).fillMaxWidth().background(v3Bar(tint)).then(
+        } else Modifier).fillMaxWidth().v3Surface(tint).then(
             // (The card's outline is at its sides already.)
             if (inCard) Modifier.drawBehind {
                 val h = 1.dp.toPx()
@@ -419,7 +419,7 @@ private fun VoteRow(action: ModAction, mine: Boolean?, tint: Color, onVote: (Boo
         val ink = if (on && v3) v3Fill(tint) else Color.White
         Row(
             modifier.height(38.dp).clip(shape)
-                .then(if (!v3) Modifier.popupButtonFill(tint, shape, strong = on) else if (on) Modifier.background(v3Picked(tint)) else Modifier.background(v3Fill(tint)))
+                .then(if (!v3) Modifier.popupButtonFill(tint, shape, strong = on) else if (on) Modifier.background(v3Picked(tint)) else Modifier.v3Surface(tint, filled = true))
                 .clickable { tap(); onVote(if (on) null else which) },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {

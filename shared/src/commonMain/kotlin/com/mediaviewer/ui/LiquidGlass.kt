@@ -173,6 +173,16 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
         }
 }
 
+/** v2's outline in [tint] and a line of light along the top, on what's see-through already. */
+fun Modifier.glassRim(tint: Color, shape: Shape): Modifier =
+    this.drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val line = 1.dp.toPx()
+        drawOutline(outline, tint.copy(alpha = 0.85f), style = Stroke(line))
+        drawOutline(outline, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.35f), 0.5f to Color.Transparent), style = Stroke(line))
+    }
+
 /**
  * v4's glass on a plain page: the wash of [tint] with v2's outline, and a
  * line of light along its top. Nothing under it is drawn again.

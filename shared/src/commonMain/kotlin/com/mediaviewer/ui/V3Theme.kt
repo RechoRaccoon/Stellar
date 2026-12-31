@@ -129,6 +129,8 @@ fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
  */
 fun Modifier.v3Glass(tint: Color, shape: Shape = RectangleShape): Modifier =
     this.background(Color.Black.copy(alpha = 0.15f), shape).background(v3Fill(tint).copy(alpha = 0.6f), shape)
+        // (v4: with v2's outline, and a line of light along its top.)
+        .then(if (UiToggles.v4Ui) Modifier.glassRim(v3Fill(tint), shape) else Modifier)
 
 /** The style of words on [v3Glass]. */
 @Composable
@@ -136,6 +138,15 @@ fun v3GlassText(): TextStyle = with(LocalDensity.current) {
     // (Dark words, on a theme's light color, need none.)
     if (ThemeInk.on) LocalTextStyle.current else LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1.dp.toPx()), 3.dp.toPx()))
 }
+
+/** What v3 paints in the color ([filled]: a button, a tile, a picked cell)
+ *  or black (a bar, a menu, a popup, a row). v4's are glass: a filled one is
+ *  a wash of the color with v2's outline and a line of light along its top,
+ *  a black one the bars' shade, see-through, with a little of the color. */
+fun Modifier.v3Surface(tint: Color, filled: Boolean = false, shape: Shape = RectangleShape): Modifier =
+    if (!UiToggles.v4Ui) this.background(if (filled) v3Fill(tint) else v3Bar(tint), shape)
+    else if (filled) this.clip(shape).glassSheen(v3Fill(tint), shape)
+    else this.background(v3Bar(tint).copy(alpha = 0.62f), shape).background(v3Fill(tint).copy(alpha = 0.08f), shape)
 
 /** A cell of v3's joined cells (tabs, filters, Sort): the color when it's
  *  [on], black when it isn't. v4's are glass: a wash of the color, stronger

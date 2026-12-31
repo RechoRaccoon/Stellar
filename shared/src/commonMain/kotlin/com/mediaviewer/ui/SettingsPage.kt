@@ -459,7 +459,7 @@ private fun SettingsBubble(
     content: @Composable ColumnScope.() -> Unit
 ) {
     // v3: from edge to edge, a hairline from the next.
-    if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxWidth().padding(bottom = 1.dp).background(v3Fill(tint)), content = content)
+    if (com.mediaviewer.util.UiToggles.v3Ui) Column(Modifier.fillMaxWidth().padding(bottom = 1.dp).v3Surface(tint, filled = true), content = content)
     else if (liquidGlass) {
         LiquidGlassSurface(Modifier.fillMaxWidth(), shape = BubbleShape, tint = tint, backdrop = backdrop) {
             Column(Modifier.fillMaxWidth(), content = content)

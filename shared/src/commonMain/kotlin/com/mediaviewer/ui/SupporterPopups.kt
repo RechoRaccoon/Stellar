@@ -402,7 +402,7 @@ internal fun AddFolderStack(tint: Color, onClick: () -> Unit) {
     val cards = remember(tint) {
         List(STACKED) { i ->
             StackCard("add-folder:$i") {
-                Box(Modifier.fillMaxSize().background(v3Fill(tint)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().v3Surface(tint, filled = true), contentAlignment = Alignment.Center) {
                     if (i == 0) Icon(Icons.Default.Add, contentDescription = tr("New Folder"), tint = Color.White, modifier = Modifier.size(56.dp))
                 }
             }

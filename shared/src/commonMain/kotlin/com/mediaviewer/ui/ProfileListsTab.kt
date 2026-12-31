@@ -508,7 +508,7 @@ private fun CollectionRow(
     Row(
         modifier.fillMaxWidth().height(COLLECTION_ROW + 1.dp)
             .then(if (flight != null) Modifier.flightTile(flight.toString(), focus = { row -> spot[0]?.takeIf { it.isAttached }?.let { row.localBoundingBoxOf(it, clipBounds = false) } }) else Modifier)
-            .background(v3Bar(tint))
+            .v3Surface(tint)
             .drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
             .then(if (onOpen != null) Modifier.clickable { tap(); onOpen() } else Modifier)
             .padding(bottom = 1.dp),

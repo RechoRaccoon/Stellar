@@ -186,7 +186,7 @@ internal fun StackBoardGrid(
             }
             if (onAddDivider != null) key("addDivider") {
                 val tap = rememberHapticTap()
-                Box(Modifier.fillMaxWidth().height(BAND).background(v3Fill(tint)).clickable { tap(); board.naming = onAddDivider(board.shown - BoardPlaces.ADD) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().height(BAND).v3Surface(tint, filled = true).clickable { tap(); board.naming = onAddDivider(board.shown - BoardPlaces.ADD) }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Add, contentDescription = tr("Add Divider"), tint = Color.White, modifier = Modifier.size(26.dp))
                 }
             }
@@ -234,7 +234,7 @@ private fun DividerBand(divider: ProfileHome.Divider, tint: Color, modifier: Mod
     val tap = rememberHapticTap()
     val style = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold))
     Box(
-        modifier.fillMaxWidth().height(BAND).background(v3Fill(tint)).then(if (editing && !naming) Modifier.clickable(interactionSource = null, indication = null) { tap(); onTap() } else Modifier),
+        modifier.fillMaxWidth().height(BAND).v3Surface(tint, filled = true).then(if (editing && !naming) Modifier.clickable(interactionSource = null, indication = null) { tap(); onTap() } else Modifier),
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 48.dp), contentAlignment = Alignment.Center) {

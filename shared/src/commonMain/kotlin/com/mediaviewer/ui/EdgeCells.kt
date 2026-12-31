@@ -222,7 +222,7 @@ internal fun DropCell(
             AnimatedVisibility(
                 showing, enter = expandVertically(motion(), Alignment.Top) + fadeIn(motion()), exit = shrinkVertically(motion(), Alignment.Top) + fadeOut(motion())
             ) {
-                Column(Modifier.width(IntrinsicSize.Max).background(v3Bar(tint)).border(1.dp, v3Fill(tint))) {
+                Column(Modifier.width(IntrinsicSize.Max).v3Surface(tint).border(1.dp, v3Fill(tint))) {
                     choices.options.forEachIndexed { i, (label, icon) ->
                         Row(
                             Modifier.fillMaxWidth().height(44.dp).background(if (i == choices.selected) v3Fill(tint) else v3Bar(tint))

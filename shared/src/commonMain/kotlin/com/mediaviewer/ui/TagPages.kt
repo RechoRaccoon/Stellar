@@ -90,7 +90,7 @@ private val TAG_ROW = 44.dp
 /** A black row with a line in the color under it, like the next one. */
 private fun Modifier.tagRow(tint: Color): Modifier {
     val line = v3Fill(tint)
-    return this.fillMaxWidth().background(v3Bar(tint)).drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+    return this.fillMaxWidth().v3Surface(tint).drawBehind { drawRect(line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
 }
 
 /** One of the buttons at the end of a row: lit once it's on. */
@@ -367,7 +367,7 @@ internal fun TagBar(
     if (recent.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { addRecent(it) } }
     }
-    Column(Modifier.fillMaxWidth().background(v3Bar(tint)).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
+    Column(Modifier.fillMaxWidth().v3Surface(tint).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
         MessageInputBox(
@@ -432,7 +432,7 @@ internal fun TagPage(asked: String, viewModel: MainViewModel, liquidGlass: Boole
                 val found = page?.posts ?: 0
                 val label = if (found == 1) "1 Post" else "${count(found)} Posts"
                 if (UiToggles.v3Ui) Row(
-                    Modifier.fillMaxWidth().height(48.dp).background(v3Fill(tint)).clickable { tap(); find() },
+                    Modifier.fillMaxWidth().height(48.dp).v3Surface(tint, filled = true).clickable { tap(); find() },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -515,7 +515,7 @@ private fun TagBubble(tag: String, tint: Color, liquidGlass: Boolean, modifier: 
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier.height(36.dp).clip(shape)
-            .then(if (UiToggles.v3Ui) Modifier.background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape) else Modifier.glassPanel(liquidGlass, tint, shape))
+            .then(if (UiToggles.v3Ui) Modifier.v3Surface(tint).border(1.dp, v3Fill(tint), shape) else Modifier.glassPanel(liquidGlass, tint, shape))
             .clickable { tap(); onClick() }.padding(start = 12.dp, end = if (onRemove != null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -115,7 +115,7 @@ internal fun AddStack(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     val cards = androidx.compose.runtime.remember(tint) {
         List(STACKED) { i ->
             StackCard("add:$i") {
-                Box(Modifier.fillMaxSize().background(v3Fill(tint)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().v3Surface(tint, filled = true), contentAlignment = Alignment.Center) {
                     if (i == 0) Icon(Icons.Default.Add, contentDescription = tr("Create Feed"), tint = Color.White, modifier = Modifier.size(56.dp))
                 }
             }
@@ -227,7 +227,7 @@ internal fun StackButton(
                         rotationZ = stack.shape.lean * depth
                         translationX = size.width * stack.shape.right * depth
                         translationY = -size.height * stack.shape.up * depth
-                    }.clip(RoundedCornerShape(12.dp)).background(v3Bar(tint)).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp)),
+                    }.clip(RoundedCornerShape(12.dp)).v3Surface(tint).border(1.5.dp, v3Fill(tint), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (depth == 0) Text(
@@ -305,7 +305,7 @@ internal fun StackedCard(stack: ProfileStack, depth: Int, tint: Color, modifier:
             }
             // (On its way back here: not even its outline is, yet.)
             .drawWithContent { if (StackFlight.lands(stack.key, card.id)) clipRect(0f, 0f, 0f, 0f) { this@drawWithContent.drawContent() } else drawContent() }
-            .clip(shape).background(v3Bar(tint))
+            .clip(shape).v3Surface(tint)
             .border(1.5.dp, line, shape).padding(1.5.dp).clip(shape)
             .flightCard(stack.key, card.id, corner, lie.lean * depth, round),
         content = card.content

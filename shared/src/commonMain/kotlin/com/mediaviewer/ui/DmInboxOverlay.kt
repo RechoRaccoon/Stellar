@@ -513,7 +513,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
     Row(
         if (v3) Modifier.fillMaxWidth().v3ListRow(rowTint, strong = unread > 0)
             // (The chat open beside the list.)
-            .then(if (selected) Modifier.background(v3Fill(rowTint)) else Modifier)
+            .then(if (selected) Modifier.v3Surface(rowTint, filled = true) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 7.dp)
         else Modifier.fillMaxWidth()
@@ -572,7 +572,7 @@ private fun DmConvoRow(convo: DmConversation, liquidGlass: Boolean, selfTint: Co
                     if (v3) Text(
                         if (unread > 99) "99+" else unread.toString(),
                         color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(v3Fill(rowTint)).padding(horizontal = 6.dp)
+                        modifier = Modifier.clip(RoundedCornerShape(9.dp)).v3Surface(rowTint, filled = true).padding(horizontal = 6.dp)
                     ) else Text(
                         "(${if (unread > 99) "99+" else unread}) unread",
                         color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
@@ -1028,7 +1028,7 @@ private fun DmThreadView(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .onSizeChanged { barHeightPx = it.height }
                 .then(if (menusInPlace || (emojiPanelOpen || gifPanelOpen) && !emojiFloating) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
-                .then(if (v3) Modifier.background(v3Bar(profileTint)) else Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
+                .then(if (v3) Modifier.v3Surface(profileTint) else Modifier.padding(horizontal = 10.dp, vertical = 10.dp))
         ) {
             // "Replying to …" — slides in above the field while a reply is set.
             androidx.compose.animation.AnimatedVisibility(

@@ -73,7 +73,7 @@ internal fun OpenedSearchBar(
     val fill = v3Fill(tint)
     val cell = SearchBarV3.HEIGHT
     Box(
-        modifier.fillMaxWidth().background(v3Bar(tint)).padding(top = rememberTopCutoutClearance()).height(cell).drawBehind {
+        modifier.fillMaxWidth().v3Surface(tint).padding(top = rememberTopCutoutClearance()).height(cell).drawBehind {
             // (Its bottom edge is its only line.)
             val line = 1.dp.toPx()
             drawRect(fill, Offset(0f, size.height - line), Size(size.width, line))

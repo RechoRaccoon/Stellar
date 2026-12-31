@@ -163,7 +163,7 @@ private fun DockInput(
         }
 
     Row(
-        modifier.fillMaxWidth().background(v3Bar(tint)).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
+        modifier.fillMaxWidth().v3Surface(tint).drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) },
         verticalAlignment = Alignment.Bottom
     ) {
         if (onMedia != null) Key(Icons.Default.Image, "Add media", mediaEnabled, 24.dp, onMedia)
