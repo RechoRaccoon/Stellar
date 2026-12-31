@@ -162,7 +162,7 @@ private fun ProfileOnly(selfDid: String) {
 
 // As AppRoot lays them out: the page above v3's dock, or (v4) on behind its glass.
 @Composable
-private fun WithDock(selfDid: String, tab: DockTab? = null, over: (@Composable (com.mediaviewer.ui.GlassBackdrop?) -> Unit)? = null, page: @Composable () -> Unit) {
+private fun WithDock(selfDid: String, tab: DockTab? = null, dock: Boolean = true, over: (@Composable (com.mediaviewer.ui.GlassBackdrop?) -> Unit)? = null, page: @Composable () -> Unit) {
     val v3 = UiToggles.v3Ui
     val behind = v3 && com.mediaviewer.ui.glassDock
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
@@ -178,7 +178,7 @@ private fun WithDock(selfDid: String, tab: DockTab? = null, over: (@Composable (
             )) { page() }
         }
         over?.invoke(if (behind) backdrop else null)
-        if (v3) BottomDock(
+        if (v3 && dock) BottomDock(
             selected = tab ?: if (selfDid == me.did) DockTab.PROFILE else null, tint = Color(0xFF5A6FD8),
             inboxUnread = 2, dmUnread = 0, selfDid = me.did, selfAvatarUrl = me.avatarUrl,
             onOpen = {}, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -216,6 +216,37 @@ private fun HomeOnly() {
         onShowSaves = {}, onShowHistory = {}, onOpenDmInbox = {},
         e621LoggedIn = false, e621Username = "", e621SearchTags = "", onSaveE621Credentials = { _, _ -> }, onLogoutE621 = {},
         onShowE621Following = {}, onSearchE621 = {}, onShowE621Favorites = {}
+    )
+}
+
+
+// ── The Timeline: one post, its bars and buttons; "comments": with them open ──
+private val other = AuthorInfo(did = "did:plc:shotother", handle = "artist.example", displayName = "Some Artist", avatarUrl = img("avatar.png"))
+
+@Composable
+private fun TimelinePage(comments: Boolean) = WithDock(me.did, DockTab.HOME, dock = !comments) {
+    val items = posts().map { it.copy(author = other, aspectRatio = if (it.id == "p3") 0.5f else it.aspectRatio, text = "A long day of painting space things. Here's the nebula I promised, finally done!") }
+    val shot = com.mediaviewer.model.ScreenState.COMMENTS.takeIf { comments } ?: com.mediaviewer.model.ScreenState.FEED
+    val said = listOf("This is wonderful!", "The colors on this are unreal", "How long did this take?", "Saving this one", "Love the stars in the corner").mapIndexed { i, t ->
+        com.mediaviewer.model.CommentItem(id = "c$i", uri = "at://c/$i", authorHandle = "friend$i.example", authorDisplayName = "Friend $i", authorAvatarUrl = img("avatar.png"), body = t, replyCount = i % 2, authorDid = "did:plc:f$i")
+    }
+    com.mediaviewer.ui.MainFeedScreen(
+        mediaItems = items, currentIndex = 3, currentItem = items[3], screenState = shot, hasVisitedFeed = true,
+        appMode = com.mediaviewer.model.AppMode.BLUESKY, navDirection = 0, reducedAnimations = true,
+        selfDid = me.did, liquidGlass = true, onToggleLiquidGlass = {},
+        availableFeeds = feeds, selectedFeedUri = null, authorFeedState = null,
+        comments = said, commentsLoading = false, downloadOnLike = false, downloadProgress = null, e621SearchTags = "",
+        isLoading = false, bskyLoggedIn = true, e621LoggedIn = false, bskyHandle = me.handle, e621Username = "", errorMessage = null,
+        onNavigateNext = {}, onNavigatePrev = {}, onNavigateTo = {}, onSetScreen = {}, onToggleLike = {}, onToggleRepost = {},
+        onToggleBookmark = {}, onToggleFollow = {}, onE621Vote = {}, onPostComment = { _, _, _, _ -> }, onLikeComment = {}, onVoteComment = { _, _ -> },
+        onSelectFeed = {}, onToggleDownloadOnLike = {}, onDownloadAllLiked = {}, onCancelDownload = {}, onShowLikes = {}, onShowFriends = {},
+        onShowE621Following = {}, onToggleReducedAnimations = {}, combineListsAndPacks = false, onToggleCombineListsPacks = {},
+        autoAddToOnFollow = false, onToggleAutoAddToOnFollow = {}, onLoginBluesky = { _, _ -> }, onLogoutBluesky = {},
+        onSaveE621Credentials = { _, _ -> }, onLogoutE621 = {}, onSearchE621 = {}, onShowE621Favorites = {}, onSwipeToMode = {},
+        onLoadMore = {}, onDownloadCurrent = {}, onRefresh = {}, onTapAuthor = {}, onPinchIn = {}, onTagClick = {}, onTagAdd = {},
+        onTagExclude = {}, onSendPost = {}, onQuoteRepost = {}, onBlockAccount = {}, onDownloadGif = {},
+        sentByExpanded = false, onToggleSentByExpanded = {}, onOpenReplyToSender = {}, friendsFeedLoadingOverlay = false,
+        selfAvatarUrl = me.avatarUrl
     )
 }
 
@@ -357,6 +388,7 @@ fun main(args: Array<String>) {
                 if (page == "ownscroll") ProfilePage(me.did)
                 else if (page == "home" || page == "homescroll") HomePage()
                 else if (page.startsWith("hometop")) HomeTopExample(page.removePrefix("hometop-"))
+                else if (page == "timeline" || page == "comments") TimelinePage(page == "comments")
                 else if (page == "bench-glass") GlassBench()
                 else if (page == "bench-profile") ProfilePage(me.did)
                 else if (page == "liquid") LiquidDockPreview(com.mediaviewer.ui.v3Fill(Color(0xFF7C3AED))) { ProfileOnly(me.did) }

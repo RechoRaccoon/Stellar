@@ -585,7 +585,9 @@ fun CommentsSheet(
             // ── Input — same look and keyboard behaviour as the DM box ──
             if (!showTags) {
                 // (v3: what goes with the comment sits on the bar, edge to edge.)
-                val above = if (v3) Modifier.v3Surface(dominantColor).padding(horizontal = 8.dp).padding(top = 8.dp) else Modifier
+                // (v4's glass bar is under all of it already.)
+                val glassBar = com.mediaviewer.util.UiToggles.v4Ui && LocalGlassUnder.current != null
+                val above = if (v3) (if (glassBar) Modifier else Modifier.v3Surface(dominantColor)).padding(horizontal = 8.dp).padding(top = 8.dp) else Modifier
                 Column(
                     Modifier.fillMaxWidth()
                         // With the menu up, the row takes no bottom insets:
@@ -593,7 +595,7 @@ fun CommentsSheet(
                         // insets plus the column's own padding were the gap
                         // under the row.)
                         .then(if (menusInPlace || emojiPanelOpen || gifPanelOpen) Modifier else Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace)))
-                        .then(if (v3) Modifier.v3Surface(dominantColor) else Modifier)
+                        .then(if (v3) Modifier.v3BarGlass(dominantColor) else Modifier)
                         .padding(horizontal = if (v3) 0.dp else 10.dp, vertical = if (v3) 0.dp else 10.dp)
                 ) {
                     replyTarget?.let { target ->

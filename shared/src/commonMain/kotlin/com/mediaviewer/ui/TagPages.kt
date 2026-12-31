@@ -367,7 +367,7 @@ internal fun TagBar(
     if (recent.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { addRecent(it) } }
     }
-    Column(Modifier.fillMaxWidth().v3Surface(tint).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
+    Column(Modifier.fillMaxWidth().v3BarGlass(tint).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
         MessageInputBox(

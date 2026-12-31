@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.setOutline
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
@@ -199,3 +201,49 @@ fun Modifier.glassSheen(tint: Color, shape: Shape, rim: Boolean = true): Modifie
         }
         drawContent()
     }
+
+/** v4: the picture under what lies over it, for [v3Glass] and [v3BarGlass]
+ *  there to bend (the Timeline's post, under its bars and buttons, and under
+ *  the comments). None: they're v3's see-through fill. */
+val LocalGlassUnder = androidx.compose.runtime.staticCompositionLocalOf<GlassBackdrop?> { null }
+
+/**
+ * [liquidGlass] as a modifier on the panel itself: the glass is drawn into a
+ * layer of its own under the panel's content, so its words and icons are
+ * never bent, and nothing has to be moved into a box of its own for it.
+ */
+fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape, edges: GlassEdges = GlassEdges.ALL): Modifier = composed {
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val bends = LiquidGlass.bends
+    this.onPlaced { place[0] = it }.drawWithCache {
+        val glass = obtainGraphicsLayer()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // (The lens has one corner for all four: the biggest one the shape has.)
+        val corner = (outline as? Outline.Rounded)?.roundRect?.let {
+            maxOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x, it.bottomLeftCornerRadius.x, it.bottomRightCornerRadius.x)
+        } ?: 0f
+        onDrawWithContent {
+            LiquidGlass.drawn++
+            val blur = LiquidGlass.blur.toPx()
+            glass.renderEffect = if (bends) liquidGlassEffect(
+                size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),
+                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges
+            ) else if (LiteGlass.LIVE && LiquidGlass.quality >= 1) androidx.compose.ui.graphics.BlurEffect(maxOf(blur, 2.dp.toPx()) * 3f, maxOf(blur, 2.dp.toPx()) * 3f, androidx.compose.ui.graphics.TileMode.Clamp)
+            else null
+            glass.setOutline(outline)
+            glass.clip = true
+            val at = place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
+            val delta = at - backdrop.originInRoot()
+            val inside = backdrop.layer in LiquidGlass.recording
+            glass.record {
+                if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
+                if (!bends || inside) {
+                    drawRect(Color.Black.copy(alpha = 1f - LiquidGlass.DIM))
+                    drawRect(tint.copy(alpha = LiquidGlass.TINT))
+                }
+            }
+            drawLayer(glass)
+            drawContent()
+        }
+    }
+}

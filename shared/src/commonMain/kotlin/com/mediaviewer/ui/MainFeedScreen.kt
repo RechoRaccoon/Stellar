@@ -931,8 +931,9 @@ fun MainFeedScreen(
         // down the right-hand side, beside the post (see FeedView above).
         @Composable
         fun Comments() {
-            // (Glass, even with Gradient Buttons on.)
-            androidx.compose.runtime.CompositionLocalProvider(LocalKeepGlass provides true) {
+            // (Glass, even with Gradient Buttons on. v4: its bars bend the post
+            // under them; beside the post there's none under them.)
+            androidx.compose.runtime.CompositionLocalProvider(LocalKeepGlass provides true, LocalGlassUnder provides if (isLandscape) null else lastBackdrop) {
             CommentsSheet(
                 currentItem     = currentItem,
                 comments        = comments,
@@ -2431,6 +2432,8 @@ private fun PostContent(
             exit = if (reducedAnimations) ExitTransition.None else fadeOut(FADE_ANIM),
             modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).zIndex(2f)
         ) {
+            // (v4: its bars are glass bending the post under them.)
+            CompositionLocalProvider(LocalGlassUnder provides glassBackdrop) {
             LandscapeChromeScale(landscape) {
             // (Pinching the bar resizes this top row too.)
             LandscapeBarScale(landscape) {
@@ -2460,7 +2463,7 @@ private fun PostContent(
                         verb = if (item.sentByIsRepost) " reposted:" else ":",
                         showReply = !item.sentByIsRepost,
                         modifier = Modifier.fillMaxWidth()
-                            .then(if (v3) Modifier.v3Glass(dominantColor) else Modifier.background(Color.Black.copy(0.55f)))
+                            .then(if (v3) Modifier.v3Glass(dominantColor, edges = GlassEdges.TOP_AND_BOTTOM) else Modifier.background(Color.Black.copy(0.55f)))
                             .padding(top = if (v3) 0.dp else if (landscape) 6.dp else rememberTopCutoutClearance())
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -2507,6 +2510,7 @@ private fun PostContent(
             }
             }
             }
+            }
         }
 
         // Four extra quick-shortcuts (item 3) now live as diagonal buttons in the
@@ -2527,6 +2531,8 @@ private fun PostContent(
                     if (bottomUiAway > 0f) { translationY = size.height * 0.5f * bottomUiAway; alpha = 1f - bottomUiAway }
                 }
         ) {
+            // (v4: the text bar and the buttons are glass bending the post under them.)
+            CompositionLocalProvider(LocalGlassUnder provides glassBackdrop) {
             LandscapeChromeScale(landscape) {
             Box(Modifier.fillMaxWidth()) {
             // Sideways: a compact fixed width at the bottom left, drawn at
@@ -2786,6 +2792,7 @@ private fun PostContent(
                         }
                     }
                 }
+            }
             }
             }
             }
@@ -3723,7 +3730,7 @@ private fun TimelineTopBar(
     val tap = rememberHapticTap()
     androidx.compose.material3.ProvideTextStyle(v3GlassText()) {
         Row(
-            Modifier.fillMaxWidth().flightOver().horizontalSwipeWatcher(onHorizontalSwipe).v3Glass(tint).padding(top = cutout).height(TIMELINE_BAR),
+            Modifier.fillMaxWidth().flightOver().horizontalSwipeWatcher(onHorizontalSwipe).v3Glass(tint, edges = GlassEdges.TOP_AND_BOTTOM).padding(top = cutout).height(TIMELINE_BAR),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -4168,7 +4175,8 @@ private fun PostTextBubble(
         }
     }
 
-    if (v3) Box(bubbleModifier.v3Glass(tint)) { androidx.compose.material3.ProvideTextStyle(v3GlassText()) { Body() } }
+    // (v4: only its top bends; it stands on the dock, from the screen's edge.)
+    if (v3) Box(bubbleModifier.v3Glass(tint, shape, GlassEdges.TOP)) { androidx.compose.material3.ProvideTextStyle(v3GlassText()) { Body() } }
     else if (liquidGlass) {
         LiquidGlassSurface(modifier = bubbleModifier, shape = shape, tint = tint, backdrop = backdrop) { Body() }
     } else {
@@ -4211,7 +4219,8 @@ private fun PostStatsBubble(
             }
         }
     }
-    if (v3) Box(bubbleModifier.v3Glass(tint)) { androidx.compose.material3.ProvideTextStyle(v3GlassText()) { Body() } }
+    // (v4: only its top bends; it stands on the dock, from the screen's edge.)
+    if (v3) Box(bubbleModifier.v3Glass(tint, shape, GlassEdges.TOP)) { androidx.compose.material3.ProvideTextStyle(v3GlassText()) { Body() } }
     else if (liquidGlass) {
         LiquidGlassSurface(modifier = bubbleModifier, shape = shape, tint = tint, backdrop = backdrop) { Body() }
     } else {
