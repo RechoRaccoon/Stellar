@@ -1013,7 +1013,7 @@ internal fun SettingsPageContent(
             if (com.mediaviewer.util.UiToggles.v3Ui) {
                 SettingsBubble(liquidGlass, tint, backdrop) {
                     BubbleRow { RowLabel("UI Version", Modifier.weight(1f)) }
-                    SettingChoice(listOf(true, false), v3, tint, onPick = { option -> com.mediaviewer.util.UiToggles.updateV3Ui(option) }, name = { option, ink -> ChoiceName(if (option) "v3" else "v2", ink) })
+                    SettingChoice(listOf(4, 3, 2), com.mediaviewer.util.UiToggles.uiVersion, tint, onPick = { option -> com.mediaviewer.util.UiToggles.updateUiVersion(option) }, name = { option, ink -> ChoiceName(uiVersionName(option), ink) })
                 }
             } else
             SettingsBubble(liquidGlass, tint, backdrop) {
@@ -1022,15 +1022,15 @@ internal fun SettingsPageContent(
                     RowLabel("UI Version", Modifier.weight(1f))
                     Box {
                         Text(
-                            if (v3) "v3" else "v2",
+                            uiVersionName(com.mediaviewer.util.UiToggles.uiVersion),
                             color = LocalSettingsAccent.current, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.clickable { versionMenuExpanded = true }
                         )
                         DropdownMenu(expanded = versionMenuExpanded, onDismissRequest = { versionMenuExpanded = false }) {
-                            listOf(true, false).forEach { option ->
+                            listOf(4, 3, 2).forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(if (option) "v3" else "v2", fontWeight = if (option == v3) FontWeight.SemiBold else FontWeight.Normal) },
-                                    onClick = { versionMenuExpanded = false; com.mediaviewer.util.UiToggles.updateV3Ui(option) }
+                                    text = { Text(uiVersionName(option), fontWeight = if (option == com.mediaviewer.util.UiToggles.uiVersion) FontWeight.SemiBold else FontWeight.Normal) },
+                                    onClick = { versionMenuExpanded = false; com.mediaviewer.util.UiToggles.updateUiVersion(option) }
                                 )
                             }
                         }
@@ -3351,3 +3351,6 @@ private fun PrivateSyncBubble(liquidGlass: Boolean, tint: Color, backdrop: Glass
         }
     }
 }
+
+/** Settings → UI Version's name for 2, 3 or 4. */
+private fun uiVersionName(version: Int): String = when (version) { 4 -> "v4"; 3 -> "v3"; else -> "v2" }

@@ -675,11 +675,11 @@ internal val CAN_BLUR: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CO
  * profile/post color; Android, iOS and desktop are unchanged.
  */
 object LiteGlass {
-    /** False on the web, in v3 (its surfaces are solid), and everywhere with
+    /** False on the web, in v3 (its surfaces are solid; v4's are glass), and everywhere with
      *  Performance Mode on (as it was when the app started): no live
      *  backdrops, no backdrop blur. */
     val LIVE: Boolean get() = com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.WEB &&
-        !com.mediaviewer.util.UiToggles.performanceModeAtStart && !com.mediaviewer.util.UiToggles.v3Ui
+        !com.mediaviewer.util.UiToggles.performanceModeAtStart && com.mediaviewer.util.UiToggles.glassLook
 
     /** The solid "frosted" fill a glass panel gets instead of a blurred
      *  backdrop: the panel's color, deepened, nearly opaque. */
@@ -700,7 +700,7 @@ object GradientGlass {
     /** Whether a page records its backdrop for glass right now: no one sees
      *  it with Gradient Buttons on, so that work stops — unless the
      *  comments are showing. */
-    val recording: Boolean get() = LiteGlass.LIVE && !com.mediaviewer.util.UiToggles.v3Ui && (!on || commentsShowing)
+    val recording: Boolean get() = LiteGlass.LIVE && com.mediaviewer.util.UiToggles.glassLook && (!on || commentsShowing)
 }
 
 /** True inside the comments, which stay glass with Gradient Buttons on. */
@@ -717,7 +717,7 @@ fun gradientGlassHere(): Boolean = GradientGlass.on && !LocalKeepGlass.current
  *  ([GradientGlass.recording]); elsewhere it's drawn exactly as before,
  *  with nothing recorded. */
 fun Modifier.recordBackdrop(layer: GraphicsLayer, enabled: Boolean = true, followsGradient: Boolean = true): Modifier =
-    if (!enabled || !LiteGlass.LIVE || com.mediaviewer.util.UiToggles.v3Ui || (followsGradient && !GradientGlass.recording)) this
+    if (!enabled || !LiteGlass.LIVE || !com.mediaviewer.util.UiToggles.glassLook || (followsGradient && !GradientGlass.recording)) this
     else this.drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawContent()
@@ -802,7 +802,7 @@ private fun vibrantRimHighlight(c: Color): Color {
  *  single flat tint (at [edgeAlpha] strength) with no gradient at all when
  *  the person's turned that off in Settings. */
 fun glassRimBrush(tint: Color, rimIntensity: Float, vibrantSecondary: Boolean, edgeAlpha: Float, midAlpha: Float): Brush =
-    if (vibrantSecondary && LiteGlass.LIVE && !com.mediaviewer.util.UiToggles.v3Ui) {
+    if (vibrantSecondary && LiteGlass.LIVE && com.mediaviewer.util.UiToggles.glassLook) {
         Brush.linearGradient(listOf(
             tint.copy(alpha = edgeAlpha * rimIntensity),
             vibrantRimHighlight(tint).copy(alpha = midAlpha * rimIntensity),
@@ -856,7 +856,8 @@ fun Modifier.glassPanel(
     /** False: no rim (the caller draws its own, e.g. to match a neighbour's). */
     rim: Boolean = true
 ): Modifier = composed {
-    if (com.mediaviewer.util.UiToggles.v3Ui) return@composed this.v3Panel(tint, shape)
+    // (v4: v2's glass, in v3's shapes.)
+    if (!com.mediaviewer.util.UiToggles.glassLook) return@composed this.v3Panel(tint, shape)
     // (Gradient Buttons: the filled popups' gradient, glass or not.)
     if (gradientGlassHere()) return@composed this.popupButtonFill(tint, shape)
     if (!liquidGlass) return@composed this.clip(shape).background(Color.White.copy(alpha = 0.08f))
@@ -1024,7 +1025,7 @@ fun LiquidGlassSurface(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
-    if (com.mediaviewer.util.UiToggles.v3Ui) {
+    if (!com.mediaviewer.util.UiToggles.glassLook) {
         Box(modifier.v3Panel(tint, shape), contentAlignment = contentAlignment, content = content)
         return
     }

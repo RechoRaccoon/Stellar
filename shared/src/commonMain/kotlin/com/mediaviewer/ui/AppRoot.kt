@@ -113,10 +113,13 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     // (v3's surfaces are solid, nothing to save there; they're drawn by the
     // same code path as the glass, so it's always on.)
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    val v3AtStart = remember { v3 }
+    // (v4 is v3 with some of v2 back, so going between those starts what one
+    // shows and the other doesn't again too.)
+    val version = com.mediaviewer.util.UiToggles.uiVersion
+    val versionAtStart = remember { version }
     var uiSwitched by remember { mutableStateOf(false) }
-    LaunchedEffect(v3) {
-        if (v3 != v3AtStart) uiSwitched = true
+    LaunchedEffect(version) {
+        if (version != versionAtStart) uiSwitched = true
         if (uiSwitched) viewModel.onUiVersionChanged()
     }
     val liquidGlass = v3 || (liquidGlassPref && !com.mediaviewer.util.LocalData.batterySaverActive)

@@ -103,19 +103,21 @@ internal fun v3PlainFill(tint: Color): Color {
 
 /** v2: [tint] mixed [amount] of the way toward white or black. */
 fun shade(tint: Color, toward: Color, amount: Float, alpha: Float = 1f): Color =
-    if (UiToggles.v3Ui) v3Fill(tint) else lerp(tint, toward, amount).let { if (alpha == 1f) it else it.copy(alpha = alpha) }
+    if (!UiToggles.glassLook) v3Fill(tint) else lerp(tint, toward, amount).let { if (alpha == 1f) it else it.copy(alpha = alpha) }
 
 /** v2: words or an icon in a light version of [tint]. v3: white. */
 fun shadeText(tint: Color, amount: Float, alpha: Float = 1f): Color =
-    if (UiToggles.v3Ui) Color.White.copy(alpha = alpha) else lerp(tint, Color.White, amount).let { if (alpha == 1f) it else it.copy(alpha = alpha) }
+    if (!UiToggles.glassLook) Color.White.copy(alpha = alpha) else lerp(tint, Color.White, amount).let { if (alpha == 1f) it else it.copy(alpha = alpha) }
 
 /** v2: [tint], see-through. */
-fun wash(tint: Color, alpha: Float): Color = if (UiToggles.v3Ui) v3Fill(tint) else tint.copy(alpha = alpha)
+fun wash(tint: Color, alpha: Float): Color = if (!UiToggles.glassLook) v3Fill(tint) else tint.copy(alpha = alpha)
 
 /** The solid surface everything on a v3 page is made of. A faint [tint] (how
- *  v2 draws the choices that aren't picked) is black, outlined in the color. */
+ *  v2 draws the choices that aren't picked) is black, outlined in the color.
+ *  (v4: v2's glass with its outline, in the same shape.) */
 fun Modifier.v3Panel(tint: Color, shape: Shape): Modifier =
-    if (tint.alpha <= 0.55f) this.clip(shape).background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape)
+    if (UiToggles.v4Ui) this.glassPanel(true, tint, shape)
+    else if (tint.alpha <= 0.55f) this.clip(shape).background(v3Bar(tint)).border(1.dp, v3Fill(tint), shape)
     else this.clip(shape).background(v3Fill(tint))
 
 /*
@@ -135,10 +137,16 @@ fun v3GlassText(): TextStyle = with(LocalDensity.current) {
     if (ThemeInk.on) LocalTextStyle.current else LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1.dp.toPx()), 3.dp.toPx()))
 }
 
+/** A cell of v3's joined cells (tabs, filters, Sort): the color when it's
+ *  [on], black when it isn't. v4's are glass: a wash of the color, stronger
+ *  for the one that's on. */
+fun v3Cell(on: Boolean, tint: Color): Color =
+    if (UiToggles.v4Ui) tint.copy(alpha = if (on) 0.45f else 0.10f) else if (on) v3Fill(tint) else v3Bar(tint)
+
 /** One cell of joined choices (filters, a page's switcher): v2 lightens the
  *  picked one, v3 fills it and leaves the others black. */
 fun cellFill(on: Boolean, tint: Color, v2On: Color): Color =
-    if (UiToggles.v3Ui) (if (on) v3Fill(tint) else v3Bar(tint)) else if (on) v2On else Color.Transparent
+    if (!UiToggles.glassLook) (if (on) v3Fill(tint) else v3Bar(tint)) else if (on) v2On else Color.Transparent
 
 /*
  * Icons that light up when they're on (liked, saved, reposted…). On v3's
@@ -185,12 +193,16 @@ fun Modifier.v3PostFill(tint: Color): Modifier = composed {
  *  black, from edge to edge, outlined in their color. [strong]: there's
  *  something new in it. */
 fun Modifier.v3ListRow(tint: Color, strong: Boolean = false): Modifier =
-    this.background(v3Bar(tint)).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
+    // (v4: glass, its outline thicker for something new.)
+    if (UiToggles.v4Ui) this.glassPanel(true, tint, RectangleShape).then(if (strong) Modifier.border(2.dp, tint) else Modifier)
+    else this.background(v3Bar(tint)).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
 
 /** A cell of a [PopupSheetSurface], which has the page's own dark shade:
  *  black, and filled with the color once it's picked. [v2]: its look there. */
 fun Modifier.popupCell(tint: Color, shape: Shape, on: Boolean = false, v2: Modifier.() -> Modifier): Modifier =
-    if (!UiToggles.v3Ui) v2() else this.clip(shape).background(if (on) v3Fill(tint) else v3Bar(tint))
+    if (!UiToggles.v3Ui) v2()
+    else if (UiToggles.v4Ui) this.glassPanel(true, if (on) tint else tint.copy(alpha = 0.4f), shape)
+    else this.clip(shape).background(if (on) v3Fill(tint) else v3Bar(tint))
 
 /** The gap between two such rows. */
 val LIST_ROW_GAP = 1.dp

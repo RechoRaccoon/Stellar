@@ -25,6 +25,7 @@ object UiToggles {
     private const val KEY_TAG_WHEN_VIEWED = "tag_when_viewed"
     private const val KEY_AI_TAG_RESULTS = "ai_tag_results"
     private const val KEY_V3_UI = "v3_ui"
+    private const val KEY_UI_VERSION = "ui_version"
     private const val KEY_SQUARE_CORNERS = "square_corners"
     private const val KEY_PROFILE_LAYOUT = "profile_layout"
     private const val KEY_STATUS_POSITION = "status_position"
@@ -111,10 +112,26 @@ object UiToggles {
     var v3Ui by mutableStateOf(true)
         private set
 
-    fun updateV3Ui(on: Boolean) {
-        v3Ui = on
-        prefs?.edit()?.putBoolean(KEY_V3_UI, on)?.apply()
+    /** UI Version v4, the default: v3 with what the owner liked of v2 put
+     *  back (a profile's tabs, glass with outlines, v2's links), still square
+     *  and flat. It's built on v3, so [v3Ui] is on for it too: only what v4
+     *  does differently asks this. */
+    var v4Ui by mutableStateOf(true)
+        private set
+
+    /** Glass with outlines, as v2 draws it: v2 and v4. */
+    val glassLook: Boolean get() = !v3Ui || v4Ui
+
+    /** 2, 3 or 4. */
+    val uiVersion: Int get() = if (!v3Ui) 2 else if (v4Ui) 4 else 3
+
+    fun updateUiVersion(version: Int) {
+        v3Ui = version >= 3
+        v4Ui = version == 4
+        prefs?.edit()?.putBoolean(KEY_V3_UI, v3Ui)?.putInt(KEY_UI_VERSION, version)?.apply()
     }
+
+    fun updateV3Ui(on: Boolean) = updateUiVersion(if (on) 3 else 2)
 
     /** How posts are laid out in every grid: pictures in 2 uneven columns, 3
      *  of them or squares; text posts as a list or in 2 or 3 columns. */
@@ -559,7 +576,11 @@ object UiToggles {
         showTaggingStatus = p.getBoolean(KEY_SHOW_TAGGING_STATUS, true)
         aiTagResults = p.getBoolean(KEY_AI_TAG_RESULTS, false)
         tagWhenViewed = p.getBoolean(KEY_TAG_WHEN_VIEWED, false)
-        v3Ui = p.getBoolean(KEY_V3_UI, true)
+        // (Before v4 there was only v3_ui: whoever had v2 picked keeps it,
+        // everyone else gets the new default.)
+        val version = p.getInt(KEY_UI_VERSION, if (p.getBoolean(KEY_V3_UI, true)) 4 else 2)
+        v3Ui = version >= 3
+        v4Ui = version == 4
         squareCorners = p.getBoolean(KEY_SQUARE_CORNERS, false)
         profileLayout = p.getInt(KEY_PROFILE_LAYOUT, DEFAULT_PROFILE_LAYOUT).coerceIn(1, PROFILE_LAYOUTS)
         statusPosition = p.getInt(KEY_STATUS_POSITION, 4).coerceIn(1, STATUS_POSITIONS)

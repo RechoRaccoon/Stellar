@@ -113,7 +113,7 @@ internal fun EdgeCells(
                 labels.forEachIndexed { i, label ->
                     drops[i]?.let { it(); return@forEachIndexed }
                     val on = i == selected
-                    val fill by animateColorAsState(if (on) v3Fill(tint) else v3Bar(tint), motion(), label = "edgeCell")
+                    val fill by animateColorAsState(v3Cell(on, tint), motion(), label = "edgeCell")
                     Row(
                         Modifier.then(if (on) Modifier.onPlaced { val x = it.positionInParent().x.toInt(); pickedAt.value = x..x + it.size.width } else Modifier)
                             .background(fill).border(1.dp, v3Fill(tint))
@@ -201,7 +201,7 @@ internal fun DropCell(
     val showing = remember { MutableTransitionState(false) }
     showing.targetState = open
     val turn by animateFloatAsState(if (open) 180f else 0f, motion(), label = "sortArrow")
-    val fill by animateColorAsState(if (open || on) v3Fill(tint) else v3Bar(tint), motion(), label = "sortCell")
+    val fill by animateColorAsState(v3Cell(open || on, tint), motion(), label = "sortCell")
     // (Under the cell, one end of it at the cell's. A tap outside closes it,
     // and on the cell itself that's the only one that counts.)
     val place = remember(fromStart) {

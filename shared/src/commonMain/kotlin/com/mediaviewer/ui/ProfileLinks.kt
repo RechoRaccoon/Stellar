@@ -182,7 +182,7 @@ fun ProfileLinkPill(
     val haptic = LocalHapticFeedback.current
     val pillShape = RoundedCornerShape(50)
     Row(
-        (if (com.mediaviewer.util.UiToggles.v3Ui) modifier.linkButton(tint) else modifier
+        (if (v3Links) modifier.linkButton(tint) else modifier
             .height(FILTER_CHIP_HEIGHT)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = pillShape)
@@ -196,7 +196,7 @@ fun ProfileLinkPill(
                 onClick = { tap(); onOpen() },
                 onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongPress() }
             )
-            .padding(horizontal = if (com.mediaviewer.util.UiToggles.v3Ui) 8.dp else 10.dp),
+            .padding(horizontal = if (v3Links) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -204,7 +204,7 @@ fun ProfileLinkPill(
             androidx.compose.foundation.layout.Spacer(Modifier.size(2.dp))
             com.mediaviewer.ui.theme.Icon(
                 Icons.Default.ArrowOutward, contentDescription = null,
-                tint = Color.White.copy(alpha = if (com.mediaviewer.util.UiToggles.v3Ui) 1f else 0.7f), modifier = Modifier.size(if (com.mediaviewer.util.UiToggles.v3Ui) 14.dp else 10.dp)
+                tint = Color.White.copy(alpha = if (v3Links) 1f else 0.7f), modifier = Modifier.size(if (v3Links) 14.dp else 10.dp)
             )
         }
     }
@@ -219,7 +219,7 @@ private fun LinkPillContent(
     tint: Color,
     trailing: @Composable () -> Unit
 ) {
-    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val v3 = v3Links
     val icon = if (v3) 18.dp else 14.dp
     var iconFailed by remember(iconUrl) { mutableStateOf(false) }
     if (!iconUrl.isNullOrBlank() && !iconFailed) {
@@ -258,7 +258,7 @@ fun ProfileLinksRow(
     modifier: Modifier = Modifier,
     liquidGlass: Boolean = false
 ) {
-    if (com.mediaviewer.util.UiToggles.v3Ui) {
+    if (v3Links) {
         LinkButtons(modifier, rememberScrollState()) {
             links.forEach { link -> ProfileLinkPill(link, tint, onOpen = { onOpenLink(link) }, onLongPress = { onLongPressLink(link) }, liquidGlass = liquidGlass) }
         }
@@ -279,6 +279,9 @@ fun ProfileLinksRow(
         }
     }
 }
+
+/** Whether links are v3's buttons: v4 has v2's pills back. */
+internal val v3Links: Boolean get() = com.mediaviewer.util.UiToggles.v3Ui && !com.mediaviewer.util.UiToggles.v4Ui
 
 /** v3: how tall a link is, and the gap between two. */
 private val LINK_BUTTON = 30.dp
@@ -498,7 +501,7 @@ fun LinksEditorRow(
         }
     }
 
-    val v3 = com.mediaviewer.util.UiToggles.v3Ui
+    val v3 = v3Links
     @Composable
     fun AddLink() {
         if (!v3) HubUploadBubble(liquidGlass = liquidGlass, tint = tint, size = FILTER_CHIP_HEIGHT, onOpenComposePost = { onEdit(null) })
@@ -602,7 +605,7 @@ private fun LinkEditorPill(
 ) {
     val pillShape = RoundedCornerShape(50)
     Box(
-        if (com.mediaviewer.util.UiToggles.v3Ui) modifier.linkButton(tint) else modifier
+        if (v3Links) modifier.linkButton(tint) else modifier
             .height(FILTER_CHIP_HEIGHT)
             .then(
                 if (liquidGlass) Modifier.glassPanel(true, tint = tint.copy(alpha = 0.7f), shape = pillShape)
@@ -614,7 +617,7 @@ private fun LinkEditorPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = if (com.mediaviewer.util.UiToggles.v3Ui) 8.dp else 10.dp, end = 8.dp)
+            modifier = Modifier.padding(start = if (v3Links) 8.dp else 10.dp, end = 8.dp)
         ) {
             LinkPillContent(
                 url = draft.url, title = draft.title, iconUrl = draft.iconUrl, tint = tint

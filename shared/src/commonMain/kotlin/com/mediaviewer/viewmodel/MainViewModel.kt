@@ -6093,7 +6093,9 @@ class MainViewModel(
             }
         }
         _profileOverlay.value = ProfileOverlayState(
-            author = author, selectedTab = initialTab, stackOpen = initialTab != ProfileTab.POSTS, parent = parent, cameFrom = cameFrom, openReview = review, openBlog = blog,
+            author = author, selectedTab = initialTab,
+            // (v4 has a profile's tabs, not stacks: what's picked is always all there.)
+            stackOpen = initialTab != ProfileTab.POSTS || com.mediaviewer.util.UiToggles.v4Ui, parent = parent, cameFrom = cameFrom, openReview = review, openBlog = blog,
             openTitle = title, openTitlePreselectedReview = preselectedReview,
             availableTabs = seededAvailableTabs, tabStates = seededTabStates,
             // Lists/Feeds from the cache too (refreshed by its probe).
@@ -6410,10 +6412,10 @@ class MainViewModel(
         if (v3) { musicYearsCache.remove(did); musicYearNames.remove(did) }
         launchProfileLoads(cur.author, cur.selectedTab, isRefresh = true) { profileDone.complete(Unit) }
         // (v3: every stack there is, not only the first one.)
-        if (v3) for (tab in listOf(ProfileTab.POSTS, ProfileTab.REPOSTS, ProfileTab.LIKES)) if (!cur.stackOpen || tab != cur.selectedTab) loadProfileStack(tab, again = true)
+        if (v3 && !com.mediaviewer.util.UiToggles.v4Ui) for (tab in listOf(ProfileTab.POSTS, ProfileTab.REPOSTS, ProfileTab.LIKES)) if (!cur.stackOpen || tab != cur.selectedTab) loadProfileStack(tab, again = true)
         viewModelScope.launch {
             kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                if (v3) {
+                if (v3 && !com.mediaviewer.util.UiToggles.v4Ui) {
                     // Their playlists, as they are now, and what's in them.
                     val keys = com.mediaviewer.util.ProfileHome.load(did, fresh = true).filter { it.showsPosts }.map { feed ->
                         if (feed.isProfiles) readPeopleAgain(feed)
@@ -9438,6 +9440,11 @@ class MainViewModel(
      *  each of v2's loads and polls checks for itself.) */
     fun onUiVersionChanged() {
         loadIconLooks()
+        // (v4: an open profile shows its tab whole, where v3 had stacks.)
+        if (com.mediaviewer.util.UiToggles.v4Ui) _profileOverlay.value?.takeIf { !it.stackOpen }?.let { o ->
+            _profileOverlay.value = o.copy(stackOpen = true)
+            loadProfileTab(o.selectedTab, reset = true)
+        }
         if (com.mediaviewer.util.UiToggles.v3Ui || !_bskyLoggedIn.value) return
         if (_mediaItems.value.isEmpty()) loadFeed()
         startLiveWarmup()
