@@ -7036,8 +7036,10 @@ class MainViewModel(
     /** v3: what a page shows never goes away or moves for what's read anew:
      *  the posts already in [shown] stay where they are, only with their new
      *  numbers, and [read]'s others join them at the end. ([whole]: [read] is
-     *  all there is, so what isn't in it is gone.) */
-    private fun joinedTo(shown: List<MediaItem>, read: List<MediaItem>, whole: Boolean, asked: Boolean = false): List<MediaItem> {
+     *  all there is, so what isn't in it is gone. [fromTop]: [read] is the
+     *  first page; otherwise it's a page further down, which says nothing
+     *  about what's above it.) */
+    private fun joinedTo(shown: List<MediaItem>, read: List<MediaItem>, whole: Boolean, asked: Boolean = false, fromTop: Boolean = true): List<MediaItem> {
         // (Asked to refresh: what's new is what they want to see, on top.)
         if (asked) {
             val seen = read.mapTo(HashSet()) { it.id }
@@ -7046,8 +7048,13 @@ class MainViewModel(
         }
         val fresh = read.associateBy { it.id }
         val last = if (whole) shown.lastIndex else shown.indexOfLast { it.id in fresh }
+        // (A page further down only covers from its first post on. What's
+        // above that was never in it: taken for deleted, the newest posts all
+        // went, whenever the list still held older ones from before and the
+        // next page overlapped them.)
+        val first = if (fromTop) 0 else shown.indexOfFirst { it.id in fresh }.coerceAtLeast(0)
         // (Older than one that was read, but not read itself: deleted.)
-        val kept = shown.filterIndexed { i, item -> item.id in fresh || i > last }.map { fresh[it.id] ?: it }
+        val kept = shown.filterIndexed { i, item -> item.id in fresh || i > last || i < first }.map { fresh[it.id] ?: it }
         return (kept + read).distinctBy { it.id }
     }
 
@@ -7166,7 +7173,7 @@ class MainViewModel(
                 val prevItems = if (reset) emptyList() else shown
                 val updated = cur2.copy(
                     tabStates = cur2.tabStates + (tab to ProfileTabState(
-                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && cur2.refreshing) else (prevItems + accumulated).distinctBy { it.id },
+                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && cur2.refreshing, fromTop = reset) else (prevItems + accumulated).distinctBy { it.id },
                         cursor = cursorNow, loading = false, loaded = true
                     ))
                 )
