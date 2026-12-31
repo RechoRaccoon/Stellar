@@ -111,9 +111,11 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
     val fill = v3Fill(tint)
     // (The profile being edited: out of reach.)
     val edited = LocalPageEdited.current
+    // (Behind it, its author's own page: their shade and stars, in place of
+    // the page's, as their profile has them. Then the line in their color.)
+    Box(Modifier.fillMaxWidth()) {
+    SpaceSky(tint, Modifier.matchParentSize())
     Column(
-        // (Nothing behind it: the page's own shade and stars, with the line in
-        // the author's color between posts.)
         Modifier.fillMaxWidth()
             .offWhileEdited(edited)
             .clickable { tap(); onOpen() }
@@ -157,6 +159,7 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
                 TimelineFeedButtons(item, tint, onReply = onOpen)
             }
         }
+    }
     }
     // (The line in their color, between this post and the next.)
     Box(Modifier.fillMaxWidth().height(1.dp).background(fill))

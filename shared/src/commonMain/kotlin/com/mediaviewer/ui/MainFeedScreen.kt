@@ -3905,7 +3905,10 @@ internal fun FlippingButtons(
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
     val scope = rememberCoroutineScope()
-    fun Modifier.filled(shape: Shape) = if (solid) v3Surface(tint, filled = true, shape = shape) else v3Glass(tint, shape)
+    // (Over a picture, one column of glass: each bends only at its free left
+    // side, and the top one at its top too.)
+    fun Modifier.filled(shape: Shape, top: Boolean) = if (solid) v3Surface(tint, filled = true, shape = shape)
+        else v3Glass(tint, shape, if (top) GlassEdges.COLUMN_TOP else GlassEdges.COLUMN)
     val backs = if (back.isEmpty()) emptyList() else listOf(close) + back.asReversed()
     val up = (backs.size - front.size).coerceAtLeast(0)
     val step = TIMELINE_BAR + 1.dp
@@ -3996,13 +3999,13 @@ internal fun FlippingButtons(
                 // (One column: the light is only along the top of the top one.)
                 if (button != null) CompositionLocalProvider(LocalGlassLight provides if (spot - up == front.lastIndex) GlassLight.TOP else GlassLight.NONE) { Box(
                     Modifier.fillMaxSize().graphicsLayer { alpha = if (turn.value < 0.5f) 1f else 0f }
-                        .filled(if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .filled(if (spot - up == front.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape, top = spot - up == front.lastIndex)
                         .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (button.enabled) 1f else 0.4f }
                 ) { PostButtonIcon(button.move, button.icon, button.on, fill, button.label, still, button.onIcon, presses + button.again, button.open, button.openIcon) { playing = it } } }
                 if (action != null && (open || hasBack)) CompositionLocalProvider(LocalGlassLight provides if (spot == backs.lastIndex) GlassLight.TOP else GlassLight.NONE) { Box(
                     // (Seen from behind, so it's turned the right way round again.)
                     Modifier.fillMaxSize().graphicsLayer { rotationY = 180f; alpha = if (turn.value >= 0.5f) 1f else 0f }
-                        .filled(if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape)
+                        .filled(if (spot == backs.lastIndex) RoundedCornerShape(topStart = 12.dp) else RectangleShape, top = spot == backs.lastIndex)
                         .graphicsLayer { scaleX = scale; scaleY = scale },
                     contentAlignment = Alignment.Center
                 ) {

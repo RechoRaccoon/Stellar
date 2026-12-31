@@ -131,7 +131,12 @@ fun Modifier.v3Glass(tint: Color, shape: Shape = RectangleShape, edges: GlassEdg
     // (v4, over the Timeline's post: real glass, bending the post under it.)
     val under = if (UiToggles.v4Ui) LocalGlassUnder.current else null
     val light = LocalGlassLight.current
-    if (under != null) this.liquidGlassBehind(under, glassTint(tint), shape, edges).glassRim(v3Fill(tint), shape, light)
+    // (Bent glass draws its own line of light, along its curves: not a
+    // second, straight one over it.)
+    val bends = LiquidGlass.bends
+    if (under != null) this.liquidGlassBehind(under, glassTint(tint), shape, edges).then(
+        if (edges.across) Modifier.glassBarRim(v3Fill(tint), shape, light, bends) else Modifier.glassRim(v3Fill(tint), shape, if (bends) GlassLight.NONE else light)
+    )
     else this.background(Color.Black.copy(alpha = 0.15f), shape).background(v3Fill(tint).copy(alpha = 0.6f), shape)
         // (v4: with v2's outline, and a line of light along its top.)
         .then(if (UiToggles.v4Ui) Modifier.glassRim(v3Fill(tint), shape, light) else Modifier)
@@ -141,7 +146,10 @@ fun Modifier.v3Glass(tint: Color, shape: Shape = RectangleShape, edges: GlassEdg
  *  glass bending the post under it, [edges] being the ones that bend. */
 fun Modifier.v3BarGlass(tint: Color, edges: GlassEdges = GlassEdges.TOP): Modifier = composed {
     val under = if (UiToggles.v4Ui) LocalGlassUnder.current else null
-    if (under != null) this.liquidGlassBehind(under, glassTint(tint), RectangleShape, edges).glassRim(v3Fill(tint), RectangleShape, LocalGlassLight.current)
+    if (under != null) this.liquidGlassBehind(under, glassTint(tint), RectangleShape, edges).then(
+        if (edges.across) Modifier.glassBarRim(v3Fill(tint), RectangleShape, LocalGlassLight.current, LiquidGlass.bends)
+        else Modifier.glassRim(v3Fill(tint), RectangleShape, if (LiquidGlass.bends) GlassLight.NONE else LocalGlassLight.current)
+    )
     else this.v3Surface(tint)
 }
 

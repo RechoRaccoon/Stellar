@@ -392,7 +392,7 @@ fun SearchOverlay(
                         barBottomLeft = Offset(b.left, b.bottom)
                         barWidthPx = b.width.toInt()
                     },
-                    onBack = closeWithMerge, onSearch = submitSearch
+                    onBack = closeWithMerge, onSearch = submitSearch, backdrop = searchBackdrop
                 ) {
                     BasicTextFieldWithPlaceholder(
                         value = if (isWeb) webQuery else state.query,

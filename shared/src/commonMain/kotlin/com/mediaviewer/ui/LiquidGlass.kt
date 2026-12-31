@@ -71,9 +71,28 @@ half4 main(float2 xy) {
     float d = sd(p, c, radius);
     float2 n = normalize(float2(sd(p + float2(1.0, 0.0), c, radius) - sd(p - float2(1.0, 0.0), c, radius),
                                 sd(p + float2(0.0, 1.0), c, radius) - sd(p - float2(0.0, 1.0), c, radius)) + 0.00001);
+    // (A column of buttons at the screen's edge, 10 and up: only the edges
+    // it says bend, 1 its left and 2 its top. Its right is the screen's
+    // edge, and where two meet is one piece of glass, not two.)
+    if (edges > 9.5) {
+        float m = edges - 10.0;
+        bool bl = mod(m, 2.0) > 0.5;
+        bool bt = mod(floor(m / 2.0), 2.0) > 0.5;
+        float best = 1.0e9;
+        n = float2(0.0, -1.0);
+        if (bl && xy.x < best) { best = xy.x; n = float2(-1.0, 0.0); }
+        if (bt && xy.y < best) { best = xy.y; n = float2(0.0, -1.0); }
+        d = -best;
+        // (Its one rounded corner, where both bend, along the curve.)
+        if (bl && bt && radius > 0.0 && xy.x < radius && xy.y < radius) {
+            float2 v = xy - float2(radius, radius);
+            d = length(v) - radius;
+            n = normalize(v + 0.00001);
+        }
+    }
     // (From one side of the screen to the other, its sides aren't glass's
     // edges: only its top (1, the dock), or its top and bottom (2).)
-    if (edges > 0.5) {
+    else if (edges > 0.5) {
         if (edges < 1.5 || xy.y < c.y) { d = -xy.y; n = float2(0.0, -1.0); }
         else { d = xy.y - size.y; n = float2(0.0, 1.0); }
     }
@@ -125,7 +144,14 @@ enum class GlassEdges(internal val code: Float) {
     /** Only its top: it lies along the screen's bottom (the dock). */
     TOP(1f),
     /** Its top and bottom (a bar across the screen). */
-    TOP_AND_BOTTOM(2f)
+    TOP_AND_BOTTOM(2f),
+    /** One of a column of buttons at the screen's right edge: only its left. */
+    COLUMN(11f),
+    /** The top one of them: its left and its top (and the corner between). */
+    COLUMN_TOP(13f);
+
+    /** From one side of the screen to the other: a bar, with no sides of its own. */
+    internal val across: Boolean get() = this == TOP || this == TOP_AND_BOTTOM
 }
 
 /** Where the line of light along a glass panel's edge is: where it meets
@@ -193,6 +219,24 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
             }
         }
 }
+
+/** A bar across the screen ([GlassEdges.across]): no outline at its sides
+ *  or along the screen's edge, only along the edge where it meets the page
+ *  ([light]: the line of light there too, unless the shader [bends] and draws
+ *  its own). */
+fun Modifier.glassBarRim(tint: Color, shape: Shape, light: GlassLight, bends: Boolean): Modifier =
+    if (light == GlassLight.NONE) this else this.drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val line = 1.dp.toPx()
+        // (Its corner there too, if it has one: 12dp, as v3's.)
+        val band = maxOf(12.dp.toPx(), line * 2)
+        val top = if (light == GlassLight.TOP) 0f else size.height - band
+        clipRect(0f, top, size.width, top + band) {
+            drawOutline(outline, tint.copy(alpha = 0.85f), style = Stroke(line))
+            if (!bends) glassLightLine(outline, line, light)
+        }
+    }
 
 /** v2's outline in [tint] and a line of light along the top, on what's see-through already. */
 fun Modifier.glassRim(tint: Color, shape: Shape, light: GlassLight = GlassLight.TOP): Modifier =

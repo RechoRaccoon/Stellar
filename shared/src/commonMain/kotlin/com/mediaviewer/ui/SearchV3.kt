@@ -67,13 +67,24 @@ internal object SearchBarV3 {
  */
 @Composable
 internal fun OpenedSearchBar(
-    open: () -> Float, tint: Color, modifier: Modifier = Modifier, onBack: () -> Unit, onSearch: () -> Unit, field: @Composable () -> Unit
+    open: () -> Float, tint: Color, modifier: Modifier = Modifier, onBack: () -> Unit, onSearch: () -> Unit,
+    /** v4: what's under it, for its glass to bend. */
+    backdrop: GlassBackdrop? = null,
+    field: @Composable () -> Unit
 ) {
     val tap = rememberHapticTap()
     val fill = v3Fill(tint)
     val cell = SearchBarV3.HEIGHT
+    // v4: glass from the screen's very top, as Home's bar is, with its light
+    // along its bottom (its top is the screen's edge).
+    val surface = when {
+        !com.mediaviewer.util.UiToggles.v4Ui -> Modifier.v3Surface(tint)
+        backdrop != null && LiteGlass.LIVE -> Modifier.liquidGlassBehind(backdrop, fill, edges = GlassEdges.TOP_AND_BOTTOM)
+        else -> Modifier.glassSheen(fill, androidx.compose.ui.graphics.RectangleShape, rim = false)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGlassLight provides GlassLight.BOTTOM) {
     Box(
-        modifier.fillMaxWidth().v3Surface(tint).padding(top = rememberTopCutoutClearance()).height(cell).drawBehind {
+        modifier.fillMaxWidth().then(surface).padding(top = rememberTopCutoutClearance()).height(cell).drawBehind {
             // (Its bottom edge is its only line.)
             val line = 1.dp.toPx()
             drawRect(fill, Offset(0f, size.height - line), Size(size.width, line))
@@ -95,6 +106,7 @@ internal fun OpenedSearchBar(
             Icons.Default.Search, contentDescription = null, tint = Color.White,
             modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(20.dp).graphicsLayer { alpha = (1f - open() * 3).coerceIn(0f, 1f) }
         )
+    }
     }
 }
 
