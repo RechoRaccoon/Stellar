@@ -157,15 +157,20 @@ Before writing new UI, find the nearest existing v3 equivalent and copy it.
    **How a feed is laid out follows what it shows** (`LocalFeed.videoLayout`):
    only tall videos looks like TikTok, only wide ones like YouTube, nothing
    else has a layout of its own, and the square grid setting wins over both.
- **Create** (`NewPost.kt`) starts as four squares, Post, Blog, VRM Cam and
- Editor, each filled, with one big icon and its name. Post or Blog opens a page of what will be posted, as it
+ **Create** (`NewPost.kt`) opens straight on a post: a page of what will be posted, as it
    will look, written right there: every post and
-   every row of a blog is its own field on the page, with you beside it. VRM Cam
-   opens VRM mode, and Editor opens the Editor. Back
-   and Post (or Next) are at the top (`CreateHeader`), and what can be put in it
+   every row of a blog is its own field on the page, with you beside it. Back
+   and Next are at the top (`CreateHeader`), with what's being made between
+   them (Post, Blog or Textshot), and what can be put in it
    is one row of plain icons in the dock's place (`CreateBar`), with what's left
    of a post's letters. A thread's posts each have an X. Textshot is one of
-   the icons. There are no modes, titles, statuses or polls: a post is whatever is put in
+   the icons, and Blog (the blog icon) is right of it: tapped again, it's a
+   post, and what's written in each is kept. A Textshot's caption ("Post
+   Caption") is on top, as big as a blog's title, and its picture shows from
+   the start, with the field's placeholder until something's written.
+   The page of four squares that came before it (Post, Blog, VRM Cam, Editor:
+   `CreateChoices`) is disabled, not deleted: VRM Cam and Editor are switched
+   off (`Features`), and nothing opens it now. There are no modes, titles, statuses or polls: a post is whatever is put in
    it (one video or up to ten pictures), and one too long goes on in the next.
    What a thing on that page can have done to it is on it (ALT, Thumbnail, X).
    A tap on a picture shows it whole. Its Post is always Next, to the **Tags** page (`TagsPage.kt`): everything

@@ -667,10 +667,13 @@ fun GridScreen(
                 count = matched.size, key = { i -> POST_KEY_PREFIX + matched[i].id }, span = { StaggeredGridItemSpan.FullLine }, contentType = { "timeline" }
             ) { i ->
                 val item = matched[i]
-                TimelineFeedPost(item, tint) {
-                    if (PostSelection.active) { PostSelection.toggle(item); return@TimelineFeedPost }
-                    val idx = latestItems.indexOfFirst { it.id == item.id }
-                    if (idx >= 0) { exitFeedIndex = idx; onItemClick(idx, 0) }
+                // (Flies into the Timeline as a tile does: see StackFlight.)
+                androidx.compose.runtime.CompositionLocalProvider(LocalFlightPage provides StackFlight.GRID) {
+                    TimelineFeedPost(item, tint) {
+                        if (PostSelection.active) { PostSelection.toggle(item); return@TimelineFeedPost }
+                        val idx = latestItems.indexOfFirst { it.id == item.id }
+                        if (idx >= 0) { exitFeedIndex = idx; onItemClick(idx, 0) }
+                    }
                 }
             } else items(
                 count = matched.size,

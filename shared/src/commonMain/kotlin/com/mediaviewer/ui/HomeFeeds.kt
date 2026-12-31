@@ -210,38 +210,44 @@ private fun SearchBar(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** v4's homescreen top: a black bar around the camera, with Stellar's users
- *  at its left and who's online at its right (once the AppView has told
- *  them), and the search bar under it, glass from edge to edge. */
+/** v4's homescreen top: one glass bar from edge to edge and from the
+ *  screen's very top, with Stellar's users at its left and who's online at
+ *  its right beside the camera (once the AppView has told them), and Search
+ *  under them. */
 @Composable
 private fun GlassSearchHead(tint: Color, backdrop: GlassBackdrop, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     val band = glassHeadBand()
     val fill = v3Fill(tint)
-    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
-        val users = StellarCounts.users
-        val online = StellarCounts.online
-        Row(Modifier.fillMaxWidth().height(band).background(Color.Black).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (users != null) {
-                Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
-                Text("${grouped(users)} users", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
-            }
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            if (online != null) {
-                Box(Modifier.size(8.dp).background(ONLINE_GREEN, com.mediaviewer.ui.theme.TrueCircleShape))
-                androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
-                Text("${grouped(online)} online", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
-            }
+    val users = StellarCounts.users
+    val online = StellarCounts.online
+    // One glass bar from the screen's very top: the counts either side of the
+    // camera, then Search under them.
+    Box(modifier.fillMaxWidth().height(band + GLASS_SEARCH)) {
+        // (Its light is along its bottom, where the stacks pass: its top is the screen's edge.)
+        androidx.compose.runtime.CompositionLocalProvider(LocalGlassLight provides GlassLight.BOTTOM) {
+            Box(Modifier.matchParentSize().liquidGlass(backdrop, fill, edges = GlassEdges.TOP_AND_BOTTOM))
         }
-        Box(Modifier.fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }) {
-            // (Its light is along its bottom, where the stacks pass: its top is the black bar's.)
-            androidx.compose.runtime.CompositionLocalProvider(LocalGlassLight provides GlassLight.BOTTOM) {
-                Box(Modifier.matchParentSize().liquidGlass(backdrop, fill, edges = GlassEdges.TOP_AND_BOTTOM))
+        // (A line in the color under it.)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(band).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (users != null) {
+                    Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                    Text("${grouped(users)} users", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                if (online != null) {
+                    Box(Modifier.size(8.dp).background(ONLINE_GREEN, com.mediaviewer.ui.theme.TrueCircleShape))
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
+                    Text("${grouped(online)} online", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                }
             }
-            // (A line in the color under it.)
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
-            Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Text("Search", color = Color.White, fontSize = 15.sp, maxLines = 1)
             }

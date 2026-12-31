@@ -139,9 +139,13 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
                     val ago = item.createdAt?.let { com.mediaviewer.util.formatRelativeTime(it) }.orEmpty()
                     if (ago.isNotEmpty()) PlainText(" · $ago", color = DimGray, fontSize = 15.sp, maxLines = 1)
                 }
+                // (A post of only words flies from its words to the Timeline,
+                // as one with pictures does from its first picture.)
+                val wordsFly = item.isTextOnly && item.quoted == null
                 if (item.text.isNotBlank()) DmMessageText(
                     item.text, item.facets, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp,
-                    modifier = Modifier.padding(top = 2.dp), maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.padding(top = 2.dp).then(if (wordsFly) Modifier.flightTile(item.id, words = true) else Modifier),
+                    maxLines = MAX_LINES, overflow = TextOverflow.Ellipsis
                 )
                 TimelineFeedMedia(item, fill)
                 item.quoted?.let { TimelineFeedQuote(it, fill) }
@@ -164,8 +168,12 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
     if (pictures.isEmpty()) return
     val gap = 4.dp
     val shape = RoundedCornerShape(12.dp)
+    // (Opened, the post flies from its first picture into the Timeline, as it
+    // does from a tile of Media: see StackFlight.)
     @Composable
-    fun Picture(url: String, modifier: Modifier) = Box(modifier.clip(shape).background(Color.Black).border(1.dp, fill, shape)) {
+    fun Picture(url: String, modifier: Modifier) = Box(
+        modifier.then(if (url == pictures[0]) Modifier.flightTile(item.id) else Modifier).clip(shape).background(Color.Black).border(1.dp, fill, shape)
+    ) {
         SoonPicture(url)
         if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
