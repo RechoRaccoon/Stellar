@@ -145,6 +145,9 @@ enum class GlassEdges(internal val code: Float) {
     TOP(1f),
     /** Its top and bottom (a bar across the screen). */
     TOP_AND_BOTTOM(2f),
+    /** None at all: it goes on from another panel of glass just above it
+     *  (the room under a message box, down to the screen's bottom). */
+    NONE(10f),
     /** One of a column of buttons at the screen's right edge: only its left. */
     COLUMN(11f),
     /** The top one of them: its left and its top (and the corner between). */

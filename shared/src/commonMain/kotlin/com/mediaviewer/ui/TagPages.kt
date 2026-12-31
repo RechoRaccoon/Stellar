@@ -371,10 +371,9 @@ internal fun TagBar(
         }
     }
     Column(Modifier.fillMaxWidth()) {
-    // (From the screen's own edge. v4: a part of the glass bar, at its top.)
-    if (!v4) Recent(Modifier.padding(bottom = 6.dp))
+    // (Over the bar, with nothing behind them.)
+    Recent(Modifier.padding(bottom = 6.dp))
     Column(Modifier.fillMaxWidth().v3BarGlass(tint).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
-        if (v4) Recent(Modifier.padding(top = 8.dp, bottom = 2.dp))
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
         MessageInputBox(

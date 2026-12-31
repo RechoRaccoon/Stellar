@@ -873,7 +873,12 @@ fun CommentsSheet(
                         )
                     }
                 }
-                if (menusInPlace) MenuRoom(menuPlace, Modifier.v3Surface(dominantColor)) { Menus() } else Menus()
+                // (v4: the comment box's glass goes on under it, down to the
+                // screen's bottom, as the dock's does: one glass, no seam.)
+                val under = LocalGlassUnder.current?.takeIf { com.mediaviewer.util.UiToggles.v4Ui && LiteGlass.LIVE }
+                if (menusInPlace) MenuRoom(
+                    menuPlace, if (under != null) Modifier.liquidGlassBehind(under, glassTint(dominantColor), edges = GlassEdges.NONE) else Modifier.v3Surface(dominantColor)
+                ) { Menus() } else Menus()
                 // (The first time the emoji menu opens: custom emoji are public.)
                 if (emojiPanelOpen) PublicDataNotice(PublicDataKind.EMOJI, liquidGlass = liquidGlass, tint = dominantColor, backdrop = backdrop)
             }

@@ -2361,7 +2361,7 @@ private fun PostContent(
         // since both are plain fillMaxSize with no offset) keeps `menuCenter`'s
         // coordinates valid while no longer feeding back into its own source layer.
         val mc = menuCenter
-        if (com.mediaviewer.util.UiToggles.v3Ui) ShortcutsWheel(mc, hoveredAction, appMode, item, dominantColor, isOwnPost)
+        if (com.mediaviewer.util.UiToggles.v3Ui) ShortcutsWheel(mc, hoveredAction, appMode, item, dominantColor, isOwnPost, glassBackdrop)
         else if (mc != null) QuickActionMenu(center = mc, hoveredAction = hoveredAction, appMode = appMode, item = item, liquidGlass = liquidGlass, dominantColor = dominantColor, backdrop = glassBackdrop, isOwnPost = isOwnPost)
 
         // Video controls bar: same crash-avoidance reasoning as QuickActionMenu
@@ -3169,7 +3169,7 @@ private fun QuickAction.direction(): Offset = when (this) {
  * The one the finger is on swells and lights up, with a tick.
  */
 @Composable
-private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppMode, item: MediaItem, tint: Color, isOwnPost: Boolean) {
+private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppMode, item: MediaItem, tint: Color, isOwnPost: Boolean, backdrop: GlassBackdrop? = null) {
     val out = remember { Animatable(0f) }
     var at by remember { mutableStateOf(Offset.Zero) }
     // (What was picked, for the way back in: by then nothing's under the finger.)
@@ -3184,6 +3184,9 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
     if (!open && out.value <= 0f) return
     val fill = v3Fill(tint)
     val shape = RoundedCornerShape(12.dp)
+    // (v4: glass over the post, bending it; the one under the finger white.)
+    val glass = com.mediaviewer.util.UiToggles.v4Ui && backdrop != null
+    CompositionLocalProvider(LocalGlassUnder provides backdrop) {
     Box(Modifier.fillMaxSize().zIndex(3f)) {
         quickActions(appMode, item, tint, isOwnPost).forEach { (action, icon, color) ->
             val isHovered = picked == action
@@ -3198,7 +3201,10 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
                     val s = (0.3f + 0.7f * p) * swell
                     scaleX = s; scaleY = s
                     alpha = (p * 3f).coerceIn(0f, 1f)
-                }.size(48.dp).clip(shape).background(if (isHovered) Color.White else fill).border(1.dp, if (isHovered) fill else Color.Black, shape),
+                }.size(48.dp).clip(shape).then(
+                    if (glass && !isHovered) Modifier.v3Glass(tint, shape)
+                    else Modifier.background(if (isHovered) Color.White else fill).border(1.dp, if (isHovered) fill else Color.Black, shape)
+                ),
                 contentAlignment = Alignment.Center
             ) {
                 val ink = if (isHovered) fill else Color.White
@@ -3211,6 +3217,7 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
                 )
             }
         }
+    }
     }
 }
 
