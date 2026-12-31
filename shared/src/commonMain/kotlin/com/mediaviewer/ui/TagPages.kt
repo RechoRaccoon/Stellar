@@ -362,12 +362,19 @@ internal fun TagBar(
     // (Asked about first, like a typed one: that's how what it also adds is known, and there at once.)
     fun addRecent(tag: String) { scope.launch { onAdd(TagNames.official(tag)?.tag ?: tag) } }
     val recent = if (typed.isBlank()) TagCloud.recent.filter { it !in has } else emptyList()
-    Column(Modifier.fillMaxWidth()) {
-    // (From the screen's own edge.)
-    if (recent.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { addRecent(it) } }
+    val v4 = UiToggles.v4Ui
+    @Composable
+    fun Recent(modifier: Modifier) {
+        if (recent.isNotEmpty()) LazyRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (v4) PROFILE_EDGE else 0.dp)) {
+            items(recent, key = { it }) { TagBubble(it, tint, liquidGlass = false, modifier = Modifier.widthIn(max = 280.dp)) { addRecent(it) } }
+        }
     }
+    Column(Modifier.fillMaxWidth()) {
+    // (From the screen's own edge. v4: a part of the glass bar, at its top.)
+    if (!v4) Recent(Modifier.padding(bottom = 6.dp))
     Column(Modifier.fillMaxWidth().v3BarGlass(tint).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
+        if (v4) Recent(Modifier.padding(top = 8.dp, bottom = 2.dp))
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
         MessageInputBox(
@@ -515,7 +522,8 @@ private fun TagBubble(tag: String, tint: Color, liquidGlass: Boolean, modifier: 
     val shape = RoundedCornerShape(12.dp)
     Row(
         modifier.height(36.dp).clip(shape)
-            .then(if (UiToggles.v3Ui) Modifier.v3Surface(tint).border(1.dp, v3Fill(tint), shape) else Modifier.glassPanel(liquidGlass, tint, shape))
+            // (v4: glass, as v4's chips are.)
+            .then(if (UiToggles.v3Ui && !UiToggles.v4Ui) Modifier.v3Surface(tint).border(1.dp, v3Fill(tint), shape) else Modifier.glassPanel(liquidGlass || UiToggles.v4Ui, tint, shape))
             .clickable { tap(); onClick() }.padding(start = 12.dp, end = if (onRemove != null) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1600,6 +1600,9 @@ fun ProfileOverlay(
                 alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
             }
             val sideWidth = rememberSideListWidth()
+            // (v4: these stay where they are while the page scrolls under them,
+            // so their glass doesn't show it going by: the sheen alone.)
+            val fixedGlass = if (com.mediaviewer.util.UiToggles.v4Ui) null else backdrop
             val fixedRow = @Composable { Row(
                 (if (fixedSplit && !selecting) Modifier else Modifier.align(Alignment.TopStart)).fillMaxWidth()
                     .then(if (!ownV3 || stackOpen || selecting) Modifier else leaving)
@@ -1609,13 +1612,13 @@ fun ProfileOverlay(
             ) {
                 // Picking posts: Back becomes Cancel (an X), and Follow / Edit
                 // becomes the count.
-                if (selecting) SelectionCancelBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
-                else if (stackOpen) { if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop) { onOpenStack(null) } }
+                if (selecting) SelectionCancelBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass)
+                else if (stackOpen) { if (!fixedLandscape) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass) { onOpenStack(null) } }
                 // (Landscape: Back is the side list's first row.)
                 // (v3, your own profile: Edit and the menu instead. The dock
                 // is how you leave it, or the phone's own Back.)
                 else if (ownV3) EditProfileBubble(
-                    edit, liquidGlass, blended, backdrop,
+                    edit, liquidGlass, blended, fixedGlass,
                     // (Not before the profile is in: there'd be nothing to edit yet.)
                     onEdit = {
                         if (profile != null) {
@@ -1629,15 +1632,15 @@ fun ProfileOverlay(
                         edit?.let { e -> e.save(onSaveOwnProfile) { if (e.changed) justSaved = SavedPictures(e, author, profile); leaveEdit() } }
                     }
                 )
-                else if (!fixedLandscape || fixedSplit) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, onClick = onClose)
+                else if (!fixedLandscape || fixedSplit) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, onClick = onClose)
                 Spacer(Modifier.weight(1f))
-                if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop)
+                if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass)
                 else if (stackOpen) Unit
                 else if (ownV3) androidx.compose.animation.AnimatedVisibility(
                     edit == null, enter = androidx.compose.animation.fadeIn(motion()), exit = androidx.compose.animation.fadeOut(motion())
                 ) {
                     ProfileBackBubble(
-                        liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
+                        liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, image = Icons.Default.Menu, label = "Menu"
                     ) { LocalOverlays.profileMenuOpen = true }
                 }
                 // (Someone else's: Follow, and a menu too. Only Back stays put.)
@@ -1646,14 +1649,14 @@ fun ProfileOverlay(
                         val canFollow = profile?.blocksYou != true
                         Box(Modifier.tipAnchor("profile.follow").graphicsLayer { alpha = if (canFollow) 1f else 0.4f }) {
                             ProfileBackBubble(
-                                liquidGlass = liquidGlass, tint = blended, backdrop = backdrop,
+                                liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass,
                                 image = followGlyph(author.isFollowing, author.isMutual || profile?.followedByMe == true),
                                 label = if (author.isFollowing) "Unfollow" else "Follow"
                             ) { if (canFollow) onToggleFollow() }
                         }
                     }
                     ProfileBackBubble(
-                        liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = Icons.Default.Menu, label = "Menu"
+                        liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, image = Icons.Default.Menu, label = "Menu"
                     ) { LocalOverlays.profileMenuOpen = true }
                 }
                 else if (layout != 1) {
