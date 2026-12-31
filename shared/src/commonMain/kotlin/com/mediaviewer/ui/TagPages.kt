@@ -357,10 +357,10 @@ internal fun TagBar(
         val words = text.split(',').mapNotNull { TagCloud.clean(it.trim('_')) }
         if (words.isEmpty()) return
         typed = ""
-        scope.launch { words.forEach { onAdd(TagNames.official(it)?.tag ?: it) } }
+        scope.launch { words.forEach { onAdd(officialOr(it)) } }
     }
     // (Asked about first, like a typed one: that's how what it also adds is known, and there at once.)
-    fun addRecent(tag: String) { scope.launch { onAdd(TagNames.official(tag)?.tag ?: tag) } }
+    fun addRecent(tag: String) { scope.launch { onAdd(officialOr(tag)) } }
     val recent = if (typed.isBlank()) TagCloud.recent.filter { it !in has } else emptyList()
     val v4 = UiToggles.v4Ui
     @Composable
@@ -389,6 +389,12 @@ internal fun TagBar(
     }
     }
 }
+
+/** What [tag] is really called, if the AppView says so soon: otherwise it's
+ *  added as it was typed. (Asked with no limit, a question that never came
+ *  back meant the tag was never added at all, and nothing said so.) */
+private suspend fun officialOr(tag: String): String =
+    runCatching { kotlinx.coroutines.withTimeoutOrNull(3_000) { TagNames.official(tag) } }.getOrNull()?.tag ?: tag
 
 @Composable
 private fun TagInput(value: String, onValue: (String) -> Unit, onDone: () -> Unit) = BasicTextField(

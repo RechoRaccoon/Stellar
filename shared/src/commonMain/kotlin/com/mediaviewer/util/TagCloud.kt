@@ -255,7 +255,11 @@ object TagCloud {
     private suspend fun known(uri: String): Said {
         mine[uri]?.let { return it }
         val r = remote ?: error("Not signed in")
-        val v = r.get(keyOf(uri) ?: error("Not a post"))
+        val key = keyOf(uri) ?: error("Not a post")
+        // (Read under the lock every tag waits for: one that never answered
+        // held up every tag after it, and nothing said so. A record that
+        // isn't there reads as null at once; this is only for no answer.)
+        val v = (kotlinx.coroutines.withTimeoutOrNull(12_000) { listOf(r.get(key)) } ?: error("No answer from your server")).first()
         fun set(k: String) = (v?.get(k) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty().toSet()
         return Said(set("add"), set("up"), set("down"), set("many")).also { said ->
             written[uri] = said
