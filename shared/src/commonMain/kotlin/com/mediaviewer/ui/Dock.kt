@@ -271,8 +271,8 @@ fun BottomDock(
     // as it changes, not the whole dock.)
     val accentNow = animateColorAsState(v3Fill(tint), tween(Motion.STANDARD), label = "dockTint")
     val accent by accentNow
-    // (v4: glass, a wash of the color over a little black.)
-    val bar by animateColorAsState(if (com.mediaviewer.util.UiToggles.v4Ui) tint.copy(alpha = 0.16f).compositeOver(Color.Black.copy(alpha = 0.55f)) else v3Bar(tint), tween(Motion.STANDARD), label = "dockBar")
+    // (v4: glass, a wash of the color over the bars' shade, both the theme's.)
+    val bar by animateColorAsState(if (com.mediaviewer.util.UiToggles.v4Ui) v3Fill(tint).copy(alpha = 0.16f).compositeOver(v3Bar(tint).copy(alpha = 0.55f)) else v3Bar(tint), tween(Motion.STANDARD), label = "dockBar")
     val barRoom = if (edge == DockEdge.BOTTOM) Modifier.windowInsetsPadding(WindowInsets.platformNavBarSpace)
         else Modifier.padding(bottom = dockSideWidth() - Dock.HEIGHT)
     Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().background(bar).then(barRoom)) {

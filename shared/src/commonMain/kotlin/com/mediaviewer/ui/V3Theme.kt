@@ -141,7 +141,7 @@ fun v3GlassText(): TextStyle = with(LocalDensity.current) {
  *  [on], black when it isn't. v4's are glass: a wash of the color, stronger
  *  for the one that's on. */
 fun v3Cell(on: Boolean, tint: Color): Color =
-    if (UiToggles.v4Ui) tint.copy(alpha = if (on) 0.45f else 0.10f) else if (on) v3Fill(tint) else v3Bar(tint)
+    if (UiToggles.v4Ui) v3Fill(tint).copy(alpha = if (on) 0.45f else 0.10f) else if (on) v3Fill(tint) else v3Bar(tint)
 
 /** One cell of joined choices (filters, a page's switcher): v2 lightens the
  *  picked one, v3 fills it and leaves the others black. */
@@ -194,7 +194,7 @@ fun Modifier.v3PostFill(tint: Color): Modifier = composed {
  *  something new in it. */
 fun Modifier.v3ListRow(tint: Color, strong: Boolean = false): Modifier =
     // (v4: glass, its outline thicker for something new.)
-    if (UiToggles.v4Ui) this.glassPanel(true, tint, RectangleShape).then(if (strong) Modifier.border(2.dp, tint) else Modifier)
+    if (UiToggles.v4Ui) this.glassPanel(true, tint, RectangleShape).then(if (strong) Modifier.border(2.dp, v3Fill(tint)) else Modifier)
     else this.background(v3Bar(tint)).border(if (strong) 2.dp else 1.dp, v3Fill(tint))
 
 /** A cell of a [PopupSheetSurface], which has the page's own dark shade:

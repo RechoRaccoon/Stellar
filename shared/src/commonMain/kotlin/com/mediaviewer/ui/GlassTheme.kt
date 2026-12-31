@@ -849,6 +849,10 @@ private fun liftedForFill(c: Color): Color {
     return Color(com.mediaviewer.ui.compat.PlatformColor.HSVToColor(hsv)).copy(alpha = c.alpha)
 }
 
+/** v4's glass is colored by the theme's shade of [tint] ([v3Fill]), at the
+ *  see-through it was asked for. */
+fun glassTint(tint: Color): Color = v3Fill(tint).copy(alpha = tint.alpha)
+
 fun Modifier.glassPanel(
     liquidGlass: Boolean,
     tint: Color = NeutralGlassTint,
@@ -856,10 +860,16 @@ fun Modifier.glassPanel(
     /** False: no rim (the caller draws its own, e.g. to match a neighbour's). */
     rim: Boolean = true
 ): Modifier = composed {
-    // (v4: v2's glass, in v3's shapes.)
+    // (v4: v2's glass, in v3's shapes, in the theme's shade of the color.)
     if (!com.mediaviewer.util.UiToggles.glassLook) return@composed this.v3Panel(tint, shape)
+    if (com.mediaviewer.util.UiToggles.v4Ui) return@composed this.glassPanelIn(liquidGlass, glassTint(tint), shape, rim)
     // (Gradient Buttons: the filled popups' gradient, glass or not.)
     if (gradientGlassHere()) return@composed this.popupButtonFill(tint, shape)
+    this.glassPanelIn(liquidGlass, tint, shape, rim)
+}
+
+/** v2's glass panel itself. */
+private fun Modifier.glassPanelIn(liquidGlass: Boolean, tint: Color, shape: Shape, rim: Boolean): Modifier = composed {
     if (!liquidGlass) return@composed this.clip(shape).background(Color.White.copy(alpha = 0.08f))
 
     // Item 26: fade the background tint/scrim toward nothing as background
@@ -1029,6 +1039,8 @@ fun LiquidGlassSurface(
         Box(modifier.v3Panel(tint, shape), contentAlignment = contentAlignment, content = content)
         return
     }
+    // (v4: in the theme's shade of the color.)
+    val tint = if (com.mediaviewer.util.UiToggles.v4Ui) glassTint(tint) else tint
     // Gradient Buttons: every glass surface (buttons, tabs, bars,
     // bubbles) is filled with the filled popups' gradient instead.
     if (gradientGlassHere()) {

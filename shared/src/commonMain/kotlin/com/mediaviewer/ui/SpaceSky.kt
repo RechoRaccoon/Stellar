@@ -64,6 +64,9 @@ import kotlin.random.Random
 object SpaceSkyControl {
     /** True while VRM mode is open: every sky stops ticking. */
     var paused by mutableStateOf(false)
+    /** Whether the sky moves: v2's does where glass is live. v3's, and v4's,
+     *  which is v3's background with the theme engine on it, holds still. */
+    val moving: Boolean get() = LiteGlass.LIVE && !UiToggles.v3Ui
 }
 
 /** How much of the page color the background keeps (0 = black). */
@@ -139,7 +142,7 @@ internal object SkyOccluders {
 }
 
 fun Modifier.skyOccluder(): Modifier = composed {
-    if (!LiteGlass.LIVE || !UiToggles.starryBackground) return@composed this
+    if (!SpaceSkyControl.moving || !UiToggles.starryBackground) return@composed this
     val key = remember { Any() }
     androidx.compose.runtime.DisposableEffect(key) { onDispose { SkyOccluders.rects.remove(key) } }
     this.onGloballyPositioned { SkyOccluders.rects[key] = it.boundsInRoot() }
@@ -171,7 +174,7 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
     val sky = remember { mutableFloatStateOf(SkyClock.now()) }
     // (Web: the stars hold still — a sky that ticks makes the browser
     // redraw the whole app many times a second. See LiteGlass.)
-    if (LiteGlass.LIVE) LaunchedEffect(shooting) {
+    if (SpaceSkyControl.moving) LaunchedEffect(shooting) {
         val t0 = com.mediaviewer.platform.nanoTime()
         while (true) {
             if (SpaceSkyControl.paused) { delay(400); continue }
@@ -210,7 +213,7 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
                 onDrawBehind {
                     if (fill != null) drawRect(fill) else drawRect(base)
                     // (Web: still — no drift, no twinkle. See LiteGlass.)
-                    if (LiteGlass.LIVE) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP, field = field)
+                    if (SpaceSkyControl.moving) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP, field = field)
                     else drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false, field = field)
                     drawShootingStar(shooting, time.floatValue, Offset(origin[0], origin[1]))
                 }

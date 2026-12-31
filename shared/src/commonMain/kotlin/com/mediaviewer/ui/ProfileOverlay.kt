@@ -953,7 +953,7 @@ fun ProfileOverlay(
             // this just adds the matching one above so the tab strip
             // reads as its own bounded section rather than floating
             // directly under the header.
-            if (!LocalSideList.current && (!v3 || v4)) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+            if (!LocalSideList.current && !v3) HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
             // Backlog lives inside Reviews now (the pill on its filter row):
             // one Reviews tab when there's either.
             val availableTabs = MainViewModel.ProfileTab.entries.filter { it in state.availableTabs }.let { tabs ->
@@ -983,7 +983,7 @@ fun ProfileOverlay(
                 )
                 }
                 // (Side list: a line in the profile's color between the tabs and the filters.)
-                if (v3 && !v4) Unit
+                if (v3) Unit
                 else if (LocalSideList.current) SideListDivider(blended)
                 else HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                 // Feature request #7: a pill only shows up once
@@ -3396,6 +3396,11 @@ private fun ProfileTabsRow(
                 } else SideListButton(tab.label(), tab == selected, liquidGlass, tint) { onSelect(tab) }
             }
         }
+        return
+    }
+    // v4: square cells from edge to edge, like the filters under them.
+    if (com.mediaviewer.util.UiToggles.v4Ui) {
+        EdgeCells(tabs.map { it.label() }, tabs.indexOf(selected), tint) { i -> onSelect(tabs[i]) }
         return
     }
     // Fix 9: the shared light tap, via the shared helper.
