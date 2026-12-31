@@ -44,6 +44,10 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     /** Everyone whose profile icon is square or moves. */
     suspend fun icons(): Response<IconsAnswer> = call("GET", "icons")
 
+    /** This app is open ([id]: its own random one): how many people have used
+     *  Stellar, and how many have it open now. */
+    suspend fun online(id: String): Response<OnlineAnswer> = call("POST", "online", body = json(mapOf("id" to id)))
+
     /** Themes people published, newest first; or the one at [uri]. */
     suspend fun themes(cursor: String? = null, uri: String? = null): Response<ThemesAnswer> = call("GET", "themes", query = listOf("cursor" to cursor, "uri" to uri))
 
@@ -74,6 +78,7 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
         val background: String? = null, val icons: String? = null, val has: List<String> = emptyList(), val count: Int = 0
     )
     @Serializable data class ThemesAnswer(val themes: List<Theme> = emptyList(), val cursor: String? = null)
+    @Serializable data class OnlineAnswer(val users: Int? = null, val online: Int? = null)
     @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())
     @Serializable data class Title(
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,

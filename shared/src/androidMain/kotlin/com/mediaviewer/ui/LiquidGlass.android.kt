@@ -19,7 +19,7 @@ internal actual fun liquidShaderSupported(): Boolean = Build.VERSION.SDK_INT >= 
 
 internal actual fun liquidGlassEffect(
     width: Float, height: Float, corner: Float, edge: Float, bend: Float,
-    tint: Color, tintAlpha: Float, dim: Float, blur: Float
+    tint: Color, tintAlpha: Float, dim: Float, blur: Float, edges: GlassEdges
 ): RenderEffect? {
     if (Build.VERSION.SDK_INT < 33) return null
     val s = AgslLiquid.shader
@@ -29,6 +29,7 @@ internal actual fun liquidGlassEffect(
     s.setFloatUniform("strength", bend)
     s.setFloatUniform("tint", tint.red, tint.green, tint.blue, tintAlpha)
     s.setFloatUniform("dim", dim)
+    s.setFloatUniform("edges", edges.code)
     val lens = android.graphics.RenderEffect.createRuntimeShaderEffect(s, "content")
     val effect = if (blur > 0f) android.graphics.RenderEffect.createChainEffect(
         lens, android.graphics.RenderEffect.createBlurEffect(blur, blur, android.graphics.Shader.TileMode.CLAMP)

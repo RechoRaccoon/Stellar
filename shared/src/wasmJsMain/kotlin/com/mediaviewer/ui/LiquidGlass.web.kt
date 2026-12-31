@@ -8,5 +8,5 @@ internal actual fun liquidShaderSupported(): Boolean = false
 
 internal actual fun liquidGlassEffect(
     width: Float, height: Float, corner: Float, edge: Float, bend: Float,
-    tint: Color, tintAlpha: Float, dim: Float, blur: Float
+    tint: Color, tintAlpha: Float, dim: Float, blur: Float, edges: GlassEdges
 ): RenderEffect? = null

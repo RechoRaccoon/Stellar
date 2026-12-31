@@ -16,7 +16,7 @@ internal actual fun liquidShaderSupported(): Boolean = liquid != null
 
 internal actual fun liquidGlassEffect(
     width: Float, height: Float, corner: Float, edge: Float, bend: Float,
-    tint: Color, tintAlpha: Float, dim: Float, blur: Float
+    tint: Color, tintAlpha: Float, dim: Float, blur: Float, edges: GlassEdges
 ): RenderEffect? {
     val effect = liquid ?: return null
     val b = RuntimeShaderBuilder(effect)
@@ -26,6 +26,7 @@ internal actual fun liquidGlassEffect(
     b.uniform("strength", bend)
     b.uniform("tint", tint.red, tint.green, tint.blue, tintAlpha)
     b.uniform("dim", dim)
+    b.uniform("edges", edges.code)
     // (Only the panel's own area. Clamped without one, Skia blurs as much as
     // the whole screen for every panel.)
     val area = IRect.makeWH(kotlin.math.ceil(width).toInt(), kotlin.math.ceil(height).toInt())

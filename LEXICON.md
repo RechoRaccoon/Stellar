@@ -46,6 +46,7 @@ it through the account's PDS.
 | `com.rechoraccoon.stellar.post` | Marks a post as made in Stellar, with the tags its author put on it | Post (key: the post's own record key) |
 | `com.rechoraccoon.stellar.blog` | Marks a blog as made in Stellar, with its title and tags | Blog (key: the document's own record key) |
 | `com.rechoraccoon.stellar.theme` | A theme somebody published, with its pictures and font | Theme |
+| `com.rechoraccoon.stellar.declaration` | Says the account uses Stellar | Account (single record, key `self`) |
 
 ---
 
@@ -741,8 +742,28 @@ To render Stellar customization for an account:
 
 ---
 
+## 11. Declaration — `com.rechoraccoon.stellar.declaration`
+
+Says this account uses Stellar. One per account, key `self`, written the first time the account signs in to Stellar and never changed after. The AppView counts these for Total Stellar Users. It holds nothing else: no device, app version or settings.
+
+- `createdAt` (datetime): when the account first signed in to Stellar.
+- `version` (string): the record's own version, `"1"`.
+
+```json
+{
+  "$type": "com.rechoraccoon.stellar.declaration",
+  "createdAt": "2026-12-31T07:40:00.000Z",
+  "version": "1"
+}
+```
+
+Stellar writes it at sign-in, and at the next start for accounts from before it existed (`util/StellarDeclaration.kt`); each device looks for it once per account. How many have Stellar open is not a record: see `appview/src/online.js`.
+
+---
+
 *Source of truth: Stellar's code — `util/ProfileStyles.kt`,
 `util/ProfileHome.kt`, `util/PublicFolders.kt`, `util/LocalData.kt`
 (`LocalFeed`), `util/EmojiCloud.kt`, and
 `repository/BlueskyRepository.kt` (`saveProfileStyle` /
 `parseProfileStyle`, `createEmojiRecord` / `listEmojiRecords`).*
+

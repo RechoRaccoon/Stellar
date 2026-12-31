@@ -288,7 +288,7 @@ fun BottomDock(
     val glass = backdrop != null && com.mediaviewer.util.UiToggles.v4Ui && edge == DockEdge.BOTTOM
     Box(modifier.then(if (edge == DockEdge.BOTTOM) Modifier else Modifier.turnedOnItsSide(turned)).fillMaxWidth().then(if (glass) Modifier else Modifier.background(bar))) {
     // (v4: glass, under the icons, down over the navigation bar's room too.)
-    if (glass) Box(Modifier.matchParentSize().liquidGlass(backdrop!!, accent))
+    if (glass) Box(Modifier.matchParentSize().liquidGlass(backdrop!!, accent, edges = GlassEdges.TOP))
     Box(Modifier.fillMaxWidth().then(barRoom)) {
         // (Picking posts, it's what to do with them.)
         Crossfade(

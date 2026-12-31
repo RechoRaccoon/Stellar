@@ -1566,10 +1566,36 @@ class MainViewModel(
     private val foregroundState = MutableStateFlow(true)
     val onScreen: StateFlow<Boolean> = foregroundState
     private suspend fun awaitForeground() { if (!appInForeground) foregroundState.first { it } }
+    /** v4's homescreen says how many people have used Stellar and how many
+     *  have it open (appview/src/online.js): while the app is open, it says so
+     *  every few minutes, and hears both back. Only in v4, the one that shows them. */
+    private var onlineJob: Job? = null
+    private val onlineId: String by lazy {
+        val p = platform.context.sharedPreferences("online")
+        p.getString("id", null) ?: (1..32).map { "0123456789abcdef"[kotlin.random.Random.nextInt(16)] }.joinToString("").also { p.edit().putString("id", it).apply() }
+    }
+    private fun keepSayingOnline() {
+        if (onlineJob?.isActive == true) return
+        onlineJob = viewModelScope.launch(ioDispatcher) {
+            while (appInForeground) {
+                if (_bskyLoggedIn.value && com.mediaviewer.util.UiToggles.v4Ui) {
+                    runCatching { appView.online(onlineId).body() }.getOrNull()?.let { r ->
+                        withContext(Dispatchers.Main) {
+                            r.users?.let { com.mediaviewer.ui.StellarCounts.users = it }
+                            r.online?.let { com.mediaviewer.ui.StellarCounts.online = it }
+                        }
+                    }
+                }
+                delay(5 * 60_000L)
+            }
+        }
+    }
+
     fun setAppForeground(foreground: Boolean) {
         val wasBackground = !appInForeground
         appInForeground = foreground
         foregroundState.value = foreground
+        if (foreground) keepSayingOnline()
         if (foreground && wasBackground && _bskyLoggedIn.value) {
             adoptSavedSessionIfNewer()
             refreshInboxUnreadNow()
@@ -5106,6 +5132,7 @@ class MainViewModel(
                     loadAvailableFeeds()
                     startHubBackgroundWarmup() // item 6/this session: Mutuals/Reviews/Livestreams, see its own comment
                     loadSelfProfile()     // Settings Update: warm the Profile button's avatar/banner preview
+                    com.mediaviewer.util.StellarDeclaration.ensure(_bskyDid.value)
                     startDmLivePolling()
                     startInboxPolling()
                     startSessionKeeper()
@@ -5220,6 +5247,7 @@ class MainViewModel(
         startInboxPolling()
         startSessionKeeper()
         loadSelfProfile()
+        com.mediaviewer.util.StellarDeclaration.ensure(session.did)
     }
 
     // ── Create Account ──────────────────────────────────────────────────
@@ -8725,6 +8753,19 @@ class MainViewModel(
         }
         com.mediaviewer.util.Moderation.init(platform.context)
         com.mediaviewer.util.Moderation.remote = moderationRemote()
+        // This account uses Stellar (LEXICON.md section 11).
+        com.mediaviewer.util.StellarDeclaration.init(platform.context)
+        com.mediaviewer.util.StellarDeclaration.remote = object : com.mediaviewer.util.StellarDeclaration.Remote {
+            override suspend fun has(did: String): Boolean? = try {
+                bskyRepo.publicRecord(did, com.mediaviewer.util.StellarDeclaration.COLLECTION, com.mediaviewer.util.StellarDeclaration.RKEY); true
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                // (A PDS answers a record that isn't there with 400.)
+                if (e.message == "Record 400") false else null
+            }
+            override suspend fun put(did: String, record: Map<String, Any>) {
+                withBskySession { token -> runCatching { bskyRepo.syncPutRecord(token, did, com.mediaviewer.util.StellarDeclaration.COLLECTION, com.mediaviewer.util.StellarDeclaration.RKEY, record, swap = null) } }.getOrThrow()
+            }
+        }
         // Themes people publish.
         com.mediaviewer.util.ThemeCloud.remote = object : com.mediaviewer.util.ThemeCloud.Remote {
             override val did: String get() = if (_bskyLoggedIn.value) _bskyDid.value else ""

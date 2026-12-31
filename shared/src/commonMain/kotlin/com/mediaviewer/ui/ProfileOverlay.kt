@@ -1581,8 +1581,9 @@ fun ProfileOverlay(
         val selecting = PostSelection.active
         val ownV3 = v3 && selfDid.isNotBlank() && author.did == selfDid
         // (v3's stacks have no side list with a Back: it's over the banner.)
-        val fixedSplit = v3 && fixedLandscape && !stackOpen
-        val topState = if (fixedSplit) headState else stacksState
+        val fixedSplit = v3 && !v4 && fixedLandscape && !stackOpen
+        // (v4's page is its tabs' list: that's what they leave with.)
+        val topState = if (fixedSplit) headState else if (v4) listState else stacksState
         if (!fixedLandscape || fixedLayout != 1 || selecting || ownV3 || fixedSplit) {
             val layout = fixedLayout
             // v3, your own profile: Edit and the menu are part of the page.

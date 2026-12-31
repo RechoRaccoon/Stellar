@@ -92,11 +92,13 @@ internal fun HomeFeeds(
     val gridBackdrop = remember(gridLayer) { GlassBackdrop(gridLayer) { gridAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero } }
     val headTall = glassHeadHeight()
     Box(Modifier.fillMaxSize()) {
+        // (v4: the page's sky is recorded with the stacks, so the glass bends
+        // it too. It holds still there, and has a layer of its own.)
+        Box(if (v4) Modifier.fillMaxSize().onPlaced { gridAt[0] = it }.recordBackdrop(gridLayer, followsGradient = false) else Modifier.fillMaxSize()) {
+        if (v4) SpaceSky(tint, Modifier.matchParentSize())
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (wide) 4 else 2), state = homeScroll,
-            modifier = Modifier.fillMaxSize().then(
-                if (v4) Modifier.onPlaced { gridAt[0] = it }.recordBackdrop(gridLayer, followsGradient = false) else Modifier
-            ).dragSort(
+            modifier = Modifier.fillMaxSize().dragSort(
                 sort, canMove = { it is String && it.startsWith("feed:") },
                 onMove = { from, to ->
                     val at = order.indexOf(uriOf(to))
@@ -125,6 +127,7 @@ internal fun HomeFeeds(
                     LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
                 }
             }
+        }
         }
         if (v4) {
             var top by remember { mutableStateOf<Float?>(null) }
@@ -207,23 +210,18 @@ private fun SearchBar(tint: Color, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** v4's homescreen top: black around the camera, with Stellar's users at its
- *  left and who's online at its right (once the AppView has told them),
- *  fading into the glass search bar. */
+/** v4's homescreen top: a black bar around the camera, with Stellar's users
+ *  at its left and who's online at its right (once the AppView has told
+ *  them), and the search bar under it, glass from edge to edge. */
 @Composable
 private fun GlassSearchHead(tint: Color, backdrop: GlassBackdrop, modifier: Modifier, onClick: () -> Unit) {
     val tap = rememberHapticTap()
     val band = glassHeadBand()
     val fill = v3Fill(tint)
-    Box(modifier.fillMaxWidth().height(band + GLASS_SEARCH)) {
-        Box(Modifier.matchParentSize().liquidGlass(backdrop, fill))
-        // (Black where the camera is, and down into the glass.)
-        val fade = band + GLASS_SEARCH * 0.75f
-        Box(Modifier.fillMaxWidth().height(fade).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, band / fade to Color.Black, 1f to Color.Transparent)))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
+    androidx.compose.foundation.layout.Column(modifier.fillMaxWidth()) {
         val users = StellarCounts.users
         val online = StellarCounts.online
-        Row(Modifier.fillMaxWidth().height(band).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(band).background(Color.Black).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (users != null) {
                 Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                 androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
@@ -236,12 +234,14 @@ private fun GlassSearchHead(tint: Color, backdrop: GlassBackdrop, modifier: Modi
                 Text("${grouped(online)} online", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
             }
         }
-        Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Text("Search", color = Color.White, fontSize = 15.sp, maxLines = 1)
+        Box(Modifier.fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }) {
+            Box(Modifier.matchParentSize().liquidGlass(backdrop, fill, edges = GlassEdges.TOP_AND_BOTTOM))
+            // (A line in the color under it.)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
+            Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Text("Search", color = Color.White, fontSize = 15.sp, maxLines = 1)
+            }
         }
     }
 }

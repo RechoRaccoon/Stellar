@@ -40,7 +40,7 @@ const CHUNK = 200;
  *  of them in about a day. */
 const LOOKED_UP = 8;
 /** Whose accounts are listed at the start, and what of theirs is read. */
-const LISTED = [REVIEW, ...["profile", "home", "folder", "blog", "post", "tags", "theme"].map((c) => STELLAR + c)];
+const LISTED = [REVIEW, ...["declaration", "profile", "home", "folder", "blog", "post", "tags", "theme"].map((c) => STELLAR + c)];
 
 export class Reader extends DurableObject {
   /** Users that are already written down. */

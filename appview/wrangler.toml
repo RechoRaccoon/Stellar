@@ -28,6 +28,15 @@ class_name = "Reader"
 tag = "v1"
 new_sqlite_classes = ["Reader"]
 
+# Who has Stellar open: only a count, in memory (online.js).
+[[durable_objects.bindings]]
+name = "ONLINE"
+class_name = "Online"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Online"]
+
 # How much one address may ask in a minute, and one account send (src/guard.js).
 [[ratelimits]]
 name = "ADDRESS_LIMIT"

@@ -60,6 +60,7 @@ uniform float edge;
 uniform float strength;
 uniform float4 tint;
 uniform float dim;
+uniform float edges;
 float sd(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 half4 main(float2 xy) {
     float2 c = size * 0.5;
@@ -67,6 +68,12 @@ half4 main(float2 xy) {
     float d = sd(p, c, radius);
     float2 n = normalize(float2(sd(p + float2(1.0, 0.0), c, radius) - sd(p - float2(1.0, 0.0), c, radius),
                                 sd(p + float2(0.0, 1.0), c, radius) - sd(p - float2(0.0, 1.0), c, radius)) + 0.00001);
+    // (From one side of the screen to the other, its sides aren't glass's
+    // edges: only its top (1, the dock), or its top and bottom (2).)
+    if (edges > 0.5) {
+        if (edges < 1.5 || xy.y < c.y) { d = -xy.y; n = float2(0.0, -1.0); }
+        else { d = xy.y - size.y; n = float2(0.0, 1.0); }
+    }
     float t = clamp(1.0 + d / edge, 0.0, 1.0);
     float2 off = -n * (t * t * t * strength);
     half3 col = half3(content.eval(xy + off * 1.1).r, content.eval(xy + off).g, content.eval(xy + off * 0.9).b);
@@ -108,11 +115,21 @@ half4 main(float2 xy) {
     internal val recording = HashSet<androidx.compose.ui.graphics.layer.GraphicsLayer>()
 }
 
+/** Which edges of a glass panel bend what's under them. One from one side of
+ *  the screen to the other has no sides of its own. */
+enum class GlassEdges(internal val code: Float) {
+    ALL(0f),
+    /** Only its top: it lies along the screen's bottom (the dock). */
+    TOP(1f),
+    /** Its top and bottom (a bar across the screen). */
+    TOP_AND_BOTTOM(2f)
+}
+
 /** The shader's effect, for a layer [width] × [height] with [corner] corners.
  *  [blur] is the soft blur under it, in pixels. Null where it can't run. */
 internal expect fun liquidGlassEffect(
     width: Float, height: Float, corner: Float, edge: Float, bend: Float,
-    tint: Color, tintAlpha: Float, dim: Float, blur: Float
+    tint: Color, tintAlpha: Float, dim: Float, blur: Float, edges: GlassEdges
 ): RenderEffect?
 
 /** Whether [liquidGlassEffect] can be made on this device. */
@@ -121,9 +138,9 @@ internal expect fun liquidShaderSupported(): Boolean
 /**
  * v4's glass over something: what's in [backdrop] under it, bent, tinted and
  * lit (see [LiquidGlass]). The lens follows [shape]'s corner (v4's shapes
- * are square or have the one corner).
+ * are square or have the one corner). [edges]: which of its edges bend.
  */
-fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape): Modifier = composed {
+fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = RectangleShape, edges: GlassEdges = GlassEdges.ALL): Modifier = composed {
     // (Where it is, read while drawing: kept in state, a page being scrolled
     // was composed again for every panel on it, every frame.)
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -135,7 +152,7 @@ fun Modifier.liquidGlass(backdrop: GlassBackdrop, tint: Color, shape: Shape = Re
             val corner = (shape.createOutline(size, androidx.compose.ui.unit.LayoutDirection.Ltr, this) as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
             renderEffect = if (bends) liquidGlassEffect(
                 size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),
-                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur
+                tint, LiquidGlass.TINT, LiquidGlass.DIM, blur, edges
             ) else if (LiteGlass.LIVE && LiquidGlass.quality >= 1) androidx.compose.ui.graphics.BlurEffect(maxOf(blur, 2.dp.toPx()) * 3f, maxOf(blur, 2.dp.toPx()) * 3f, androidx.compose.ui.graphics.TileMode.Clamp)
             else null
             this.shape = shape

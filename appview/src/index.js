@@ -16,14 +16,18 @@
 //   GET  /themes[?cursor=]                 themes people published, newest first
 //   GET  /themes?uri=at://…                one of them, removed or not
 //   GET  /stats
+//   POST /online {"id": "…"}               this app is open: how many people have
+//                                          used Stellar, and how many have it open
 //   …and moderation: see mod.js
 export { Reader } from "./reader.js";
+export { Online } from "./online.js";
+import { hashOf } from "./online.js";
 import { UNTOLD, metered, share } from "./budget.js";
 import { Refused, isDid } from "./auth.js";
 import { ALWAYS, OPEN, signed } from "./mod.js";
 import { anyTag, reviewRow } from "./records.js";
 import { named, search, tagPage, tagsFor, tagsForAll } from "./tags.js";
-import { holdAddress, read, wrote } from "./guard.js";
+import { addressOf, holdAddress, read, wrote } from "./guard.js";
 import { getState, putState } from "./store.js";
 import { browse, themeAt } from "./themes.js";
 
@@ -111,6 +115,13 @@ function tell(env, ctx, cost) {
 const today = () => new Date().toISOString().slice(0, 10);
 
 const reader = (env) => env.READER.get(env.READER.idFromName("one"));
+const online = (env) => env.ONLINE.get(env.ONLINE.idFromName("one"));
+
+/** How many people have used Stellar (accounts with any of its records, the
+ *  declaration everyone's app writes among them; counted once a day with the
+ *  rest, see Reader.countAll), and when this worker last read it. */
+let users = null, usersAt = 0;
+const USERS_MS = 10 * 60_000;
 
 const ROUTES = {
   "GET /titles": async (q, { DB }) => {
@@ -213,6 +224,19 @@ const ROUTES = {
     const themes = await themeAt(DB, q.get("uri"));
     if (!themes) throw new Bad("uri: a theme's");
     return answer({ themes });
+  },
+
+  "POST /online": async (_, env, request) => {
+    const body = await request.json().catch(() => null);
+    const id = typeof body?.id === "string" ? body.id.slice(0, 64) : "";
+    if (id.length < 16) throw new Bad("No id");
+    const address = await hashOf(addressOf(request));
+    const now = await online(env).ping(await hashOf(id, address), address);
+    if (users === null || Date.now() - usersAt > USERS_MS) {
+      users = JSON.parse((await getState(env.DB, "counts")) ?? "{}").users ?? null;
+      usersAt = Date.now();
+    }
+    return answerOne({ users, online: now });
   },
 
   "GET /stats": async (_, { DB }) => {
