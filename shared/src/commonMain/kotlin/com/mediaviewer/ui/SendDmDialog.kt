@@ -118,6 +118,62 @@ fun SendDmDialog(
 
     BackHandler(onBack = onDismiss)
 
+    // v4: no sheet, only the people, each a card of glass over the page (their
+    // picture, then name and handle), three across, near the edges; and the
+    // message box in the dock's place.
+    if (com.mediaviewer.util.UiToggles.v4Ui && backdrop != null) {
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        loading && conversations.isEmpty() ->
+                            CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp), color = Color.White, strokeWidth = 1.5.dp)
+                        conversations.isEmpty() ->
+                            Text("No conversations yet", color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
+                        else -> LazyVerticalGrid(
+                            columns = GridCells.Fixed(Landscape.lanes(3, rememberLandscapeWidthDp(), 140)),
+                            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = rememberTopCutoutClearance() + 8.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(conversations, key = { it.member.did }) { convo ->
+                                ShareCardV4(convo, selected.contains(convo.member.did), tint, backdrop) { tap(); onToggleSelect(convo.member.did) }
+                            }
+                        }
+                    }
+                }
+                // (The dock's own shape, glass from here down to the screen's edge.)
+                Box(
+                    Modifier.fillMaxWidth()
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                        .liquidGlassBehind(backdrop, glassTint(tint), edges = GlassEdges.TOP)
+                        .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))
+                ) {
+                    CompositionLocalProvider(LocalBareInput provides true) {
+                        MessageInputBox(
+                            liquidGlass = true, tint = tint, backdrop = backdrop,
+                            canSend = selected.isNotEmpty() && !sending, sending = sending,
+                            onSend = { if (selected.isNotEmpty() && !sending) onSend(message.trim()) }, singleLine = true
+                        ) {
+                            Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                                if (message.isEmpty()) Text(if (selected.isEmpty()) "Pick someone, then add a message…" else "Add a message…", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1)
+                                androidx.compose.foundation.text.BasicTextField(
+                                    value = message, onValueChange = { message = it }, singleLine = true,
+                                    textStyle = LocalTextStyle.current.merge(TextStyle(color = Color.White, fontSize = 15.sp)),
+                                    cursorBrush = SolidColor(Color.White), modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Box(
         modifier = Modifier.fillMaxSize()
             // (No dim: the page behind is already blurred, and the sheet's
@@ -311,6 +367,29 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+    }
+}
+
+/** v4's Share with: one person, a card of glass over the page, their picture
+ *  at the start, their name and handle beside it; picked, filled with their color. */
+@Composable
+private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color, backdrop: GlassBackdrop, onTap: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    val theirs = if (!convo.isGroup && convo.member.did.isNotBlank()) rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl) else tint
+    Row(
+        Modifier.fillMaxWidth().height(52.dp)
+            .liquidGlass(backdrop, if (isSelected) v3Fill(theirs) else glassTint(theirs), shape)
+            .glassRim(v3Fill(theirs), shape)
+            .clickable(onClick = onTap)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.size(36.dp).clip(iconShape(convo.member.did)))
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f)) {
+            PlainText(convo.member.displayName.ifBlank { convo.member.handle }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (convo.member.handle.isNotBlank() && !convo.isGroup) PlainText("@" + convo.member.handle, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
