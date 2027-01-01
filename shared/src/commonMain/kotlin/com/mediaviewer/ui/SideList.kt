@@ -114,10 +114,19 @@ val SIDE_LIST_LAYOUT_WIDTH: Dp = 280.dp
  * list. A double click puts it back to its usual width.
  */
 @Composable
-fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
+fun SideListEdge(tint: Color, modifier: Modifier = Modifier) =
+    ResizeEdge(tint, rememberSideListWidth(), com.mediaviewer.util.UiToggles.SIDE_LIST_DEFAULT_DP, com.mediaviewer.util.UiToggles::updateSideListWidth, modifier)
+
+/** The same handle on the right edge of the Timeline sub-tab's posts in
+ *  landscape: it sizes them, and the empty room beside them. */
+@Composable
+fun TimelineEdge(tint: Color, modifier: Modifier = Modifier) =
+    ResizeEdge(tint, com.mediaviewer.util.UiToggles.timelineWidthDp.dp, com.mediaviewer.util.UiToggles.TIMELINE_DEFAULT_DP, com.mediaviewer.util.UiToggles::updateTimelineWidth, modifier)
+
+@Composable
+private fun ResizeEdge(tint: Color, width: Dp, defaultDp: Int, update: (Int, Boolean) -> Unit, modifier: Modifier) {
     var dragging by remember { mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val width = rememberSideListWidth()
     val latestWidth by androidx.compose.runtime.rememberUpdatedState(width)
     val grab = 24.dp
     val line = shade(tint, Color.White, 0.3f)
@@ -129,18 +138,18 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) {
                         var dragDp = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { dragging = true; dragDp = latestWidth.value },
-                            onDragEnd = { dragging = false; com.mediaviewer.util.UiToggles.updateSideListWidth(latestWidth.value.toInt(), save = true) },
-                            onDragCancel = { dragging = false; com.mediaviewer.util.UiToggles.updateSideListWidth(latestWidth.value.toInt(), save = true) }
+                            onDragEnd = { dragging = false; update(latestWidth.value.toInt(), true) },
+                            onDragCancel = { dragging = false; update(latestWidth.value.toInt(), true) }
                         ) { change, dx ->
                             change.consume()
                             dragDp += dx / density.density
-                            com.mediaviewer.util.UiToggles.updateSideListWidth(dragDp.toInt(), save = false)
+                            update(dragDp.toInt(), false)
                         }
                     }
                     // A double click (or double tap) puts it back to its usual width.
                     .pointerInput(Unit) {
                         detectTapGestures(onDoubleTap = {
-                            com.mediaviewer.util.UiToggles.updateSideListWidth(com.mediaviewer.util.UiToggles.SIDE_LIST_DEFAULT_DP, save = true)
+                            update(defaultDp, true)
                         })
                     },
                 contentAlignment = Alignment.Center
@@ -248,6 +257,9 @@ fun LandscapeSideList(
     /** The page's name: in the Back button's row, Back only as wide as its text. */
     title: String? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
+    /** False: no Back button (your own profile, left by the dock), only room
+     *  for what's fixed there instead (its Edit). */
+    back: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -263,7 +275,8 @@ fun LandscapeSideList(
                     title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-            } else SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
+            } else if (!back) Spacer(Modifier.height(BACK_BUBBLE_SIZE))
+            else SideListButton(backLabel, selected = false, liquidGlass = liquidGlass, tint = tint, icon = Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
             Spacer(Modifier.height(4.dp))
             CompositionLocalProvider(LocalSideList provides true) { content() }
         }

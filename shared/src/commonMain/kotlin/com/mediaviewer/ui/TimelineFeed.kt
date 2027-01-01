@@ -101,11 +101,15 @@ class TimelineFeedActions(
 
 internal fun LazyListScope.postsTimelineRows(
     items: List<MediaItem>, loading: Boolean, tint: Color,
-    onTapItem: (List<MediaItem>, Int) -> Unit, onLoadMore: () -> Unit
+    onTapItem: (List<MediaItem>, Int) -> Unit, onLoadMore: () -> Unit,
+    /** Landscape: no wider than this, the rest beside them empty. */
+    wide: Boolean = false
 ) {
     itemsIndexed(items, key = { i, item -> "timeline_${item.id}_$i" }) { i, item ->
         if (!loading && i >= items.size - 4) LaunchedEffect(i, items.size) { onLoadMore() }
-        TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) })
+        if (wide) Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.widthIn(max = com.mediaviewer.util.UiToggles.timelineWidthDp.dp)) { TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) }) }
+        } else TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) })
     }
     if (loading && items.isNotEmpty()) item(key = "timeline_loading_more") {
         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {

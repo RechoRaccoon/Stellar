@@ -45,6 +45,7 @@ object UiToggles {
     private const val KEY_TEXT_GRID = "text_grid"
     private const val KEY_LANDSCAPE_COLUMNS = "landscape_columns"
     private const val KEY_SIDE_LIST_WIDTH = "side_list_width_dp"
+    private const val KEY_TIMELINE_WIDTH = "timeline_width_dp"
     private const val KEY_LANDSCAPE_LIST_COLUMNS = "landscape_list_columns"
     private const val KEY_SIDE_LIST_SCALE = "side_list_scale"
     private const val KEY_HUB_SCALE = "hub_scale"
@@ -313,6 +314,20 @@ object UiToggles {
     const val SIDE_LIST_DEFAULT_DP = 340
     const val SIDE_LIST_MIN_DP = 200
     const val SIDE_LIST_MAX_DP = 560
+
+    /** Landscape: how wide the Timeline sub-tab's posts are (the rest of
+     *  the page beside them is left empty, as Bluesky's is), dragged by the
+     *  handle on their right edge. */
+    var timelineWidthDp by mutableStateOf(TIMELINE_DEFAULT_DP)
+        private set
+    const val TIMELINE_DEFAULT_DP = 600
+    const val TIMELINE_MIN_DP = 360
+    const val TIMELINE_MAX_DP = 1100
+
+    fun updateTimelineWidth(dp: Int, save: Boolean) {
+        timelineWidthDp = dp.coerceIn(TIMELINE_MIN_DP, TIMELINE_MAX_DP)
+        if (save) prefs?.edit()?.putInt(KEY_TIMELINE_WIDTH, timelineWidthDp)?.apply()
+    }
 
     /** While dragging: [save] = false just moves it; the drag's end saves. */
     fun updateSideListWidth(dp: Int, save: Boolean) {
@@ -628,6 +643,7 @@ object UiToggles {
         landscapeBarScale = p.getFloat(KEY_LANDSCAPE_BAR_SCALE, 1f).coerceIn(LANDSCAPE_BAR_MIN_SCALE, LANDSCAPE_BAR_MAX_SCALE)
         landscapeColumns = p.getInt(KEY_LANDSCAPE_COLUMNS, LANDSCAPE_DEFAULT_COLUMNS).coerceIn(LANDSCAPE_MIN_COLUMNS, LANDSCAPE_MAX_COLUMNS)
         sideListWidthDp = p.getInt(KEY_SIDE_LIST_WIDTH, SIDE_LIST_DEFAULT_DP).coerceIn(SIDE_LIST_MIN_DP, SIDE_LIST_MAX_DP)
+        timelineWidthDp = p.getInt(KEY_TIMELINE_WIDTH, TIMELINE_DEFAULT_DP).coerceIn(TIMELINE_MIN_DP, TIMELINE_MAX_DP)
         landscapeListColumns = p.getInt(KEY_LANDSCAPE_LIST_COLUMNS, LANDSCAPE_DEFAULT_LIST_COLUMNS).coerceIn(LANDSCAPE_MIN_COLUMNS, LANDSCAPE_MAX_COLUMNS)
         sideListScale = p.getFloat(KEY_SIDE_LIST_SCALE, 1f).coerceIn(SIDE_LIST_MIN_SCALE, SIDE_LIST_MAX_SCALE)
         hubScale = p.getFloat(KEY_HUB_SCALE, 1f).coerceIn(HUB_MIN_SCALE, HUB_MAX_SCALE)

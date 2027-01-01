@@ -541,7 +541,8 @@ fun GridScreen(
             horizontalArrangement = Arrangement.spacedBy(spec.spacing),
             verticalItemSpacing = spec.spacing,
             modifier = Modifier
-                .weight(1f).fillMaxHeight()
+                // (Landscape, the Timeline: as wide as picked, the rest empty.)
+                .then(if (sideways && timeline) Modifier.width(com.mediaviewer.util.UiToggles.timelineWidthDp.dp.coerceAtMost((wideDp.dp - rememberSideListWidth()).coerceAtLeast(300.dp))) else Modifier.weight(1f)).fillMaxHeight()
                 .dragSelects(dragSelect)
                 // Pinch OUT (fingers spreading apart) — the opposite of
                 // the pinch-in that opened the grid — goes back to the
@@ -665,7 +666,7 @@ fun GridScreen(
                     }
                 }
             }
-            if (timeline && wideDp == 0) items(
+            if (timeline) items(
                 count = matched.size, key = { i -> POST_KEY_PREFIX + matched[i].id }, span = { StaggeredGridItemSpan.FullLine }, contentType = { "timeline" }
             ) { i ->
                 val item = matched[i]
@@ -724,6 +725,7 @@ fun GridScreen(
                 }
             }
         }
+        if (sideways && timeline && !PageCover.covered) { TimelineEdge(tint); Spacer(Modifier.weight(1f)) }
         } // Row (side list + grid)
     }
         // (Picking posts: the same bar shows selection's buttons.)

@@ -407,7 +407,9 @@ fun main(args: Array<String>) {
     SharedAppStartup.init(DesktopContext)
     val versions = (System.getenv("SHOT_VERSIONS") ?: "2,3,4").split(",").map { it.trim().toInt() }
     val pages = (System.getenv("SHOT_PAGES") ?: "own,other,themed").split(",")
-    val w = 412; val h = 892; val d = 2f
+    // (SHOT_LANDSCAPE=1: a phone on its side.)
+    val land = System.getenv("SHOT_LANDSCAPE") == "1"
+    val w = if (land) 892 else 412; val h = if (land) 412 else 892; val d = 2f
     for (v in versions) for (page in pages) {
         UiToggles.updateUiVersion(v)
         com.mediaviewer.ui.StellarCounts.users = 12481; com.mediaviewer.ui.StellarCounts.online = 63

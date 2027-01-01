@@ -1003,7 +1003,8 @@ fun ProfileOverlay(
                 }
                 // (Side list: a line in the profile's color between the tabs and the filters.)
                 if (v3 && !v4) Unit
-                else if (LocalSideList.current) SideListDivider(blended)
+                // (v4: the filters right under the tabs, 1dp apart as they are.)
+                else if (LocalSideList.current) { if (v4) Spacer(Modifier.height(sideListGap())) else SideListDivider(blended) }
                 else HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
                 // Feature request #7: a pill only shows up once
                 // there's at least one loaded item it would actually
@@ -1184,6 +1185,8 @@ fun ProfileOverlay(
         Row(Modifier.fillMaxSize().then(if (v3) Modifier.pullRefresh(pull).pulledDown(pull) else Modifier)) {
         if (sideList) LandscapeSideList(
             tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = { if (v3 && !v4) onOpenStack(null) else onClose() },
+            // (v4, your own: its Edit is there, fixed, not a Back.)
+            back = !(v4 && selfDid.isNotBlank() && author.did == selfDid),
             footer = {
                 // (Home up: its rows scale smoothly, like the Hub's, with
                 // their own size — not a count of grid columns.)
@@ -2157,6 +2160,24 @@ internal fun ProfileBackBubble(
         LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { icon() }
     } else {
         Box(base.background(Color.Black.copy(0.6f)), contentAlignment = Alignment.Center) { icon() }
+    }
+}
+
+/** v4's side list: Sort as one of its rows, what it's sorted by at its end;
+ *  tapped, v4's dropdown. */
+@Composable
+private fun SideSortButton(sort: SortChoices, liquidGlass: Boolean, tint: Color) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SideListButton("Sort", open, liquidGlass, tint, small = true, trailing = {
+            Text(sort.options.getOrNull(sort.selected)?.first.orEmpty(), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(end = 10.dp))
+        }) { open = !open }
+        if (open) androidx.compose.ui.window.Popup(
+            alignment = Alignment.TopEnd, offset = androidx.compose.ui.unit.IntOffset(0, 0),
+            onDismissRequest = { open = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+        ) {
+            DropList(sort.options.map { (label, icon) -> DropItem(label, icon) }, sort.selected, tint) { i -> open = false; if (i != sort.selected) sort.onPick(i) }
+        }
     }
 }
 
@@ -3339,6 +3360,24 @@ private fun PostKindRowWithFacets(
         if (homeOn) onHome(false)
         if (option != selected) onSelect(option)
     }
+    // v4's side list: one row each; Images and Videos their own rows under
+    // Media while it's picked; Sort a row like them, its choice at its end.
+    if (LocalSideList.current && com.mediaviewer.util.UiToggles.v4Ui) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(sideListGap())) {
+            options.forEach { option ->
+                SideListButton(option?.label() ?: "Home", if (option == null) homeOn else option == parent && !homeOn && (option != PostKindFilter.MEDIA || selected == PostKindFilter.MEDIA), liquidGlass, tint, small = true) { pick(option) }
+                if (option == PostKindFilter.MEDIA && parent == PostKindFilter.MEDIA && !homeOn) {
+                    listOf(PostKindFilter.IMAGES, PostKindFilter.VIDEOS).forEach { facet ->
+                        SideListButton(facet.label(), selected == facet, liquidGlass, tint, small = true, modifier = Modifier.padding(start = 16.dp)) {
+                            onSelect(if (selected == facet) PostKindFilter.MEDIA else facet)
+                        }
+                    }
+                }
+            }
+            if (sort != null) SideSortButton(sort, liquidGlass, tint)
+        }
+        return
+    }
     // Landscape's side list: Images / Videos are the Media button's own
     // right end — one button, split there.
     if (LocalSideList.current) {
@@ -3760,8 +3799,8 @@ private fun LazyListScope.profileResultsContent(
     // index (adjustment #5). HORIZONTAL_VIDEOS is always the list.
     fun postsLayoutRowsInner(allItems: List<MediaItem>, loading: Boolean) {
         // v4: the Timeline sub-tab, the posts one under the other (see TimelineFeed).
-        if (com.mediaviewer.util.UiToggles.v4Ui && postKindFilter == PostKindFilter.ALL && wideDp == 0) {
-            postsTimelineRows(allItems, loading, profileTint, onTapItem, onLoadMore)
+        if (com.mediaviewer.util.UiToggles.v4Ui && postKindFilter == PostKindFilter.ALL) {
+            postsTimelineRows(allItems, loading, profileTint, onTapItem, onLoadMore, wide = wideDp > 0)
             return
         }
         sharedPostResults(
