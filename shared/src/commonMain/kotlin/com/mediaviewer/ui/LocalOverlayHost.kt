@@ -163,6 +163,10 @@ fun LocalOverlayHost(
         LocalOverlays.loadFeedStack = viewModel::loadFeedStack
         LocalOverlays.feedCovers = viewModel.feedCovers
         LocalOverlays.loadFeedCover = viewModel::loadFeedCover
+        LocalOverlays.refreshHome = {
+            viewModel.loadAvailableFeeds()
+            com.mediaviewer.util.LocalData.localFeeds.forEach { viewModel.loadFeedCover(it.uri, true) }
+        }
         LocalOverlays.openFeedStack = viewModel::openFeedStack
         LocalOverlays.missesE621 = viewModel::missesE621
         LocalOverlays.ensureFeeds = viewModel::ensureFeedsLoaded

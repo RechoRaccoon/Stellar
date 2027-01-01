@@ -381,14 +381,15 @@ changes none of them and has to stay exactly as it is.
 
 ## Version numbers (read before changing AppVersion.kt or tagging a release)
 
-**While v3 is being built, every release is 3.0.0.0** (the owner's rule).
+**Every release is 4.0.0.0 now** (the owner's rule: v4 is the default, and
+the version stays there).
 Don't change `AppVersion.NAME`; add 1 to `AppVersion.BUILD` with each push
 to main instead. The build is never shown, but it's what makes updates work:
 
-- The release tag is the version, a dash and the build: `v3.0.0.0-1`,
-  `v3.0.0.0-2`, … The update check compares it with `AppVersion.FULL`, so a
+- The release tag is the version, a dash and the build: `v4.0.0.0-111`,
+  `v4.0.0.0-112`, … The update check compares it with `AppVersion.FULL`, so a
   tag without the build (or with the wrong one) means the update is never
-  offered, or offered forever. The release's title is just "Stellar 3.0.0.0".
+  offered, or offered forever. The release's title is just "Stellar 4.0.0.0".
 - Android's versionCode includes the build (androidApp/build.gradle.kts), so
   each one installs over the last. Keep the + 1000 in it: it lifts 2.14.0.x
   above the old 2.14.4.0–2.14.6.0 test builds.

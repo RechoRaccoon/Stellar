@@ -1655,7 +1655,7 @@ fun ProfileOverlay(
             val held by androidx.compose.animation.core.animateFloatAsState(if (edit != null) 1f else 0f, motion(), label = "editHeld")
             val leaving = Modifier.graphicsLayer {
                 val gone = if (topState.firstVisibleItemIndex > 0) size.height * 4 else topState.firstVisibleItemScrollOffset.toFloat()
-                translationY = -gone * (1f - held) + pull.down.value
+                translationY = -gone * (1f - held) + (if (pull.capped) 0f else pull.down.value)
                 alpha = maxOf(held, 1f - gone / 72.dp.toPx()).coerceIn(0f, 1f)
             }
             val sideWidth = rememberSideListWidth()

@@ -336,12 +336,18 @@ internal fun Modifier.dragSorted(sort: DragSort, key: Any, slide: Modifier): Mod
 /** Last on a page whose [sort] is [DragSort.overlaid]: what's in hand, in
  *  front of all of it. As big as the list, and where it is. */
 @Composable
-internal fun DragOverlay(sort: DragSort, modifier: Modifier) = Spacer(modifier.drawBehind {
+internal fun DragOverlay(sort: DragSort, modifier: Modifier) {
+    // (Where the list is, from where this is: they're not always in the same
+    // place. Drawn as if they were, a feed held in Home's rows jumped up
+    // above the finger.)
+    val mine = remember { floatArrayOf(0f, 0f) }
+    Spacer(modifier.onGloballyPositioned { val p = it.positionInRoot(); mine[0] = p.x; mine[1] = p.y }.drawBehind {
     val loose = sort.loose ?: return@drawBehind
     val place = sort.placeNow(loose.key) ?: return@drawBehind
     val now = loose.pose(place.size)
     loose.picture.alpha = now.alpha
-    translate(place.left + now.by.x, place.top + now.by.y) {
+    translate(sort.origin.x - mine[0] + place.left + now.by.x, sort.origin.y - mine[1] + place.top + now.by.y) {
         scale(now.scale, now.scale, Offset(place.width / 2, place.height / 2)) { drawLayer(loose.picture) }
     }
-})
+    })
+}

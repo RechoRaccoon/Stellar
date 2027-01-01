@@ -60,7 +60,8 @@ internal class PullRefresh(private val scope: CoroutineScope, private val held: 
     var refreshing by mutableStateOf(false)
     var onRefresh: () -> Unit = {}
     var tick: () -> Unit = {}
-    /** Never further down than where it's let go of to be read again. */
+    /** v4: the page itself doesn't move at all, only the mark comes down
+     *  (no further than where it's let go of to be read again). */
     var capped = false
 
     /** How far the finger went, which the page only goes a part of. */
@@ -162,7 +163,7 @@ internal fun rememberPullRefresh(on: Boolean, refreshing: Boolean, onRefresh: ()
 internal fun Modifier.pullRefresh(pull: PullRefresh): Modifier = this.then(pull.touch).then(pull.wheel).nestedScroll(pull.nested)
 
 /** On whatever goes down with it. */
-internal fun Modifier.pulledDown(pull: PullRefresh): Modifier = this.graphicsLayer { translationY = pull.down.value }
+internal fun Modifier.pulledDown(pull: PullRefresh): Modifier = this.graphicsLayer { translationY = if (pull.capped) 0f else pull.down.value }
 
 /** In the room above the page: turns as it's pulled, and on its own while
  *  the page is read. */

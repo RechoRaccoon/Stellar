@@ -124,6 +124,8 @@ object LocalOverlays {
     /** v4 Home: a feed you made's newest picture (see MainViewModel.loadFeedCover). */
     var feedCovers: kotlinx.coroutines.flow.StateFlow<Map<String, String>>? = null
     var loadFeedCover: ((String, Boolean) -> Unit)? = null
+    /** v4 Home pulled down: your feeds read again, and the covers of those you made. */
+    var refreshHome: (() -> Unit)? = null
     var openFeedStack: ((String) -> Unit)? = null
     var ensureFeeds: (() -> Unit)? = null
     /** v3: the menu of the profile that's showing (see ProfileMenu). */

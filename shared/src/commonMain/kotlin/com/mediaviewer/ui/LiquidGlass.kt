@@ -408,7 +408,10 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             // drawn meanwhile, the Timeline's bars stayed solid till it landed.)
             val flyingNow = StackFlight.flying.isNotEmpty()
             if (flyingNow) StackFlight.moved
-            val flight = StackFlight.flightBackdrop?.takeIf { flyingNow && StackFlight.inOver > 0 && StackFlight.inCards == 0 && !it.layer.isReleased }
+            // (Any glass, not only what's marked as over the post: the text box,
+            // the buttons and "Edited" weren't, and went dark while it opened.
+            // The cards are only where they are, so elsewhere it's the page.)
+            val flight = StackFlight.flightBackdrop?.takeIf { flyingNow && StackFlight.inCards == 0 && !it.layer.isReleased }
             // (The page under it first, then the flying cards over that: the
             // cards alone were nothing where none was flying, the top bar
             // above all, and it went dark and solid.)
