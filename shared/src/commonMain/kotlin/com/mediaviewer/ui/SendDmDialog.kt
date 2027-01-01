@@ -411,8 +411,18 @@ private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color,
         IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.size(36.dp).clip(iconShape(convo.member.did)))
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
-            PlainText(convo.member.displayName.ifBlank { convo.member.handle }, color = Color.White, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (convo.member.handle.isNotBlank() && !convo.isGroup) PlainText("@" + convo.member.handle, color = Color.White.copy(alpha = 0.65f), fontSize = 8.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // (Each shrinks till it fits the card whole, never cut off.)
+            val base = LocalTextStyle.current
+            androidx.compose.foundation.text.BasicText(
+                convo.member.displayName.ifBlank { convo.member.handle }, maxLines = 1,
+                style = base.merge(TextStyle(color = Color.White, fontWeight = FontWeight.SemiBold, lineHeight = 13.sp)),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 10.sp, stepSize = 0.25.sp)
+            )
+            if (convo.member.handle.isNotBlank() && !convo.isGroup) androidx.compose.foundation.text.BasicText(
+                "@" + convo.member.handle, maxLines = 1,
+                style = base.merge(TextStyle(color = Color.White.copy(alpha = 0.65f), lineHeight = 11.sp)),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 8.sp, stepSize = 0.25.sp)
+            )
         }
     }
     }
