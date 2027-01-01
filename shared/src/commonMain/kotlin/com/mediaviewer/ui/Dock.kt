@@ -114,7 +114,7 @@ object Dock {
 
     /** The message boxes on screen that are where the dock is (see
      *  [DockGivesWay]): it's out of the way as long as there's one. */
-    internal val inputs = mutableStateListOf<Any>()
+    val inputs = mutableStateListOf<Any>()
 
     /** The colors of the pages open inside others (a blog, a review), the
      *  one on top last. See [DockWears]. */

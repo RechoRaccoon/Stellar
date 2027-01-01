@@ -187,13 +187,14 @@ private fun WithDock(selfDid: String, tab: DockTab? = null, dock: Boolean = true
                 else Modifier.padding(bottom = if (v3) com.mediaviewer.ui.Dock.HEIGHT else 0.dp)
             )) { page() }
         }
-        over?.invoke(if (behind) backdrop else null)
-        if (v3 && dock) BottomDock(
+        // (As the app does: no dock while a message box has its place.)
+        if (v3 && dock && com.mediaviewer.ui.Dock.inputs.isEmpty()) BottomDock(
             selected = tab ?: if (selfDid == me.did) DockTab.PROFILE else null, tint = Color(0xFF5A6FD8),
             inboxUnread = 2, dmUnread = 0, selfDid = me.did, selfAvatarUrl = me.avatarUrl,
             onOpen = {}, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             backdrop = if (behind) backdrop else null
         )
+        over?.invoke(if (behind) backdrop else null)
     }
 }
 
@@ -289,6 +290,18 @@ private fun TimelinePage(comments: Boolean) = WithDock(me.did, DockTab.HOME, doc
         selfAvatarUrl = me.avatarUrl
     )
 }
+
+// ── "share": Share with, over Home, some of it picked ──
+@Composable
+private fun SharePage() = WithDock(me.did, DockTab.HOME, over = { backdrop ->
+    val people = listOf("Some Artist" to "artist.example", "Friend One" to "friend1.example", "Night Owl" to "owl.example", "Raccoon Pal" to "raccoon.example",
+        "Star Gazer" to "stars.example", "Pixel Fox" to "fox.example", "Blue Shark" to "shark.example", "Moon Moth" to "moth.example", "Sky Whale" to "whale.example")
+        .mapIndexed { i, (n, h) -> com.mediaviewer.model.DmConversation(member = AuthorInfo(did = "did:plc:share$i", handle = h, displayName = n, avatarUrl = img("avatar.png"))) }
+    com.mediaviewer.ui.SendDmDialog(
+        target = posts()[0], conversations = people, loading = false, selected = setOf("did:plc:share1", "did:plc:share4"), sending = false,
+        liquidGlass = true, dominantColor = Color(0xFF5A6FD8), backdrop = backdrop, onToggleSelect = {}, onSend = {}, onDismiss = {}
+    )
+}) { HomeOnly() }
 
 // ── Examples: the homescreen's top, with Stellar's users and who's online ──
 @Composable
@@ -431,6 +444,7 @@ fun main(args: Array<String>) {
                 else if (page == "home" || page == "homescroll") HomePage()
                 else if (page.startsWith("hometop")) HomeTopExample(page.removePrefix("hometop-"))
                 else if (page == "timeline" || page == "comments") TimelinePage(page == "comments")
+                else if (page == "share") SharePage()
                 else if (page == "blog") { shotBlog = true; ProfilePage(me.did) }
                 else if (page == "create") WithDock(me.did, DockTab.CREATE) {
                     com.mediaviewer.ui.NewPostScreen(

@@ -28,6 +28,7 @@ import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -122,6 +123,25 @@ fun SendDmDialog(
     // picture, then name and handle), three across, near the edges; and the
     // message box in the dock's place.
     if (com.mediaviewer.util.UiToggles.v4Ui && backdrop != null) {
+        // (Pulled down from its top, it closes.)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val closeAt = with(density) { 90.dp.toPx() }
+        val pulled = remember { floatArrayOf(0f) }
+        val pullToClose = remember(onDismiss) {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                    if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) return androidx.compose.ui.geometry.Offset.Zero
+                    if (available.y > 0f) { pulled[0] += available.y; if (pulled[0] >= closeAt) { pulled[0] = 0f; onDismiss() } }
+                    else if (consumed.y != 0f || available.y < 0f) pulled[0] = 0f
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+                override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity { pulled[0] = 0f; return androidx.compose.ui.unit.Velocity.Zero }
+            }
+        }
+        // (The message box takes the dock's place: the dock goes while it's open.
+        // Drawn over the whole app, it isn't inside a page that would say so.)
+        DisposableEffect(Unit) { val box = Any(); Dock.inputs.add(box); onDispose { Dock.inputs.remove(box) } }
+        run {
         Box(
             Modifier.fillMaxSize()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
@@ -137,7 +157,7 @@ fun SendDmDialog(
                             columns = GridCells.Fixed(Landscape.lanes(3, rememberLandscapeWidthDp(), 140)),
                             contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = rememberTopCutoutClearance() + 8.dp, bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().nestedScroll(pullToClose)
                         ) {
                             items(conversations, key = { it.member.did }) { convo ->
                                 ShareCardV4(convo, selected.contains(convo.member.did), tint, backdrop) { tap(); onToggleSelect(convo.member.did) }
@@ -170,6 +190,7 @@ fun SendDmDialog(
                     }
                 }
             }
+        }
         }
         return
     }
@@ -377,12 +398,14 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
 private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color, backdrop: GlassBackdrop, onTap: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val theirs = if (!convo.isGroup && convo.member.did.isNotBlank()) rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl) else tint
+    // (The glass is under the words, a layer of its own: on the row itself it
+    // bent its own picture and name along with what's behind, unreadably.)
+    Box(Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onTap)) {
+    Box(Modifier.matchParentSize().liquidGlass(backdrop, glassTint(theirs), shape).glassRim(v3Fill(theirs), shape))
+    // (Picked: filled with their color, over the glass.)
+    if (isSelected) Box(Modifier.matchParentSize().background(v3Fill(theirs), shape))
     Row(
-        Modifier.fillMaxWidth().height(52.dp)
-            .liquidGlass(backdrop, if (isSelected) v3Fill(theirs) else glassTint(theirs), shape)
-            .glassRim(v3Fill(theirs), shape)
-            .clickable(onClick = onTap)
-            .padding(horizontal = 6.dp),
+        Modifier.matchParentSize().padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.size(36.dp).clip(iconShape(convo.member.did)))
@@ -391,5 +414,6 @@ private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color,
             PlainText(convo.member.displayName.ifBlank { convo.member.handle }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (convo.member.handle.isNotBlank() && !convo.isGroup) PlainText("@" + convo.member.handle, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
     }
 }
