@@ -1,6 +1,8 @@
 package com.mediaviewer.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,7 +94,9 @@ class TimelineFeedActions(
     val delete: (MediaItem) -> Unit, val selfDid: () -> String,
     val openProfile: (com.mediaviewer.model.AuthorInfo) -> Unit = {},
     /** Show more (true) or less like this, and whether the feed can be told. */
-    val moreLike: (MediaItem, Boolean) -> Unit = { _, _ -> }, val feedback: () -> Boolean = { false }
+    val moreLike: (MediaItem, Boolean) -> Unit = { _, _ -> }, val feedback: () -> Boolean = { false },
+    /** Follows (or unfollows) the post's author. */
+    val follow: (MediaItem) -> Unit = {}
 )
 
 internal fun LazyListScope.postsTimelineRows(
@@ -161,8 +165,25 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
         // (Their picture or name: their profile.)
         val toProfile = Modifier.clickable(enabled = author.did.isNotBlank() && !edited) { tap(); LocalOverlays.timelineActions?.openProfile?.invoke(author) }
         Row {
-            if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.size(AVATAR).clip(iconShape(author.did)).then(toProfile))
-            else Box(Modifier.size(AVATAR).clip(iconShape(author.did)).background(Color.Black).then(toProfile))
+            Box(Modifier.size(AVATAR)) {
+                if (author.avatarUrl != null) IconPicture(author.did, author.avatarUrl, Modifier.size(AVATAR).clip(iconShape(author.did)).then(toProfile))
+                else Box(Modifier.size(AVATAR).clip(iconShape(author.did)).background(Color.Black).then(toProfile))
+                // Someone you don't follow: a small plus at the picture's corner
+                // follows them. (Its own 26dp to tap, over the picture's corner
+                // and past it; the rest of the picture still opens the profile.)
+                val act = LocalOverlays.timelineActions
+                if (act != null && !author.isFollowing && author.did.isNotBlank() && author.did != act.selfDid() && !edited) Box(
+                    Modifier.align(Alignment.BottomEnd).offset(8.dp, 8.dp).size(26.dp)
+                        .clickable(interactionSource = null, indication = null) { tap(); act.follow(item) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(17.dp).clip(com.mediaviewer.ui.theme.TrueCircleShape).background(fill)
+                            .border(1.5.dp, v3Bar(tint), com.mediaviewer.ui.theme.TrueCircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("Follow"), tint = Color.White, modifier = Modifier.size(12.dp)) }
+                }
+            }
             Spacer(Modifier.width(AVATAR_GAP))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -122,6 +122,7 @@ fun LocalOverlayHost(
             report = { viewModel.openReportForCurrentPost(it) }, block = { viewModel.toggleBlockCurrentAuthor(it) },
             delete = { viewModel.deleteCurrentPost(it) }, selfDid = { viewModel.bskyDid.value },
             openProfile = { viewModel.openProfile(it) },
+            follow = { viewModel.toggleFollow(it) },
             moreLike = { item, more -> if (more) viewModel.sendShowMoreLikeThisForCurrentItem(item) else viewModel.sendShowLessLikeThisForCurrentItem(item) },
             feedback = { viewModel.supportsFeedInteractions.value }
         )

@@ -1683,12 +1683,14 @@ fun ProfileOverlay(
                 else if (v3) Row(leaving, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (selfDid.isNotBlank()) {
                         val canFollow = profile?.blocksYou != true
+                        val mutual = author.isFollowing && (author.isMutual || profile?.followedByMe == true)
                         Box(Modifier.tipAnchor("profile.follow").graphicsLayer { alpha = if (canFollow) 1f else 0.4f }) {
-                            ProfileBackBubble(
+                            // (Following: its icon. Follow and Mutuals: the word.)
+                            if (author.isFollowing && !mutual) ProfileBackBubble(
                                 liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass,
-                                image = followGlyph(author.isFollowing, author.isMutual || profile?.followedByMe == true),
-                                label = if (author.isFollowing) "Unfollow" else "Follow"
+                                image = followGlyph(true, false), label = "Unfollow"
                             ) { if (canFollow) onToggleFollow() }
+                            else ProfileTextBubble(liquidGlass, blended, fixedGlass, if (mutual) "Mutuals" else "Follow") { if (canFollow) onToggleFollow() }
                         }
                     }
                     ProfileBackBubble(
@@ -2156,6 +2158,19 @@ internal fun ProfileBackBubble(
     } else {
         Box(base.background(Color.Black.copy(0.6f)), contentAlignment = Alignment.Center) { icon() }
     }
+}
+
+/** The Back bubble's size and look, with a word in it instead ([label]). */
+@Composable
+internal fun ProfileTextBubble(liquidGlass: Boolean, tint: Color, backdrop: GlassBackdrop?, label: String, onClick: () -> Unit) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(12.dp)
+    val base = Modifier.height(BACK_BUBBLE_SIZE).clip(shape).clickable { tap(); onClick() }
+    val word: @Composable () -> Unit = {
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
+    }
+    if (liquidGlass) LiquidGlassSurface(modifier = base, shape = shape, tint = tint, backdrop = backdrop, contentAlignment = Alignment.Center) { word() }
+    else Box(base.background(Color.Black.copy(0.6f)), contentAlignment = Alignment.Center) { word() }
 }
 
 /** The Back bubble's twin: a plus that adds the opened feed to your feeds. */

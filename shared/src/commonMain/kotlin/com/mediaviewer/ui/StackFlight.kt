@@ -185,6 +185,10 @@ object StackFlight {
     internal var moved by mutableFloatStateOf(1f)
     var running by mutableStateOf(false)
         internal set
+    /** The cards on their way, as they're drawn this frame: what glass over
+     *  them (the Timeline's bars) bends meanwhile, the post itself not being
+     *  drawn where it is till it lands. */
+    internal var flightBackdrop: GlassBackdrop? = null
 
     internal fun cardKey(stack: String, id: String) = "$stack|$id"
     /** Whether that card is on its way back onto its stack. */
@@ -518,6 +522,11 @@ fun StackFlightHost() {
     val picture = StackFlight.before
     if (picture == null && StackFlight.flying.isEmpty()) return
     val origin = remember { arrayOf(Offset.Zero) }
+    val cardsLayer = rememberGraphicsLayer()
+    DisposableEffect(cardsLayer) {
+        StackFlight.flightBackdrop = GlassBackdrop(cardsLayer) { origin[0] }
+        onDispose { StackFlight.flightBackdrop = null }
+    }
     // (v4: the old page's picture stops at the dock. Over it, the dock was a
     // still picture of itself, not glass, till the flight was over.)
     val dockCut = if (glassDock && rememberDockEdge() == DockEdge.BOTTOM) with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -549,7 +558,10 @@ fun StackFlightHost() {
         Box(
             Modifier.fillMaxSize().aboveDock().clipToBounds().drawBehind {
                 val t = StackFlight.moved
-                StackFlight.flying.asReversed().forEach { fly(it, t, origin[0], v3Fill(StackFlight.tint)) }
+                // (Into a layer of their own first: the glass over them bends it.)
+                cardsLayer.record { StackFlight.flying.asReversed().forEach { fly(it, t, origin[0], v3Fill(StackFlight.tint)) } }
+                drawLayer(cardsLayer)
+                LiquidGlass.recorded(cardsLayer)
                 // A post's bars and buttons again, but only where it covers
                 // them: beside it they're there already, fading just as much.
                 if (StackFlight.above.isEmpty() || StackFlight.flying.isEmpty()) return@drawBehind

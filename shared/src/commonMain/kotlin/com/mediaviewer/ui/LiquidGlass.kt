@@ -380,13 +380,10 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             // (A post on its way in or out: what it samples isn't drawn where it
             // is meanwhile (it's flying), so glass there showed nothing, dark
             // and solid. Till it lands, it's clear, the flying picture behind it.)
-            if (StackFlight.flying.isNotEmpty()) {
-                drawOutline(outline, tint.copy(alpha = 0.16f))
-                // (Its line of light stays too: the shader draws it otherwise.)
-                if (bends) glassLightLine(outline, 1.dp.toPx(), light)
-                drawContent()
-                return@onDrawWithContent
-            }
+            // (A post on its way in or out isn't drawn where it is meanwhile:
+            // the glass bends the flying cards instead, as they are each frame.)
+            val flight = StackFlight.flightBackdrop?.takeIf { StackFlight.flying.isNotEmpty() && !it.layer.isReleased }
+            val backdrop = flight ?: backdrop
             LiquidGlass.drawn++
             moved.intValue
             val blur = LiquidGlass.blur.toPx()

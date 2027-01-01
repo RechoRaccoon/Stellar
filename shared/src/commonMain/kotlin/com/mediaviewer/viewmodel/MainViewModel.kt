@@ -10510,8 +10510,8 @@ class MainViewModel(
         }
     }
 
-    fun toggleFollow() {
-        val item   = currentItem.value ?: return
+    fun toggleFollow(target: MediaItem? = null) {
+        val item   = target ?: currentItem.value ?: return
         if (isE621(item)) { toggleE621Follow(); return }
         if (!isE621(item) && blocksViewer(item)) { showToast("This user has you blocked"); return }
         val author = item.author
