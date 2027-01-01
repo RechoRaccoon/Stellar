@@ -242,7 +242,7 @@ fun Modifier.aboveDock(): Modifier {
 /** How wide the dock is at the screen's side: its own height, and the room of
  *  a navigation bar that's on that side too. */
 @Composable
-private fun dockSideWidth(): Dp {
+fun dockSideWidth(): Dp {
     val density = LocalDensity.current
     val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
     val nav = WindowInsets.platformNavBarSpace

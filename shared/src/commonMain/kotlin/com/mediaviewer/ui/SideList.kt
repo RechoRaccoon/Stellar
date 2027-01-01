@@ -184,7 +184,8 @@ fun CenteredTimeline(tint: Color, modifier: Modifier = Modifier, content: @Compo
                         .graphicsLayer { alpha = shown },
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(Modifier.width(4.dp).height(56.dp).background(v3Fill(tint), RoundedCornerShape(2.dp)))
+                    // (Over the edge, half on the column and half beside it.)
+                    Box(Modifier.width(10.dp).height(64.dp).background(v3Fill(tint), RoundedCornerShape(5.dp)).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(5.dp)))
                 }
             }
             Handle(-1f)

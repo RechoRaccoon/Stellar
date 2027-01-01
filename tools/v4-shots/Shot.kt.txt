@@ -177,13 +177,16 @@ private fun WithDock(selfDid: String, tab: DockTab? = null, dock: Boolean = true
     val behind = v3 && com.mediaviewer.ui.glassDock
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val backdrop = androidx.compose.runtime.remember(layer) { com.mediaviewer.ui.GlassBackdrop(layer) { androidx.compose.ui.geometry.Offset.Zero } }
+    // (Sideways, as the app has it: the dock on the phone's right edge.)
+    val side = System.getenv("SHOT_LANDSCAPE") != null
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         CompositionLocalProvider(
-            com.mediaviewer.ui.LocalDockBelow provides (v3 && !behind),
-            com.mediaviewer.ui.LocalDockBehind provides behind
+            com.mediaviewer.ui.LocalDockBelow provides (v3 && !behind && !side),
+            com.mediaviewer.ui.LocalDockBehind provides (behind && !side)
         ) {
             Box(Modifier.fillMaxSize().then(
-                if (behind) Modifier.recordBackdrop(layer, followsGradient = false)
+                if (side) Modifier.padding(end = com.mediaviewer.ui.dockSideWidth())
+                else if (behind) Modifier.recordBackdrop(layer, followsGradient = false)
                 else Modifier.padding(bottom = if (v3) com.mediaviewer.ui.Dock.HEIGHT else 0.dp)
             )) { page() }
         }
@@ -191,8 +194,9 @@ private fun WithDock(selfDid: String, tab: DockTab? = null, dock: Boolean = true
         if (v3 && dock && com.mediaviewer.ui.Dock.inputs.isEmpty()) BottomDock(
             selected = tab ?: if (selfDid == me.did) DockTab.PROFILE else null, tint = Color(0xFF5A6FD8),
             inboxUnread = 2, dmUnread = 0, selfDid = me.did, selfAvatarUrl = me.avatarUrl,
-            onOpen = {}, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-            backdrop = if (behind) backdrop else null
+            onOpen = {}, modifier = if (side) Modifier.align(Alignment.CenterEnd) else Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            edge = if (side) com.mediaviewer.ui.DockEdge.RIGHT else com.mediaviewer.ui.DockEdge.BOTTOM,
+            backdrop = if (behind && !side) backdrop else null
         )
         over?.invoke(if (behind) backdrop else null)
     }
