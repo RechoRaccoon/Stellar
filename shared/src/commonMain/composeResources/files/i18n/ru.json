@@ -2713,5 +2713,8 @@
 "{0} online": "В сети: {0}",
 "Post Caption": "Подпись к публикации",
 "This feed doesn't support this feature": "Эта лента не поддерживает эту функцию",
-"Crop Banner": "Обрезать баннер"
+"Crop Banner": "Обрезать баннер",
+"A hub for the Stellar community": "Место встречи сообщества Stellar",
+"Recommended feed for Stellar due to it's accurate, algorithmic results.": "Рекомендуемая лента для Stellar благодаря точным алгоритмическим результатам.",
+"Contains posts uploaded from Stellar": "Содержит посты, загруженные из Stellar"
 }

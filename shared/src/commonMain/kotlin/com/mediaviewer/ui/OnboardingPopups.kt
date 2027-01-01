@@ -266,10 +266,16 @@ private fun WelcomeContent(
             WelcomeQuestion("Would you like to join the Stellar Space Station Colibri space?", tint)
             state.spaces.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
         }
-        Spacer(Modifier.height(10.dp))
-        Text("Press \"Continue\" to apply", color = DimGray, fontSize = 11.sp, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        OnboardingWideButton("Continue", tint, busy = state.applying, onClick = onContinue)
+        // (v4: the button says what it does; no line above it.)
+        if (com.mediaviewer.util.UiToggles.v4Ui) {
+            Spacer(Modifier.height(12.dp))
+            OnboardingWideButton("Apply", tint, busy = state.applying, onClick = onContinue)
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Text("Press \"Continue\" to apply", color = DimGray, fontSize = 11.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            OnboardingWideButton("Continue", tint, busy = state.applying, onClick = onContinue)
+        }
     }
 }
 

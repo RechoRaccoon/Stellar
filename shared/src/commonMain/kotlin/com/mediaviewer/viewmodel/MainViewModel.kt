@@ -13010,7 +13010,7 @@ class MainViewModel(
             ?: return "The AppView didn't answer"
         val record = mapOf(
             "\$type" to "app.bsky.feed.generator", "did" to service, "displayName" to "Stellar",
-            "description" to "Every post made in Stellar, newest first.", "createdAt" to com.mediaviewer.platform.nowIsoString()
+            "description" to "Contains posts uploaded from Stellar", "createdAt" to com.mediaviewer.platform.nowIsoString()
         )
         var result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
         if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
@@ -13047,12 +13047,12 @@ class MainViewModel(
             val feeds = listOfNotNull(
                 WelcomeEntry(
                     welcomeFeedForYou, "For You", "@" + official.FOR_YOU_FEED_BY,
-                    "Recommended feed for Stellar due to it's accurate, algorithmic nature."
+                    "Recommended feed for Stellar due to it's accurate, algorithmic results."
                 ).takeIf { official.FOR_YOU_FEED_URI !in savedUris },
                 stellarFeed?.takeIf { it.uri !in savedUris }?.let { f ->
                     WelcomeEntry(
                         welcomeFeedStellar, f.displayName.ifBlank { "Stellar" }, "@" + (f.creator?.handle ?: official.RECHO_HANDLE),
-                        f.description?.takeIf { it.isNotBlank() } ?: "Every post made in Stellar, newest first.", imageUrl = f.avatar
+                        f.description?.takeIf { it.isNotBlank() } ?: "Contains posts uploaded from Stellar", imageUrl = f.avatar
                     )
                 },
                 // (Switched off with FeatureFlags.SUPPORTERS_FEED_ENABLED.)
@@ -13071,7 +13071,7 @@ class MainViewModel(
             val spaces = listOfNotNull(
                 WelcomeEntry(
                     welcomeJoinRaccoonArmy, official.RACCOON_ARMY_NAME, "Colibri",
-                    "The greatest Army in the Atmosphere!!", badge = "18+"
+                    "A hub for the Stellar community", badge = "18+"
                 ).takeIf { !(inArmy as Boolean) }
             )
             withContext(Dispatchers.Main) {

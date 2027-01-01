@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import com.mediaviewer.ui.theme.ThemeInk
 import com.mediaviewer.ui.theme.themeShade
@@ -149,7 +150,11 @@ fun Modifier.skyOccluder(): Modifier = composed {
 }
 
 @Composable
-fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null) {
+fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BACKGROUND_DIM, bottomColor: Color? = null,
+    /** Its stars stay where they are on the screen as it moves (a post in a
+     *  list, each with its own color): the sky shows through it, instead of
+     *  the same stars riding along on every post. */
+    fixed: Boolean = false) {
     val theme = ThemeStore.current
     val base = remember(color, dim, UiToggles.v3Ui, theme.fill, theme.page) { dimSpaceColor(color, dim) }
     val baseBottom = remember(bottomColor, dim, UiToggles.v3Ui, theme.fill, theme.page) { bottomColor?.let { dimSpaceColor(it, dim) } }
@@ -193,11 +198,14 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
     }
     val origin = remember { floatArrayOf(0f, 0f) }
     val tallest = remember { floatArrayOf(0f, 0f) }
-    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+    val windowSize = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val window = windowSize.height
+    // (Fixed: drawn again as it moves, the stars held where they were.)
+    val moved = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Box(
         modifier
             .clipToBounds()
-            .onGloballyPositioned { val p = it.positionInRoot(); origin[0] = p.x; origin[1] = p.y }
+            .onGloballyPositioned { val p = it.positionInRoot(); if (fixed && (p.x != origin[0] || p.y != origin[1])) moved.intValue++; origin[0] = p.x; origin[1] = p.y }
             // Own layer: see the performance notes above.
             .graphicsLayer { }
             .drawWithCache {
@@ -207,14 +215,17 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
                 // squeezing together.)
                 if (tallest[0] != size.width) { tallest[0] = size.width; tallest[1] = 0f }
                 tallest[1] = maxOf(tallest[1], size.height, window.toFloat())
-                val field = Size(size.width, tallest[1])
+                val field = if (fixed) Size(windowSize.width.toFloat(), window.toFloat()) else Size(size.width, tallest[1])
                 val stars = StarField.build(field, density, SKY_SEED)
                 val fill = baseBottom?.let { Brush.verticalGradient(listOf(base, it)) }
                 onDrawBehind {
                     if (fill != null) drawRect(fill) else drawRect(base)
                     // (Web: still — no drift, no twinkle. See LiteGlass.)
-                    if (SpaceSkyControl.moving) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP, field = field)
-                    else drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false, field = field)
+                    if (fixed) moved.intValue
+                    translate(if (fixed) -origin[0] else 0f, if (fixed) -origin[1] else 0f) {
+                        if (SpaceSkyControl.moving) drawStarField(stars, sky.floatValue, SKY_DRIFT_DP, field = field)
+                        else drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false, field = field)
+                    }
                     drawShootingStar(shooting, time.floatValue, Offset(origin[0], origin[1]))
                 }
             }

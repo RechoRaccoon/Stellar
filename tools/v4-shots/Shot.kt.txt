@@ -442,11 +442,11 @@ fun main(args: Array<String>) {
                     com.mediaviewer.ui.OnboardingPopupHost(
                         welcome = MainViewModel.WelcomeState(
                             feeds = listOf(
-                                MainViewModel.WelcomeEntry("feed:for-you", "For You", "@spacecowboy17.bsky.social", "Recommended feed for Stellar due to it's accurate, algorithmic nature.", imageUrl = img("post2.png")),
-                                MainViewModel.WelcomeEntry("feed:stellar", "Stellar", "@rechoraccoon.bsky.social", "Every post made in Stellar, newest first.", imageUrl = img("post5.png"))
+                                MainViewModel.WelcomeEntry("feed:for-you", "For You", "@spacecowboy17.bsky.social", "Recommended feed for Stellar due to it's accurate, algorithmic results.", imageUrl = img("post2.png")),
+                                MainViewModel.WelcomeEntry("feed:stellar", "Stellar", "@rechoraccoon.bsky.social", "Contains posts uploaded from Stellar", imageUrl = img("post5.png"))
                             ),
                             accounts = listOf(MainViewModel.WelcomeEntry("follow:recho", "Recho Raccoon", "@rechoraccoon.bsky.social", "The developer of Stellar!!", imageUrl = img("avatar.png"), round = true)),
-                            spaces = listOf(MainViewModel.WelcomeEntry("space:raccoon-army", "Stellar Space Station", "Colibri", "The greatest Army in the Atmosphere!!", badge = "18+"))
+                            spaces = listOf(MainViewModel.WelcomeEntry("space:raccoon-army", "Stellar Space Station", "Colibri", "A hub for the Stellar community", badge = "18+"))
                         ),
                         tutorialOpen = false, tutorialVideo = null, supportOpen = false, openCount = 0,
                         blur = remember { mutableStateOf(1f) }, tint = Color(0xFF7C6FE0), liquidGlass = true,
