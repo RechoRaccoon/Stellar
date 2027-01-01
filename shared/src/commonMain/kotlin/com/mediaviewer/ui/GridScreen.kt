@@ -114,23 +114,22 @@ private const val GRID_HEADER_KEY = "grid_header"
 private const val GRID_HEADER_ITEMS = 1
 
 /** The post nearest the viewport's middle, and how far its centre is from it. */
+/** The post at the top of what's seen (the first one whose top is on the
+ *  screen, else the one the top runs through), and how far its top is from
+ *  the screen's. Swapping layouts keeps that one there: the middle one isn't
+ *  the same post in a grid as in a list, so swapping there and back drifted. */
 private fun middleAnchor(state: LazyStaggeredGridState): Pair<String, Int>? {
     val info = state.layoutInfo
-    val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2
-    val best = info.visibleItemsInfo
-        .filter { (it.key as? String)?.startsWith(POST_KEY_PREFIX) == true }
-        .minByOrNull { kotlin.math.abs(it.offset.y + it.size.height / 2 - mid) } ?: return null
-    return (best.key as String).removePrefix(POST_KEY_PREFIX) to (best.offset.y + best.size.height / 2 - mid)
+    val posts = info.visibleItemsInfo.filter { (it.key as? String)?.startsWith(POST_KEY_PREFIX) == true }
+    val best = posts.filter { it.offset.y >= info.viewportStartOffset }.minByOrNull { it.offset.y }
+        ?: posts.minByOrNull { it.offset.y } ?: return null
+    return (best.key as String).removePrefix(POST_KEY_PREFIX) to (best.offset.y - info.viewportStartOffset).coerceAtLeast(0)
 }
 
-/** Scrolls so post [index] sits [delta] px off the viewport's middle. */
+/** Scrolls so post [index]'s top sits [delta] px under the screen's top. */
 private suspend fun centreOn(state: LazyStaggeredGridState, index: Int, delta: Int) {
     state.scrollToItem(index)
-    val info = state.layoutInfo
-    val it = info.visibleItemsInfo.firstOrNull { v -> v.index == index } ?: return
-    val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2
-    val shift = (it.offset.y + it.size.height / 2 - mid) - delta
-    if (shift != 0) state.scrollBy(shift.toFloat())
+    if (delta > 0) state.scrollBy(-delta.toFloat())
 }
 
 /**

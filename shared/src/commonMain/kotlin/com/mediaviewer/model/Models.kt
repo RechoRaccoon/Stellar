@@ -1004,6 +1004,8 @@ data class BskyProfileDetailed(
     val followersCount: Int? = 0,
     val followsCount: Int? = 0,
     val postsCount: Int? = 0,
+    /** Bluesky's free-form pronouns ("they/it"), up to 20 characters. */
+    val pronouns: String? = null,
     val viewer: BskyActorViewer? = null,
     /** `associated.chat.allowIncoming` — who may start a chat with them. */
     val associated: com.mediaviewer.json.JsonElement? = null,
@@ -1043,6 +1045,8 @@ data class ProfileData(
     val author: AuthorInfo,
     val bannerUrl: String? = null,
     val description: String = "",
+    /** Bluesky's pronouns, shown after the handle as Bluesky shows them. */
+    val pronouns: String = "",
     val followersCount: Int = 0,
     val followsCount: Int = 0,
     val postsCount: Int = 0,

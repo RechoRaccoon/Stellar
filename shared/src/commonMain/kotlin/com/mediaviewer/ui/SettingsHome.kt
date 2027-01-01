@@ -101,7 +101,7 @@ internal fun SettingsHeader(title: String, liquidGlass: Boolean, tint: Color, ba
                         }
                         true
                     }
-                    if (released == null) UiToggles.updateDevToolsUnlocked(!UiToggles.devToolsUnlocked)
+                    if (released == null && !UiToggles.v4Ui) UiToggles.updateDevToolsUnlocked(!UiToggles.devToolsUnlocked)
                 }
             }
         )
@@ -149,7 +149,8 @@ internal fun SettingsHome(name: String, handle: String, avatarUrl: String?, tint
                 if (com.mediaviewer.util.Moderation.let { it.staff || it.me?.invite != null }) WideTile("Moderation", Icons.Default.Shield, tint, Modifier.weight(1f)) { ModPages.go(ModPage.Admin) }
             }
         }
-        if (UiToggles.devToolsUnlocked) WideTile(SettingsGroup.DEV.title, SettingsGroup.DEV.icon, tint, Modifier.fillMaxWidth()) { SettingsPages.go(SettingsGroup.DEV) }
+        // (v4: the owner's only, nothing to unlock.)
+        if (if (UiToggles.v4Ui) com.mediaviewer.util.Moderation.role == "owner" else UiToggles.devToolsUnlocked) WideTile(SettingsGroup.DEV.title, SettingsGroup.DEV.icon, tint, Modifier.fillMaxWidth()) { SettingsPages.go(SettingsGroup.DEV) }
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }

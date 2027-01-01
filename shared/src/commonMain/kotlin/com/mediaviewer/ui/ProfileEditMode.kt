@@ -116,6 +116,7 @@ internal class ProfileEdit(private val author: AuthorInfo, private val profile: 
 
     var name by mutableStateOf(author.displayName)
     var handle by mutableStateOf(author.handle)
+    var pronouns by mutableStateOf(profile.pronouns)
     var bio by mutableStateOf(TextFieldValue(profile.description, TextRange(profile.description.length)))
     var links by mutableStateOf(savedLinks)
 
@@ -149,7 +150,7 @@ internal class ProfileEdit(private val author: AuthorInfo, private val profile: 
 
     private val profileChanged: Boolean get() =
         name != author.displayName || bio.text != profile.description || handle != author.handle || links != savedLinks || avatar != null || banner != null
-    val changed: Boolean get() = profileChanged || style != savedStyle || iconVideo != null || bannerVideo != null
+    val changed: Boolean get() = profileChanged || pronouns.trim() != profile.pronouns || style != savedStyle || iconVideo != null || bannerVideo != null
 
     /** A picture replaces a moving one; a video leaves Bluesky's picture alone. */
     fun setPicture(uri: PlatformUri, icon: Boolean) {
@@ -189,10 +190,16 @@ internal class ProfileEdit(private val author: AuthorInfo, private val profile: 
         fun saveVideos() = upload(iconVideo, then = {
             upload(bannerVideo, then = { saveStyle() }) { style = style.copy(bannerVideo = it) }
         }) { style = style.copy(iconVideo = it) }
+        // (Pronouns: their own field of the Bluesky profile, written on their own.)
+        fun savePronouns(then: () -> Unit) {
+            val saver = ProfileStyles.pronounsSaver
+            if (pronouns.trim() == profile.pronouns || saver == null) then()
+            else saver(pronouns) { err -> if (err != null) failed(err) else then() }
+        }
         val sending = listOf(name, bio.text, handle, links, avatar, banner)
         if (profileChanged && sent != sending) saveProfile(name.trim(), bio.text, handle, avatar, banner, links.takeIf { it != savedLinks }) { err ->
-            if (err != null) failed(err) else { sent = sending; saveVideos() }
-        } else saveVideos()
+            if (err != null) failed(err) else { sent = sending; savePronouns { saveVideos() } }
+        } else savePronouns { saveVideos() }
     }
 }
 

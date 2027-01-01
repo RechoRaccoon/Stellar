@@ -868,6 +868,7 @@ class BlueskyRepository {
             ),
             bannerUrl = body.banner,
             description = body.description ?: "",
+            pronouns = body.pronouns?.trim().orEmpty(),
             followersCount = body.followersCount ?: 0,
             followsCount = body.followsCount ?: 0,
             postsCount = body.postsCount ?: 0,
@@ -4760,6 +4761,21 @@ class BlueskyRepository {
      * [bannerUri] are new pictures picked on the phone (null = unchanged).
      * A changed [handle] goes through com.atproto.identity.updateHandle.
      */
+    /** Your Bluesky pronouns ([pronouns] blank: none), the profile record
+     *  read first and everything else in it kept as it is. */
+    suspend fun setPronouns(token: String, did: String, pronouns: String): Result<Unit> = withContext(ioDispatcher) {
+        runCatching {
+            val existing = api.getRecord("Bearer $token", did, "app.bsky.actor.profile", "self")
+            val record = LinkedHashMap<String, Any>()
+            existing.body()?.value?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()?.forEach { (k, v) -> record[k] = v }
+            record["\$type"] = "app.bsky.actor.profile"
+            val p = pronouns.trim()
+            if (p.isEmpty()) record.remove("pronouns") else record["pronouns"] = p.take(200)
+            val resp = api.putRecord("Bearer $token", BskyPutRecordRequest(did, "app.bsky.actor.profile", "self", record))
+            if (!resp.isSuccessful) error("Saving your pronouns failed (${resp.code()}): ${resp.errorBody()?.string()?.take(160)}")
+        }
+    }
+
     suspend fun updateOwnProfile(
         token: String, context: com.mediaviewer.platform.PlatformContext, did: String,
         displayName: String, description: String,

@@ -73,7 +73,7 @@ private var shotBlog = false
 private fun profileState(): MainViewModel.ProfileOverlayState {
     val profile = ProfileData(
         author = me, bannerUrl = img("banner.png"),
-        description = "Just a test profile for screenshots. Art, games and space things.",
+        pronouns = "they/it", description = "Just a test profile for screenshots. Art, games and space things.",
         followersCount = 1234, followsCount = 321, postsCount = 456,
         links = listOf(
             BskyProfileLinkView(url = "https://example.com", title = "My site"),

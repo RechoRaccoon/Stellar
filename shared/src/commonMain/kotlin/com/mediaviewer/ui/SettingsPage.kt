@@ -1889,8 +1889,23 @@ internal fun SettingsPageContent(
             }
         }
 
+        // ── v4's Dev Tools: the owner's only, with the Stellar feed and the
+        // frame rate. (The rest were for looks v4 doesn't have.)
+        if (com.mediaviewer.util.UiToggles.v4Ui) {
+            androidx.compose.runtime.LaunchedEffect(Unit) { com.mediaviewer.util.Moderation.learnMe() }
+            if (com.mediaviewer.util.Moderation.role == "owner") On(SettingsGroup.DEV) {
+                CollapsibleSection("Dev Tools", tint) {
+                    // Frame rate beside the camera cutout — see DebugOverlay.
+                    ToggleBubble(
+                        "FPS Overlay", com.mediaviewer.util.UiToggles.debugOverlay,
+                        { com.mediaviewer.util.UiToggles.updateDebugOverlay(it) }, liquidGlass, tint, backdrop
+                    )
+                    SettingsBubble(liquidGlass, tint, backdrop) { StellarFeedRows() }
+                }
+            }
+        }
         // ── Dev Tools (hidden: hold the "Settings" tab for 10 seconds) ─
-        if (com.mediaviewer.util.UiToggles.devToolsUnlocked) {
+        else if (com.mediaviewer.util.UiToggles.devToolsUnlocked) {
             On(SettingsGroup.DEV) {
             CollapsibleSection("Dev Tools", tint) {
                 // Owner, admin, and trusted taggers: send an exported AI
@@ -2101,28 +2116,7 @@ internal fun SettingsPageContent(
                         color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp,
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
                     )
-                    // (The feed's record goes on the owner's account: nobody else
-                    // sees this.)
-                    if (com.mediaviewer.util.Moderation.role == "owner") {
-                        BubbleDivider()
-                        val feedContext = com.mediaviewer.ui.compat.LocalContext.current
-                        val feedScope = rememberCoroutineScope()
-                        var publishing by remember { mutableStateOf(false) }
-                        BubbleRow {
-                            RowLabel("Publish Stellar Feed", Modifier.weight(1f))
-                            PillButton(if (publishing) "Working…" else "Publish", {
-                                val run = com.mediaviewer.util.UiToggles.devPublishStellarFeed
-                                if (!publishing && run != null) {
-                                    publishing = true
-                                    feedScope.launch {
-                                        val message = runCatching { run() }.getOrElse { "Couldn't publish it: ${it.message}" }
-                                        publishing = false
-                                        com.mediaviewer.ui.compat.Toast.makeText(feedContext, message, com.mediaviewer.ui.compat.Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            })
-                        }
-                    }
+                    if (com.mediaviewer.util.Moderation.role == "owner") { BubbleDivider(); StellarFeedRows() }
                     BubbleDivider()
                     BubbleRow {
                         RowLabel("Hide Dev Tools", Modifier.weight(1f))
@@ -3391,3 +3385,51 @@ private fun uiVersionName(version: Int): String = when (version) { 4 -> "v4"; 3 
 
 /** Settings → Glass Blur's name for each of UiToggles.GLASS_BLURS. */
 private fun glassBlurName(i: Int): String = when (i) { 0 -> "None"; 1 -> "Low"; 2 -> "Medium"; else -> "High" }
+
+/**
+ * Dev Tools → the Stellar feed (the owner only): its name, description and
+ * cover as it has them, to change and publish again. Its record goes on the
+ * owner's account.
+ */
+@Composable
+private fun StellarFeedRows() {
+                        val feedContext = com.mediaviewer.ui.compat.LocalContext.current
+                        val feedScope = rememberCoroutineScope()
+                        var publishing by remember { mutableStateOf(false) }
+                        var feedName by remember { mutableStateOf("Stellar") }
+                        var feedAbout by remember { mutableStateOf("Posts from Stellar") }
+                        var coverNow by remember { mutableStateOf<String?>(null) }
+                        var coverPicked by remember { mutableStateOf<com.mediaviewer.platform.PlatformUri?>(null) }
+                        LaunchedEffect(Unit) {
+                            com.mediaviewer.util.UiToggles.devStellarFeedNow?.invoke()?.let { (n, d, c) ->
+                                if (n.isNotBlank()) feedName = n
+                                feedAbout = d
+                                coverNow = c
+                            }
+                        }
+                        val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) coverPicked = uri }
+                        BubbleRow {
+                            RowLabel("Stellar Feed", Modifier.weight(1f))
+                            val cover: Any? = coverPicked ?: coverNow
+                            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(onRow(0.08f))) {
+                                if (cover != null) coil3.compose.AsyncImage(model = cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            PillButton("Import", { pickCover.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                            Spacer(Modifier.width(6.dp))
+                            PillButton(if (publishing) "Working…" else "Publish", {
+                                val run = com.mediaviewer.util.UiToggles.devPublishStellarFeed
+                                if (!publishing && run != null) {
+                                    publishing = true
+                                    feedScope.launch {
+                                        val message = runCatching { run(feedName, feedAbout, coverPicked) }.getOrElse { "Couldn't publish it: ${it.message}" }
+                                        publishing = false
+                                        if (message == "Published the Stellar feed") coverPicked?.let { coverNow = null }
+                                        com.mediaviewer.ui.compat.Toast.makeText(feedContext, message, com.mediaviewer.ui.compat.Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            })
+                        }
+                        BubbleRow { CompactField(feedName, { feedName = it.take(24) }, "Name", Modifier.weight(1f)) }
+                        BubbleRow { CompactField(feedAbout, { feedAbout = it.take(300) }, "Description", Modifier.weight(1f), imeAction = ImeAction.Done) }
+                    }

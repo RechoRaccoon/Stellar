@@ -512,7 +512,9 @@ object UiToggles {
      *  the sign-in); gives back what to tell the person. */
     var devRepairReviewCovers: (suspend () -> String)? = null
     /** Dev Tools → Publish Stellar Feed (the owner only): what to tell them after. */
-    var devPublishStellarFeed: (suspend () -> String)? = null
+    var devPublishStellarFeed: (suspend (name: String, description: String, cover: com.mediaviewer.platform.PlatformUri?) -> String)? = null
+    /** …and what it has now: its name, description and cover's address. */
+    var devStellarFeedNow: (suspend () -> Triple<String, String, String?>?)? = null
 
     /** Bumped to send the Hub straight to Settings → Support Stellar (a
      *  profile's "Supporter" label); the Hub sets it back to 0. */

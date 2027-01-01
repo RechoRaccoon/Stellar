@@ -4981,7 +4981,8 @@ class MainViewModel(
         com.mediaviewer.ui.LocalOverlays.profileMenuOpen = false
         com.mediaviewer.ui.LocalOverlays.othersMenu = null
         com.mediaviewer.util.UiToggles.devRepairReviewCovers = { repairReviewCovers() }
-        com.mediaviewer.util.UiToggles.devPublishStellarFeed = { publishStellarFeed() }
+        com.mediaviewer.util.UiToggles.devPublishStellarFeed = { name, description, cover -> publishStellarFeed(name, description, cover) }
+        com.mediaviewer.util.UiToggles.devStellarFeedNow = { stellarFeedNow() }
         // Feature (this session): a single collector, rather than touching
         // every one of this file's many `_screenState.value =
         // ScreenState.FEED` call sites individually (setScreen, login,
@@ -8995,6 +8996,21 @@ class MainViewModel(
                     }
                 }
         }
+        com.mediaviewer.util.ProfileStyles.pronounsSaver = { pronouns, onDone ->
+            if (!_bskyLoggedIn.value) onDone("Not signed in")
+            else viewModelScope.launch(ioDispatcher) {
+                var result = bskyRepo.setPronouns(bskyToken, _bskyDid.value, pronouns)
+                if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) result = bskyRepo.setPronouns(bskyToken, _bskyDid.value, pronouns)
+                withContext(Dispatchers.Main) {
+                    if (result.isSuccess) {
+                        val p = pronouns.trim()
+                        _selfProfile.value = _selfProfile.value?.copy(pronouns = p)
+                        _profileOverlay.value?.takeIf { it.author.did == _bskyDid.value }?.let { o -> _profileOverlay.value = o.copy(profile = o.profile?.copy(pronouns = p)) }
+                    }
+                    onDone(result.exceptionOrNull()?.message)
+                }
+            }
+        }
         com.mediaviewer.util.ProfileStyles.bannerUploader = { uri, onDone ->
             if (!_bskyLoggedIn.value) onDone(null, "Not signed in")
             else viewModelScope.launch(ioDispatcher) {
@@ -13001,21 +13017,46 @@ class MainViewModel(
     private val welcomeFollowRecho = "follow:recho"
     private val welcomeJoinRaccoonArmy = "space:raccoon-army"
 
-    /** Dev Tools → Publish Stellar Feed: the feed's record on this (the
-     *  owner's) account, pointing Bluesky at the AppView, which makes it.
-     *  Written again, it only changes its name and words. */
-    suspend fun publishStellarFeed(): String {
+    /** Dev Tools → Stellar Feed: what its record on this account has now
+     *  (name, description, the cover's address); null when it isn't published. */
+    suspend fun stellarFeedNow(): Triple<String, String, String?>? {
+        val me = _bskyDid.value
+        if (bskyToken.isBlank() || me.isBlank()) return null
+        val record = runCatching { bskyRepo.stellarRecord(bskyToken, me, "app.bsky.feed.generator", "stellar") }.getOrNull() ?: return null
+        fun text(k: String) = (record[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        val cover = bskyRepo.getFeedGeneratorInfo(bskyToken, "at://$me/app.bsky.feed.generator/stellar").getOrNull()?.avatar
+        return Triple(text("displayName"), text("description"), cover)
+    }
+
+    /** Dev Tools → Stellar Feed → Publish: the feed's record on this (the
+     *  owner's) account, pointing Bluesky at the AppView, which makes it,
+     *  with [name], [description] and a cover: [cover] when one was picked,
+     *  else the one it has, else Stellar's app icon. Written again, it only
+     *  changes those. */
+    suspend fun publishStellarFeed(name: String, description: String, cover: com.mediaviewer.platform.PlatformUri?): String {
         val me = _bskyDid.value
         if (bskyToken.isBlank() || me.isBlank()) return "Sign in to Bluesky first"
         val service = runCatching { appView.describeFeeds().body()?.did }.getOrNull()?.takeIf { it.startsWith("did:web:") }
             ?: return "The AppView didn't answer"
-        // (Its picture: Stellar's app icon, uploaded with it each time.)
-        val icon = runCatching { com.mediaviewer.resources.Res.readBytes("files/stellar_feed_icon.jpg") }.getOrNull()
-            ?.let { bskyRepo.uploadRawBlob(bskyToken, it, "image/jpeg").getOrNull() }
+        fun blobMap(cid: String, mime: String, size: Long) = mapOf("\$type" to "blob", "ref" to mapOf("\$link" to cid), "mimeType" to mime, "size" to size)
+        val avatar: Map<String, Any>? = if (cover != null) {
+            val (bytes, mime) = runCatching { com.mediaviewer.platform.MediaBridge.prepareImageForUpload(platform.context, cover, 1_000_000, 1000) }.getOrNull()
+                ?: return "Couldn't read that picture"
+            val blob = bskyRepo.uploadRawBlob(bskyToken, bytes, mime).getOrElse { return "Couldn't upload the cover: ${it.message}" }
+            blobMap(blob.ref.link, blob.mimeType.ifBlank { mime }, blob.size)
+        } else {
+            // (The one it has, as it is.)
+            val had = runCatching { bskyRepo.stellarRecord(bskyToken, me, "app.bsky.feed.generator", "stellar") }.getOrNull()?.get("avatar") as? kotlinx.serialization.json.JsonObject
+            val cid = ((had?.get("ref") as? kotlinx.serialization.json.JsonObject)?.get("\$link") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            if (had != null && cid != null) blobMap(cid, (had["mimeType"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "image/jpeg", (had["size"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0L)
+            else runCatching { com.mediaviewer.resources.Res.readBytes("files/stellar_feed_icon.jpg") }.getOrNull()
+                ?.let { bskyRepo.uploadRawBlob(bskyToken, it, "image/jpeg").getOrNull() }?.let { blobMap(it.ref.link, it.mimeType.ifBlank { "image/jpeg" }, it.size) }
+        }
         val record = buildMap<String, Any> {
-            put("\$type", "app.bsky.feed.generator"); put("did", service); put("displayName", "Stellar")
-            put("description", "Posts from Stellar"); put("createdAt", com.mediaviewer.platform.nowIsoString())
-            icon?.let { put("avatar", mapOf("\$type" to "blob", "ref" to mapOf("\$link" to it.ref.link), "mimeType" to it.mimeType.ifBlank { "image/jpeg" }, "size" to it.size)) }
+            put("\$type", "app.bsky.feed.generator"); put("did", service); put("displayName", name.trim().ifBlank { "Stellar" }.take(24))
+            description.trim().takeIf { it.isNotEmpty() }?.let { put("description", it.take(300)) }
+            put("createdAt", com.mediaviewer.platform.nowIsoString())
+            avatar?.let { put("avatar", it) }
         }
         var result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
         if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)

@@ -80,7 +80,7 @@ object StackFlight {
      * picture, instead of only its picture flying. False: only the picture,
      * as it was before.
      */
-    const val WHOLE_ROWS = true
+    const val WHOLE_ROWS = false
 
     /** One end of a card's way: a thing that's on the screen. */
     internal class End(

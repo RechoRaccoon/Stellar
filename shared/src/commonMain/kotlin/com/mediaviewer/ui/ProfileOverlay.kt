@@ -1598,6 +1598,25 @@ fun ProfileOverlay(
             }
         }
 
+        // v4: Timeline or Media, its icon the one it's in, as a feed's is, at
+        // the top right level with Jump to top, once the tabs are scrolled
+        // past (what's up there then has scrolled away with the page).
+        val layoutToggle = v4 && !PostSelection.active && edit == null && !rememberLandscape() &&
+            state.selectedTab in listOf(MainViewModel.ProfileTab.POSTS, MainViewModel.ProfileTab.REPOSTS, MainViewModel.ProfileTab.LIKES)
+        AnimatedVisibility(
+            visible = layoutToggle && pastTabs && fixedShown,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = rememberTopCutoutClearance(), end = 12.dp)
+                .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout)),
+            enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+            exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+        ) {
+            val media = postKindFilter.profileParent() == PostKindFilter.MEDIA
+            ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = if (media) Icons.Default.GridView else Icons.Default.ViewAgenda, label = if (media) "Media" else "Timeline") {
+                com.mediaviewer.util.UiToggles.updateFeedMedia(!media)
+                StackFlight.relayout(StackFlight.PROFILE) { onSelectPostKindFilter(if (media) PostKindFilter.ALL else PostKindFilter.MEDIA) }
+            }
+        }
+
         // ── Back: fixed (it doesn't scroll away), the size of the scroll-to-top
         // arrow, just under the camera notch at the far left. (Landscape: the
         // side list's first row instead.)
@@ -1663,16 +1682,6 @@ fun ProfileOverlay(
                 )
                 else if (!fixedLandscape || fixedSplit) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, onClick = onClose)
                 Spacer(Modifier.weight(1f))
-                // v4: Timeline or Media, its icon the one it's in, as a feed's
-                // is; every post on the screen flies to its place in the other.
-                if (v4 && !selecting && !stackOpen && edit == null && pastTabs && state.selectedTab in listOf(MainViewModel.ProfileTab.POSTS, MainViewModel.ProfileTab.REPOSTS, MainViewModel.ProfileTab.LIKES)) {
-                    val media = postKindFilter.profileParent() == PostKindFilter.MEDIA
-                    ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, image = if (media) Icons.Default.GridView else Icons.Default.ViewAgenda, label = if (media) "Media" else "Timeline") {
-                        com.mediaviewer.util.UiToggles.updateFeedMedia(!media)
-                        StackFlight.relayout(StackFlight.PROFILE) { onSelectPostKindFilter(if (media) PostKindFilter.ALL else PostKindFilter.MEDIA) }
-                    }
-                    Spacer(Modifier.width(6.dp))
-                }
                 if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass)
                 else if (stackOpen) Unit
                 else if (ownV3) androidx.compose.animation.AnimatedVisibility(
@@ -3001,11 +3010,22 @@ private fun ProfileCompactIdentity(
                         androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
                         enabled = !edit.saving
                     )
-                    NameField(
-                        edit.handle, { v -> edit.handle = v.filterNot { it.isWhitespace() }.removePrefix("@") },
-                        androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
-                        enabled = !edit.saving, prefix = "@"
-                    )
+                    // (The handle, and after it the pronouns, as Bluesky has them.)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NameField(
+                            edit.handle, { v -> edit.handle = v.filterNot { it.isWhitespace() }.removePrefix("@") },
+                            androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                            enabled = !edit.saving, prefix = "@", modifier = Modifier.weight(1f)
+                        )
+                        Box(Modifier.width(90.dp)) {
+                            NameField(
+                                edit.pronouns, { v -> edit.pronouns = v.take(20) },
+                                androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                                enabled = !edit.saving
+                            )
+                            if (edit.pronouns.isEmpty()) Text("Pronouns", color = DimGray, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 2.dp))
+                        }
+                    }
                 } else {
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
                     Text(
@@ -3015,11 +3035,16 @@ private fun ProfileCompactIdentity(
                     )
                 }
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
+                    // (v4: the grey the numbers' names are, and their pronouns after it.)
                     Text(
-                        "@${author.handle}", color = shadeText(linkColor, 0.45f), fontSize = 13.sp,
+                        "@${author.handle}", color = if (com.mediaviewer.util.UiToggles.v4Ui) DimGray else shadeText(linkColor, 0.45f), fontSize = 13.sp,
                         maxLines = 1, softWrap = false,
                         modifier = Modifier.copyOnTap("@${author.handle}")
                     )
+                    profile?.pronouns?.takeIf { it.isNotBlank() }?.let { p ->
+                        Spacer(Modifier.width(8.dp))
+                        com.mediaviewer.ui.theme.PlainText(p, color = if (com.mediaviewer.util.UiToggles.v4Ui) DimGray else shadeText(linkColor, 0.45f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    }
                 }
                 }
                 if (profile != null) {

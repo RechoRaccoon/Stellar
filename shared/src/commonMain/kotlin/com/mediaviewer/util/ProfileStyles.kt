@@ -352,6 +352,8 @@ object ProfileStyles {
     /** Uploads a video banner to your PDS. Set by the ViewModel; the
      *  callback gets the blob or an error. */
     var bannerUploader: ((uri: com.mediaviewer.platform.PlatformUri, onDone: (BannerVideo?, String?) -> Unit) -> Unit)? = null
+    /** Saves your Bluesky pronouns ([onDone]: null, or what went wrong). */
+    var pronounsSaver: ((pronouns: String, onDone: (String?) -> Unit) -> Unit)? = null
 
     /** [did]'s status, if it hasn't run out (Compose state, like [of]). */
     fun statusOf(did: String?): ProfileStatus? = of(did)?.status?.takeIf { it.isActive() }
