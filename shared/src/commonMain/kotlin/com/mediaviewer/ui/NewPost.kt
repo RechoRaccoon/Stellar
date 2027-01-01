@@ -583,12 +583,12 @@ fun NewPostScreen(
                                     row = (i - 1).coerceAtLeast(0)
                                 }
                             ) else {
-                                // A Textshot's caption: on top, as big as a blog's title.
+                                // A Textshot's caption: on top, a little smaller than a blog's title.
                                 if (shot) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)) {
                                     GrowingTextField(
                                         value = caption, onValueChange = { if (it.text.length <= POST_CHAR_LIMIT) caption = it }, placeholder = "Post Caption",
                                         onFocus = { closeMenus(); onCaption = true }, focusRequester = field(CAPTION), emojiStore = emojiStore,
-                                        textStyle = TextStyle(color = Color.White, fontSize = 28.sp, lineHeight = (28 * 1.35f).sp, fontWeight = FontWeight.Bold)
+                                        textStyle = TextStyle(color = Color.White, fontSize = 22.sp, lineHeight = (22 * 1.35f).sp, fontWeight = FontWeight.Bold)
                                     )
                                 }
                                 parts.forEachIndexed { i, part ->
