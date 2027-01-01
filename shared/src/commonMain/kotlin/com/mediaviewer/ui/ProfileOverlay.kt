@@ -1587,18 +1587,22 @@ fun ProfileOverlay(
         // Not while it's edited or posts are being picked.)
         val fixedShown = true
         val hideFixed = profileScrollHide.takeUnless { edit != null || PostSelection.active }
-        AnimatedVisibility(
-            visible = pastTabs && (!v3 || stackOpen || v4) && fixedShown,
-            modifier = Modifier
-                .align(Alignment.TopCenter).hiddenBy(hideFixed)
-                .padding(top = rememberTopCutoutClearance())
-                .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout) - SCROLL_TOP_HIT_EXTRA + statusPush),
-            enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
-            exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
-        ) {
-            ScrollToTopBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop) {
-                coroutineScope.launch {
-                    if (reducedAnimations) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        RecomposesAlone {
+            // (Read here only: read where the page is put together, the whole page
+            // was put together again as the list went past its tabs, and it stuttered.)
+            AnimatedVisibility(
+                visible = pastTabs && (!v3 || stackOpen || v4) && fixedShown,
+                modifier = Modifier
+                    .align(Alignment.TopCenter).hiddenBy(hideFixed)
+                    .padding(top = rememberTopCutoutClearance())
+                    .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout) - SCROLL_TOP_HIT_EXTRA + statusPush),
+                enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+                exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+            ) {
+                ScrollToTopBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop) {
+                    coroutineScope.launch {
+                        if (reducedAnimations) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                    }
                 }
             }
         }
@@ -1608,17 +1612,21 @@ fun ProfileOverlay(
         // past (what's up there then has scrolled away with the page).
         val layoutToggle = v4 && !PostSelection.active && edit == null && !rememberLandscape() &&
             state.selectedTab in listOf(MainViewModel.ProfileTab.POSTS, MainViewModel.ProfileTab.REPOSTS, MainViewModel.ProfileTab.LIKES)
-        AnimatedVisibility(
-            visible = layoutToggle && pastTabs && fixedShown,
-            modifier = Modifier.align(Alignment.TopEnd).hiddenBy(hideFixed).padding(top = rememberTopCutoutClearance(), end = 12.dp)
-                .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout)),
-            enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
-            exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
-        ) {
-            val media = postKindFilter.profileParent() == PostKindFilter.MEDIA
-            ProfileTextBubble(liquidGlass, blended, backdrop, if (media) "Media" else "Timeline") {
-                com.mediaviewer.util.UiToggles.updateFeedMedia(!media)
-                StackFlight.relayout(StackFlight.PROFILE) { onSelectPostKindFilter(if (media) PostKindFilter.ALL else PostKindFilter.MEDIA) }
+        RecomposesAlone {
+            // (Read here only: read where the page is put together, the whole page
+            // was put together again as the list went past its tabs, and it stuttered.)
+            AnimatedVisibility(
+                visible = layoutToggle && pastTabs && fixedShown,
+                modifier = Modifier.align(Alignment.TopEnd).hiddenBy(hideFixed).padding(top = rememberTopCutoutClearance(), end = 12.dp)
+                    .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout)),
+                enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+                exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+            ) {
+                val media = postKindFilter.profileParent() == PostKindFilter.MEDIA
+                ProfileTextBubble(liquidGlass, blended, backdrop, if (media) "Media" else "Timeline") {
+                    com.mediaviewer.util.UiToggles.updateFeedMedia(!media)
+                    StackFlight.relayout(StackFlight.PROFILE) { onSelectPostKindFilter(if (media) PostKindFilter.ALL else PostKindFilter.MEDIA) }
+                }
             }
         }
 

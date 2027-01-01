@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,6 +75,8 @@ internal fun HomeFeeds(
     saved: List<BskyFeedInfo>, liquidGlass: Boolean, tint: Color, wide: Boolean,
     onOpenSearch: () -> Unit, onRemoveFeed: (String) -> Unit
 ) {
+    // v4: sections instead of stacks (see HomeSections).
+    if (com.mediaviewer.util.UiToggles.v4Ui) { HomeSections(saved, tint, onOpenSearch); return }
     LaunchedEffect(Unit) { LocalOverlays.ensureFeeds?.invoke() }
     val flow = LocalOverlays.feedStacks
     val stacks = if (flow != null) { val s by flow.collectAsState(); s } else emptyMap()
@@ -137,6 +142,65 @@ internal fun HomeFeeds(
         }
         StackTrash(sort, tint)
         DragOverlay(sort, Modifier.fillMaxSize())
+    }
+}
+
+/** (Kept while a feed is open, so coming back is to the same spot.) */
+private val homeSectionsScroll = androidx.compose.foundation.lazy.LazyListState()
+
+/**
+ * v4's homescreen: Search at the top, then sections. The first, Your Feeds: a
+ * row of buttons in a profile's tab style, your pinned Bluesky feeds in their
+ * order, then the ones you made in Stellar, and a plus that makes another.
+ * (Nothing of a stack is read: no posts until a feed is opened.)
+ */
+@Composable
+private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: () -> Unit) {
+    val tap = rememberHapticTap()
+    val feeds = (saved.filter { it.pinned }.map { it.uri to it.displayName } + LocalData.localFeeds.map { it.uri to it.name }).distinctBy { it.first }
+    val gridLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val gridAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val backdrop = remember(gridLayer) { GlassBackdrop(gridLayer) { gridAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero } }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onPlaced { gridAt[0] = it }.recordBackdrop(gridLayer, followsGradient = false)) {
+            SpaceSky(tint, Modifier.matchParentSize())
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier.fillMaxSize(), state = homeSectionsScroll,
+                contentPadding = PaddingValues(top = glassHeadHeight() + 14.dp, bottom = 14.dp + dockRoom())
+            ) {
+                item(key = "feeds") {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text("Your Feeds", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = PROFILE_EDGE))
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                                .padding(horizontal = PROFILE_EDGE, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // (The profile's tab buttons' own look, each its own button.)
+                            @Composable
+                            fun FeedButton(content: @Composable () -> Unit, onClick: () -> Unit) {
+                                val shape = RoundedCornerShape(20.dp)
+                                Box(
+                                    Modifier.glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = shape)
+                                        .clickable { tap(); onClick() }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { content() }
+                            }
+                            feeds.forEach { (uri, name) ->
+                                FeedButton({ com.mediaviewer.ui.theme.PlainText(name.ifBlank { "Feed" }, color = Color.White, fontSize = 13.sp, maxLines = 1) }) {
+                                    LocalOverlays.openFeedStack?.invoke(uri)
+                                }
+                            }
+                            FeedButton({ Icon(androidx.compose.material.icons.Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("New Feed"), tint = Color.White, modifier = Modifier.size(18.dp)) }) {
+                                LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var top by remember { mutableStateOf<Float?>(null) }
+        GlassSearchHead(tint, backdrop, Modifier.onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
     }
 }
 
@@ -239,17 +303,21 @@ private fun GlassSearchHead(tint: Color, backdrop: GlassBackdrop, modifier: Modi
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(fill))
         androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(band).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (users != null) {
-                    Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
-                    Text("${grouped(users)} users", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                // (There from the start, the number spinning in its place till it's in.)
+                @Composable
+                fun Count(n: Int?, word: String) {
+                    if (n != null) com.mediaviewer.ui.theme.PlainText(grouped(n), color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                    else com.mediaviewer.ui.theme.CircularProgressIndicator(Modifier.size(12.dp), color = Color.White, strokeWidth = 1.5.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(4.dp))
+                    Text(word, color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
                 }
+                Icon(Icons.Default.Group, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.size(5.dp))
+                Count(users, "users")
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                if (online != null) {
-                    Box(Modifier.size(8.dp).background(ONLINE_GREEN, com.mediaviewer.ui.theme.TrueCircleShape))
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
-                    Text("${grouped(online)} online", color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
-                }
+                Box(Modifier.size(8.dp).background(ONLINE_GREEN, com.mediaviewer.ui.theme.TrueCircleShape))
+                androidx.compose.foundation.layout.Spacer(Modifier.size(6.dp))
+                Count(online, "online")
             }
             Row(
                 Modifier.fillMaxWidth().height(GLASS_SEARCH).clickable { tap(); onClick() }.padding(horizontal = 14.dp),

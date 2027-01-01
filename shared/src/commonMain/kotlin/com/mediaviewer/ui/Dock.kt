@@ -324,13 +324,17 @@ fun BottomDock(
     Box(Modifier.fillMaxWidth().then(barRoom)) {
         // (Picking posts, it's what to do with them.)
         Crossfade(
+            // (Its fade is drawn on a layer that ends where it does: so it reaches
+            // down to the screen's edge itself, or the edit's and picking's
+            // cells were cut short while they faded in, then popped to full.)
             Dock.editing ?: PostSelection.takeIf { it.active }, Modifier.fillMaxWidth().height(Dock.HEIGHT)
+                .then(if (edge == DockEdge.BOTTOM) Modifier.downToScreenEdge() else Modifier)
                 .drawBehind { drawRect(accent, size = Size(size.width, 1.dp.toPx())) },
             animationSpec = motion(), label = "dockEdit"
         ) { edit ->
         if (edit is ProfileEdit) ProfileEditDock(edit, accent)
         else if (edit != null) SelectionDock(accent) { upright.value }
-        else Row(Modifier.fillMaxSize()) {
+        else Row(Modifier.fillMaxWidth().height(Dock.HEIGHT)) {
             DockTab.entries.forEach { tab ->
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()

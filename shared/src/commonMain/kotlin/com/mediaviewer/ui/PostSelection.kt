@@ -359,7 +359,7 @@ internal fun SelectionDock(tint: Color, turn: () -> Float) {
         }
         moderating(picked, actions.selfDid)?.let { page -> add(Triple("Moderate", Icons.Filled.Shield) { PostSelection.clear(); ModPages.go(page) }) }
     }
-    Row(Modifier.fillMaxSize().downToScreenEdge(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         keys.forEach { (label, icon, act) ->
             Box(
                 Modifier.weight(1f).fillMaxHeight().dockCell(tint).clickable(enabled = PostSelection.active) { tap(); act() },

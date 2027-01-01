@@ -3431,12 +3431,15 @@ private fun StellarFeedRows() {
                             RowLabel("Stellar Feed", Modifier.weight(1f))
                             val cover: Any? = coverPicked ?: coverNow
                             // (The cover as tall as the buttons beside it.)
-                            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(onRow(0.08f))) {
+                            // (Measured: asked for its intrinsic size, the square took the picture's.)
+                            var buttonTall by remember { mutableStateOf(0) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val side = with(androidx.compose.ui.platform.LocalDensity.current) { buttonTall.toDp() }
+                                Box(Modifier.size(side).clip(RoundedCornerShape(10.dp)).background(onRow(0.08f))) {
                                     if (cover != null) coil3.compose.AsyncImage(model = cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 }
                                 Spacer(Modifier.width(6.dp))
-                                PillButton("Import", { pickCover.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                                Box(Modifier.onSizeChanged { buttonTall = it.height }) { PillButton("Import", { pickCover.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) }
                             }
                             Spacer(Modifier.width(6.dp))
                             PillButton(if (publishing) "Working…" else "Publish", {

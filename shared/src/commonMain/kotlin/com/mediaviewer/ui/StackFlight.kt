@@ -250,7 +250,10 @@ object StackFlight {
 
     private fun go(kind: Kind, key: String, change: () -> Unit) {
         // (Not on the web: each takes a picture of the whole screen.)
-        if (running || request != null || !com.mediaviewer.util.UiToggles.v3Ui || LocalOverlays.reducedAnimations || skipped || PageSlide.running || com.mediaviewer.ui.theme.Motion.still) change()
+        // (v4: a feed opens, closes and swaps its layout at once; only a post
+        // flies to the Timeline and back.)
+        if (running || request != null || !com.mediaviewer.util.UiToggles.v3Ui || LocalOverlays.reducedAnimations || skipped || PageSlide.running || com.mediaviewer.ui.theme.Motion.still ||
+            (com.mediaviewer.util.UiToggles.v4Ui && kind != Kind.OPEN_POST && kind != Kind.CLOSE_POST)) change()
         else request = Request(kind, key, change)
     }
 

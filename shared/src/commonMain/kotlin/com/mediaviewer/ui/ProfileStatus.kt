@@ -723,14 +723,12 @@ fun ProfileBannerVideo(
      *  so coming back to it (or opening it) is never black. */
     still: String? = null
 ) {
-    var url by remember(did, cid) { mutableStateOf<String?>(null) }
-    LaunchedEffect(did, cid) {
-        url = runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, cid) }.getOrNull()
-    }
-    var stillUrl by remember(did, still) { mutableStateOf<String?>(null) }
-    if (still != null) LaunchedEffect(did, still) {
-        stillUrl = runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, still) }.getOrNull()
-    }
+    // (Where they are is kept once found: scrolled away and back, it was asked
+    // again, and for that moment there was neither video nor still: black.)
+    var url by remember(did, cid) { mutableStateOf(BannerBlobs.known(did, cid)) }
+    if (url == null) LaunchedEffect(did, cid) { url = BannerBlobs.find(did, cid) }
+    var stillUrl by remember(did, still) { mutableStateOf(still?.let { BannerBlobs.known(did, it) }) }
+    if (still != null && stillUrl == null) LaunchedEffect(did, still) { stillUrl = BannerBlobs.find(did, still) }
     val stillPicture: @Composable () -> Unit = {
         stillUrl?.let { coil3.compose.AsyncImage(model = it, contentDescription = null, contentScale = if (fill) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
     }
@@ -782,6 +780,14 @@ fun ProfileBannerVideo(
             FeedVideoView(player, Modifier.size(w, w / a).graphicsLayer { alpha = if (drawn) 1f else 0f }, fill = true, cornerPercent = cornerPercent)
         }
     }
+}
+
+/** Where a profile video's (and its still's) file is, once found. */
+private object BannerBlobs {
+    private val found = HashMap<String, String>()
+    fun known(did: String, cid: String): String? = found["$did/$cid"]
+    suspend fun find(did: String, cid: String): String? =
+        runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, cid) }.getOrNull()?.also { found["$did/$cid"] = it }
 }
 
 /**

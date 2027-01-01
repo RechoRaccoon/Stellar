@@ -390,12 +390,9 @@ internal fun ProfileEditDock(edit: ProfileEdit, tint: Color) {
     val tap = rememberHapticTap()
     // (Down over the navigation bar's room too, as the dock is, not stopping
     // short of the bottom; the words stay in the dock's own height.)
-    val below = WindowInsets.platformNavBarSpace.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    // (The dock reaches it down there itself: see Dock's Crossfade.)
     Row(
-        Modifier.fillMaxSize().layout { m, c ->
-            val p = m.measure(c.copy(minHeight = c.minHeight + below, maxHeight = c.maxHeight + below))
-            layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
-        },
+        Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         listOf("Profile Color", "Profile Effect").forEachIndexed { i, label ->

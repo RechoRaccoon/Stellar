@@ -860,34 +860,42 @@ fun GridScreen(
             }
         } }
         // v4: Sort, in the middle of the top row, till Jump to top takes its place.
-        if (topSort && sorts != null) androidx.compose.animation.AnimatedVisibility(
-            visible = !showScrollTop,
-            modifier = Modifier.align(Alignment.TopCenter).hiddenBy(scrollHide).padding(top = rememberTopCutoutClearance()),
-            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
-        ) {
-            var sortOpen by remember { mutableStateOf(false) }
-            Box {
-                ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.SwapVert, label = "Sort") { sortOpen = !sortOpen }
-                if (sortOpen) androidx.compose.ui.window.Popup(
-                    alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { (BACK_BUBBLE_SIZE + 6.dp).roundToPx() }),
-                    onDismissRequest = { sortOpen = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)
-                ) {
-                    DropList(sorts.options.map { (label, icon) -> DropItem(label, icon) }, sorts.selected, tint) { i -> sortOpen = false; if (i != sorts.selected) sorts.onPick(i) }
+        if (topSort && sorts != null) RecomposesAlone {
+            // (Read here only: read where the page is put together, the whole page
+            // was put together again as the list went past its tabs, and it stuttered.)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !showScrollTop,
+                modifier = Modifier.align(Alignment.TopCenter).hiddenBy(scrollHide).padding(top = rememberTopCutoutClearance()),
+                enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+                exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+            ) {
+                var sortOpen by remember { mutableStateOf(false) }
+                Box {
+                    ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.SwapVert, label = "Sort") { sortOpen = !sortOpen }
+                    if (sortOpen) androidx.compose.ui.window.Popup(
+                        alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { (BACK_BUBBLE_SIZE + 6.dp).roundToPx() }),
+                        onDismissRequest = { sortOpen = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+                    ) {
+                        DropList(sorts.options.map { (label, icon) -> DropItem(label, icon) }, sorts.selected, tint) { i -> sortOpen = false; if (i != sorts.selected) sorts.onPick(i) }
+                    }
                 }
             }
         }
         // Back-to-top arrow, same as on profiles (glass that blurs the grid).
-        androidx.compose.animation.AnimatedVisibility(
-            visible = showScrollTop && fixedShown,
-            // (Level with Back: the same top, and the same size.)
-            modifier = Modifier.align(Alignment.TopCenter).hiddenBy(scrollHide).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance()),
-            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
-            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
-        ) {
-            ScrollToTopGlassBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop) {
-                gridScope.launch {
-                    if (reducedAnimations) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+        RecomposesAlone {
+            // (Read here only: read where the page is put together, the whole page
+            // was put together again as the list went past its tabs, and it stuttered.)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showScrollTop && fixedShown,
+                // (Level with Back: the same top, and the same size.)
+                modifier = Modifier.align(Alignment.TopCenter).hiddenBy(scrollHide).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance()),
+                enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+                exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+            ) {
+                ScrollToTopGlassBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop) {
+                    gridScope.launch {
+                        if (reducedAnimations) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                    }
                 }
             }
         }
@@ -897,8 +905,8 @@ fun GridScreen(
 /**
  * v4: what's fixed over a list (Back, Jump to top, the layout button) goes up
  * and away as the list is scrolled down, pixel for pixel, and comes back
- * down the same way once it's been scrolled up a little more than [DEAD]
- * (as Twitter's does), always there at its top. Only a finger's scrolling
+ * down the same way as soon as it's scrolled up (as Twitter's does), always
+ * there at its top. Only a finger's scrolling
  * counts: a list moved to keep its place (a layout swapped) doesn't.
  */
 @androidx.compose.runtime.Stable
@@ -917,7 +925,7 @@ internal class ScrollHide(private val most: Float, private val dead: Float, priv
         if (atTop()) { moved = 0f; upRun = 0f }
         return androidx.compose.ui.geometry.Offset.Zero
     }
-    companion object { val MOST = 96.dp; val DEAD = 40.dp }
+    companion object { val MOST = 96.dp; val DEAD = 0.dp }
 }
 
 /** v4's [ScrollHide] for a list ([atTop]: it's at its top); null elsewhere. */
@@ -935,6 +943,11 @@ internal fun Modifier.hiddenBy(hide: ScrollHide?): Modifier = if (hide == null) 
     .pointerInput(hide) {
         awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (hide.fraction > 0.5f) e.changes.forEach { it.consume() } } }
     }
+
+/** What's in it is put together again on its own, when only what it reads
+ *  changes, not with the whole page around it. */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.RecomposesAlone(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) = content()
 
 /** Saved Posts › Sort, by its number (see MainViewModel.setSavedSort). */
 private val SAVED_SORTS = listOf(
