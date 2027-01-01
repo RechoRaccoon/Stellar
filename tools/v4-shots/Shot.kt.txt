@@ -443,7 +443,7 @@ fun main(args: Array<String>) {
                         welcome = MainViewModel.WelcomeState(
                             feeds = listOf(
                                 MainViewModel.WelcomeEntry("feed:for-you", "For You", "@spacecowboy17.bsky.social", "Recommended feed for Stellar due to it's accurate, algorithmic results.", imageUrl = img("post2.png")),
-                                MainViewModel.WelcomeEntry("feed:stellar", "Stellar", "@rechoraccoon.bsky.social", "Contains posts uploaded from Stellar", imageUrl = img("post5.png"))
+                                MainViewModel.WelcomeEntry("feed:stellar", "Stellar", "@rechoraccoon.bsky.social", "Posts from Stellar", imageUrl = img("post5.png"))
                             ),
                             accounts = listOf(MainViewModel.WelcomeEntry("follow:recho", "Recho Raccoon", "@rechoraccoon.bsky.social", "The developer of Stellar!!", imageUrl = img("avatar.png"), round = true)),
                             spaces = listOf(MainViewModel.WelcomeEntry("space:raccoon-army", "Stellar Space Station", "Colibri", "A hub for the Stellar community", badge = "18+"))

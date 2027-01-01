@@ -13010,7 +13010,7 @@ class MainViewModel(
             ?: return "The AppView didn't answer"
         val record = mapOf(
             "\$type" to "app.bsky.feed.generator", "did" to service, "displayName" to "Stellar",
-            "description" to "Contains posts uploaded from Stellar", "createdAt" to com.mediaviewer.platform.nowIsoString()
+            "description" to "Posts from Stellar", "createdAt" to com.mediaviewer.platform.nowIsoString()
         )
         var result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
         if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
@@ -13052,7 +13052,7 @@ class MainViewModel(
                 stellarFeed?.takeIf { it.uri !in savedUris }?.let { f ->
                     WelcomeEntry(
                         welcomeFeedStellar, f.displayName.ifBlank { "Stellar" }, "@" + (f.creator?.handle ?: official.RECHO_HANDLE),
-                        f.description?.takeIf { it.isNotBlank() } ?: "Contains posts uploaded from Stellar", imageUrl = f.avatar
+                        f.description?.takeIf { it.isNotBlank() } ?: "Posts from Stellar", imageUrl = f.avatar
                     )
                 },
                 // (Switched off with FeatureFlags.SUPPORTERS_FEED_ENABLED.)
