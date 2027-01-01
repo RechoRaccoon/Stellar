@@ -10833,6 +10833,13 @@ class MainViewModel(
 
     private fun downloadItem(item: MediaItem) {
         if (item.isTextOnly) return
+        // One of several pictures open on its own: only that one.
+        val open = com.mediaviewer.ui.OpenPicture.index.takeIf { com.mediaviewer.ui.OpenPicture.postId == item.id && item.mediaGroup.size > 1 }
+        if (open != null) item.mediaGroup.getOrNull(open)?.let { img ->
+            com.mediaviewer.util.PostDownloads.start(item.id, asGif = false, jobIds = listOf("${item.id}_$open"))
+            enqueueDownload(img.mediaUrl, "${item.id}_$open")
+            return
+        }
         // The bubble at the top of the post (one job per picture).
         val jobs = if (item.mediaGroup.size > 1) item.mediaGroup.indices.map { "${item.id}_$it" } else listOf(item.id)
         com.mediaviewer.util.PostDownloads.start(item.id, asGif = false, jobIds = jobs)
@@ -11256,7 +11263,7 @@ class MainViewModel(
                     ?.takeIf { it.code in 200..299 }?.body
                 if (raw == null || bytes == null) { withContext(Dispatchers.Main) { enqueueDownload(imageUrl, id) }; return@launch }
                 val (ext, mime) = imageKindOf(bytes)
-                withContext(Dispatchers.Main) { platform.enqueueDownload(raw, "simpleOSFeed_${id}.$ext", mime, id) }
+                withContext(Dispatchers.Main) { platform.enqueueDownload(raw, "Stellar_${id}.$ext", mime, id) }
             }
             else -> return
         }

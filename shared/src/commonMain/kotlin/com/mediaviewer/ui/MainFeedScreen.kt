@@ -1661,6 +1661,11 @@ private fun PostContent(
     // 0 = the image sits in its grid tile, 1 = fullscreen.
     val viewerAnim = remember(item.id) { Animatable(0f) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { item.mediaGroup.size.coerceAtLeast(1) })
+    // (Which of its pictures is open on its own, for Download to save just that.)
+    if (viewerIndex != null && !viewerClosing) {
+        val page = pagerState.currentPage
+        DisposableEffect(item.id, page) { OpenPicture.postId = item.id; OpenPicture.index = page; onDispose { if (OpenPicture.postId == item.id) { OpenPicture.postId = null; OpenPicture.index = null } } }
+    }
     // Each grid tile's on-screen bounds (root coordinates) — where the zoom starts/ends.
     val tileRects = remember(item.id) { mutableStateMapOf<Int, Rect>() }
     // Each image's width/height, learned as it loads (or from the post).
@@ -6069,4 +6074,11 @@ private class TapToRevealNode(var onTap: () -> Unit) : Modifier.Node(), androidx
 
     override fun onCancelPointerInput() { downId = null }
     override fun sharePointerInputWithSiblings(): Boolean = true
+}
+
+/** The picture of a post that's open on its own (the Timeline's viewer of
+ *  several), if one is: Download saves only it then. */
+internal object OpenPicture {
+    var postId: String? = null
+    var index: Int? = null
 }

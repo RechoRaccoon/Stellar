@@ -60,6 +60,8 @@ internal class PullRefresh(private val scope: CoroutineScope, private val held: 
     var refreshing by mutableStateOf(false)
     var onRefresh: () -> Unit = {}
     var tick: () -> Unit = {}
+    /** Never further down than where it's let go of to be read again. */
+    var capped = false
 
     /** How far the finger went, which the page only goes a part of. */
     private var pulled = 0f
@@ -70,7 +72,7 @@ internal class PullRefresh(private val scope: CoroutineScope, private val held: 
 
     private fun follow() {
         // (Slower and slower: about twice as far as it's held, at most.)
-        val to = held * 2.4f * (1f - 1f / (1f + pulled / (held * 3.4f)))
+        val to = (held * 2.4f * (1f - 1f / (1f + pulled / (held * 3.4f)))).let { if (capped) it.coerceAtMost(held) else it }
         val enough = to >= held
         if (enough != far) { far = enough; if (enough && !refreshing) tick() }
         scope.launch { down.snapTo(maxOf(to, if (refreshing) held else 0f)) }

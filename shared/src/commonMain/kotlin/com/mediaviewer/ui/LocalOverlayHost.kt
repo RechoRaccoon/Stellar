@@ -165,6 +165,7 @@ fun LocalOverlayHost(
         LocalOverlays.missesE621 = viewModel::missesE621
         LocalOverlays.ensureFeeds = viewModel::ensureFeedsLoaded
         LocalOverlays.openProfile = { viewModel.openProfile(it) }
+        LocalOverlays.moveFeed = viewModel::moveFeed
         LocalOverlays.backFromFeed = viewModel::backFromFeed
         LocalOverlays.addOpenedFeed = { uri, name ->
             viewModel.addFeedFromProfile(com.mediaviewer.model.ProfileListEntry(com.mediaviewer.model.ProfileListKind.FEED, uri, name))

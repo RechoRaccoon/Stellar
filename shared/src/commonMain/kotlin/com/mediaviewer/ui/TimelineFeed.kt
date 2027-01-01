@@ -2,6 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Add
@@ -271,7 +272,18 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
             // each as wide as its shape, held between 2:3 and 3:2, 8dp apart.
             in 5..Int.MAX_VALUE -> {
                 val tall = if (com.mediaviewer.ui.compat.rememberScreenSizeDp().width >= 600) 260.dp else 200.dp
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // (Out to both edges of the screen, the first one starting
+                // where the words do, so none is cut off short of them.)
+                val left = PROFILE_EDGE + 6.dp + AVATAR + AVATAR_GAP
+                val right = PROFILE_EDGE + 9.dp
+                Row(
+                    Modifier.fillMaxWidth().layout { m, c ->
+                        val l = left.roundToPx(); val r = right.roundToPx()
+                        val p = m.measure(c.copy(minWidth = c.maxWidth + l + r, maxWidth = c.maxWidth + l + r))
+                        layout(c.maxWidth, p.height) { p.place(-l, 0) }
+                    }.horizontalScroll(rememberScrollState()).padding(start = left, end = right),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     pictures.forEachIndexed { i, url ->
                         val ratio = (item.mediaGroup.getOrNull(i)?.aspectRatio ?: 1f).takeIf { it.isFinite() && it > 0f }?.coerceIn(2f / 3f, 1.5f) ?: 1f
                         Picture(url, Modifier.height(tall).width(tall * ratio))

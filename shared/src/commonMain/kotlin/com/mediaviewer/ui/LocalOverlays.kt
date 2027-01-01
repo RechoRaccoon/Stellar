@@ -92,6 +92,8 @@ object LocalOverlays {
     /** The Feed Builder was opened from your profile's Home tab: what it
      *  saves is a public Home tab feed (see ProfileHome), not this device's. */
     var feedBuilderForHome by mutableStateOf(false)
+    /** Puts the saved feed at the first index where the second is (Bluesky's order). */
+    var moveFeed: ((Int, Int) -> Unit)? = null
     /** Opens someone's profile (a Home tab row's picture). */
     var openProfile: ((AuthorInfo) -> Unit)? = null
     /** Opens the Communities page (the Launchpad's Communities button). */

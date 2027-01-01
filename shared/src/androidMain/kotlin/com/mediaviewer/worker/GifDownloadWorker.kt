@@ -231,7 +231,7 @@ class GifDownloadWorker(private val context: Context, params: WorkerParameters) 
      *  in-memory copy of the whole file, so long/large GIFs don't run out
      *  of memory. */
     private fun saveGif(postId: String, write: (java.io.OutputStream) -> Unit) {
-        val filename = "simpleOSFeed_${postId}_${System.currentTimeMillis()}.gif"
+        val filename = "Stellar_${postId}_${System.currentTimeMillis()}.gif"
         val cv = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
             put(MediaStore.MediaColumns.MIME_TYPE, "image/gif")

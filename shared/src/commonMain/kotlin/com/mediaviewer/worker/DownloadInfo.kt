@@ -23,5 +23,5 @@ fun urlToDownloadInfo(url: String, postId: String, isVideo: Boolean = false): Tr
         ext == "webp"              -> "image/webp"
         else -> "image/jpeg"
     }
-    return Triple(url, "simpleOSFeed_${postId}_${com.mediaviewer.platform.currentTimeMillis()}.$ext", mimeType)
+    return Triple(url, "Stellar_${postId}_${com.mediaviewer.platform.currentTimeMillis()}.$ext", mimeType)
 }

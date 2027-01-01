@@ -865,6 +865,8 @@ fun ProfileOverlay(
     var edit by remember(author.did) { mutableStateOf<ProfileEdit?>(null) }
     // v3: pulling the page down reads all of it again.
     val pull = rememberPullRefresh(on = v3 && edit == null && !PostSelection.active, refreshing = state.refreshing, onRefresh = onRefresh)
+    // (v4: the page goes no further down than where it's read again.)
+    pull.capped = v4
     var justSaved by remember(author.did) { mutableStateOf<SavedPictures?>(null) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun leaveEdit() { focus.clearFocus(); edit = null; Dock.editing = null; com.mediaviewer.util.ProfileStyles.preview = null }
@@ -1331,10 +1333,12 @@ fun ProfileOverlay(
         } }
         } // Row (side list + page)
         }
-        if (v3) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
+        if (v3 && !v4) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
         if (!v3 || v4) Page(false)
         // (A stack's page is just there, like a playlist's.)
         else Page(stacks = !stackOpen)
+        // (v4: in front of the page, which would cover it.)
+        if (v4) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter).zIndex(10f))
         } // close the backdrop-recording Box (LazyColumn only) — see its own doc comment above
 
         if (!state.loadingProfile && profile == null) {

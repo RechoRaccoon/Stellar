@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
@@ -157,7 +158,19 @@ private val homeSectionsScroll = androidx.compose.foundation.lazy.LazyListState(
 @Composable
 private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: () -> Unit) {
     val tap = rememberHapticTap()
-    val feeds = saved.filter { it.pinned }.distinctBy { it.uri }
+    val pinned = saved.filter { it.pinned }.distinctBy { it.uri }
+    // (While one is held, the order it's being dragged into.)
+    var dragged by remember { mutableStateOf<List<String>?>(null) }
+    val feeds = dragged?.mapNotNull { u -> pinned.firstOrNull { it.uri == u } } ?: pinned
+    // Dragged into another order as everything is (DragSort): where each
+    // button is in the rows they fill, and the one being held follows the
+    // finger. The order goes to your Bluesky preferences when it's let go.
+    val places = remember { LinkedHashMap<String, androidx.compose.ui.geometry.Rect>() }
+    val rowsSize = remember { arrayOf(androidx.compose.ui.geometry.Size.Zero) }
+    val sortScope = androidx.compose.runtime.rememberCoroutineScope()
+    val sort = remember {
+        DragSort(true, places = { places.entries.map { it.key to it.value } }, viewport = { rowsSize[0] }, scrollBy = { 0f }, stayPut = {}, scope = sortScope)
+    }
     val gridLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val gridAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val backdrop = remember(gridLayer) { GlassBackdrop(gridLayer) { gridAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero } }
@@ -171,18 +184,44 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
                 item(key = "feeds") {
                     Column(Modifier.fillMaxWidth()) {
                         Text("Your Feeds", color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = PROFILE_EDGE))
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
-                                .padding(horizontal = PROFILE_EDGE, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // (As many rows as they take, not one that scrolls sideways.)
+                        androidx.compose.foundation.layout.FlowRow(
+                            Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 8.dp)
+                                .onGloballyPositioned { rowsSize[0] = androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()) }
+                                .dragSort(
+                                    sort, canMove = { it is String && it in places },
+                                    onMove = { from, to ->
+                                        val order = (dragged ?: pinned.map { it.uri }).toMutableList()
+                                        val at = order.indexOf(to as String)
+                                        if (at >= 0) { order.remove(from as String); order.add(at, from); dragged = order }
+                                    },
+                                    onDone = {
+                                        val held = sort.landing as? String
+                                        val order = dragged
+                                        dragged = null
+                                        if (held != null && order != null) {
+                                            // (Where it goes among all your saved feeds: after
+                                            // the pinned one now before it, or before the first.)
+                                            val all = saved.map { it.uri }
+                                            val from = all.indexOf(held)
+                                            val rest = all.filter { it != held }
+                                            val k = order.indexOf(held)
+                                            val to = if (k == 0) order.getOrNull(1)?.let { rest.indexOf(it) } ?: 0 else rest.indexOf(order[k - 1]) + 1
+                                            if (from >= 0 && to >= 0 && from != to) LocalOverlays.moveFeed?.invoke(from, to)
+                                        }
+                                    }
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             // (The profile's tab buttons' own look, each its own button,
                             // all one height: the cover a square at the start, to its edges.)
                             val tall = 40.dp
                             val shape = RoundedCornerShape(20.dp)
                             feeds.forEach { feed ->
-                                Row(
-                                    Modifier.height(tall).glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = shape).clip(shape)
+                                androidx.compose.runtime.key(feed.uri) { Row(
+                                    Modifier.onGloballyPositioned { places[feed.uri] = it.boundsInParent() }
+                                        .dragSorted(sort, feed.uri, Modifier)
+                                        .height(tall).glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = shape).clip(shape)
                                         .clickable { tap(); LocalOverlays.openFeedStack?.invoke(feed.uri) },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -192,7 +231,11 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
                                         }
                                     }
                                     com.mediaviewer.ui.theme.PlainText(feed.displayName.ifBlank { "Feed" }, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 14.dp))
-                                }
+                                } }
+                            }
+                            // (Gone from the list: not somewhere to be dragged to.)
+                            androidx.compose.runtime.DisposableEffect(pinned.map { it.uri }) {
+                                places.keys.retainAll(pinned.map { it.uri }.toSet()); onDispose { }
                             }
                             // (A square, as tall as they are.)
                             Box(

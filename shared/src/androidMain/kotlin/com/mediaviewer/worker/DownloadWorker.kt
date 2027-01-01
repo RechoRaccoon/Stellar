@@ -41,7 +41,7 @@ class DownloadWorker(private val context: Context, params: WorkerParameters) : C
          *  (see BlueskyBlobResolver) instead of its HLS playlist URL. */
         fun enqueueVideoBlob(context: Context, did: String, cid: String, postId: String) {
             if (isAlreadyDownloaded(context, postId)) { com.mediaviewer.util.PostDownloads.jobDone(postId, true); return }
-            val filename = "simpleOSFeed_${postId}_${System.currentTimeMillis()}.mp4"
+            val filename = "Stellar_${postId}_${System.currentTimeMillis()}.mp4"
             val data = workDataOf(
                 KEY_BLOB_DID to did, KEY_BLOB_CID to cid,
                 KEY_FILENAME to filename, KEY_MIME_TYPE to "video/mp4", KEY_POST_ID to postId
@@ -57,7 +57,7 @@ class DownloadWorker(private val context: Context, params: WorkerParameters) : C
         fun isAlreadyDownloaded(context: Context, postId: String): Boolean {
             if (postId.isBlank()) return false
             val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
-            val args = arrayOf("simpleOSFeed_${postId}_%")
+            val args = arrayOf("Stellar_${postId}_%")
             // Check both image and video stores
             return listOf(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -100,7 +100,7 @@ class DownloadWorker(private val context: Context, params: WorkerParameters) : C
 
         val isVideo = mimeType.startsWith("video")
 
-        // Both images AND videos go to DCIM/SimpleOSFeed — same folder in gallery
+        // Both images AND videos go to DCIM/Stellar — same folder in gallery
         val (collection, relPath) = if (isVideo)
             Pair(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_DCIM + "/$FOLDER_NAME")
         else

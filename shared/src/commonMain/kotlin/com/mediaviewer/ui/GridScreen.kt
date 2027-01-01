@@ -133,6 +133,42 @@ private fun middleAnchor(state: LazyStaggeredGridState): Pair<String, Int>? {
     return (best.key as String).removePrefix(POST_KEY_PREFIX) to (best.offset.y - info.viewportStartOffset)
 }
 
+/** The post across the middle of what's seen, and how far down it the middle
+ *  runs (0 its top, 1 its bottom). Swapping layouts puts the same point of
+ *  the same post back on the middle: so a post of another height in the other
+ *  layout, swapped there and back, comes back exactly where it was. */
+private fun middlePost(state: LazyStaggeredGridState): Pair<String, Float>? {
+    val info = state.layoutInfo
+    val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    val posts = info.visibleItemsInfo.filter { (it.key as? String)?.startsWith(POST_KEY_PREFIX) == true }
+    // (In a grid of columns two can cross it: the first in the feed's order.)
+    val best = posts.filter { mid in it.offset.y until it.offset.y + it.size.height }.minByOrNull { it.index }
+        ?: posts.minByOrNull { kotlin.math.abs(it.offset.y + it.size.height / 2 - mid) } ?: return null
+    val f = ((mid - best.offset.y).toFloat() / best.size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+    return (best.key as String).removePrefix(POST_KEY_PREFIX) to f
+}
+
+/** Scrolls so point [fraction] of post [index] is on the middle of what's
+ *  seen (gone through from the top, as [centreOn] is). */
+private suspend fun middleOn(state: LazyStaggeredGridState, index: Int, fraction: Float) {
+    state.scrollToItem(0)
+    state.scroll {
+        var guard = 0
+        while (guard++ < 2000) {
+            val info = state.layoutInfo
+            val it = info.visibleItemsInfo.firstOrNull { v -> v.index == index }
+            if (it != null) {
+                val mid = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                scrollBy(it.offset.y + fraction * it.size.height - mid)
+                break
+            }
+            if (info.visibleItemsInfo.none { v -> v.index < index } || scrollBy(info.viewportSize.height.toFloat().coerceAtLeast(500f)) == 0f) {
+                state.scrollToItem(index); break
+            }
+        }
+    }
+}
+
 /** Scrolls so post [index]'s top sits [delta] px under the screen's top. */
 private suspend fun centreOn(state: LazyStaggeredGridState, index: Int, delta: Int) {
     // Gone through from the top, all in one frame, rather than jumped to: a
@@ -289,14 +325,22 @@ fun GridScreen(
     // (b) across a Grid-layout or sub-tab switch: the post in the middle
     //     before the switch is put back in the middle after it.
     var exitFeedIndex by remember { mutableIntStateOf(currentIndex) }
-    var pendingAnchor by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var pendingAnchor by remember { mutableStateOf<Pair<String, Float>?>(null) }
     var restored by remember { mutableStateOf(false) }
     LaunchedEffect(matched.isNotEmpty()) {
         if (restored || matched.isEmpty()) return@LaunchedEffect
         restored = true
         val mem = GridScrollMemory
         val sameSpot = mem.scope == memoryScope && mem.feedIndex == currentIndex && mem.anchorId != null
-        if (keptState && mem.cameBackTo == memoryScope) { mem.cameBackTo = null; return@LaunchedEffect }
+        if (keptState && mem.cameBackTo == memoryScope) {
+            mem.cameBackTo = null
+            // (Swiped on to another post while it was open: that one, in the
+            // middle. The same one: just as it was.)
+            if (mem.feedIndex == currentIndex) return@LaunchedEffect
+            val now = items.getOrNull(currentIndex)?.id?.let { indexById[it] } ?: return@LaunchedEffect
+            middleOn(gridState, now + GRID_HEADER_ITEMS, 0.5f)
+            return@LaunchedEffect
+        }
         // Same grid, same post: the kept state is still exactly where it was.
         if (sameSpot && keptState) return@LaunchedEffect
         if (sameSpot) {
@@ -305,7 +349,8 @@ fun GridScreen(
         }
         val current = items.getOrNull(currentIndex)?.id?.let { indexById[it] }
         // The first post of a feed: stay at the very top, header showing.
-        if (current != null && current > 0) centreOn(gridState, current + GRID_HEADER_ITEMS, 0)
+        // (Any other: in the middle of the screen, as it's come back to.)
+        if (current != null && current > 0) middleOn(gridState, current + GRID_HEADER_ITEMS, 0.5f)
     }
     LaunchedEffect(kind, gridMode) {
         val a = pendingAnchor ?: return@LaunchedEffect
@@ -315,7 +360,7 @@ fun GridScreen(
         val idx = indexById[a.first] ?: items.indexOfFirst { it.id == a.first }.takeIf { it >= 0 }?.let { from ->
             items.drop(from).firstNotNullOfOrNull { indexById[it.id] }
         }
-        if (idx != null) centreOn(gridState, idx + GRID_HEADER_ITEMS, a.second) else gridState.scrollToItem(0)
+        if (idx != null) middleOn(gridState, idx + GRID_HEADER_ITEMS, a.second) else gridState.scrollToItem(0)
     }
     val dragSelect = rememberDragSelect(gridState, matched)
     // Picked posts don't outlive the page they were picked on.
@@ -533,7 +578,7 @@ fun GridScreen(
                 PostKindSubTabRow(items, kind, liquidGlass, tint, sort = if (topSort) null else sorts, kinds = true) { newKind ->
                     if (com.mediaviewer.util.UiToggles.v4Ui) com.mediaviewer.util.UiToggles.updateFeedMedia(newKind.profileParent() == PostKindFilter.MEDIA)
                     if (newKind != kind) {
-                        pendingAnchor = middleAnchor(gridState)
+                        pendingAnchor = middlePost(gridState)
                         kind = newKind
                     }
                 }
@@ -768,7 +813,7 @@ fun GridScreen(
             // (A folder laid out as videos has no other layouts to switch to.)
             filter = layoutKind, gridMode = gridMode,
             onGrid = {
-                pendingAnchor = middleAnchor(gridState)
+                pendingAnchor = middlePost(gridState)
                 // (A forced style would hide the cycle otherwise: drop it
                 // first, so the button visibly changes the layout.)
                 onClearExploreFeedStyle()
@@ -840,7 +885,7 @@ fun GridScreen(
         fun toggleLayout() {
             val next = if (kind == PostKindFilter.MEDIA) PostKindFilter.ALL else PostKindFilter.MEDIA
             com.mediaviewer.util.UiToggles.updateFeedMedia(next == PostKindFilter.MEDIA)
-            StackFlight.relayout(StackFlight.GRID) { pendingAnchor = middleAnchor(gridState); kind = next }
+            StackFlight.relayout(StackFlight.GRID) { pendingAnchor = middlePost(gridState); kind = next }
         }
         // (v4: Back, Jump to top and the layout button follow the list's
         // scrolling away and back: see ScrollHide.)
