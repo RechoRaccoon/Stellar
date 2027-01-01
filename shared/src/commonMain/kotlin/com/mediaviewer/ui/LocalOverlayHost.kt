@@ -446,7 +446,8 @@ fun LocalOverlayHost(
                 onSave = { made ->
                     if (forHome) com.mediaviewer.util.ProfileHome.save(made) else {
                         val saved = LocalData.saveLocalFeed(made)
-                        viewModel.loadFeedStack(saved.uri, again = true)
+                        // (v4's Home has no stacks: its posts wait till it's opened.)
+                        if (!com.mediaviewer.util.UiToggles.v4Ui) viewModel.loadFeedStack(saved.uri, again = true)
                         if (selectedFeed == saved.uri) viewModel.selectFeed(saved.uri)
                     }
                     close()
