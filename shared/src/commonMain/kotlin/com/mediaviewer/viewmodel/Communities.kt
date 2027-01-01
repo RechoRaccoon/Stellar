@@ -135,6 +135,9 @@ class CommunitiesController(
         open = true
         restoreSaved()
         reload()
+        // (Back with a channel still open: its new messages again, which
+        // stopped being asked for when the page was left.)
+        if (channel != null && poll?.isActive != true) startPolling()
     }
 
     // ── What was read last time, shown at once while it's read again ──

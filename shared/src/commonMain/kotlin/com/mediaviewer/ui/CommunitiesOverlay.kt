@@ -552,7 +552,8 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
             // (How many are in it at its right, level with the name.)
             // (The font's own room above and below its letters trimmed, so the
             // gap under the name is the one over it.)
-            Row(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (No room of its own under it: the category row after it has 10 over it already.)
+            Row(Modifier.fillMaxWidth().padding(start = PROFILE_EDGE, end = PROFILE_EDGE, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(space.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     style = androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(lineHeight = 22.sp,
                         lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both))))
