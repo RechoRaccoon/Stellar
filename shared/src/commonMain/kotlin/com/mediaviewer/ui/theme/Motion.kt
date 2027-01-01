@@ -67,12 +67,19 @@ object Motion {
 
     private val v3: Boolean get() = UiToggles.v3Ui
 
+    /** The web: the UI doesn't animate (a browser, a phone's especially,
+     *  can't draw every frame of it smoothly). What plays (a loop, a
+     *  spinner) keeps its time; swiping between posts keeps its own. */
+    val still: Boolean = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.WEB
+
     internal fun <T> tweenFor(ms: Int, delay: Int, easing: Easing): TweenSpec<T> =
-        if (!v3 || ms <= 0 || ms > PLAYING || easing === LinearEasing) coreTween(ms, delay, easing)
+        if (still && ms in 1..PLAYING && easing !== LinearEasing) coreTween(0)
+        else if (!v3 || ms <= 0 || ms > PLAYING || easing === LinearEasing) coreTween(ms, delay, easing)
         else coreTween(if (ms <= 150) QUICK else if (ms <= 260 && ms != LARGE) STANDARD else LARGE, delay.coerceAtMost(MAX_STAGGER), EASE)
 
     internal fun <T> springFor(damping: Float, stiffness: Float, threshold: T?): SpringSpec<T> =
-        if (v3) coreSpring(DAMPING, STIFFNESS, threshold) else coreSpring(damping, stiffness, threshold)
+        if (still) coreSpring(1f, 100_000f, threshold)
+        else if (v3) coreSpring(DAMPING, STIFFNESS, threshold) else coreSpring(damping, stiffness, threshold)
 }
 
 fun <T> tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =

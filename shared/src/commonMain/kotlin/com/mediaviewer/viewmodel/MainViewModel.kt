@@ -5000,7 +5000,8 @@ class MainViewModel(
                 }
             }
         }
-        viewModelScope.launch { prefs.reducedAnimations.collect { _reducedAnimations.value = it } }
+        // (The web: always, see Motion.still.)
+        viewModelScope.launch { prefs.reducedAnimations.collect { _reducedAnimations.value = it || com.mediaviewer.ui.theme.Motion.still } }
         viewModelScope.launch { prefs.liquidGlass.collect { _liquidGlass.value = it } }
         viewModelScope.launch { prefs.classicProfileTabRow.collect { _classicProfileTabRow.value = it } }
         viewModelScope.launch { prefs.squareGridRounded.collect { _squareGridRounded.value = it } }

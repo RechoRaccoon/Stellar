@@ -139,7 +139,7 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
     // (Watched while it's drawn: scrolled, the cut moves with it.)
     val rowTop = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxWidth().then(if (dockTop == Float.MAX_VALUE) Modifier else Modifier.onGloballyPositioned { rowTop.floatValue = it.positionInRoot().y })) {
-    SpaceSky(tint, fixed = true, modifier = Modifier.matchParentSize().drawWithContent {
+    SpaceSky(tint, fixed = !com.mediaviewer.ui.theme.Motion.still, modifier = Modifier.matchParentSize().drawWithContent {
         val stop = dockTop - rowTop.floatValue
         if (stop >= size.height) drawContent()
         else if (stop > 0f) clipRect(0f, 0f, size.width, stop) { this@drawWithContent.drawContent() }

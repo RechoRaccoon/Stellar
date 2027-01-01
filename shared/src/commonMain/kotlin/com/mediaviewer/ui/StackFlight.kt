@@ -249,7 +249,8 @@ object StackFlight {
     }
 
     private fun go(kind: Kind, key: String, change: () -> Unit) {
-        if (running || request != null || !com.mediaviewer.util.UiToggles.v3Ui || LocalOverlays.reducedAnimations || skipped || PageSlide.running) change()
+        // (Not on the web: each takes a picture of the whole screen.)
+        if (running || request != null || !com.mediaviewer.util.UiToggles.v3Ui || LocalOverlays.reducedAnimations || skipped || PageSlide.running || com.mediaviewer.ui.theme.Motion.still) change()
         else request = Request(kind, key, change)
     }
 
