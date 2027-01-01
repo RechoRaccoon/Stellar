@@ -188,7 +188,25 @@ half4 main(float2 xy) {
         }
 
     /** [layer] was just recorded again. */
-    internal fun recorded(layer: androidx.compose.ui.graphics.layer.GraphicsLayer) { versions[layer]?.let { it.intValue++ } }
+    internal fun recorded(layer: androidx.compose.ui.graphics.layer.GraphicsLayer) {
+        val state = versions[layer] ?: return
+        // (Glass drawing this backdrop again has it recorded again once more,
+        // with nothing new in it: that echo isn't passed on, or the two set
+        // each other off on every frame for as long as the page was open, and
+        // the phone worked the whole time. Something that really moves is
+        // still passed on, every other frame at worst.)
+        if (layer in echoes) { echoes -= layer; return }
+        echoes += layer
+        state.intValue++
+    }
+    private val echoes = HashSet<androidx.compose.ui.graphics.layer.GraphicsLayer>()
+
+    /** The backdrops a piece of glass has been drawn inside of (while they
+     *  were being recorded): it's part of those pages, drawn again with them,
+     *  so it mustn't also be drawn again *because* they were recorded. Doing
+     *  both, the two set each other off on every frame for as long as the
+     *  page was open, and the phone worked the whole time. */
+    internal class Nesting { val in_ = HashSet<androidx.compose.ui.graphics.layer.GraphicsLayer>() }
 }
 
 /** Which edges of a glass panel bend what's under them. One from one side of
@@ -256,6 +274,7 @@ fun Modifier.liquidGlass(
     val bends = LiquidGlass.bends
     val light = LocalGlassLight.current
     val moved = rememberMoved()
+    val nesting = remember { LiquidGlass.Nesting() }
     this.onPlaced { place[0] = it }.noteMoves(moved)
         .graphicsLayer {
             LiquidGlass.drawn++
@@ -278,7 +297,8 @@ fun Modifier.liquidGlass(
             val inside = backdrop.layer in LiquidGlass.recording
             // (Drawn again whenever its backdrop is: not from inside it, which
             // would record it again, and again.)
-            if (!inside && com.mediaviewer.util.UiToggles.v4Ui) LiquidGlass.versionOf(backdrop.layer).intValue
+            if (inside) nesting.in_ += backdrop.layer
+            if (!inside && com.mediaviewer.util.UiToggles.v4Ui && backdrop.layer !in nesting.in_) LiquidGlass.versionOf(backdrop.layer).intValue
             // (Only what's under it: the rest of the page, drawn too, was blurred
             // along with it.)
             if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
@@ -369,6 +389,7 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
     val light = LocalGlassLight.current
     val givenAt = LocalGlassAt.current
     val moved = rememberMoved()
+    val nesting = remember { LiquidGlass.Nesting() }
     this.onPlaced { place[0] = it }.noteMoves(moved).drawWithCache {
         val glass = obtainGraphicsLayer()
         val outline = shape.createOutline(size, layoutDirection, this)
@@ -406,7 +427,8 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             val delta = at - under.originInRoot()
             val inside = under.layer in LiquidGlass.recording
             // (Drawn again whenever its backdrop is: see LiquidGlass.versionOf.)
-            if (!inside) LiquidGlass.versionOf(under.layer).intValue
+            if (inside) nesting.in_ += under.layer
+            if (!inside && under.layer !in nesting.in_) LiquidGlass.versionOf(under.layer).intValue
             glass.record {
                 if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!under.layer.isReleased) drawLayer(under.layer) } }
                 if (flight != null) {

@@ -532,6 +532,14 @@ fun main(args: Array<String>) {
             flightBack?.invoke()
             frames("close", 34)
         }
+        // (Idle: settled for a few seconds, then how many of the next frames
+        // still had something to draw again. An idle page should have none.)
+        if (System.getenv("SHOT_IDLE") != null) {
+            repeat(120) { scene.render(t); t += 33_000_000L; Thread.sleep(20) }
+            var busy = 0
+            repeat(120) { if (scene.hasInvalidations()) busy++; scene.render(t); t += 16_000_000L; Thread.sleep(16) }
+            println("IDLE $page: $busy/120 frames redrawn")
+        }
         val image = scene.render(t)
         val png = image.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
         File(OUT, "profile-$page-v$v.png").writeBytes(png)

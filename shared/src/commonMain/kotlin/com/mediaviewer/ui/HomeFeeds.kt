@@ -79,7 +79,7 @@ internal fun HomeFeeds(
     onOpenSearch: () -> Unit, onRemoveFeed: (String) -> Unit
 ) {
     // v4: sections instead of stacks (see HomeSections).
-    if (com.mediaviewer.util.UiToggles.v4Ui) { HomeSections(saved, tint, onOpenSearch); return }
+    if (com.mediaviewer.util.UiToggles.v4Ui) { HomeSections(saved, tint, onOpenSearch, onRemoveFeed); return }
     LaunchedEffect(Unit) { LocalOverlays.ensureFeeds?.invoke() }
     val flow = LocalOverlays.feedStacks
     val stacks = if (flow != null) { val s by flow.collectAsState(); s } else emptyMap()
@@ -158,7 +158,7 @@ private val homeSectionsScroll = androidx.compose.foundation.lazy.LazyListState(
  * (Nothing of a stack is read: no posts until a feed is opened.)
  */
 @Composable
-private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: () -> Unit) {
+private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: () -> Unit, onRemoveFeed: (String) -> Unit) {
     val tap = rememberHapticTap()
     // (Home tapped while on it: from its top.)
     LaunchedEffect(Dock.homeFromTop) { if (Dock.homeFromTop > 0) homeSectionsScroll.scrollToItem(0) }
@@ -189,7 +189,7 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
     }
     val sortScope = androidx.compose.runtime.rememberCoroutineScope()
     val sort = remember {
-        DragSort(true, places = { places() }, viewport = { rowsSize[0] }, scrollBy = { 0f }, stayPut = {}, scope = sortScope)
+        DragSort(true, places = { places() }, viewport = { rowsSize[0] }, scrollBy = { 0f }, stayPut = {}, scope = sortScope).also { it.overlaid = true }
     }
     // (Buttons of all widths, in rows: it takes the place of whichever one
     // its middle is over, not only once it's near that one's own middle.)
@@ -227,6 +227,8 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
                                 .dragSort(
                                     sort, canMove = { it is String && it in widths },
                                     onMove = { from, to -> moveOver(from as String, to as String) },
+                                    // (Dropped on the trash: out of your Bluesky feeds.)
+                                    onTrash = { key -> dragged = null; onRemoveFeed(key as String) },
                                     onDone = {
                                         val held = sort.landing as? String
                                         val order = dragged
@@ -295,6 +297,9 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
         }
         var top by remember { mutableStateOf<Float?>(null) }
         GlassSearchHead(tint, backdrop, Modifier.onGloballyPositioned { top = it.positionInRoot().y }) { SearchBarV3.from = top; onOpenSearch() }
+        // (While one's held: the trash above the dock, and the one in hand over it.)
+        StackTrash(sort, tint)
+        DragOverlay(sort, Modifier.fillMaxSize())
     }
 }
 
@@ -304,7 +309,7 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
 internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSort, tint: Color) = AnimatedVisibility(
     sort.held != null || (sort.landing != null && sort.overTrash),
     // (v4: the page runs on under the dock, so it stands on the dock's top.)
-    Modifier.align(Alignment.BottomCenter).padding(bottom = dockRoom()).fillMaxWidth(0.2f),
+    Modifier.align(Alignment.BottomCenter).padding(bottom = dockRoom()).then(if (com.mediaviewer.util.UiToggles.v4Ui) Modifier else Modifier.fillMaxWidth(0.2f)),
     enter = slideInVertically(motion()) { it } + fadeIn(motion()), exit = slideOutVertically(motion()) { it } + fadeOut(motion())
 ) {
     val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")
@@ -313,9 +318,11 @@ internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSo
     // with the color while something's over it.)
     val v4 = com.mediaviewer.util.UiToggles.v4Ui
     val shape = RoundedCornerShape(12.dp)
+    // (v4: a button of glass, as tall as the dock and as wide, in the middle
+    // over it: filled with the color while something's over it.)
     Box(
-        Modifier.fillMaxWidth().then(if (v4) Modifier.padding(bottom = 8.dp) else Modifier).height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
-            .then(if (v4) Modifier.clip(shape).glassSheen(v3Fill(tint).copy(alpha = if (sort.overTrash) 1f else 0.7f), shape) else Modifier.background(fill).border(1.dp, v3Fill(tint))),
+        (if (v4) Modifier.padding(bottom = 12.dp).size(Dock.HEIGHT) else Modifier.fillMaxWidth().height(Dock.HEIGHT)).onGloballyPositioned { sort.trash = it.boundsInRoot() }
+            .then(if (v4) Modifier.glassPanel(true, tint = if (sort.overTrash) tint else tint.copy(alpha = 0.4f), shape = shape) else Modifier.background(fill).border(1.dp, v3Fill(tint))),
         contentAlignment = Alignment.Center
     ) { Icon(Icons.Default.Delete, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(26.dp).graphicsLayer {
         // (It swells as it swallows something.)

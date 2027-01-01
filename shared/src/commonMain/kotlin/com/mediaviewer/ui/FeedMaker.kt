@@ -121,7 +121,8 @@ internal fun FeedMaker(
     var busy by remember { mutableStateOf(false) }
     com.mediaviewer.ui.compat.BackHandler(onBack = onClose)
     LaunchedEffect(Unit) {
-        if (isNew) { delay(120); runCatching { nameBox.requestFocus() } }
+        // (The keyboard at once, the popup riding on it as it comes up.)
+        if (isNew) { androidx.compose.runtime.withFrameNanos { }; runCatching { nameBox.requestFocus() } }
         for (word in FeedQuery.words(was.words)) {
             val did = TagAliases.accountDid(word.text) ?: continue
             val now = lookups.person(did)?.handle?.lowercase()?.takeIf { it.isNotBlank() } ?: continue
@@ -188,7 +189,9 @@ internal fun FeedMaker(
 
     val density = LocalDensity.current
     val typing = WindowInsets.ime.getBottom(density) > 0
-    val up by animateFloatAsState(if (typing) 1f else 0f, motion(), label = "feedMakerPlace")
+    // (A new one sits on the keyboard from the start, not in the middle and
+    // then thrown down onto it once it's up.)
+    val up by animateFloatAsState(if (typing || isNew) 1f else 0f, motion(), label = "feedMakerPlace")
     Box(
         Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { if (typing) keys.clearFocus() else if (text.text.isBlank() && name.isBlank()) onClose() }
             .imePadding().padding(top = rememberTopCutoutClearance() + 8.dp, bottom = 8.dp, start = 14.dp, end = 14.dp),

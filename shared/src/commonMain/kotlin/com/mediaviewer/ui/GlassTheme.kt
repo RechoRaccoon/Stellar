@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
@@ -823,7 +824,11 @@ fun gradientGlassHere(): Boolean = GradientGlass.on && !LocalKeepGlass.current
  *  with nothing recorded. */
 fun Modifier.recordBackdrop(layer: GraphicsLayer, enabled: Boolean = true, followsGradient: Boolean = true): Modifier =
     if (!enabled || !LiteGlass.LIVE || !com.mediaviewer.util.UiToggles.glassLook || (followsGradient && !GradientGlass.recording)) this
-    else this.drawWithContent {
+    // (A layer of its own: recorded only when what's in it changes. Without
+    // it, glass beside it that was drawn again, because this was recorded,
+    // had it recorded again with it, and the two set each other off on every
+    // frame for as long as the page was open.)
+    else this.graphicsLayer { }.drawWithContent {
         LiquidGlass.recording.add(layer)
         try { layer.record { this@drawWithContent.drawContent() } } finally { LiquidGlass.recording.remove(layer) }
         // (v4: glass drawn apart from it is drawn again too.)
