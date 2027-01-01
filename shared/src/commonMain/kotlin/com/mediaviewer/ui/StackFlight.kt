@@ -628,7 +628,17 @@ private fun DrawScope.placed(center: Offset, size: Size, lean: Float, draw: Draw
 private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line: Color) {
     val a = card.from
     // (Where it is now: the page may still be filling in around it.)
-    val b = card.end?.place() ?: card.to
+    val b = (card.end?.place() ?: card.to).let { b0 ->
+        // A picture whose shape isn't known there yet (its post doesn't say,
+        // and it hasn't loaded) would fly as the whole box it'll be in, black
+        // round it: it's the shape it had where it left instead, fitted in.
+        val unknown = card.end != null && card.end.aspect() == null && !card.words && card.cover == null && !card.end.whole
+        if (!unknown || a.size.height <= 0f || b0.size.height <= 0f) b0 else {
+            val r = a.size.width / a.size.height
+            val w = minOf(b0.size.width, b0.size.height * r)
+            StackFlight.Place(b0.center, Size(w, w / r), b0.corner, b0.lean, b0.lined)
+        }
+    }
     val size = Size(mix(a.size.width, b.size.width, t), mix(a.size.height, b.size.height, t))
     val corner = mix(a.corner, b.corner, t)
     // (Only a stack's card has an outline. A text post draws its own.)

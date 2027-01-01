@@ -1,6 +1,8 @@
 package com.mediaviewer.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.clickable
@@ -258,6 +260,18 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     Picture(pictures[1], Modifier.weight(1f).fillMaxWidth())
                     Picture(pictures[2], Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+            // 5 or more (Bluesky's gallery posts): a row of them to swipe
+            // through, as Bluesky has it: 200dp tall (260 on a bigger screen),
+            // each as wide as its shape, held between 2:3 and 3:2, 8dp apart.
+            in 5..Int.MAX_VALUE -> {
+                val tall = if (com.mediaviewer.ui.compat.rememberScreenSizeDp().width >= 600) 260.dp else 200.dp
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pictures.forEachIndexed { i, url ->
+                        val ratio = (item.mediaGroup.getOrNull(i)?.aspectRatio ?: 1f).takeIf { it.isFinite() && it > 0f }?.coerceIn(2f / 3f, 1.5f) ?: 1f
+                        Picture(url, Modifier.height(tall).width(tall * ratio))
+                    }
                 }
             }
             else -> Column(Modifier.fillMaxWidth().aspectRatio(1.5f), verticalArrangement = Arrangement.spacedBy(gap)) {

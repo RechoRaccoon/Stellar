@@ -141,6 +141,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -701,6 +702,7 @@ fun ProfileOverlay(
     // past the top of the viewport (i.e. we're rendering item index 2+),
     // we've passed the bottom of the tabs — show the "scroll to top" bubble.
     val pastTabs by remember { derivedStateOf { listState.firstVisibleItemIndex >= 2 } }
+    val profileScrollHide = rememberScrollHide { !listState.canScrollBackward }
 
     // Bug fix (per feedback): the old black full-screen "content ready"
     // cover + spinner used to live here, shown until the profile's first
@@ -1223,7 +1225,7 @@ fun ProfileOverlay(
                 bottom = WindowInsets.navBarSpace.asPaddingValues().calculateBottomPadding() + barRoom(16.dp + 76.dp)
             ),
             // (Edited: what's being typed stays above the keyboard.)
-            modifier = Modifier.weight(1f).fillMaxHeight().then(if (stacks) Modifier else Modifier.dragSelects(dragSelect)).then(if (edit != null) Modifier.imePadding() else Modifier).then(
+            modifier = Modifier.weight(1f).fillMaxHeight().then(if (profileScrollHide != null) Modifier.nestedScroll(profileScrollHide) else Modifier).then(if (stacks) Modifier else Modifier.dragSelects(dragSelect)).then(if (edit != null) Modifier.imePadding() else Modifier).then(
                 // (Your profile being edited: its stacks can be dragged about.)
                 if (stacks && isOwn && edit != null) Modifier.dragSort(
                     board.sort, canMove = { it in board.shown }, onMove = board::move,
@@ -1581,11 +1583,14 @@ fun ProfileOverlay(
         )
         // (v4: Back, Jump to top and the rest of that row go while it's
         // scrolled down, and come back scrolling up.)
-        val fixedShown = rememberShownScrollingUp(listState) || edit != null || PostSelection.active
+        // (v4: they follow the list's scrolling away and back: see ScrollHide.
+        // Not while it's edited or posts are being picked.)
+        val fixedShown = true
+        val hideFixed = profileScrollHide.takeUnless { edit != null || PostSelection.active }
         AnimatedVisibility(
             visible = pastTabs && (!v3 || stackOpen || v4) && fixedShown,
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(Alignment.TopCenter).hiddenBy(hideFixed)
                 .padding(top = rememberTopCutoutClearance())
                 .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout) - SCROLL_TOP_HIT_EXTRA + statusPush),
             enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
@@ -1605,7 +1610,7 @@ fun ProfileOverlay(
             state.selectedTab in listOf(MainViewModel.ProfileTab.POSTS, MainViewModel.ProfileTab.REPOSTS, MainViewModel.ProfileTab.LIKES)
         AnimatedVisibility(
             visible = layoutToggle && pastTabs && fixedShown,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = rememberTopCutoutClearance(), end = 12.dp)
+            modifier = Modifier.align(Alignment.TopEnd).hiddenBy(hideFixed).padding(top = rememberTopCutoutClearance(), end = 12.dp)
                 .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout)),
             enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
             exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
@@ -1645,14 +1650,9 @@ fun ProfileOverlay(
             // (v4: these stay where they are while the page scrolls under them,
             // so their glass doesn't show it going by: the sheen alone.)
             val fixedGlass = if (com.mediaviewer.util.UiToggles.v4Ui) null else backdrop
-            val rowShown by androidx.compose.animation.core.animateFloatAsState(if (fixedShown) 1f else 0f, motion(), label = "fixedRow")
             val fixedRow = @Composable { Row(
                 (if (fixedSplit && !selecting) Modifier else Modifier.align(Alignment.TopStart)).fillMaxWidth()
-                    .graphicsLayer { alpha = rowShown; translationY = (1f - rowShown) * -size.height }
-                    // (Gone, it lets taps through.)
-                    .then(if (fixedShown) Modifier else Modifier.pointerInput(Unit) {
-                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
-                    })
+                    .hiddenBy(hideFixed)
                     .then(if (!ownV3 || stackOpen || selecting) Modifier else leaving)
                     .padding(top = rememberTopCutoutClearance())
                     .padding(top = profileFixedRowGap(layout), start = 12.dp, end = 12.dp),

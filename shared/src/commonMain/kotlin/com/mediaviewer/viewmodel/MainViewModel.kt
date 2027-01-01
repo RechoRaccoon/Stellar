@@ -7189,7 +7189,11 @@ class MainViewModel(
                 val prevItems = if (reset) emptyList() else shown
                 val updated = cur2.copy(
                     tabStates = cur2.tabStates + (tab to ProfileTabState(
-                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && cur2.refreshing, fromTop = reset) else (prevItems + accumulated).distinctBy { it.id },
+                        // (What's there only from the copy kept from last time isn't a page
+                        // anyone has looked at yet: the first page read replaces it, newest
+                        // on top. Joined to it as to a page being read, the new posts went
+                        // under all of the old, till a refresh.)
+                        items = if (com.mediaviewer.util.UiToggles.v3Ui) joinedTo(shown, accumulated, whole = reset && cursorNow == null, asked = reset && (cur2.refreshing || cur2.tabStates[tab]?.fromCache == true), fromTop = reset) else (prevItems + accumulated).distinctBy { it.id },
                         cursor = cursorNow, loading = false, loaded = true
                     ))
                 )

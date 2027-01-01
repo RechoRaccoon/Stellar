@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -233,6 +234,7 @@ fun GridScreen(
     val gridScope = androidx.compose.runtime.rememberCoroutineScope()
     // Shows as soon as the feed + content-type rows (the header item) have
     // scrolled off the top.
+    val scrollHide = rememberScrollHide { !gridState.canScrollBackward }
     val showScrollTop by remember(gridState) { androidx.compose.runtime.derivedStateOf { gridState.firstVisibleItemIndex >= GRID_HEADER_ITEMS } }
     // Pull-down-at-top → Hub. Tracked straight off the finger (see the
     // pointerInput on the grid below) rather than from nested-scroll
@@ -542,6 +544,7 @@ fun GridScreen(
             horizontalArrangement = Arrangement.spacedBy(spec.spacing),
             verticalItemSpacing = spec.spacing,
             modifier = Modifier
+                .then(if (scrollHide != null) Modifier.nestedScroll(scrollHide) else Modifier)
                 // (Landscape, the Timeline: as wide as picked, the rest empty.)
                 .then(if (sideways && timeline) Modifier.width(com.mediaviewer.util.UiToggles.timelineWidthDp.dp.coerceAtMost((wideDp.dp - rememberSideListWidth()).coerceAtLeast(300.dp))) else Modifier.weight(1f)).fillMaxHeight()
                 .dragSelects(dragSelect)
@@ -811,15 +814,15 @@ fun GridScreen(
             com.mediaviewer.util.UiToggles.updateFeedMedia(next == PostKindFilter.MEDIA)
             StackFlight.relayout(StackFlight.GRID) { pendingAnchor = middleAnchor(gridState); kind = next }
         }
-        // (v4: Back, Jump to top and the layout's button go while scrolling
-        // down and come back scrolling up, or at the top.)
-        val fixedShown = rememberShownScrollingUp(gridState)
+        // (v4: Back, Jump to top and the layout button follow the list's
+        // scrolling away and back: see ScrollHide.)
+        val fixedShown = true
         if (floatingBack || PostSelection.active || layoutToggle) androidx.compose.animation.AnimatedVisibility(
             fixedShown || PostSelection.active, Modifier.align(Alignment.TopStart),
             enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.slideInVertically(com.mediaviewer.ui.theme.motion()) { -it },
             exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.slideOutVertically(com.mediaviewer.ui.theme.motion()) { -it }
         ) { Row(
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxWidth().hiddenBy(scrollHide.takeUnless { PostSelection.active })
                 .padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance())
                 .padding(start = 12.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -850,7 +853,7 @@ fun GridScreen(
         androidx.compose.animation.AnimatedVisibility(
             visible = showScrollTop && fixedShown,
             // (Level with Back: the same top, and the same size.)
-            modifier = Modifier.align(Alignment.TopCenter).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance()),
+            modifier = Modifier.align(Alignment.TopCenter).hiddenBy(scrollHide).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance()),
             enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
             exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {
@@ -864,36 +867,43 @@ fun GridScreen(
 }
 
 /**
- * v4: whether what's fixed over a list (Back, Jump to top) shows: not while
- * it's scrolled down, again as soon as it's scrolled up, and at its top.
- * Always in v3.
+ * v4: what's fixed over a list (Back, Jump to top, the layout button) goes up
+ * and away as the list is scrolled down, pixel for pixel, and comes back
+ * down the same way once it's been scrolled up a little more than [DEAD]
+ * (as Twitter's does), always there at its top. Only a finger's scrolling
+ * counts: a list moved to keep its place (a layout swapped) doesn't.
  */
-@Composable
-internal fun rememberShownScrollingUp(state: LazyStaggeredGridState): Boolean =
-    rememberShownScrollingUp(state) { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
-
-@Composable
-internal fun rememberShownScrollingUp(state: androidx.compose.foundation.lazy.LazyListState): Boolean =
-    rememberShownScrollingUp(state) { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
-
-@Composable
-private fun rememberShownScrollingUp(key: Any, where: () -> Pair<Int, Int>): Boolean {
-    var shown by remember { mutableStateOf(true) }
-    if (!com.mediaviewer.util.UiToggles.v4Ui) return true
-    LaunchedEffect(key) {
-        var was = 0 to 0
-        androidx.compose.runtime.snapshotFlow(where).collect { now ->
-            // (The layout swapped, or posts flying: it moved, nobody scrolled.)
-            if (StackFlight.running || StackFlight.request != null) { was = now; return@collect }
-            val atTop = now.first == 0 && now.second < 8
-            val down = now.first > was.first || (now.first == was.first && now.second > was.second + 6)
-            val up = now.first < was.first || (now.first == was.first && now.second < was.second - 6)
-            if (atTop || up) shown = true else if (down) shown = false
-            if (down || up || atTop) was = now
-        }
+@androidx.compose.runtime.Stable
+internal class ScrollHide(private val most: Float, private val dead: Float, private val atTop: () -> Boolean) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    var hidden by androidx.compose.runtime.mutableFloatStateOf(0f)
+        private set
+    private var upRun = 0f
+    val fraction: Float get() = (hidden / most).coerceIn(0f, 1f)
+    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+        val dy = consumed.y
+        if (dy < 0f) { upRun = 0f; hidden = (hidden - dy).coerceAtMost(most) }
+        else if (dy > 0f) { upRun += dy; if (upRun > dead) hidden = (hidden - dy).coerceAtLeast(0f) }
+        if (atTop()) { hidden = 0f; upRun = 0f }
+        return androidx.compose.ui.geometry.Offset.Zero
     }
-    return shown
+    companion object { val MOST = 96.dp; val DEAD = 40.dp }
 }
+
+/** v4's [ScrollHide] for a list ([atTop]: it's at its top); null elsewhere. */
+@Composable
+internal fun rememberScrollHide(atTop: () -> Boolean): ScrollHide? {
+    if (!com.mediaviewer.util.UiToggles.v4Ui) return null
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val top by androidx.compose.runtime.rememberUpdatedState(atTop)
+    return remember(density) { with(density) { ScrollHide(ScrollHide.MOST.toPx(), ScrollHide.DEAD.toPx()) { top() } } }
+}
+
+/** Moves with [hide] (see [ScrollHide]); gone, it lets taps through. */
+internal fun Modifier.hiddenBy(hide: ScrollHide?): Modifier = if (hide == null) this else this
+    .graphicsLayer { translationY = -hide.hidden; alpha = 1f - hide.fraction }
+    .pointerInput(hide) {
+        awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (hide.fraction > 0.5f) e.changes.forEach { it.consume() } } }
+    }
 
 /** Saved Posts › Sort, by its number (see MainViewModel.setSavedSort). */
 private val SAVED_SORTS = listOf(
