@@ -68,6 +68,8 @@ instead of the profile picture, and a temporary status bubble.
 | `colors` | array of 2 strings | The account's **one** profile color, `"#RRGGBB"`, written twice: `["#RRGGBB", "#RRGGBB"]`. **Only the first entry is used**; the second is legacy. Write both with the same value. Entries must be exactly 6 hex digits; 8-digit/alpha forms are ignored on read. Omitted means the color comes from the banner and profile picture. |
 | `bannerVideo` | blob | Video shown in place of the banner picture. See "Video blobs" below. |
 | `iconVideo` | blob | Video shown in place of the profile picture on the profile page. Same blob shape. |
+| `bannerStill` | blob | Optional. A small still (PNG) of `bannerVideo`'s first frame, shown until the video draws. Only for Stellar; the account's Bluesky banner is never changed for it. |
+| `iconStill` | blob | Optional. The same for `iconVideo`. |
 | `status` | object | Temporary status, shown in a bubble by the profile picture. See "Status" below. |
 | `updatedAt` | string | ISO 8601, set on every save. |
 

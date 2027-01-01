@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -717,20 +718,35 @@ fun newProfileStatus(text: String, minutes: Long, emoji: List<com.mediaviewer.ut
 @Composable
 fun ProfileBannerVideo(
     did: String, cid: String, modifier: Modifier = Modifier, cornerPercent: Int = 0,
-    fill: Boolean = true
+    fill: Boolean = true,
+    /** Its first frame (a blob of the same account): under it until it draws,
+     *  so coming back to it (or opening it) is never black. */
+    still: String? = null
 ) {
     var url by remember(did, cid) { mutableStateOf<String?>(null) }
     LaunchedEffect(did, cid) {
         url = runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, cid) }.getOrNull()
     }
+    var stillUrl by remember(did, still) { mutableStateOf<String?>(null) }
+    if (still != null) LaunchedEffect(did, still) {
+        stillUrl = runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, still) }.getOrNull()
+    }
+    val stillPicture: @Composable () -> Unit = {
+        stillUrl?.let { coil3.compose.AsyncImage(model = it, contentDescription = null, contentScale = if (fill) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+    }
     val u = url
-    if (u == null) { Box(modifier); return }
+    if (u == null) { Box(modifier) { stillPicture() }; return }
     val context = LocalContext.current
     val player = remember(u) { SharedProfileVideos.take(context, u) }
     var aspect by remember(u) { mutableStateOf(player.aspectRatio.takeIf { it > 0f }) }
+    // (Drawn once its first frame is: till then the still shows. One already
+    // playing, picked back up, says so a moment after it's shown again.)
+    var drawn by remember(player) { mutableStateOf(still == null) }
+    LaunchedEffect(player) { kotlinx.coroutines.delay(250); if (player.isPlaying && !player.isBuffering) drawn = true }
     DisposableEffect(player) {
         val l = object : FeedVideoListener {
             override fun onAspectRatio(ratio: Float) { if (ratio > 0f) aspect = ratio }
+            override fun onFirstFrame() { drawn = true }
         }
         player.addListener(l)
         player.setVolumeMuted(true)
@@ -756,13 +772,14 @@ fun ProfileBannerVideo(
         }
     }
     Box(modifier) {
+        if (!drawn) stillPicture()
         val a = aspect
-        if (fill || a == null) FeedVideoView(player, Modifier.matchParentSize(), fill = fill, cornerPercent = cornerPercent)
+        if (fill || a == null) FeedVideoView(player, Modifier.matchParentSize().graphicsLayer { alpha = if (drawn) 1f else 0f }, fill = fill, cornerPercent = cornerPercent)
         else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
             // Fitted: the view is only the video's own size, so nothing
             // (no black bars) is drawn beside it — what's under it shows.
             val w = minOf(maxWidth, maxHeight * a)
-            FeedVideoView(player, Modifier.size(w, w / a), fill = true, cornerPercent = cornerPercent)
+            FeedVideoView(player, Modifier.size(w, w / a).graphicsLayer { alpha = if (drawn) 1f else 0f }, fill = true, cornerPercent = cornerPercent)
         }
     }
 }

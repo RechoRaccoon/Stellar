@@ -2348,7 +2348,7 @@ private fun ProfileHeaderSection(
                 }
                 // A video banner (muted, looping), when they have one: the
                 // same 3:1, filled like the picture.
-                if (bannerFile == null) bannerVideo?.let { video -> ProfileBannerVideo(author.did, video.cid, Modifier.matchParentSize(), fill = true) }
+                if (bannerFile == null) bannerVideo?.let { video -> ProfileBannerVideo(author.did, video.cid, Modifier.matchParentSize(), fill = true, still = video.still) }
                 // (No dark wash over it any more: that's what made banners look
                 // dimmer here than elsewhere. Just a faint shade along the
                 // bottom, under the name pills.)
@@ -3149,7 +3149,8 @@ private fun ProfileIconPicture(
     if (videoDid != null && videoCid != null) {
         ProfileBannerVideo(
             videoDid, videoCid, modifier.clip(shape),
-            cornerPercent = cornerPercentOf(shape, side)
+            cornerPercent = cornerPercentOf(shape, side),
+            still = com.mediaviewer.util.ProfileStyles.of(videoDid)?.iconVideo?.takeIf { it.cid == videoCid }?.still
         )
     } else if (url != null) {
         AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.clip(shape))

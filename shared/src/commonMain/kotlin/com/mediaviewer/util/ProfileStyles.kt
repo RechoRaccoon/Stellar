@@ -50,7 +50,13 @@ data class ProfileStyle(
 /** A profile video's blob (what the record's blob ref carries) — the
  *  video banner and the video icon both. */
 @Serializable
-data class BannerVideo(val cid: String, val mimeType: String = "video/mp4", val size: Long = 0L)
+data class BannerVideo(
+    val cid: String, val mimeType: String = "video/mp4", val size: Long = 0L,
+    /** Its first frame, small (a PNG blob): shown until the video draws, so
+     *  it's never black meanwhile. Kept in Stellar's record only, never as the
+     *  Bluesky banner. */
+    val still: String? = null, val stillSize: Long = 0L
+)
 
 /** A custom emoji in a status: [at] is its place in the text (the index
  *  of the invisible character it stands on, see EmojiCloud.HIDDEN), the

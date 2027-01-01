@@ -5662,8 +5662,14 @@ class BlueskyRepository {
             val size = (blob["size"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0L
             cid?.takeIf { it.isNotBlank() }?.let { com.mediaviewer.util.BannerVideo(it, mime, size) }
         }
-        val video = videoBlob("bannerVideo")
-        val iconVideo = videoBlob("iconVideo")
+        fun stillOf(key: String) = (value[key] as? kotlinx.serialization.json.JsonObject)?.let { blob ->
+            val cid = ((blob["ref"] as? kotlinx.serialization.json.JsonObject)?.get("\$link") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val mime = (blob["mimeType"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+            val size = (blob["size"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+            cid?.takeIf { it.isNotBlank() && mime.startsWith("image/") }?.let { it to size }
+        }
+        val video = videoBlob("bannerVideo")?.let { v -> stillOf("bannerStill")?.let { (c, n) -> v.copy(still = c, stillSize = n) } ?: v }
+        val iconVideo = videoBlob("iconVideo")?.let { v -> stillOf("iconStill")?.let { (c, n) -> v.copy(still = c, stillSize = n) } ?: v }
         val status = (value["status"] as? kotlinx.serialization.json.JsonObject)?.let { st ->
             fun field(k: String) = (st[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
             field("text")?.takeIf { it.isNotBlank() }?.let {
@@ -5701,7 +5707,16 @@ class BlueskyRepository {
             if (!resp.isSuccessful) error("Upload failed (${resp.code()}): ${errorBodyText(resp).take(140)}")
             val blob = resp.body()?.blob ?: error("Upload failed: no blob")
             if (blob.size > com.mediaviewer.ui.BANNER_VIDEO_MAX_BYTES) error("That video is too big for your profile (max ${com.mediaviewer.ui.BANNER_VIDEO_MAX_BYTES / 1_000_000} MB). Try a shorter one.")
-            com.mediaviewer.util.BannerVideo(blob.ref.link, blob.mimeType.ifBlank { mime }, blob.size)
+            // Its first frame, small, as a still shown until the video draws.
+            // (Without one, it's as before.)
+            val still = runCatching {
+                val frames = MediaBridge.videoFrames(context, clean, 640, 1, 0.2)
+                val first = frames.frames.firstOrNull() ?: return@runCatching null
+                val png = com.mediaviewer.ui.theme.encodePng(com.mediaviewer.ui.theme.imageBitmapOf(first, frames.width, frames.height))
+                val up = api.uploadBlob("Bearer $token", "image/png", png.toRequestBody("image/png".toMediaType()))
+                up.body()?.blob?.takeIf { up.isSuccessful }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+            com.mediaviewer.util.BannerVideo(blob.ref.link, blob.mimeType.ifBlank { mime }, blob.size, still = still?.ref?.link, stillSize = still?.size ?: 0L)
         }
     }
 
@@ -5723,8 +5738,10 @@ class BlueskyRepository {
             if (a != null && b != null) record["colors"] = listOf(colorToHex(a), colorToHex(b))
             style.bannerVideo?.let { v ->
                 record["bannerVideo"] = mapOf("\$type" to "blob", "ref" to mapOf("\$link" to v.cid), "mimeType" to v.mimeType, "size" to v.size)
+                v.still?.let { record["bannerStill"] = mapOf("\$type" to "blob", "ref" to mapOf("\$link" to it), "mimeType" to "image/png", "size" to v.stillSize) }
             }
             style.iconVideo?.let { v ->
+                v.still?.let { record["iconStill"] = mapOf("\$type" to "blob", "ref" to mapOf("\$link" to it), "mimeType" to "image/png", "size" to v.stillSize) }
                 record["iconVideo"] = mapOf("\$type" to "blob", "ref" to mapOf("\$link" to v.cid), "mimeType" to v.mimeType, "size" to v.size)
             }
             style.status?.let { st ->
