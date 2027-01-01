@@ -685,7 +685,8 @@ fun SearchOverlay(
                                 onLikedQueryTextChange("$tag ")
                                 onSelectFilter(MainViewModel.SearchFilter.LIKED_TAGS)
                             },
-                            onOpenFeed = onOpenFeed, onFeedAction = onListEntryAction, onOpenListEntry = onOpenListEntry
+                            onOpenFeed = onOpenFeed, onFeedAction = onListEntryAction, onOpenListEntry = onOpenListEntry,
+                            onOpenTitle = { com.mediaviewer.util.RecentAccountSearches.recordQuery(state.query); onOpenTitle(it) }
                         )
                     }
                     // All, before searching: the accounts you opened (a row
@@ -1717,6 +1718,7 @@ private fun SearchAllResults(
     onOpenTaggedPost: (MediaItem) -> Unit = {},
     onOpenE621Post: (MediaItem) -> Unit = {},
     onSeeAll: (MainViewModel.SearchFilter) -> Unit,
+    onOpenTitle: (com.mediaviewer.network.AppView.Title) -> Unit = {},
     onOpenTag: (String) -> Unit,
     onOpenFeed: (com.mediaviewer.model.ProfileListEntry) -> Unit,
     onFeedAction: (com.mediaviewer.model.ProfileListEntry) -> Unit,
@@ -1727,7 +1729,7 @@ private fun SearchAllResults(
     val side = 0.dp
     val wide = rememberLandscapeWidthDp() > 0
     val nothing = state.accounts.isEmpty() && state.posts.isEmpty() && state.allTagged.isEmpty() && state.e621.isEmpty() &&
-        state.feeds.isEmpty() && state.starterPacks.isEmpty()
+        state.feeds.isEmpty() && state.starterPacks.isEmpty() && state.titles.isEmpty()
     if (nothing) { EmptyResultsText(); return }
     val accent = if (com.mediaviewer.util.UiToggles.v3Ui) tint else shade(tint, Color.White, 0.5f)
 
@@ -1794,6 +1796,21 @@ private fun SearchAllResults(
         if (state.e621.isNotEmpty()) {
             item(key = "all_e621_h") { Header("e621", onAll = { onSeeAll(MainViewModel.SearchFilter.E621) }) }
             item(key = "all_e621") { Thumbs(state.e621.take(20), onOpenE621Post) }
+        }
+        // (The last of the rows that scroll sideways: titles, as the Titles tab has them.)
+        if (state.titles.isNotEmpty()) {
+            item(key = "all_titles_h") { Header("Titles", onAll = { onSeeAll(MainViewModel.SearchFilter.TITLES) }) }
+            item(key = "all_titles") {
+                val titles = state.titles.take(20)
+                com.mediaviewer.ui.compat.LazyRow(
+                    contentPadding = PaddingValues(horizontal = postGap(SEARCH_EDGE)),
+                    horizontalArrangement = Arrangement.spacedBy(postGap(8.dp))
+                ) {
+                    items(titles.size, key = { "all_title_" + titles[it].id }) { i ->
+                        Box(Modifier.width(if (wide) 150.dp else 112.dp)) { TitleTile(titles[i], tint) { onOpenTitle(titles[i]) } }
+                    }
+                }
+            }
         }
         @Composable
         fun FeedsBlock() {

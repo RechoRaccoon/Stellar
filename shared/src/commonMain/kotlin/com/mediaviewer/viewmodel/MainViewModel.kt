@@ -3195,6 +3195,8 @@ class MainViewModel(
                     val feeds = async { bskyRepo.searchFeeds(bskyToken, query).getOrNull() }
                     val packs = async { bskyRepo.searchStarterPacks(bskyToken, query).getOrNull()?.first }
                     val tagged = async { runCatching { bestTaggedFor(query) }.getOrNull() }
+                    // (Titles, from the AppView: v3's, as its Titles tab is.)
+                    val titleHits = async { if (com.mediaviewer.util.UiToggles.v3Ui) runCatching { appView.titles(query).body()?.titles }.getOrNull().orEmpty() else emptyList() }
                     val art = async { if (com.mediaviewer.util.UiToggles.v3Ui && _e621LoggedIn.value && com.mediaviewer.util.FeatureFlags.E621_ENABLED) e621ForWords(query) else emptyList() }
                     val p = posts.await()
                     val t = tagged.await()
@@ -3204,7 +3206,7 @@ class MainViewModel(
                         feeds = feeds.await().orEmpty(),
                         starterPacks = packs.await().orEmpty(),
                         allTag = t?.first, allTagged = t?.second.orEmpty(),
-                        e621 = art.await(), e621Page = 0,
+                        e621 = art.await(), e621Page = 0, titles = titleHits.await(),
                         loading = false, hasSearched = true
                     )
                 }
