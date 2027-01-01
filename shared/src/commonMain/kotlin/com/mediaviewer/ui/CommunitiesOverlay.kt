@@ -531,7 +531,7 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
             val bubble = RoundedCornerShape(18.dp)
             if (v3) AsyncImage(
                 model = space!!.banner, contentDescription = space.name, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).aspectRatio(2f)
+                modifier = Modifier.fillMaxWidth().padding(bottom = if (com.mediaviewer.util.UiToggles.v4Ui) 0.dp else 8.dp).aspectRatio(2f)
             ) else Box(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp)
                     .glassPanel(liquidGlass, tint, bubble).clip(bubble).padding(4.dp)
@@ -547,9 +547,10 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         // has them), then its channels: glass from edge to edge, 1dp apart.
         val v4 = com.mediaviewer.util.UiToggles.v4Ui
         if (space != null && v4) item(key = "name") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 10.dp)) {
-                Text(space.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (space.memberCount > 0) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+            // (How many are in it at its right, level with the name.)
+            Row(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(space.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (space.memberCount > 0) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
                     PlainText(formatCount(space.memberCount), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(4.dp))
                     Text("Members", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)

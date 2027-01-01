@@ -3444,7 +3444,8 @@ class MainViewModel(
      *  without needing to reopen the app. */
     fun addSavedFeedFromSearch(feed: SearchFeedResult) {
         viewModelScope.launch(ioDispatcher) {
-            bskyRepo.addSavedFeed(bskyToken, feed.uri).onSuccess {
+            // (Pinned: Home's row shows only those, and an added one belongs there.)
+            bskyRepo.addSavedFeed(bskyToken, feed.uri, pinned = true).onSuccess {
                 loadAvailableFeeds()
             }
         }
@@ -7505,6 +7506,24 @@ class MainViewModel(
             val answer = runCatching {
                 appView.reviews(title.mediaCategory, title.identifiersJson, title.title, title.releaseDate.take(4).ifBlank { null }).body()
             }.getOrNull() ?: return@collectLatest
+            // A title found by Search knows only its name, year and kind: what
+            // else it is (the whole date, who made it, its network, its genres)
+            // is in its reviews' records, so it's read off the first that has it.
+            if (title.genres.isEmpty() && title.creator == null && bskyToken.isNotBlank()) launch {
+                for (r in answer.reviews.take(3)) {
+                    val full = bskyRepo.getReviewByUri(bskyToken, r.did, r.uri) ?: continue
+                    if (full.genres.isEmpty() && full.mainCredit.isNullOrBlank() && full.releaseDate.length <= 4) continue
+                    val now = _profileOverlay.value ?: return@launch
+                    val open = now.openTitle?.takeIf { it.id == title.id } ?: return@launch
+                    _profileOverlay.value = now.copy(openTitle = open.copy(
+                        releaseDate = full.releaseDate.takeIf { it.length > open.releaseDate.length } ?: open.releaseDate,
+                        creator = open.creator ?: full.mainCredit, creatorRole = open.creatorRole ?: full.mainCreditRole,
+                        genres = open.genres.ifEmpty { full.genres },
+                        backdropUrl = open.backdropUrl ?: full.mediaBackdropUrl
+                    ))
+                    break
+                }
+            }
             val people = bskyRepo.getAuthorInfos(bskyToken, answer.reviews.map { it.did })
             val me = _bskyDid.value
             var mutuals = _dmConversations.value.filter { it.isMutual }.mapTo(HashSet()) { it.member.did }
@@ -12342,12 +12361,12 @@ class MainViewModel(
         if (!_bskyLoggedIn.value || _availableFeeds.value.any { it.uri == entry.uri }) return
         tapHaptic()
         // Shown in the Hub's Feeds row straight away; written in the background.
-        _availableFeeds.value = _availableFeeds.value + BskyFeedInfo(entry.uri, entry.name, entry.avatarUrl)
+        _availableFeeds.value = _availableFeeds.value + BskyFeedInfo(entry.uri, entry.name, entry.avatarUrl, pinned = true)
         viewModelScope.launch(ioDispatcher) {
             feedPrefsMutex.withLock {
-                var result = bskyRepo.addSavedFeed(bskyToken, entry.uri)
+                var result = bskyRepo.addSavedFeed(bskyToken, entry.uri, pinned = true)
                 if (result.isFailure && isAuthError(result.exceptionOrNull()?.message) && refreshBskyTokenIfPossible()) {
-                    result = bskyRepo.addSavedFeed(bskyToken, entry.uri)
+                    result = bskyRepo.addSavedFeed(bskyToken, entry.uri, pinned = true)
                 }
                 result.onSuccess { showToast("Added \"${entry.name}\" to your feeds") }
                     .onFailure { _errorMessage.value = "Couldn't add that feed: ${it.message}" }

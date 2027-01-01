@@ -7071,6 +7071,13 @@ fun TitleDetailOverlay(
             // a plain .background() isn't hit-testable on its own.
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
     ) {
+        // v4: the whole page, as it scrolls, recorded for Back's glass to bend
+        // (the cover sliding up under it), as every page's is.
+        val pageLayer = rememberGraphicsLayer()
+        val pageAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+        val pageBackdrop = remember(pageLayer) { GlassBackdrop(pageLayer) { pageAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero } }
+        val v4Page = com.mediaviewer.util.UiToggles.v4Ui && liquidGlass
+        Box(if (v4Page) Modifier.fillMaxSize().onPlaced { pageAt[0] = it }.recordBackdrop(pageLayer, followsGradient = false) else Modifier.fillMaxSize()) {
         // ── Fixed background (item 11) — banner image + fade, recorded
         // live into backdropLayer for every glass bubble below to read. ──
         Box(
@@ -7311,13 +7318,15 @@ fun TitleDetailOverlay(
                 }
             }
         }
+        }
 
         // Close button — fixed in place, doesn't scroll away with the rest
         // of the page (item 11 only asks for the *background* to stay put,
         // but leaving the close control reachable at all times is the
         // obviously-intended usability behavior here).
         Box(Modifier.fillMaxWidth().landscapeReadable(900.dp).padding(top = topClearance + 4.dp, start = 12.dp, end = 12.dp)) {
-            CloseGlassBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, onClick = onClose)
+            if (v4Page) ProfileBackBubble(liquidGlass, tint, pageBackdrop, onClick = onClose)
+            else CloseGlassBubble(liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, onClick = onClose)
         }
         if (v3 && commenting == null) {
             val shown = reviews.getOrNull(selectedIndex - 1)
@@ -7337,7 +7346,9 @@ fun TitleDetailOverlay(
                     })
                     // (Your own review: you've already seen it, so no Backlog.)
                     else if (backlogLabel != null) add(PageAction(Icons.Filled.WatchLater, "Backlog", on = inBacklog, onIcon = Icons.Filled.WatchLater, move = ButtonMove.RISE) { onToggleBacklog(title) })
-                }, tint, Modifier.align(Alignment.BottomEnd)
+                }, tint, Modifier.align(Alignment.BottomEnd),
+                // (v4: their names, not icons.)
+                textOnly = com.mediaviewer.util.UiToggles.v4Ui
             )
         }
     }
@@ -7580,13 +7591,21 @@ private fun ReviewPanel(fr: FriendPopfeedReview, social: MainViewModel.ReviewSoc
     fun Content() {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconPicture(fr.author.did, fr.author.avatarUrl, Modifier.size(34.dp).clip(iconShape(fr.author.did)).background(Color.White.copy(0.15f)))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    fr.author.displayName.ifBlank { fr.author.handle }, color = Color.White, fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                // (Their picture and name open their profile.)
+                val tapWho = rememberHapticTap()
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.clickable(interactionSource = null, indication = null) { tapWho(); LocalOverlays.openProfile?.invoke(fr.author) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconPicture(fr.author.did, fr.author.avatarUrl, Modifier.size(34.dp).clip(iconShape(fr.author.did)).background(Color.White.copy(0.15f)))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            fr.author.displayName.ifBlank { fr.author.handle }, color = Color.White, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Spacer(Modifier.width(8.dp))
                 StarRatingPill(rating = fr.review.ratingOutOf5, liquidGlass = liquidGlass, tint = tint, backdrop = backdrop, compact = true, starSize = 14.dp)
             }

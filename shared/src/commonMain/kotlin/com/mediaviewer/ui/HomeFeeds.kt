@@ -150,14 +150,14 @@ private val homeSectionsScroll = androidx.compose.foundation.lazy.LazyListState(
 
 /**
  * v4's homescreen: Search at the top, then sections. The first, Your Feeds: a
- * row of buttons in a profile's tab style, your pinned Bluesky feeds in their
- * order, then the ones you made in Stellar, and a plus that makes another.
+ * row of buttons in a profile's tab style, your pinned feeds in their order,
+ * each with its cover at its start, and a plus that makes another.
  * (Nothing of a stack is read: no posts until a feed is opened.)
  */
 @Composable
 private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: () -> Unit) {
     val tap = rememberHapticTap()
-    val feeds = (saved.filter { it.pinned }.map { it.uri to it.displayName } + LocalData.localFeeds.map { it.uri to it.name }).distinctBy { it.first }
+    val feeds = saved.filter { it.pinned }.distinctBy { it.uri }
     val gridLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val gridAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val backdrop = remember(gridLayer) { GlassBackdrop(gridLayer) { gridAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero } }
@@ -176,24 +176,30 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
                                 .padding(horizontal = PROFILE_EDGE, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // (The profile's tab buttons' own look, each its own button.)
-                            @Composable
-                            fun FeedButton(content: @Composable () -> Unit, onClick: () -> Unit) {
-                                val shape = RoundedCornerShape(20.dp)
-                                Box(
-                                    Modifier.glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = shape)
-                                        .clickable { tap(); onClick() }.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) { content() }
-                            }
-                            feeds.forEach { (uri, name) ->
-                                FeedButton({ com.mediaviewer.ui.theme.PlainText(name.ifBlank { "Feed" }, color = Color.White, fontSize = 13.sp, maxLines = 1) }) {
-                                    LocalOverlays.openFeedStack?.invoke(uri)
+                            // (The profile's tab buttons' own look, each its own button,
+                            // all one height: the cover a square at the start, to its edges.)
+                            val tall = 40.dp
+                            val shape = RoundedCornerShape(20.dp)
+                            feeds.forEach { feed ->
+                                Row(
+                                    Modifier.height(tall).glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = shape).clip(shape)
+                                        .clickable { tap(); LocalOverlays.openFeedStack?.invoke(feed.uri) },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(tall).background(Color.White.copy(alpha = 0.06f))) {
+                                        feed.avatarUrl?.takeIf { it.isNotBlank() }?.let {
+                                            coil3.compose.AsyncImage(model = it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        }
+                                    }
+                                    com.mediaviewer.ui.theme.PlainText(feed.displayName.ifBlank { "Feed" }, color = Color.White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 14.dp))
                                 }
                             }
-                            FeedButton({ Icon(androidx.compose.material.icons.Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("New Feed"), tint = Color.White, modifier = Modifier.size(18.dp)) }) {
-                                LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed()
-                            }
+                            // (A square, as tall as they are.)
+                            Box(
+                                Modifier.size(tall).glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = shape)
+                                    .clickable { tap(); LocalOverlays.feedBuilder = com.mediaviewer.util.LocalFeed() },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(androidx.compose.material.icons.Icons.Default.Add, contentDescription = com.mediaviewer.i18n.tr("New Feed"), tint = Color.White, modifier = Modifier.size(18.dp)) }
                         }
                     }
                 }

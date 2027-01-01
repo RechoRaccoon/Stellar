@@ -93,6 +93,9 @@ object StackFlight {
         val aspect: () -> Float? = { null },
         /** It's a video, which can't be drawn a second time. */
         val still: Boolean = false,
+        /** Its picture fills its box, cut to it (a cell of several), whatever
+         *  shape the picture is: so the box is where it lands, known or not. */
+        val fills: Boolean = false,
         /** Whether there's something to see there yet. */
         val ready: () -> Boolean = { true },
         /** It's a row, and this is the part of it the stack's card is (a cover). */
@@ -306,6 +309,8 @@ internal fun Modifier.flightCard(stack: String, id: String, corner: Float, lean:
  *  open in the Timeline: only that, never the empty space around it. See [StackFlight.End] for the rest. */
 internal fun Modifier.flightPart(
     id: String, number: Int = 0, words: Boolean = false, corner: Dp = 0.dp, still: Boolean = false, aspect: Float? = null,
+    /** See [StackFlight.End.fills]. */
+    fills: Boolean = false,
     /** What's behind its [words]. */
     fill: Color = Color.Black, ready: () -> Boolean = { true }
 ): Modifier = composed {
@@ -315,8 +320,8 @@ internal fun Modifier.flightPart(
     val loaded by rememberUpdatedState(ready)
     val back by rememberUpdatedState(fill)
     val round = with(LocalDensity.current) { corner.toPx() }
-    val end = remember(id, number, layer, words, round, still) {
-        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() }, fill = { back },
+    val end = remember(id, number, layer, words, round, still, fills) {
+        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, fills = fills, ready = { loaded() }, fill = { back },
             // (A picture keeps its corner without an outline.)
             lined = words && round > 0f)
     }
@@ -647,7 +652,7 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
         // A picture whose shape isn't known there yet (its post doesn't say,
         // and it hasn't loaded) would fly as the whole box it'll be in, black
         // round it: it's the shape it had where it left instead, fitted in.
-        val unknown = card.end != null && card.end.aspect() == null && !card.words && card.cover == null && !card.end.whole
+        val unknown = card.end != null && card.end.aspect() == null && !card.words && card.cover == null && !card.end.whole && !card.end.fills
         if (!unknown || a.size.height <= 0f || b0.size.height <= 0f) b0 else {
             val r = a.size.width / a.size.height
             val w = minOf(b0.size.width, b0.size.height * r)

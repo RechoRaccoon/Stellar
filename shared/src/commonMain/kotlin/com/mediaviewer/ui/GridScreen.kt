@@ -127,13 +127,30 @@ private fun middleAnchor(state: LazyStaggeredGridState): Pair<String, Int>? {
     // moved a little further down the feed with every swap.)
     val best = posts.filter { it.offset.y + it.size.height / 2 >= info.viewportStartOffset }.minByOrNull { it.index }
         ?: posts.minByOrNull { it.index } ?: return null
-    return (best.key as String).removePrefix(POST_KEY_PREFIX) to (best.offset.y - info.viewportStartOffset).coerceAtLeast(0)
+    // (Above the top too, when it's partly scrolled off: cut to nothing, it came
+    // back lower by that much each swap.)
+    return (best.key as String).removePrefix(POST_KEY_PREFIX) to (best.offset.y - info.viewportStartOffset)
 }
 
 /** Scrolls so post [index]'s top sits [delta] px under the screen's top. */
 private suspend fun centreOn(state: LazyStaggeredGridState, index: Int, delta: Int) {
-    state.scrollToItem(index)
-    if (delta > 0) state.scrollBy(-delta.toFloat())
+    // Gone through from the top, all in one frame, rather than jumped to: a
+    // grid of columns jumped to a post puts it in the first column and the
+    // ones around it by guess, so posts changed sides with each swap. Gone
+    // through, each is where the grid puts it from the start.
+    state.scrollToItem(0)
+    state.scroll {
+        var guard = 0
+        while (guard++ < 2000) {
+            val info = state.layoutInfo
+            val it = info.visibleItemsInfo.firstOrNull { v -> v.index == index }
+            if (it != null) { scrollBy((it.offset.y - info.viewportStartOffset - delta).toFloat()); break }
+            if (info.visibleItemsInfo.none { v -> v.index < index } || scrollBy(info.viewportSize.height.toFloat().coerceAtLeast(500f)) == 0f) {
+                // (Past the end or not there: as before.)
+                state.scrollToItem(index); break
+            }
+        }
+    }
 }
 
 /**

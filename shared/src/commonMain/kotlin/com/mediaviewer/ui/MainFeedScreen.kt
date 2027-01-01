@@ -4638,7 +4638,7 @@ private fun MultiImageGrid(
                         Box(
                             Modifier
                                 .size(cellW, cell)
-                                .flightPart(postId, i, corner = if (v3) 12.dp else 0.dp, ready = { loaded })
+                                .flightPart(postId, i, corner = if (v3) 12.dp else 0.dp, fills = true, ready = { loaded })
                                 .onGloballyPositioned { onTileBounds(i, it.boundsInRoot()) }
                                 .graphicsLayer { this.alpha = if (hiddenIndex == i) 0f else 1f }
                                 .clip(shape)

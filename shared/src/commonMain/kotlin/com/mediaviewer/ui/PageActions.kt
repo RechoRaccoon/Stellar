@@ -50,7 +50,11 @@ internal class PageAction(
  * beside the icons, all as wide as the longest.
  */
 @Composable
-internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modifier = Modifier, words: Boolean = false) {
+internal fun PageActions(
+    actions: List<PageAction>, tint: Color, modifier: Modifier = Modifier, words: Boolean = false,
+    /** Only their names, no icons (one that's on: white, its name in the color). */
+    textOnly: Boolean = false
+) {
     val tap = rememberHapticTap()
     val fill = v3Fill(tint)
     // (A black line around them: what they lie on can be filled with the same color.)
@@ -59,7 +63,7 @@ internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modif
             // (v4: the page runs on behind the dock, so they're lifted onto it.)
             .then(if (LocalDockBehind.current) Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navBarSpace) else Modifier)
             .v3Surface(tint, shape = RoundedCornerShape(topStart = 13.dp)).padding(start = 1.dp, top = 1.dp)
-            .then(if (words) Modifier.width(IntrinsicSize.Max) else Modifier),
+            .then(if (words || textOnly) Modifier.width(IntrinsicSize.Max) else Modifier),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         actions.forEachIndexed { i, action ->
@@ -69,6 +73,18 @@ internal fun PageActions(actions: List<PageAction>, tint: Color, modifier: Modif
                 val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(), label = "pageAction")
                 var presses by remember { mutableStateOf(0) }
                 val shape = if (i == 0) RoundedCornerShape(topStart = 12.dp) else RectangleShape
+                if (textOnly) {
+                    Box(
+                        Modifier.fillMaxWidth().height(TIMELINE_BAR).v3Surface(tint, filled = true, shape = shape)
+                            .then(if (action.on) Modifier.background(Color.White, shape) else Modifier)
+                            .clickable(interactionSource = press, indication = null) { tap(); action.onClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(action.label, color = if (action.on) fill else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.padding(horizontal = 16.dp))
+                    }
+                    return@key
+                }
                 Box(
                     (if (words) Modifier.fillMaxWidth() else Modifier.width(48.dp)).height(TIMELINE_BAR).v3Surface(tint, filled = true, shape = shape)
                         .clickable(interactionSource = press, indication = null) { tap(); if (action.move == ButtonMove.FLIP) presses++; action.onClick() },
