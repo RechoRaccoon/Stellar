@@ -51,6 +51,10 @@ internal val MESSAGE_BOX_HEIGHT = 46.dp
  * keeps them where the thumb is. [field] is the text itself, placed in the
  * space between the buttons, centered on the first line's height.
  */
+/** v4: the box is on a bar that's the dock's look already, running down to
+ *  the screen's edge (the Tags page's): nothing of its own under it. */
+internal val LocalBareInput = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 internal fun MessageInputBox(
     liquidGlass: Boolean,
@@ -166,6 +170,7 @@ private fun DockInput(
     // comments'), nothing of its own; over what it can show, bent glass.
     val surface = when {
         !com.mediaviewer.util.UiToggles.v4Ui -> Modifier.v3Surface(tint)
+        LocalBareInput.current -> Modifier
         LocalGlassUnder.current != null -> Modifier
         backdrop != null && LiteGlass.LIVE -> Modifier.liquidGlassBehind(backdrop, glassTint(tint), edges = GlassEdges.TOP).glassRim(line, androidx.compose.ui.graphics.RectangleShape)
         else -> Modifier.v3Surface(tint)

@@ -1616,7 +1616,7 @@ fun ProfileOverlay(
             exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
         ) {
             val media = postKindFilter.profileParent() == PostKindFilter.MEDIA
-            ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop, image = if (media) Icons.Default.GridView else Icons.Default.ViewAgenda, label = if (media) "Media" else "Timeline") {
+            ProfileTextBubble(liquidGlass, blended, backdrop, if (media) "Media" else "Timeline") {
                 com.mediaviewer.util.UiToggles.updateFeedMedia(!media)
                 StackFlight.relayout(StackFlight.PROFILE) { onSelectPostKindFilter(if (media) PostKindFilter.ALL else PostKindFilter.MEDIA) }
             }

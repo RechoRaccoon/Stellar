@@ -376,7 +376,9 @@ internal fun TagBar(
     Column(Modifier.fillMaxWidth().v3BarGlass(tint).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))) {
         TagIdeas(typed.substringAfterLast(',').trimStart('_'), tint, onShown = onIdeas) { add(typed.substringBeforeLast(',', "")); typed = ""; onAdd(it.tag) }
         val writing = typed.isNotBlank()
-        MessageInputBox(
+        // (v4: one look from the ideas down to the screen's bottom edge, as the
+        // dock has: the bar's, not a second one of its own on top of it.)
+        androidx.compose.runtime.CompositionLocalProvider(LocalBareInput provides v4) { MessageInputBox(
             liquidGlass = true, tint = tint, backdrop = null, canSend = writing || onSend != null, sending = false,
             onSend = { if (writing) add(typed) else onSend?.invoke() }, singleLine = true,
             sendIcon = Icons.Default.Check, sendLabel = if (writing) "Add" else sendLabel, sendNamed = named
@@ -385,7 +387,7 @@ internal fun TagBar(
                 if (typed.isEmpty()) Text("Add tags", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1)
                 TagInput(typed, { typed = it }) { add(typed) }
             }
-        }
+        } }
     }
     }
 }

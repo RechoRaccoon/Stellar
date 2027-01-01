@@ -321,6 +321,9 @@ fun GridScreen(
     val builtFeed = v3 && appMode == AppMode.BLUESKY && com.mediaviewer.util.LocalData.isLocalFeedUri(selectedFeedUri) &&
         authorFeedState?.author?.let { it.handle.startsWith(com.mediaviewer.model.HUB_LIST_FEED_HANDLE_PREFIX + com.mediaviewer.util.LocalData.LOCAL_FEED_PREFIX) } != false &&
         LocalOverlays.feedSortable?.invoke() == true
+    // (v4 held upright: Sort is with Back and the rest at the top, in the
+    // middle, where Jump to top is once it's scrolled down.)
+    val topSort = com.mediaviewer.util.UiToggles.v4Ui && wideDp <= 0 && !builtFeed
     val sorts = if (!v3 || !(folderTools || historyPage || builtFeed)) null
         else sortMenu(SAVED_SORTS, if (builtFeed) LocalOverlays.feedSort else LocalOverlays.savedSort) { i ->
             if (builtFeed) LocalOverlays.setFeedSort?.invoke(i) else LocalOverlays.setSavedSort?.invoke(i)
@@ -509,7 +512,7 @@ fun GridScreen(
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.kinds")) {
                 // (v4 on a phone held upright: the layout's own button swaps
                 // Timeline and Media, so only Sort is here.)
-                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = sorts, kinds = !(com.mediaviewer.util.UiToggles.v4Ui && exploreLayout == null && wideDp <= 0)) { newKind ->
+                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = if (topSort) null else sorts, kinds = !(com.mediaviewer.util.UiToggles.v4Ui && exploreLayout == null && wideDp <= 0) || builtFeed) { newKind ->
                     if (com.mediaviewer.util.UiToggles.v4Ui) com.mediaviewer.util.UiToggles.updateFeedMedia(newKind.profileParent() == PostKindFilter.MEDIA)
                     if (newKind != kind) {
                         pendingAnchor = middleAnchor(gridState)
@@ -853,9 +856,27 @@ fun GridScreen(
             if (layoutToggle) {
                 Spacer(Modifier.width(8.dp))
                 // (The layout it's in.)
-                ProfileBackBubble(liquidGlass, tint, backdrop, image = if (kind == PostKindFilter.MEDIA) Icons.Default.GridView else Icons.Default.ViewAgenda, label = if (kind == PostKindFilter.MEDIA) "Media" else "Timeline") { toggleLayout() }
+                ProfileTextBubble(liquidGlass, tint, backdrop, if (kind == PostKindFilter.MEDIA) "Media" else "Timeline") { toggleLayout() }
             }
         } }
+        // v4: Sort, in the middle of the top row, till Jump to top takes its place.
+        if (topSort && sorts != null) androidx.compose.animation.AnimatedVisibility(
+            visible = !showScrollTop,
+            modifier = Modifier.align(Alignment.TopCenter).hiddenBy(scrollHide).padding(top = rememberTopCutoutClearance()),
+            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+        ) {
+            var sortOpen by remember { mutableStateOf(false) }
+            Box {
+                ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.SwapVert, label = "Sort") { sortOpen = !sortOpen }
+                if (sortOpen) androidx.compose.ui.window.Popup(
+                    alignment = Alignment.TopCenter, offset = androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { (BACK_BUBBLE_SIZE + 6.dp).roundToPx() }),
+                    onDismissRequest = { sortOpen = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+                ) {
+                    DropList(sorts.options.map { (label, icon) -> DropItem(label, icon) }, sorts.selected, tint) { i -> sortOpen = false; if (i != sorts.selected) sorts.onPick(i) }
+                }
+            }
+        }
         // Back-to-top arrow, same as on profiles (glass that blurs the grid).
         androidx.compose.animation.AnimatedVisibility(
             visible = showScrollTop && fixedShown,
@@ -882,15 +903,18 @@ fun GridScreen(
  */
 @androidx.compose.runtime.Stable
 internal class ScrollHide(private val most: Float, private val dead: Float, private val atTop: () -> Boolean) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-    var hidden by androidx.compose.runtime.mutableFloatStateOf(0f)
-        private set
+    private var moved by androidx.compose.runtime.mutableFloatStateOf(0f)
     private var upRun = 0f
+    /** How far they're pushed up: none at the list's top, however it got
+     *  there (Jump to top, a fling, a layout swapped). */
+    val hidden: Float get() = if (atTop()) 0f else moved
     val fraction: Float get() = (hidden / most).coerceIn(0f, 1f)
     override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
         val dy = consumed.y
-        if (dy < 0f) { upRun = 0f; hidden = (hidden - dy).coerceAtMost(most) }
-        else if (dy > 0f) { upRun += dy; if (upRun > dead) hidden = (hidden - dy).coerceAtLeast(0f) }
-        if (atTop()) { hidden = 0f; upRun = 0f }
+        if (atTop()) moved = 0f
+        if (dy < 0f) { upRun = 0f; moved = (moved - dy).coerceAtMost(most) }
+        else if (dy > 0f) { upRun += dy; if (upRun > dead) moved = (moved - dy).coerceAtLeast(0f) }
+        if (atTop()) { moved = 0f; upRun = 0f }
         return androidx.compose.ui.geometry.Offset.Zero
     }
     companion object { val MOST = 96.dp; val DEAD = 40.dp }

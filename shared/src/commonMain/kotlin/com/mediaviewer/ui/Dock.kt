@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -184,6 +185,18 @@ fun listEnd(v2: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = if (
  *  edited): filled with [tint] in v3, glass on the dock's glass in v4. */
 fun Modifier.dockCell(tint: Color): Modifier =
     if (com.mediaviewer.util.UiToggles.v4Ui) this.glassSheen(tint, androidx.compose.ui.graphics.RectangleShape) else this.background(tint)
+
+/** What's in the dock's place (its own buttons while picking posts or
+ *  editing a profile): down over the navigation bar's room too, as the dock
+ *  is, instead of stopping short of the screen's bottom edge. What's in it
+ *  stays in the dock's own height, at its top. */
+internal fun Modifier.downToScreenEdge(): Modifier = composed {
+    val below = WindowInsets.platformNavBarSpace.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    this.layout { m, c ->
+        val p = m.measure(c.copy(minHeight = c.minHeight + below, maxHeight = c.maxHeight + below))
+        layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
+    }
+}
 
 /** v4's dock is glass over the pages, where that can be drawn. */
 val glassDock: Boolean get() = com.mediaviewer.util.UiToggles.v4Ui && LiteGlass.LIVE

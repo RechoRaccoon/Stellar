@@ -87,6 +87,27 @@ fun v3SpaceColor(c: Color): Color {
     return dimmed(v3Fill(c), 0.30f)
 }
 
+/** The sky's stars, still, as one picture the size of the window: what every
+ *  fixed sky (see SpaceSky's fixed) draws its part of. Made once for a size. */
+internal object StillStars {
+    private var picture: androidx.compose.ui.graphics.ImageBitmap? = null
+    private var key = 0L
+    fun of(scope: androidx.compose.ui.graphics.drawscope.DrawScope, w: Int, h: Int): androidx.compose.ui.graphics.ImageBitmap? {
+        if (w <= 0 || h <= 0) return null
+        val k = (w.toLong() shl 32) or h.toLong()
+        if (k == key) picture?.let { return it }
+        val img = androidx.compose.ui.graphics.ImageBitmap(w, h)
+        val field = Size(w.toFloat(), h.toFloat())
+        val stars = StarField.build(field, scope.density, SKY_SEED)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            androidx.compose.ui.unit.Density(scope.density, scope.fontScale), androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.graphics.Canvas(img), field
+        ) { drawStarField(stars, 0f, SKY_DRIFT_DP, twinkle = false, field = field) }
+        picture = img; key = k
+        return img
+    }
+}
+
 // Fixed seed: the same sky everywhere, so moving between pages feels like
 // looking at one continuous night sky rather than a new random one.
 private const val SKY_SEED = 0x5747_11A3L
@@ -172,6 +193,26 @@ fun SpaceSky(color: Color, modifier: Modifier = Modifier, dim: Float = SPACE_BAC
     }
     if (!UiToggles.starryBackground || com.mediaviewer.util.LocalData.batterySaverActive) {
         Box(if (baseBottom != null) modifier.background(Brush.verticalGradient(listOf(base, baseBottom))) else modifier.background(base))
+        return
+    }
+    // Fixed (a post in a list, each with its own color): one still picture of
+    // the stars for all of them, made once, each drawing its part. Each drawing
+    // the whole moving sky, again on every tick and every step of a scroll,
+    // each with a clock of its own, made long lists slow.
+    if (fixed) {
+        val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+        val at = remember { floatArrayOf(0f, 0f) }
+        val moved = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val fill = baseBottom?.let { Brush.verticalGradient(listOf(base, it)) }
+        Box(
+            modifier.clipToBounds()
+                .onGloballyPositioned { val p = it.positionInRoot(); if (p.x != at[0] || p.y != at[1]) { at[0] = p.x; at[1] = p.y; moved.intValue++ } }
+                .drawBehind {
+                    if (fill != null) drawRect(fill) else drawRect(base)
+                    moved.intValue
+                    StillStars.of(this, window.width, window.height)?.let { drawImage(it, topLeft = Offset(-at[0], -at[1])) }
+                }
+        )
         return
     }
     val shooting = remember { ShootingStars(com.mediaviewer.platform.nanoTime()) }

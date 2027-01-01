@@ -434,9 +434,21 @@ fun StackFlightHost() {
             // old one's picture, before anything moves. (A page that's slow
             // to show the cards gets a moment more.)
             fun landings(): List<Pair<Leaving?, StackFlight.End>> = when (kind) {
-                // (Each to where the same picture of the same post is now.)
-                StackFlight.Kind.RELAYOUT -> sources.mapNotNull { s ->
-                    f.onPage.firstOrNull { it !== s.end && !it.whole && it.page == request.key && it.id == s.end.id && it.picture() == s.end.picture() && it.place() != null }?.let { s to it }
+                // Each to where the same picture of the same post is now. A post
+                // showing more of its pictures there than here: the others come
+                // out of the one it showed; fewer: the others go into it.
+                StackFlight.Kind.RELAYOUT -> {
+                    val out = ArrayList<Pair<Leaving?, StackFlight.End>>()
+                    val gone = sources.mapTo(HashSet()) { it.end }
+                    val targets = f.onPage.filter { it !in gone && !it.whole && it.page == request.key && it.place() != null }.groupBy { it.id }
+                    sources.groupBy { it.end.id }.forEach { (id, from) ->
+                        val to = targets[id] ?: return@forEach
+                        to.forEach { t ->
+                            out += (from.firstOrNull { it.end.picture() == t.picture() } ?: from.first().let { Leaving(it.end, it.place, null, null) }) to t
+                        }
+                        from.filter { s -> to.none { it.picture() == s.end.picture() } }.forEach { out += it to to.first() }
+                    }
+                    out
                 }
                 StackFlight.Kind.OPEN_STACK -> sources.mapNotNull { s -> f.tile(s.end.id)?.let { s to it } }
                 StackFlight.Kind.CLOSE_STACK -> sources.mapNotNull { s -> f.onStack[f.cardKey(stack!!.stack, s.end.id)]?.takeIf { it.place() != null }?.let { s to it } }

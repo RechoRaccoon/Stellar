@@ -359,13 +359,13 @@ internal fun SelectionDock(tint: Color, turn: () -> Float) {
         }
         moderating(picked, actions.selfDid)?.let { page -> add(Triple("Moderate", Icons.Filled.Shield) { PostSelection.clear(); ModPages.go(page) }) }
     }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+    Row(Modifier.fillMaxSize().downToScreenEdge(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         keys.forEach { (label, icon, act) ->
             Box(
                 Modifier.weight(1f).fillMaxHeight().dockCell(tint).clickable(enabled = PostSelection.active) { tap(); act() },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.TopCenter
             ) {
-                Box(Modifier.graphicsLayer { rotationZ = turn() }) {
+                Box(Modifier.height(Dock.HEIGHT).graphicsLayer { rotationZ = turn() }, contentAlignment = Alignment.Center) {
                     if (icon != null) Icon(icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = Color.White, modifier = Modifier.size(24.dp))
                     else com.mediaviewer.i18n.Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
