@@ -121,6 +121,9 @@ object LocalOverlays {
      *  them (uri, again), what opens one, and what makes sure of the list. */
     var feedStacks: kotlinx.coroutines.flow.StateFlow<Map<String, com.mediaviewer.viewmodel.MainViewModel.FeedStack>>? = null
     var loadFeedStack: ((String, Boolean) -> Unit)? = null
+    /** v4 Home: a feed you made's newest picture (see MainViewModel.loadFeedCover). */
+    var feedCovers: kotlinx.coroutines.flow.StateFlow<Map<String, String>>? = null
+    var loadFeedCover: ((String, Boolean) -> Unit)? = null
     var openFeedStack: ((String) -> Unit)? = null
     var ensureFeeds: (() -> Unit)? = null
     /** v3: the menu of the profile that's showing (see ProfileMenu). */

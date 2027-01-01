@@ -7873,6 +7873,36 @@ class MainViewModel(
 
     /** Reads the few posts [uri]'s stack shows, unless it has them already.
      *  The rest of the feed is only read once it's opened. */
+    // ── v4 Home: a feed you made shows its newest picture ─────────────────
+    // One post with a picture is read for each, once a start (or again when
+    // it's changed); what it was last time is kept, to be there at once.
+    private val _feedCovers = MutableStateFlow<Map<String, String>>(emptyMap())
+    val feedCovers: StateFlow<Map<String, String>> = _feedCovers
+    private val coversAsked = HashSet<String>()
+    private val coverPrefs by lazy { platform.context.sharedPreferences("feed_covers") }
+
+    fun loadFeedCover(uri: String, again: Boolean = false) {
+        if (!_bskyLoggedIn.value) return
+        if (_feedCovers.value.isEmpty()) _feedCovers.value = coverPrefs.getAll().mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+        if (!coversAsked.add(uri) && !again) return
+        val feed = com.mediaviewer.util.LocalData.localFeed(uri)?.takeIf { !it.isProfiles } ?: return
+        viewModelScope.launch(ioDispatcher) {
+            val seen = HashSet<String>()
+            var cursor: String? = null
+            repeat(3) {
+                val (items, next) = loadFeedSpecPage(feed, cursor, seen, want = 1, small = true).getOrNull() ?: return@launch
+                val pic = filterHidden(items).firstOrNull { !it.isTextOnly && it.thumbUrl.ifBlank { it.mediaUrl }.isNotBlank() }
+                if (pic != null) {
+                    val url = pic.thumbUrl.ifBlank { pic.mediaUrl }
+                    _feedCovers.update { it + (uri to url) }
+                    coverPrefs.edit().putString(uri, url).apply()
+                    return@launch
+                }
+                cursor = next?.takeIf { it.isNotBlank() } ?: return@launch
+            }
+        }
+    }
+
     fun loadFeedStack(uri: String, again: Boolean = false) {
         if (!_bskyLoggedIn.value) return
         val me = _bskyDid.value

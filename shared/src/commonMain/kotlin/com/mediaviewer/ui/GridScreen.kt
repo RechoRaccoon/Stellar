@@ -29,6 +29,7 @@ import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -376,8 +377,17 @@ fun GridScreen(
     // their filters. (Pulled down, the others close.)
     val historyPage = appMode == AppMode.BLUESKY && authorFeedState?.author?.let { it.isSpecialFeed() && it.displayName == "History" } == true
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
-    val pulls = v3 && (savedPostsPage || historyPage)
-    val pull = rememberPullRefresh(on = pulls && !PostSelection.active, refreshing = LocalOverlays.shownRefreshing) { LocalOverlays.refreshShown?.invoke() }
+    // (v4: an opened feed, pulled down at its top, is read again rather than
+    // closed; its new posts in, it stops.)
+    val feedPulls = com.mediaviewer.util.UiToggles.v4Ui && !(savedPostsPage || historyPage) && wideDp <= 0
+    var feedRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(items) { feedRefreshing = false }
+    LaunchedEffect(feedRefreshing) { if (feedRefreshing) { kotlinx.coroutines.delay(15_000); feedRefreshing = false } }
+    val pulls = v3 && (savedPostsPage || historyPage) || feedPulls
+    val pull = rememberPullRefresh(on = pulls && !PostSelection.active, refreshing = if (feedPulls) feedRefreshing else LocalOverlays.shownRefreshing) {
+        if (feedPulls) { feedRefreshing = true; onRefresh() } else LocalOverlays.refreshShown?.invoke()
+    }
+    pull.capped = com.mediaviewer.util.UiToggles.v4Ui
     val latestPulls by rememberUpdatedState(pulls)
     // A feed somebody made: one of the homescreen's, or of a profile's. Only one
     // that can be sorted whole has Sort (see FeedOrder).
@@ -598,7 +608,7 @@ fun GridScreen(
                 }
             }
         }
-        if (pulls) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
+        if (pulls && !com.mediaviewer.util.UiToggles.v4Ui) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
         Row(Modifier.fillMaxSize().then(if (pulls) Modifier.pullRefresh(pull).pulledDown(pull) else Modifier)) {
         if (sideways) {
             LandscapeSideList(
@@ -969,6 +979,8 @@ fun GridScreen(
                 }
             }
         }
+        // (v4: in front of the page, which would cover it.)
+        if (pulls && com.mediaviewer.util.UiToggles.v4Ui) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter).zIndex(10f))
     }
 }
 

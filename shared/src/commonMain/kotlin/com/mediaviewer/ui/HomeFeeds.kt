@@ -162,7 +162,16 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
     val tap = rememberHapticTap()
     // (Home tapped while on it: from its top.)
     LaunchedEffect(Dock.homeFromTop) { if (Dock.homeFromTop > 0) homeSectionsScroll.scrollToItem(0) }
-    val pinned = saved.filter { it.pinned }.distinctBy { it.uri }
+    // Your pinned Bluesky feeds and the ones you made here, in the order
+    // they were last dragged into (new ones after those). Those you made
+    // show their newest picture, read once a start.
+    val coversFlow = LocalOverlays.feedCovers
+    val covers = if (coversFlow != null) { val c by coversFlow.collectAsState(); c } else emptyMap()
+    val made = LocalData.localFeeds
+    LaunchedEffect(made.map { it.uri }) { made.forEach { LocalOverlays.loadFeedCover?.invoke(it.uri, false) } }
+    val pinned = (saved.filter { it.pinned } + made.map { BskyFeedInfo(uri = it.uri, displayName = it.name, avatarUrl = covers[it.uri], pinned = true) })
+        .distinctBy { it.uri }
+        .let { all -> val order = LocalData.homeFeedOrder; all.sortedBy { f -> order.indexOf(f.uri).let { if (it < 0) Int.MAX_VALUE else it } } }
     // (While one is held, the order it's being dragged into.)
     var dragged by remember { mutableStateOf<List<String>?>(null) }
     val feeds = dragged?.mapNotNull { u -> pinned.firstOrNull { it.uri == u } } ?: pinned
@@ -228,19 +237,28 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
                                     sort, canMove = { it is String && it in widths },
                                     onMove = { from, to -> moveOver(from as String, to as String) },
                                     // (Dropped on the trash: out of your Bluesky feeds.)
-                                    onTrash = { key -> dragged = null; onRemoveFeed(key as String) },
+                                    onTrash = { key ->
+                                        val uri = key as String
+                                        dragged?.let(LocalData::saveHomeFeedOrder); dragged = null
+                                        val built = LocalData.localFeed(uri)
+                                        if (built == null) onRemoveFeed(uri)
+                                        // (One you made is gone for good, so that's asked first.)
+                                        else LocalOverlays.confirm = ConfirmRequest(deleteFeedTitle(built.name), "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
+                                    },
                                     onDone = {
                                         val held = sort.landing as? String
                                         val order = dragged
                                         dragged = null
-                                        if (held != null && order != null) {
+                                        if (held != null && order != null) LocalData.saveHomeFeedOrder(order)
+                                        if (held != null && order != null && saved.any { it.uri == held }) {
                                             // (Where it goes among all your saved feeds: after
                                             // the pinned one now before it, or before the first.)
                                             val all = saved.map { it.uri }
                                             val from = all.indexOf(held)
                                             val rest = all.filter { it != held }
-                                            val k = order.indexOf(held)
-                                            val to = if (k == 0) order.getOrNull(1)?.let { rest.indexOf(it) } ?: 0 else rest.indexOf(order[k - 1]) + 1
+                                            val ours = order.filter { u -> saved.any { it.uri == u } }
+                                            val k = ours.indexOf(held)
+                                            val to = if (k == 0) ours.getOrNull(1)?.let { rest.indexOf(it) } ?: 0 else rest.indexOf(ours[k - 1]) + 1
                                             if (from >= 0 && to >= 0 && from != to) LocalOverlays.moveFeed?.invoke(from, to)
                                         }
                                     }

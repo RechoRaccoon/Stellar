@@ -161,6 +161,8 @@ fun LocalOverlayHost(
         LocalOverlays.feedRows = viewModel.hubLists
         LocalOverlays.feedStacks = viewModel.feedStacks
         LocalOverlays.loadFeedStack = viewModel::loadFeedStack
+        LocalOverlays.feedCovers = viewModel.feedCovers
+        LocalOverlays.loadFeedCover = viewModel::loadFeedCover
         LocalOverlays.openFeedStack = viewModel::openFeedStack
         LocalOverlays.missesE621 = viewModel::missesE621
         LocalOverlays.ensureFeeds = viewModel::ensureFeedsLoaded
@@ -448,6 +450,7 @@ fun LocalOverlayHost(
                         val saved = LocalData.saveLocalFeed(made)
                         // (v4's Home has no stacks: its posts wait till it's opened.)
                         if (!com.mediaviewer.util.UiToggles.v4Ui) viewModel.loadFeedStack(saved.uri, again = true)
+                        else viewModel.loadFeedCover(saved.uri, true)
                         if (selectedFeed == saved.uri) viewModel.selectFeed(saved.uri)
                     }
                     close()
