@@ -245,7 +245,9 @@ object ProfileColorStore {
         if (did.isBlank()) return null
         com.mediaviewer.platform.synchronizedCompat(mem) { mem[did]?.let { return it } }
         val p = prefs ?: return null
-        val c = p.getInt("c:$did", 0)
+        // (What was worked out before the color leaned to the vivid ones shows
+        // until it's worked out again: "v2:" isn't there for it, so it is.)
+        val c = p.getInt("c2:$did", 0).takeIf { it != 0 } ?: p.getInt("c:$did", 0)
         if (c == 0) return null
         return ProfileColors(Color(c)).also { com.mediaviewer.platform.synchronizedCompat(mem) { mem[did] = it } }
     }
@@ -254,7 +256,7 @@ object ProfileColorStore {
         if (did.isBlank()) return
         val old = com.mediaviewer.platform.synchronizedCompat(mem) { mem.put(did, colors) }
         if (old == colors) return
-        prefs?.edit()?.putInt("c:$did", colors.own.toArgb())?.apply()
+        prefs?.edit()?.putInt("c2:$did", colors.own.toArgb())?.apply()
     }
 
     /** The stored color, when it was worked out from this same [avatarUrl]
@@ -264,7 +266,7 @@ object ProfileColorStore {
     fun fresh(did: String, avatarUrl: String?): ProfileColors? {
         if (did.isBlank()) return null
         val p = prefs ?: return null
-        val checked = p.getString("v:$did", null) ?: return null
+        val checked = p.getString("v2:$did", null) ?: return null
         val at = checked.substringAfterLast('|').toLongOrNull() ?: return null
         if (checked.substringBeforeLast('|') != avatarUrl.orEmpty()) return null
         val now = com.mediaviewer.platform.currentTimeMillis() / 1000
@@ -276,7 +278,7 @@ object ProfileColorStore {
     fun checked(did: String, avatarUrl: String?) {
         if (did.isBlank()) return
         val now = com.mediaviewer.platform.currentTimeMillis() / 1000
-        prefs?.edit()?.putString("v:$did", avatarUrl.orEmpty() + "|" + now)?.apply()
+        prefs?.edit()?.putString("v2:$did", avatarUrl.orEmpty() + "|" + now)?.apply()
     }
 
     private const val FRESH_SECONDS = 24L * 60 * 60
@@ -419,12 +421,15 @@ private suspend fun workOutProfileColor(context: com.mediaviewer.platform.Platfo
  * scores how much of the two images it covers times how vivid it is, so a
  * small splash of bright color can beat a big dull background, but not a
  * big bright one. Greys, blacks and whites only win when there's hardly any
- * color at all. The winner is the average of its group's pixels.
+ * color at all. The winner is its group's pixels averaged leaning hard to the
+ * most vivid of them (each counts by its vividness cubed): the same color as
+ * the picture's, as its brightest parts have it, not faded by its shadows.
  */
 internal fun profileColorOf(images: List<IntArray>): Color? {
     val bins = 24
     val count = FloatArray(bins + 1); val vivid = FloatArray(bins + 1)
     val r = FloatArray(bins + 1); val g = FloatArray(bins + 1); val b = FloatArray(bins + 1)
+    val lean = FloatArray(bins + 1); val lr = FloatArray(bins + 1); val lg = FloatArray(bins + 1); val lb = FloatArray(bins + 1)
     for (pixels in images) {
         if (pixels.isEmpty()) continue
         // (Each image weighs the same in total.)
@@ -447,6 +452,9 @@ internal fun profileColorOf(images: List<IntArray>): Color? {
             }
             count[bin] += w; vivid[bin] += w * sat * v
             r[bin] += w * pr; g[bin] += w * pg; b[bin] += w * pb
+            val sv = sat * v
+            val k = w * sv * sv * sv
+            lean[bin] += k; lr[bin] += k * pr; lg[bin] += k * pg; lb[bin] += k * pb
         }
     }
     var best = -1; var bestScore = 0f
@@ -458,6 +466,10 @@ internal fun profileColorOf(images: List<IntArray>): Color? {
         if (score > bestScore) { bestScore = score; best = i }
     }
     if (best < 0) return null
+    if (best != bins && lean[best] > 0f) {
+        val m = lean[best]
+        return Color(red = (lr[best] / m / 255f).coerceIn(0f, 1f), green = (lg[best] / m / 255f).coerceIn(0f, 1f), blue = (lb[best] / m / 255f).coerceIn(0f, 1f), alpha = 1f)
+    }
     val n = count[best]
     return Color(red = r[best] / n / 255f, green = g[best] / n / 255f, blue = b[best] / n / 255f, alpha = 1f)
 }
