@@ -122,8 +122,11 @@ private const val GRID_HEADER_ITEMS = 1
 private fun middleAnchor(state: LazyStaggeredGridState): Pair<String, Int>? {
     val info = state.layoutInfo
     val posts = info.visibleItemsInfo.filter { (it.key as? String)?.startsWith(POST_KEY_PREFIX) == true }
-    val best = posts.filter { it.offset.y >= info.viewportStartOffset }.minByOrNull { it.offset.y }
-        ?: posts.minByOrNull { it.offset.y } ?: return null
+    // (The first in the feed's order that's at least half on the screen: in a
+    // grid of columns the highest one isn't always the first, and taking it
+    // moved a little further down the feed with every swap.)
+    val best = posts.filter { it.offset.y + it.size.height / 2 >= info.viewportStartOffset }.minByOrNull { it.index }
+        ?: posts.minByOrNull { it.index } ?: return null
     return (best.key as String).removePrefix(POST_KEY_PREFIX) to (best.offset.y - info.viewportStartOffset).coerceAtLeast(0)
 }
 
@@ -289,7 +292,11 @@ fun GridScreen(
     LaunchedEffect(kind, gridMode) {
         val a = pendingAnchor ?: return@LaunchedEffect
         pendingAnchor = null
-        val idx = indexById[a.first]
+        // (One this layout doesn't show, like a post of only words in Media:
+        // the next one it does, not back to the top.)
+        val idx = indexById[a.first] ?: items.indexOfFirst { it.id == a.first }.takeIf { it >= 0 }?.let { from ->
+            items.drop(from).firstNotNullOfOrNull { indexById[it.id] }
+        }
         if (idx != null) centreOn(gridState, idx + GRID_HEADER_ITEMS, a.second) else gridState.scrollToItem(0)
     }
     val dragSelect = rememberDragSelect(gridState, matched)

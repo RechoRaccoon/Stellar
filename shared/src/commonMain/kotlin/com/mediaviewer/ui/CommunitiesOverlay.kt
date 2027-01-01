@@ -592,8 +592,9 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
 private fun ChannelCell(ch: ColibriChannel, selected: Boolean, tint: Color, onClick: () -> Unit) {
     val alpha = if (ch.voice) 0.4f else 1f
     Row(
+        // (The glass a profile's tab buttons have, stronger while open.)
         Modifier.fillMaxWidth().padding(bottom = 1.dp).height(48.dp)
-            .background(v3Cell(selected, tint))
+            .glassPanel(true, tint = if (selected) tint else tint.copy(alpha = 0.4f), shape = androidx.compose.ui.graphics.RectangleShape)
             .clickable(enabled = !ch.voice, onClick = onClick)
             .padding(horizontal = PROFILE_EDGE),
         verticalAlignment = Alignment.CenterVertically
@@ -613,7 +614,7 @@ private fun ChannelCell(ch: ColibriChannel, selected: Boolean, tint: Color, onCl
 private fun CategoryCell(name: String, tint: Color) {
     Box(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 1.dp).height(30.dp).background(v3Fill(tint).copy(alpha = 0.32f)).padding(horizontal = PROFILE_EDGE),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.Center
     ) { PlainText(name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
