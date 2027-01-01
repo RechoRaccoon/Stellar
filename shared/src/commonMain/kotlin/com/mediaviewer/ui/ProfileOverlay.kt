@@ -968,7 +968,9 @@ fun ProfileOverlay(
         // Landscape: the grids below get more columns as the window widens,
         // and the tabs and filters are a list down the left (see SideList).
         val wideDp = rememberLandscapeWidthDp()
-        val sideways = wideDp > 0
+        // (v4 has no side list: held sideways, the page as upright, a column in
+        // the middle with handles at its sides, see CenteredTimeline.)
+        val sideways = wideDp > 0 && !v4
         @Composable
         fun TabsAndFilters() {
             // Compact divider above the tab row (per feedback) — the
@@ -1186,6 +1188,7 @@ fun ProfileOverlay(
         // v3, on its side: who it is at the left, the stacks at the right.
         val split = sideways && stacks
         val rememberedSide = rememberSideListWidth()
+        MaybeCentered(v4 && wideDp > 0, blended) {
         Row(Modifier.fillMaxSize().then(if (v3) Modifier.pullRefresh(pull).pulledDown(pull) else Modifier)) {
         if (sideList) LandscapeSideList(
             tint = blended, liquidGlass = liquidGlass, backLabel = "Back", onBack = { if (v3 && !v4) onOpenStack(null) else onClose() },
@@ -1332,6 +1335,7 @@ fun ProfileOverlay(
             )
         } }
         } // Row (side list + page)
+        }
         }
         if (v3 && !v4) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
         if (!v3 || v4) Page(false)

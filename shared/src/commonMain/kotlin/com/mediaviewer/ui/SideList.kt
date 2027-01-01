@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -122,6 +124,74 @@ fun SideListEdge(tint: Color, modifier: Modifier = Modifier) =
 @Composable
 fun TimelineEdge(tint: Color, modifier: Modifier = Modifier) =
     ResizeEdge(tint, com.mediaviewer.util.UiToggles.timelineWidthDp.dp, com.mediaviewer.util.UiToggles.TIMELINE_DEFAULT_DP, com.mediaviewer.util.UiToggles::updateTimelineWidth, modifier)
+
+/**
+ * v4, held sideways: [content] as a column of the Timeline's width (600, as
+ * Twitter's, unless dragged otherwise) in the middle of the room there is,
+ * between the screen's edge and the dock. A handle shows at each side of it
+ * while a mouse is over it or a finger is on it; dragging either one widens
+ * or narrows it at both sides at once. A double tap on one puts it back.
+ */
+@Composable
+fun CenteredTimeline(tint: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    var hovered by remember { mutableStateOf(false) }
+    var touched by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    val shown by androidx.compose.animation.core.animateFloatAsState(if (hovered || touched || dragging) 1f else 0f, com.mediaviewer.ui.theme.motion(), label = "timelineHandles")
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier.fillMaxSize().pointerInput(Unit) {
+            // (Watched only, never taken: the page under it works as always.)
+            awaitPointerEventScope {
+                while (true) {
+                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    when (e.type) {
+                        androidx.compose.ui.input.pointer.PointerEventType.Enter, androidx.compose.ui.input.pointer.PointerEventType.Move -> if (e.changes.none { it.pressed } && e.changes.firstOrNull()?.type == androidx.compose.ui.input.pointer.PointerType.Mouse) hovered = true
+                        androidx.compose.ui.input.pointer.PointerEventType.Exit -> hovered = false
+                        else -> Unit
+                    }
+                    touched = e.changes.any { it.pressed && it.type != androidx.compose.ui.input.pointer.PointerType.Mouse }
+                }
+            }
+        },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val room = maxWidth
+        val width = com.mediaviewer.util.UiToggles.timelineWidthDp.dp.coerceAtMost(room)
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val latest by androidx.compose.runtime.rememberUpdatedState(width)
+        Box(Modifier.width(width).fillMaxHeight()) {
+            content()
+            @Composable
+            fun Handle(side: Float) {
+                val grab = 28.dp
+                Box(
+                    Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                        .offset(x = grab / 2 * side).fillMaxHeight().width(grab)
+                        .pointerInput(side) {
+                            var dragDp = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dragging = true; dragDp = latest.value },
+                                onDragEnd = { dragging = false; com.mediaviewer.util.UiToggles.updateTimelineWidth(latest.value.toInt(), true) },
+                                onDragCancel = { dragging = false; com.mediaviewer.util.UiToggles.updateTimelineWidth(latest.value.toInt(), true) }
+                            ) { change, dx ->
+                                change.consume()
+                                // (Both sides move: a handle pulled out by 10 makes it 20 wider.)
+                                dragDp += 2 * side * dx / density.density
+                                com.mediaviewer.util.UiToggles.updateTimelineWidth(dragDp.toInt().coerceAtMost(room.value.toInt()), false)
+                            }
+                        }
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { com.mediaviewer.util.UiToggles.updateTimelineWidth(com.mediaviewer.util.UiToggles.TIMELINE_DEFAULT_DP, true) }) }
+                        .graphicsLayer { alpha = shown },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.width(4.dp).height(56.dp).background(v3Fill(tint), RoundedCornerShape(2.dp)))
+                }
+            }
+            Handle(-1f)
+            Handle(1f)
+        }
+    }
+}
 
 @Composable
 private fun ResizeEdge(tint: Color, width: Dp, defaultDp: Int, update: (Int, Boolean) -> Unit, modifier: Modifier) {

@@ -470,7 +470,10 @@ fun GridScreen(
         val topClearance = rememberTopCutoutClearance()
         // The feed row and the post-type filters: the grid's first item in
         // portrait; landscape's side list instead (see SideList).
-        val sideways = wideDp > 0
+        // (v4 has no side list: held sideways it's the page as upright, the
+        // Timeline a column in the middle, see CenteredTimeline.)
+        val sideways = wideDp > 0 && !com.mediaviewer.util.UiToggles.v4Ui
+        val centered = wideDp > 0 && com.mediaviewer.util.UiToggles.v4Ui && timeline
         // Saved Posts, From Friends, a folder…: the page's name sits level
         // with the Back button (centered on it) instead of on a row below it.
         // (v3: a feed's too. The others are on the homescreen, not here.)
@@ -609,6 +612,7 @@ fun GridScreen(
             }
         }
         if (pulls && !com.mediaviewer.util.UiToggles.v4Ui) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter))
+        MaybeCentered(centered, tint) {
         Row(Modifier.fillMaxSize().then(if (pulls) Modifier.pullRefresh(pull).pulledDown(pull) else Modifier)) {
         if (sideways) {
             LandscapeSideList(
@@ -814,6 +818,7 @@ fun GridScreen(
         }
         if (sideways && timeline && !PageCover.covered) { TimelineEdge(tint); Spacer(Modifier.weight(1f)) }
         } // Row (side list + grid)
+        }
     }
         // (Picking posts: the same bar shows selection's buttons.)
         ResultsInteractionBar(
@@ -1131,4 +1136,10 @@ internal suspend fun keepAskingForMore(loadMore: () -> Unit) {
         kotlinx.coroutines.delay(wait)
         wait = (wait * 2).coerceAtMost(30_000L)
     }
+}
+
+/** [content] as a column in the middle with handles at its sides ([on]), or as it is. */
+@Composable
+internal fun MaybeCentered(on: Boolean, tint: Color, content: @Composable () -> Unit) {
+    if (on) CenteredTimeline(tint) { content() } else content()
 }
