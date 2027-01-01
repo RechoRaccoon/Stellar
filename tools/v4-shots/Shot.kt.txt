@@ -22,6 +22,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
+import com.mediaviewer.ui.captureForTransitions
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
@@ -206,13 +212,13 @@ private val homeStacks = kotlinx.coroutines.flow.MutableStateFlow(feeds.mapIndex
 private fun HomePage() = WithDock(me.did, DockTab.HOME) { HomeOnly() }
 
 @Composable
-private fun HomeOnly() {
+private fun HomeOnly(onSelectFeed: (String?) -> Unit = {}, reduced: Boolean = true) {
     com.mediaviewer.ui.LocalOverlays.feedStacks = homeStacks
     com.mediaviewer.ui.SettingsSheet(
         appMode = com.mediaviewer.model.AppMode.BLUESKY, hasVisitedFeed = true, bskyLoggedIn = true, bskyHandle = me.handle,
         availableFeeds = feeds, selectedFeedUri = null, authorFeedState = null, downloadOnLike = false, downloadProgress = null,
-        reducedAnimations = true, liquidGlass = true, onToggleLiquidGlass = {}, combineListsAndPacks = false, isLoading = false,
-        onLoginBluesky = { _, _ -> }, onLogoutBluesky = {}, onSelectFeed = {}, onToggleDownloadOnLike = {}, onDownloadAllLiked = {},
+        reducedAnimations = reduced, liquidGlass = true, onToggleLiquidGlass = {}, combineListsAndPacks = false, isLoading = false,
+        onLoginBluesky = { _, _ -> }, onLogoutBluesky = {}, onSelectFeed = onSelectFeed, onToggleDownloadOnLike = {}, onDownloadAllLiked = {},
         onCancelDownload = {}, tagPostWhenLiked = false, onToggleTagPostWhenLiked = {}, taggingRunning = false, taggingScanned = 0,
         taggingTagged = 0, onLocallyTagAllLiked = {}, onShowLikes = {}, onShowFriends = {}, onToggleReducedAnimations = {},
         onToggleCombineListsPacks = {}, autoAddToOnFollow = false, onToggleAutoAddToOnFollow = {}, onSwitchMode = {}, onSwipeToFeed = {},
@@ -223,6 +229,36 @@ private fun HomeOnly() {
     )
 }
 
+
+// ── "flight": Home, a stack opened into its feed and closed again, frame by frame ──
+private var flightBack: (() -> Unit)? = null
+
+@Composable
+private fun FlightScene(timeline: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    com.mediaviewer.util.UiToggles.updateFeedMedia(!timeline)
+    flightBack = { com.mediaviewer.ui.StackFlight.back(com.mediaviewer.ui.StackFlight.GRID) { open = false } }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().captureForTransitions()) {
+            // (Something that changes every frame, as a phone's moving background
+            // does, so the page is drawn again and its screenshot can be taken.)
+            val tick = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+            androidx.compose.runtime.LaunchedEffect(Unit) { while (true) androidx.compose.runtime.withFrameNanos { tick.longValue = it } }
+            Box(Modifier.size(1.dp).drawBehind { drawRect(Color.Black.copy(alpha = 0.01f + 0.01f * (tick.longValue % 2))) })
+            WithDock(me.did, DockTab.HOME) {
+                com.mediaviewer.ui.LocalOverlays.openFeedStack = { _ -> open = true }
+                com.mediaviewer.ui.LocalOverlays.reducedAnimations = false
+                if (!open) HomeOnly({ open = true }, reduced = false)
+                else com.mediaviewer.ui.GridScreen(
+                    items = posts(), currentIndex = 0, appMode = com.mediaviewer.model.AppMode.BLUESKY, availableFeeds = feeds,
+                    selectedFeedUri = feeds.first().uri, authorFeedState = null, e621SearchTags = "", liquidGlass = true,
+                    onItemClick = { _, _ -> }, onLoadMore = {}, onSelectFeed = {}, onSearchE621 = {}, onRefresh = {}, onBack = { flightBack?.invoke() }
+                )
+            }
+        }
+        com.mediaviewer.ui.StackFlightHost()
+    }
+}
 
 // ── The Timeline: one post, its bars and buttons; "comments": with them open ──
 private val other = AuthorInfo(did = "did:plc:shotother", handle = "artist.example", displayName = "Some Artist", avatarUrl = img("avatar.png"))
@@ -400,6 +436,7 @@ fun main(args: Array<String>) {
                         editBlog = null, showing = true, tagsOf = { null }, onClose = {}, onSubmit = {}
                     )
                 }
+                else if (page.startsWith("flight")) FlightScene(page == "flight-timeline")
                 else if (page == "feed") WithDock(me.did, DockTab.HOME) {
                     com.mediaviewer.ui.GridScreen(
                         items = posts(), currentIndex = 0, appMode = com.mediaviewer.model.AppMode.BLUESKY, availableFeeds = feeds,
@@ -441,6 +478,22 @@ fun main(args: Array<String>) {
         if (page.startsWith("hometop") || page == "homescroll") {
             repeat(if (page == "homescroll") 12 else 4) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+        }
+        if (page.startsWith("flight")) {
+            fun frames(name: String, n: Int) = repeat(n) { i ->
+                val img = scene.render(t); t += 16_000_000L; Thread.sleep(if (i < 6) 120 else 16)
+                File(OUT, "$page-$name-%02d.png".format(i)).writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes)
+            }
+            val at = androidx.compose.ui.geometry.Offset(180f, 400f)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at)
+            scene.render(t); t += 16_000_000L
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at)
+            scene.render(t); t += 16_000_000L; Thread.sleep(60)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, at)
+            frames("open", 34)
+            repeat(40) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+            flightBack?.invoke()
+            frames("close", 34)
         }
         val image = scene.render(t)
         val png = image.encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes

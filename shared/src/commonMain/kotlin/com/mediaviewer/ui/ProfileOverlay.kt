@@ -5555,8 +5555,20 @@ private fun ProfileTitleTile(cover: String?, title: String, year: String?, tint:
             )
             if (cover != null) AsyncImage(model = pictureAt(cover), contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color.Black))
         }
+        // (In the cover's own color, as the title's page is. v4: its outline
+        // at the sides and bottom only, so it comes out of the cover.)
+        val coverColor = v3Fill(rememberDominantColor(cover ?: ""))
         Row(
-            Modifier.fillMaxWidth().height(28.dp).v3Surface(tint, filled = true), verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().height(28.dp).then(
+                if (!com.mediaviewer.util.UiToggles.v4Ui) Modifier.background(coverColor)
+                else Modifier.glassSheen(coverColor, RectangleShape, rim = false).drawBehind {
+                    val line = 1.dp.toPx()
+                    val rim = coverColor.copy(alpha = 0.85f * coverColor.alpha.coerceAtLeast(0.6f))
+                    drawRect(rim, size = Size(line, size.height))
+                    drawRect(rim, Offset(size.width - line, 0f), Size(line, size.height))
+                    drawRect(rim, Offset(0f, size.height - line), Size(size.width, line))
+                }
+            ), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally), content = bar
         )
     }

@@ -126,7 +126,7 @@ fun VideoCropDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(if (round) "Crop Video Icon" else "Crop Video Banner", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (round) "Crop Video Icon" else if (com.mediaviewer.util.UiToggles.v3Ui) "Crop Banner" else "Crop Video Banner", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 420.dp), contentAlignment = Alignment.Center) {
                 // (this.: the box's own room — the function's maxWidth/maxHeight
                 // are the output size.)
@@ -195,7 +195,8 @@ fun VideoCropDialog(
                     )
                 }
             }
-            OneLineText("Drag to move it · pinch or drag the corner to resize", Color.White.copy(alpha = 0.6f), 12f)
+            // (v3: it shows how it's done without saying so.)
+            if (!com.mediaviewer.util.UiToggles.v3Ui) OneLineText("Drag to move it · pinch or drag the corner to resize", Color.White.copy(alpha = 0.6f), 12f)
             error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(

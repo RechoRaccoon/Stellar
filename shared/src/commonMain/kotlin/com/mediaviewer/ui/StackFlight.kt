@@ -189,6 +189,12 @@ object StackFlight {
      *  them (the Timeline's bars) bends meanwhile, the post itself not being
      *  drawn where it is till it lands. */
     internal var flightBackdrop: GlassBackdrop? = null
+    /** Above 0 while something a card is drawn from is being recorded: glass
+     *  in it mustn't bend the cards (they'd each hold the other, forever). */
+    internal var inCards = 0
+    /** Above 0 while what lies over a post ([flightOver]) is drawn: only that
+     *  glass bends the cards, never any that's part of one. */
+    internal var inOver = 0
 
     internal fun cardKey(stack: String, id: String) = "$stack|$id"
     /** Whether that card is on its way back onto its stack. */
@@ -321,14 +327,16 @@ internal fun Modifier.flightOver(): Modifier = composed {
     val over = remember(layer) { StackFlight.Over(layer) }
     DisposableEffect(over) { StackFlight.over.add(over); onDispose { StackFlight.over.remove(over) } }
     Modifier.onGloballyPositioned { over.at = it }.drawWithContent {
-        layer.record { this@drawWithContent.drawContent() }
+        StackFlight.inOver++
+        try { layer.record { this@drawWithContent.drawContent() } } finally { StackFlight.inOver-- }
         drawLayer(layer)
     }
 }
 
 private fun drawnUnlessAway(end: StackFlight.End): Modifier = Modifier.onGloballyPositioned { end.at = it }.drawWithContent {
     if (end.still) { if (!end.away) drawContent(); return@drawWithContent }
-    end.layer.record { this@drawWithContent.drawContent() }
+    StackFlight.inCards++
+    try { end.layer.record { this@drawWithContent.drawContent() } } finally { StackFlight.inCards-- }
     if (!end.away) drawLayer(end.layer)
 }
 
@@ -559,7 +567,14 @@ fun StackFlightHost() {
             Modifier.fillMaxSize().aboveDock().clipToBounds().drawBehind {
                 val t = StackFlight.moved
                 // (Into a layer of their own first: the glass over them bends it.)
-                cardsLayer.record { StackFlight.flying.asReversed().forEach { fly(it, t, origin[0], v3Fill(StackFlight.tint)) } }
+                StackFlight.inCards++
+                // (Its own density: handed the page's drawing scope, the two asked each
+                // other for it forever.)
+                try {
+                    cardsLayer.record(androidx.compose.ui.unit.Density(density, fontScale), layoutDirection, IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                        StackFlight.flying.asReversed().forEach { fly(it, t, origin[0], v3Fill(StackFlight.tint)) }
+                    }
+                } finally { StackFlight.inCards-- }
                 drawLayer(cardsLayer)
                 LiquidGlass.recorded(cardsLayer)
                 // A post's bars and buttons again, but only where it covers
