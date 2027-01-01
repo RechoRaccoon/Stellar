@@ -1575,7 +1575,7 @@ fun ProfileOverlay(
             } else 0.dp, label = "topArrowUnderStatus"
         )
         AnimatedVisibility(
-            visible = pastTabs && (!v3 || stackOpen),
+            visible = pastTabs && (!v3 || stackOpen || v4),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = rememberTopCutoutClearance())

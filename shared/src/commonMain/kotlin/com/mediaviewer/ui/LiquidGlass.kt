@@ -361,6 +361,14 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             maxOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x, it.bottomLeftCornerRadius.x, it.bottomRightCornerRadius.x)
         } ?: 0f
         onDrawWithContent {
+            // (A post on its way in or out: what it samples isn't drawn where it
+            // is meanwhile (it's flying), so glass there showed nothing, dark
+            // and solid. Till it lands, it's clear, the flying picture behind it.)
+            if (StackFlight.flying.isNotEmpty()) {
+                drawOutline(outline, tint.copy(alpha = 0.16f))
+                drawContent()
+                return@onDrawWithContent
+            }
             LiquidGlass.drawn++
             val blur = LiquidGlass.blur.toPx()
             glass.renderEffect = if (bends) liquidGlassEffect(

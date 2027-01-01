@@ -3255,12 +3255,14 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
                     scaleX = s; scaleY = s
                     alpha = (p * 3f).coerceIn(0f, 1f)
                 }.size(48.dp).clip(shape).then(
-                    if (glass && !isHovered) Modifier.v3Glass(tint, shape)
+                    // (v4: glass; the one under the finger too, tinted with the
+                    // poster's color, not filled.)
+                    if (glass) Modifier.v3Glass(tint, shape).then(if (isHovered) Modifier.background(fill.copy(alpha = 0.55f), shape) else Modifier)
                     else Modifier.background(if (isHovered) Color.White else fill).border(1.dp, if (isHovered) fill else Color.Black, shape)
                 ),
                 contentAlignment = Alignment.Center
             ) {
-                val ink = if (isHovered) fill else Color.White
+                val ink = if (isHovered && !glass) fill else Color.White
                 // (Show more like this, where the feed can't be told: dimmed,
                 // still there to pick, and it says so.)
                 val dim = action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY && !feedback
@@ -4636,7 +4638,7 @@ private fun MultiImageGrid(
                         Box(
                             Modifier
                                 .size(cellW, cell)
-                                .flightPart(postId, i, ready = { loaded })
+                                .flightPart(postId, i, corner = if (v3) 12.dp else 0.dp, ready = { loaded })
                                 .onGloballyPositioned { onTileBounds(i, it.boundsInRoot()) }
                                 .graphicsLayer { this.alpha = if (hiddenIndex == i) 0f else 1f }
                                 .clip(shape)

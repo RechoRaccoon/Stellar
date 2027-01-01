@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import com.mediaviewer.ui.compat.platformNavBarSpace
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -240,14 +242,16 @@ internal val LocalFlightPage = staticCompositionLocalOf { "" }
  *  way. [picture]: which of the post's pictures it's showing. [focus]: a row the
  *  card is only a part of (where, in the row): all of the row grows out of it.
  *  [icon]: it's a profile icon of that shape, all the way. */
-internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, icon: Shape? = null, opensPost: Boolean = true, picture: () -> Int = { 0 }): Modifier = composed {
+internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, icon: Shape? = null, opensPost: Boolean = true,
+    /** The corner it's drawn with, so it flies from (and back to) that one. */
+    corner: Dp = 0.dp, picture: () -> Int = { 0 }): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val page = LocalFlightPage.current
     val part by rememberUpdatedState(focus)
     val row = focus != null
     val round = icon == com.mediaviewer.ui.theme.AvatarShape
-    val corner = if (icon == null || round || com.mediaviewer.util.UiToggles.squareCorners) 0f else with(LocalDensity.current) { 12.dp.toPx() }
+    val corner = if (round || com.mediaviewer.util.UiToggles.squareCorners) 0f else with(LocalDensity.current) { (if (icon == null) corner else 12.dp).toPx() }
     val end = remember(id, layer, words, page, row, round, corner, opensPost) {
         StackFlight.End(id, layer, corner, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null, round = round, lined = false, opensPost = opensPost)
     }
@@ -281,7 +285,9 @@ internal fun Modifier.flightPart(
     val back by rememberUpdatedState(fill)
     val round = with(LocalDensity.current) { corner.toPx() }
     val end = remember(id, number, layer, words, round, still) {
-        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() }, fill = { back })
+        StackFlight.End(id, layer, round, 0f, words, picture = { number }, aspect = { shape }, still = still, ready = { loaded() }, fill = { back },
+            // (A picture keeps its corner without an outline.)
+            lined = words && round > 0f)
     }
     DisposableEffect(end) { StackFlight.onPost.add(end); onDispose { StackFlight.onPost.remove(end) } }
     drawnUnlessAway(end)
@@ -487,6 +493,11 @@ fun StackFlightHost() {
     val picture = StackFlight.before
     if (picture == null && StackFlight.flying.isEmpty()) return
     val origin = remember { arrayOf(Offset.Zero) }
+    // (v4: the old page's picture stops at the dock. Over it, the dock was a
+    // still picture of itself, not glass, till the flight was over.)
+    val dockCut = if (glassDock && rememberDockEdge() == DockEdge.BOTTOM) with(androidx.compose.ui.platform.LocalDensity.current) {
+        Dock.HEIGHT.toPx() + androidx.compose.foundation.layout.WindowInsets.platformNavBarSpace.getBottom(this)
+    } else 0f
     Box(
         Modifier.zIndex(12f).fillMaxSize().onGloballyPositioned { origin[0] = it.positionInRoot() }
             .then(if (picture != null) Modifier.clickable(interactionSource = null, indication = null) {} else Modifier)
@@ -497,7 +508,9 @@ fun StackFlightHost() {
             Modifier.fillMaxSize()
                 .graphicsLayer { alpha = (1f - 1.5f * StackFlight.moved).coerceAtLeast(0f); compositingStrategy = CompositingStrategy.Offscreen }
                 .drawBehind {
-                    drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+                    if (dockCut > 0f) clipRect(0f, 0f, size.width, size.height - dockCut) {
+                        drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
+                    } else drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()))
                     // (Not before they're drawn on top of it.)
                     if (StackFlight.flying.isNotEmpty()) StackFlight.left.forEach { p ->
                         val edge = if (p.lined) 2.dp.toPx() else 0f

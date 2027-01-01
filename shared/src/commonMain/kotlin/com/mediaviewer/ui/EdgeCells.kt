@@ -236,12 +236,9 @@ internal fun DropCell(
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn })
         }
         if (showing.currentState || showing.targetState) Popup(place, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-            // (v4: glass, its choices coming out one by one.)
-            if (com.mediaviewer.util.UiToggles.v4Ui) AnimatedVisibility(
-                showing, enter = fadeIn(motion()) + androidx.compose.animation.scaleIn(motion(), initialScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (fromStart) 0f else 1f, 0f)),
-                exit = fadeOut(motion()) + androidx.compose.animation.scaleOut(motion(), targetScale = 0.92f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (fromStart) 0f else 1f, 0f))
-            ) {
-                DropList(choices.options.map { (label, icon) -> DropItem(label, icon) }, choices.selected, tint) { i -> open = false; if (i != choices.selected) choices.onPick(i) }
+            // (v4: glass, there at once.)
+            if (com.mediaviewer.util.UiToggles.v4Ui) {
+                if (open) DropList(choices.options.map { (label, icon) -> DropItem(label, icon) }, choices.selected, tint) { i -> open = false; if (i != choices.selected) choices.onPick(i) }
             }
             else AnimatedVisibility(
                 showing, enter = expandVertically(motion(), Alignment.Top) + fadeIn(motion()), exit = shrinkVertically(motion(), Alignment.Top) + fadeOut(motion())
@@ -268,34 +265,22 @@ internal fun DropCell(
 internal class DropItem(val label: String, val icon: ImageVector?, val dim: Boolean = false)
 
 /**
- * v4's dropdown: a small glass panel with the one corner, its choices coming
- * out one after another from the top, a haptic tick with each, the picked
- * one ([selected]) filled with the color as a picked tab is.
+ * v4's dropdown: a small glass panel with the one corner, there at once with
+ * one haptic tick, the picked one ([selected]) filled with the color as a
+ * picked tab is.
  */
 @Composable
 internal fun DropList(items: List<DropItem>, selected: Int?, tint: Color, onPick: (Int) -> Unit) {
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
     val shape = RoundedCornerShape(12.dp)
+    LaunchedEffect(Unit) { runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) } }
     Column(Modifier.width(IntrinsicSize.Max).popupPanel(tint, shape).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEachIndexed { i, item ->
-            val out = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(Unit) {
-                kotlinx.coroutines.delay(i * 28L)
-                runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) }
-                out.animateTo(1f, Motion.burst())
-            }
             val on = i == selected
             val ink = Color.White.copy(alpha = if (item.dim) 0.4f else 1f)
             Row(
                 Modifier.fillMaxWidth().height(36.dp)
-                    .graphicsLayer {
-                        val p = out.value
-                        alpha = p.coerceIn(0f, 1f)
-                        translationY = (1f - p) * -8.dp.toPx()
-                        val sc = 0.9f + 0.1f * p
-                        scaleX = sc; scaleY = sc
-                    }
                     .clip(RoundedCornerShape(9.dp))
                     .then(if (on) Modifier.background(v3Cell(true, tint)) else Modifier)
                     .clickable { tap(); onPick(i) }

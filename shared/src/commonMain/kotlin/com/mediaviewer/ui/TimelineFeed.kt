@@ -204,7 +204,7 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
     // (Each picture flies to its own place: StackFlight matches them by number.)
     @Composable
     fun Picture(url: String, modifier: Modifier) = Box(
-        modifier.flightTile(item.id) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black)
+        modifier.flightTile(item.id, corner = 12.dp) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black)
     ) {
         SoonPicture(url)
         if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
