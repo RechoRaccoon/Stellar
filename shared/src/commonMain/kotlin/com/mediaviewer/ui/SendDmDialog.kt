@@ -411,8 +411,8 @@ private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color,
         IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.size(36.dp).clip(iconShape(convo.member.did)))
         Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
-            PlainText(convo.member.displayName.ifBlank { convo.member.handle }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (convo.member.handle.isNotBlank() && !convo.isGroup) PlainText("@" + convo.member.handle, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PlainText(convo.member.displayName.ifBlank { convo.member.handle }, color = Color.White, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (convo.member.handle.isNotBlank() && !convo.isGroup) PlainText("@" + convo.member.handle, color = Color.White.copy(alpha = 0.65f), fontSize = 8.sp, lineHeight = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     }
