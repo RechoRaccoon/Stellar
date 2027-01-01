@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.layer.setOutline
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import com.mediaviewer.util.UiToggles
@@ -254,7 +255,8 @@ fun Modifier.liquidGlass(
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val bends = LiquidGlass.bends
     val light = LocalGlassLight.current
-    this.onPlaced { place[0] = it }
+    val moved = rememberMoved()
+    this.onPlaced { place[0] = it }.noteMoves(moved)
         .graphicsLayer {
             LiquidGlass.drawn++
             val blur = LiquidGlass.blur.toPx()
@@ -268,6 +270,9 @@ fun Modifier.liquidGlass(
             clip = true
         }
         .drawBehind {
+            // (Drawn again when it's moved without anything else changing:
+            // sliding in, it kept what was under where it started.)
+            moved.intValue
             val at = place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
             val delta = at - backdrop.originInRoot()
             val inside = backdrop.layer in LiquidGlass.recording
@@ -283,6 +288,16 @@ fun Modifier.liquidGlass(
                 drawRect(tint.copy(alpha = LiquidGlass.TINT))
             }
         }
+}
+
+@androidx.compose.runtime.Composable
+private fun rememberMoved() = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+
+/** Counts up whenever it's somewhere else on the screen (read while drawing:
+ *  only its drawing is done again, nothing is composed). */
+private fun Modifier.noteMoves(moved: androidx.compose.runtime.MutableIntState): Modifier = composed {
+    val last = remember { arrayOf(Offset.Unspecified) }
+    this.onGloballyPositioned { val at = it.positionInRoot(); if (at != last[0]) { last[0] = at; moved.intValue++ } }
 }
 
 /** A bar across the screen ([GlassEdges.across]): no outline at its sides
@@ -353,7 +368,8 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
     val bends = LiquidGlass.bends
     val light = LocalGlassLight.current
     val givenAt = LocalGlassAt.current
-    this.onPlaced { place[0] = it }.drawWithCache {
+    val moved = rememberMoved()
+    this.onPlaced { place[0] = it }.noteMoves(moved).drawWithCache {
         val glass = obtainGraphicsLayer()
         val outline = shape.createOutline(size, layoutDirection, this)
         // (The lens has one corner for all four: the biggest one the shape has.)
@@ -366,10 +382,13 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             // and solid. Till it lands, it's clear, the flying picture behind it.)
             if (StackFlight.flying.isNotEmpty()) {
                 drawOutline(outline, tint.copy(alpha = 0.16f))
+                // (Its line of light stays too: the shader draws it otherwise.)
+                if (bends) glassLightLine(outline, 1.dp.toPx(), light)
                 drawContent()
                 return@onDrawWithContent
             }
             LiquidGlass.drawn++
+            moved.intValue
             val blur = LiquidGlass.blur.toPx()
             glass.renderEffect = if (bends) liquidGlassEffect(
                 size.width, size.height, corner, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx(),

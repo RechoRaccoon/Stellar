@@ -33,13 +33,13 @@ object GifVideo {
         // How long one pass takes (and that there's something to show).
         var passMs = 0L
         var count = 0
-        GifDecoder.decode(gif) { _, _, _, delay -> passMs += delay; count++ }
+        decode(gif) { _, _, _, delay -> passMs += delay; count++ }
         if (count == 0) error("This GIF can't be read")
         val passes = if (passMs >= 1000L) 1 else ((1000L + passMs - 1) / passMs.coerceAtLeast(1L)).toInt().coerceIn(1, 20)
         val out = IntArray(w * h)
         var t = 0L
         repeat(passes) {
-            GifDecoder.decode(gif) { canvas, cw, ch, delay ->
+            decode(gif) { canvas, cw, ch, delay ->
                 scale(canvas, cw, ch, out, w, h)
                 emit(out, t)
                 t += delay
@@ -48,6 +48,13 @@ object GifVideo {
         emit(out, t)
         return t
     }
+
+    /** A GIF's frames, or an animated WebP's (see WebpAnimation). */
+    private fun decode(b: ByteArray, onFrame: (IntArray, Int, Int, Long) -> Unit) =
+        if (WebpAnimation.isWebp(b)) WebpAnimation.decode(b, onFrame = onFrame) else GifDecoder.decode(b, onFrame = onFrame)
+
+    /** Its width and height, a GIF's or an animated WebP's. */
+    fun sizeOf(b: ByteArray): Pair<Int, Int> = if (WebpAnimation.isWebp(b)) WebpAnimation.size(b) else GifInfo.size(b)
 
     /** Bilinear scale of [src] (sw×sh) into [dst] (dw×dh). */
     private fun scale(src: IntArray, sw: Int, sh: Int, dst: IntArray, dw: Int, dh: Int) {

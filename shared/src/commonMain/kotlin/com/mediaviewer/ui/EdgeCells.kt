@@ -265,16 +265,14 @@ internal fun DropCell(
 internal class DropItem(val label: String, val icon: ImageVector?, val dim: Boolean = false)
 
 /**
- * v4's dropdown: a small glass panel with the one corner, there at once with
- * one haptic tick, the picked one ([selected]) filled with the color as a
+ * v4's dropdown: a small glass panel with the one corner, there at once (the
+ * press that opened it is its one haptic tick), the picked one ([selected]) filled with the color as a
  * picked tab is.
  */
 @Composable
 internal fun DropList(items: List<DropItem>, selected: Int?, tint: Color, onPick: (Int) -> Unit) {
     val tap = rememberHapticTap()
-    val view = com.mediaviewer.ui.compat.rememberPlatformView()
     val shape = RoundedCornerShape(12.dp)
-    LaunchedEffect(Unit) { runCatching { view.performHapticFeedback(com.mediaviewer.ui.compat.HapticFeedbackConstants.CLOCK_TICK) } }
     Column(Modifier.width(IntrinsicSize.Max).popupPanel(tint, shape).padding(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEachIndexed { i, item ->
             val on = i == selected

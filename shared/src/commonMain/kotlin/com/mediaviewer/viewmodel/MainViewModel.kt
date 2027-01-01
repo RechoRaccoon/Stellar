@@ -9550,6 +9550,13 @@ class MainViewModel(
     }
     private var iconLooksRead = false
 
+    /** The profile colors [dids] picked, from the AppView (see PickedColors).
+     *  null: it couldn't be asked. */
+    suspend fun pickedColors(dids: List<String>): Map<String, Int>? =
+        runCatching { appView.colors(dids).body()?.colors }.getOrNull()?.mapNotNull { (did, hex) ->
+            hex.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { did to (0xFF000000L or it).toInt() }
+        }?.toMap()
+
     // ── Real-time DMs ─────────────────────────────────────────────────────────
     // Per the architecture note's §2 (Direct Messages): there's no public
     // chat firehose/WebSocket the way Jetstream exists for repo commits, so

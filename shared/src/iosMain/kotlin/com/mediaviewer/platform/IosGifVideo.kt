@@ -46,7 +46,7 @@ import kotlin.coroutines.resume
 @OptIn(ExperimentalForeignApi::class)
 internal object IosGifVideo {
     suspend fun encode(gif: ByteArray): String = withContext(Dispatchers.IO) {
-        val (gw, gh) = GifInfo.size(gif)
+        val (gw, gh) = GifVideo.sizeOf(gif)
         if (gw <= 0 || gh <= 0) error("This GIF can't be read")
         val (w, h) = GifVideo.targetSize(gw, gh, 2)
         val path = IosPaths.cacheDir() + "/gif-video-${currentTimeMillis()}.mp4"

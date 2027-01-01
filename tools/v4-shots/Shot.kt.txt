@@ -400,6 +400,13 @@ fun main(args: Array<String>) {
                         editBlog = null, showing = true, tagsOf = { null }, onClose = {}, onSubmit = {}
                     )
                 }
+                else if (page == "feed") WithDock(me.did, DockTab.HOME) {
+                    com.mediaviewer.ui.GridScreen(
+                        items = posts(), currentIndex = 0, appMode = com.mediaviewer.model.AppMode.BLUESKY, availableFeeds = feeds,
+                        selectedFeedUri = null, authorFeedState = null, e621SearchTags = "", liquidGlass = true,
+                        onItemClick = { _, _ -> }, onLoadMore = {}, onSelectFeed = {}, onSearchE621 = {}, onRefresh = {}, onBack = {}
+                    )
+                }
                 else if (page == "bench-glass") GlassBench()
                 else if (page == "bench-profile") ProfilePage(me.did)
                 else if (page == "liquid") LiquidDockPreview(com.mediaviewer.ui.v3Fill(Color(0xFF7C3AED))) { ProfileOnly(me.did) }
@@ -423,6 +430,12 @@ fun main(args: Array<String>) {
         }
         if (page == "ownscroll") {
             repeat((System.getenv("SHOT_SCROLL") ?: "1").toInt()) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
+            repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+        }
+        if (page == "feed") {
+            repeat(8) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
+            repeat(10) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, -1f)); scene.render(t); t += 16_000_000L
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
         }
         if (page.startsWith("hometop") || page == "homescroll") {

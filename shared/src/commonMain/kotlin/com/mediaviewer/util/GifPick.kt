@@ -33,10 +33,18 @@ object GifPick {
             .getOrNull()?.also { remember(it) }
     }
 
-    suspend fun prepare(context: PlatformContext, uri: PlatformUri): Picked = withContext(ioDispatcher) {
+    suspend fun prepare(context: PlatformContext, uri: PlatformUri,
+        /** An animated WebP is a video too (a banner's, a profile icon's). */
+        webp: Boolean = false): Picked = withContext(ioDispatcher) {
         val type = MediaBridge.mimeTypeOf(context, uri)?.lowercase().orEmpty()
         if (type.startsWith("video/")) return@withContext Picked(uri, true)
         val bytes = runCatching { MediaBridge.readBytes(context, uri) }.getOrNull()
+        if (webp && bytes != null && WebpAnimation.isAnimated(bytes)) {
+            val video = runCatching { MediaBridge.videoFromGif(context, bytes) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrNull()
+            return@withContext Picked(video ?: uri, video != null)
+        }
         if (bytes == null || !GifInfo.isAnimated(bytes)) return@withContext Picked(uri, false)
         val video = runCatching { MediaBridge.videoFromGif(context, bytes) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }

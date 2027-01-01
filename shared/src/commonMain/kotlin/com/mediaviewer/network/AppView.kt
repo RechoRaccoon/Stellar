@@ -41,6 +41,10 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
     /** Tags starting with [start], or that have another word that does. */
     suspend fun tags(start: String): Response<TagsAnswer> = call("GET", "tags", query = listOf("q" to start))
 
+    /** The profile colors up to 100 people picked ("#RRGGBB"); whoever isn't
+     *  in it picked none. */
+    suspend fun colors(dids: List<String>): Response<ColorsAnswer> = call("POST", "colors", body = json(mapOf("dids" to dids)))
+
     /** Everyone whose profile icon is square or moves. */
     suspend fun icons(): Response<IconsAnswer> = call("GET", "icons")
 
@@ -82,6 +86,7 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
      *  open, so a day's stay under the free plan's limits). */
     @Serializable data class OnlineAnswer(val users: Int? = null, val online: Int? = null, val every: Int? = null)
     @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())
+    @Serializable data class ColorsAnswer(val colors: Map<String, String> = emptyMap())
     @Serializable data class Title(
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,
         val ids: Map<String, String> = emptyMap(), val reviews: Int = 0,

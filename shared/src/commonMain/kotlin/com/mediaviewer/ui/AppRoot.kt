@@ -301,6 +301,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     // and avatar are known (blog/review cards) — see ProfileColorStore.
     LaunchedEffect(Unit) {
         com.mediaviewer.ui.ProfileColorStore.bannerResolver = { dids -> viewModel.fetchBannerUrls(dids) }
+        com.mediaviewer.ui.PickedColors.resolver = { dids -> viewModel.pickedColors(dids) }
     }
     // Back from Timeline/Explore returns to the Hub. Registered early, so
     // anything opened on top (a profile, DMs, search, comments…) handles

@@ -2,9 +2,9 @@
 // it was left ten minutes ago, and then some of what was there before us.
 import { DurableObject } from "cloudflare:workers";
 import { ADDING_FOUND, ADDING_HOURLY, ADDING_UP, AI_SENT, ASKED, Budget, LIVE, OLDER, SENT, metered } from "./budget.js";
-import { BLOG, POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, blogRow, eventOf, iconRow, postRow, reviewRow, themeRow } from "./records.js";
+import { BLOG, POST, PROFILE, REVIEW, STELLAR, TAGS, THEME, blogRow, eventOf, colorRow, iconRow, postRow, reviewRow, themeRow } from "./records.js";
 import { inTurn, slowDown, takeUp } from "./pace.js";
-import { dropAccounts, dropBlogs, dropIcons, dropPosts, dropReviews, dropThemes, getState, nextAccounts, putState, saveBlogs, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
+import { dropAccounts, dropBlogs, dropColors, dropIcons, dropPosts, dropReviews, dropThemes, getState, nextAccounts, putState, saveBlogs, saveColors, saveIcons, savePosts, saveReviews, saveThemes, saveUsers } from "./store.js";
 import { rollUpTags, wait } from "./tags.js";
 
 // (Its older address, /subscribe, also sends every account that changes on all
@@ -155,6 +155,7 @@ export class Reader extends DurableObject {
   /** [events]: { did, coll, rkey, record (null: deleted) }, oldest first. */
   async keep(db, events) {
     const last = new Map(events.map((e) => [`${e.did}/${e.coll}/${e.rkey}`, e]));
+    const colors = [], noColor = [];
     const reviews = [], posts = [], icons = [], noReview = [], noPost = [], noIcon = [], themes = [], noTheme = [], blogs = [], noBlog = [], said = [], users = new Set();
     for (const { did, coll, rkey, record } of last.values()) {
       if (coll === REVIEW) {
@@ -178,9 +179,11 @@ export class Reader extends DurableObject {
       } else if (coll === PROFILE && rkey === "self") {
         const row = record && iconRow(did, record);
         row ? icons.push(row) : noIcon.push(did);
+        const color = record && colorRow(did, record);
+        color ? colors.push(color) : noColor.push(did);
       }
     }
-    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveThemes(db, themes)) + (await dropThemes(db, noTheme)) + (await saveBlogs(db, blogs)) + (await dropBlogs(db, noBlog)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
+    const writes = (await saveReviews(db, reviews)) + (await savePosts(db, posts)) + (await saveIcons(db, icons)) + (await dropIcons(db, noIcon)) + (await saveColors(db, colors)) + (await dropColors(db, noColor)) + (await dropReviews(db, noReview)) + (await dropPosts(db, noPost)) + (await saveThemes(db, themes)) + (await dropThemes(db, noTheme)) + (await saveBlogs(db, blogs)) + (await dropBlogs(db, noBlog)) + (await wait(db, said)) + (await saveUsers(db, [...users], Date.now()));
     for (const did of users) this.known.add(did);
     return writes;
   }
@@ -208,6 +211,11 @@ export class Reader extends DurableObject {
     if (!(await getState(db, "covers"))) {
       await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT DISTINCT did, ? FROM reviews").bind(REVIEW).run();
       await putState(db, "covers", today);
+    }
+    // Listed before their colors were kept: their profile records once more.
+    if (!(await getState(db, "colors"))) {
+      await db.prepare("INSERT OR IGNORE INTO todo (did, coll) SELECT did, ? FROM users").bind(PROFILE).run();
+      await putState(db, "colors", today);
     }
     // Listed before their icons were kept.
     if (!(await getState(db, "icons"))) {

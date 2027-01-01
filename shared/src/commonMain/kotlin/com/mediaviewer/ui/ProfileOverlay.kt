@@ -20,6 +20,8 @@ import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.IntrinsicSize
 
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewAgenda
 
 import androidx.compose.ui.draw.alpha
 
@@ -1574,8 +1576,11 @@ fun ProfileOverlay(
                 if (tagStatusHeightPx > 0) with(density) { tagStatusHeightPx.toDp() } + 10.dp else 38.dp
             } else 0.dp, label = "topArrowUnderStatus"
         )
+        // (v4: Back, Jump to top and the rest of that row go while it's
+        // scrolled down, and come back scrolling up.)
+        val fixedShown = rememberShownScrollingUp(listState) || edit != null || PostSelection.active
         AnimatedVisibility(
-            visible = pastTabs && (!v3 || stackOpen || v4),
+            visible = pastTabs && (!v3 || stackOpen || v4) && fixedShown,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = rememberTopCutoutClearance())
@@ -1618,8 +1623,14 @@ fun ProfileOverlay(
             // (v4: these stay where they are while the page scrolls under them,
             // so their glass doesn't show it going by: the sheen alone.)
             val fixedGlass = if (com.mediaviewer.util.UiToggles.v4Ui) null else backdrop
+            val rowShown by androidx.compose.animation.core.animateFloatAsState(if (fixedShown) 1f else 0f, motion(), label = "fixedRow")
             val fixedRow = @Composable { Row(
                 (if (fixedSplit && !selecting) Modifier else Modifier.align(Alignment.TopStart)).fillMaxWidth()
+                    .graphicsLayer { alpha = rowShown; translationY = (1f - rowShown) * -size.height }
+                    // (Gone, it lets taps through.)
+                    .then(if (fixedShown) Modifier else Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
+                    })
                     .then(if (!ownV3 || stackOpen || selecting) Modifier else leaving)
                     .padding(top = rememberTopCutoutClearance())
                     .padding(top = profileFixedRowGap(layout), start = 12.dp, end = 12.dp),
@@ -1649,6 +1660,16 @@ fun ProfileOverlay(
                 )
                 else if (!fixedLandscape || fixedSplit) ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, onClick = onClose)
                 Spacer(Modifier.weight(1f))
+                // v4: Timeline or Media, its icon the one it's in, as a feed's
+                // is; every post on the screen flies to its place in the other.
+                if (v4 && !selecting && !stackOpen && edit == null && pastTabs && state.selectedTab in listOf(MainViewModel.ProfileTab.POSTS, MainViewModel.ProfileTab.REPOSTS, MainViewModel.ProfileTab.LIKES)) {
+                    val media = postKindFilter.profileParent() == PostKindFilter.MEDIA
+                    ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass, image = if (media) Icons.Default.GridView else Icons.Default.ViewAgenda, label = if (media) "Media" else "Timeline") {
+                        com.mediaviewer.util.UiToggles.updateFeedMedia(!media)
+                        StackFlight.relayout(StackFlight.PROFILE) { onSelectPostKindFilter(if (media) PostKindFilter.ALL else PostKindFilter.MEDIA) }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 if (selecting) SelectionCountBubble(liquidGlass = liquidGlass, tint = blended, backdrop = fixedGlass)
                 else if (stackOpen) Unit
                 else if (ownV3) androidx.compose.animation.AnimatedVisibility(

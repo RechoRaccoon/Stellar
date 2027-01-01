@@ -325,7 +325,7 @@ object DesktopFfmpeg {
 
     /** An animated GIF as a looping H.264 mp4 (how Bluesky takes GIFs). */
     fun videoFromGif(gif: ByteArray): String {
-        val (gw, gh) = com.mediaviewer.util.GifInfo.size(gif)
+        val (gw, gh) = com.mediaviewer.util.GifVideo.sizeOf(gif)
         val (w, h) = com.mediaviewer.util.GifVideo.targetSize(gw, gh)
         val out = newCacheFile("gif", "mp4")
         val rec = recorder(out, w, h, 30.0, (w * h * 4).coerceIn(800_000, 6_000_000), 0, 0)

@@ -235,7 +235,7 @@ internal fun rememberProfilePicturePicker(edit: ProfileEdit): (Boolean) -> Unit 
         if (uri == null) return
         edit.preparing = icon
         scope.launch {
-            val file = runCatching { GifPick.prepare(context, uri) }.getOrNull()
+            val file = runCatching { GifPick.prepare(context, uri, webp = true) }.getOrNull()
             edit.preparing = null
             if (file == null) return@launch
             if (!file.isVideo) edit.setPicture(file.uri, icon)

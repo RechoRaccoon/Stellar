@@ -17,7 +17,7 @@ internal object GifVideoEncoder {
     private const val TIMEOUT_US = 10_000L
 
     fun encode(context: android.content.Context, gif: ByteArray): java.io.File {
-        val (gw, gh) = GifInfo.size(gif)
+        val (gw, gh) = GifVideo.sizeOf(gif)
         if (gw <= 0 || gh <= 0) error("This GIF can't be read")
 
         val codec = MediaCodec.createEncoderByType(MIME)

@@ -13,6 +13,7 @@
 //   (With ai=1, posts that only an AI found a tag in count too, for /tag, /posts
 //   and how many posts /tagged says a tag has.)
 //   GET  /icons                            whose profile icon is square or moves
+//   POST /colors {"dids": […]}             the profile colors up to 100 people picked
 //   GET  /themes[?cursor=]                 themes people published, newest first
 //   GET  /themes?uri=at://…                one of them, removed or not
 //   GET  /stats
@@ -216,6 +217,16 @@ const ROUTES = {
   "GET /icons": async (_, { DB }) => {
     const { results } = await DB.prepare("SELECT did, square, video FROM icons LIMIT 20000").all();
     return answer({ icons: results.map((r) => ({ did: r.did, square: !!r.square, video: r.video ?? undefined })) }, 300);
+  },
+
+  // (A page's posters at once, each by its key: it never reads the table, however
+  // many people have picked one.)
+  "POST /colors": async (_, { DB }, request) => {
+    const { dids } = await request.json().catch(() => ({}));
+    if (!Array.isArray(dids) || dids.length > 100 || !dids.every((d) => typeof d === "string" && isDid(d))) throw new Bad("dids: up to 100 of them");
+    if (!dids.length) return answer({ colors: {} }, 300);
+    const { results } = await DB.prepare("SELECT did, color FROM colors WHERE did IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(dids)).all();
+    return answer({ colors: Object.fromEntries(results.map((r) => ["" + r.did, "#" + r.color.toString(16).padStart(6, "0")])) }, 300);
   },
 
   "GET /themes": async (q, { DB }) => {

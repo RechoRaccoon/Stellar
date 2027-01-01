@@ -89,6 +89,13 @@ export function iconRow(did, v) {
   return square || video ? { did, square, video } : null;
 }
 
+/** The profile color [did] picked (LEXICON.md section 1: colors[0], "#RRGGBB"),
+ *  as 0xRRGGBB. null: none. */
+export function colorRow(did, v) {
+  const c = Array.isArray(v?.colors) ? v.colors[0] : null;
+  return typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c) ? { did, color: parseInt(c.slice(1), 16) } : null;
+}
+
 const CID = /^baf[a-z2-7]{50,70}$/;
 const picture = (b) => (/^image\/(png|jpeg|gif|webp)$/.test(b?.mimeType) && CID.test(b?.ref?.$link) ? b.ref.$link : undefined);
 const thousandth = (x) => (Number.isSafeInteger(x) ? Math.min(1000, Math.max(0, x)) : null);

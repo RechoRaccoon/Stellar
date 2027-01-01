@@ -110,6 +110,7 @@ internal fun LazyListScope.postsTimelineRows(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Unit) {
     val tap = rememberHapticTap()
@@ -143,7 +144,8 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
             .then(if (StackFlight.WHOLE_ROWS) Modifier.flightTile(item.id, opensPost = false, whole = true, focus = { row ->
                 StackFlight.onPage.firstOrNull { it.id == item.id && !it.whole && it.picture() == 0 }?.at?.takeIf { it.isAttached }?.let { row.localBoundingBoxOf(it) }
             }) else Modifier)
-            .clickable { tap(); onOpen() }
+            // (Held, it opens too.)
+            .combinedClickable(onLongClick = { tap(); onOpen() }) { tap(); onOpen() }
             .padding(start = PROFILE_EDGE + 6.dp, end = PROFILE_EDGE + 9.dp, top = 8.dp)
     ) {
         // Who reposted it, over the post (as Bluesky's reason line).

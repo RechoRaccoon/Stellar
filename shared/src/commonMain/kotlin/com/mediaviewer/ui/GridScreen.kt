@@ -839,8 +839,8 @@ fun GridScreen(
             }
             if (layoutToggle) {
                 Spacer(Modifier.width(8.dp))
-                // (What it turns it into.)
-                ProfileBackBubble(liquidGlass, tint, backdrop, image = if (kind == PostKindFilter.MEDIA) Icons.Default.ViewAgenda else Icons.Default.GridView, label = if (kind == PostKindFilter.MEDIA) "Timeline" else "Media") { toggleLayout() }
+                // (The layout it's in.)
+                ProfileBackBubble(liquidGlass, tint, backdrop, image = if (kind == PostKindFilter.MEDIA) Icons.Default.GridView else Icons.Default.ViewAgenda, label = if (kind == PostKindFilter.MEDIA) "Media" else "Timeline") { toggleLayout() }
             }
         } }
         // Back-to-top arrow, same as on profiles (glass that blurs the grid).
@@ -866,12 +866,20 @@ fun GridScreen(
  * Always in v3.
  */
 @Composable
-internal fun rememberShownScrollingUp(state: LazyStaggeredGridState): Boolean {
+internal fun rememberShownScrollingUp(state: LazyStaggeredGridState): Boolean =
+    rememberShownScrollingUp(state) { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+
+@Composable
+internal fun rememberShownScrollingUp(state: androidx.compose.foundation.lazy.LazyListState): Boolean =
+    rememberShownScrollingUp(state) { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
+
+@Composable
+private fun rememberShownScrollingUp(key: Any, where: () -> Pair<Int, Int>): Boolean {
     var shown by remember { mutableStateOf(true) }
     if (!com.mediaviewer.util.UiToggles.v4Ui) return true
-    LaunchedEffect(state) {
+    LaunchedEffect(key) {
         var was = 0 to 0
-        androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { now ->
+        androidx.compose.runtime.snapshotFlow(where).collect { now ->
             val atTop = now.first == 0 && now.second < 8
             val down = now.first > was.first || (now.first == was.first && now.second > was.second + 6)
             val up = now.first < was.first || (now.first == was.first && now.second < was.second - 6)

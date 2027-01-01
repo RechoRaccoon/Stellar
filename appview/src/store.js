@@ -58,6 +58,12 @@ export const saveIcons = (db, rows) =>
   rows.length ? run(db, [db.prepare(`INSERT INTO icons (did, square, video) SELECT ${f("did")}, ${f("square")}, ${f("video")} ${each} WHERE true
     ON CONFLICT (did) DO UPDATE SET square = excluded.square, video = excluded.video WHERE square IS NOT excluded.square OR video IS NOT excluded.video`).bind(JSON.stringify(rows))]) : 0;
 
+export const saveColors = (db, rows) =>
+  rows.length ? run(db, [db.prepare(`INSERT INTO colors (did, color) SELECT ${f("did")}, ${f("color")} ${each} WHERE true
+    ON CONFLICT (did) DO UPDATE SET color = excluded.color WHERE color IS NOT excluded.color`).bind(JSON.stringify(rows))]) : 0;
+
+export const dropColors = (db, dids) => (dids.length ? run(db, [db.prepare("DELETE FROM colors WHERE did IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(dids))]) : 0);
+
 export const dropIcons = (db, dids) => (dids.length ? run(db, [db.prepare("DELETE FROM icons WHERE did IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(dids))]) : 0);
 
 export const saveUsers = (db, dids, now) =>
@@ -68,7 +74,7 @@ export const saveUsers = (db, dids, now) =>
 export const dropAccounts = (db, dids) =>
   dids.length ? run(db, [
     db.prepare("DELETE FROM agreed WHERE tagger IN (SELECT t.id FROM json_each(?1) j JOIN taggers t ON t.did = j.value)").bind(JSON.stringify(dids)),
-    ...["reviews", "covers", "posts", "tagged", "inbox", "taggers", "icons", "themes", "blogs", "users", "todo", "behind", "ai_pace"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids))),
+    ...["reviews", "covers", "posts", "tagged", "inbox", "taggers", "icons", "colors", "themes", "blogs", "users", "todo", "behind", "ai_pace"].map((t) => db.prepare(`DELETE FROM ${t} WHERE did IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(dids))),
   ]) : 0;
 
 /** The [n] accounts we have anything of that come after [did]. (One row read

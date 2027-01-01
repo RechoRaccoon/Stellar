@@ -296,6 +296,8 @@ object ProfileColorStore {
      *  banners are asked for together, so a post's color never waits for a
      *  request of its own. Skips everyone whose color is known. */
     fun learnBanners(authors: List<Pair<String, String?>>) {
+        // (And, all at once too, the colors they picked, from the AppView.)
+        PickedColors.learn(authors.map { it.first })
         authors.distinctBy { it.first }.forEach { (did, avatarUrl) ->
             if (did.isBlank() || com.mediaviewer.platform.synchronizedCompat(banners) { banners.containsKey(did) }) return@forEach
             if (fresh(did, avatarUrl) == null) ask(did)
@@ -480,7 +482,9 @@ fun rememberProfileColors(
     }
     // (Read here as Compose state: the color switches the moment a
     // supporter's customization record arrives, or is edited.)
-    val picked = com.mediaviewer.util.ProfileStyles.of(did)?.colorA?.let { ProfileColors(Color(it)) }
+    // (Their own record, once it's read, wins over what the AppView said.)
+    val style = com.mediaviewer.util.ProfileStyles.of(did)
+    val picked = (style?.colorA ?: if (style == null) PickedColors.of(did) else null)?.let { ProfileColors(Color(it)) }
     LaunchedEffect(did, avatarUrl, bannerUrl, bannerKnown, picked) {
         colors = fetchProfileColors(context, did, avatarUrl, bannerUrl, bannerKnown, resolve)
     }
@@ -503,11 +507,51 @@ object ColorPreview {
     var color by mutableStateOf<Color?>(null)
 }
 
+/**
+ * v3: the profile colors people picked, from the AppView (which reads them
+ * from their profile records), so they're worn in every feed without
+ * opening the profile. Whoever a list of posts is by is asked for together,
+ * by key, 100 at a time, once a start each; so however many people use
+ * Stellar, a page costs one small request.
+ */
+object PickedColors {
+    @kotlin.concurrent.Volatile var resolver: (suspend (dids: List<String>) -> Map<String, Int>?)? = null
+    private val known = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    private val asked = HashSet<String>()
+    private val waiting = LinkedHashSet<String>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + com.mediaviewer.platform.ioDispatcher)
+
+    /** What's known for [did] (Compose state: it's worn the moment it comes). */
+    fun of(did: String?): Int? = did?.let { known[it] }
+
+    fun learn(dids: List<String>) {
+        if (!com.mediaviewer.util.UiToggles.v3Ui || resolver == null) return
+        val start = com.mediaviewer.platform.synchronizedCompat(asked) {
+            val fresh = dids.filter { it.startsWith("did:") && asked.add(it) }
+            val first = waiting.isEmpty() && fresh.isNotEmpty()
+            waiting += fresh
+            first
+        }
+        if (start) scope.launch {
+            kotlinx.coroutines.delay(8)
+            val all = com.mediaviewer.platform.synchronizedCompat(asked) { waiting.toList().also { waiting.clear() } }
+            all.chunked(100).forEach { some ->
+                launch {
+                    val found = runCatching { resolver?.invoke(some) }.getOrNull()
+                    // (Asked again next time, if it couldn't be.)
+                    if (found == null) { com.mediaviewer.platform.synchronizedCompat(asked) { asked.removeAll(some.toSet()) }; return@launch }
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { known.putAll(found) }
+                }
+            }
+        }
+    }
+}
+
 /** The profile color a supporter chose for themselves, if any (what's
  *  known right now — nothing is looked up from here). Older records hold a
  *  second color too; only the first is used now. */
 fun styledProfileColors(did: String?): ProfileColors? {
-    val s = com.mediaviewer.util.ProfileStyles.peek(did) ?: return null
+    val s = com.mediaviewer.util.ProfileStyles.peek(did) ?: return PickedColors.of(did)?.let { ProfileColors(Color(it)) }
     val a = s.colorA ?: return null
     return ProfileColors(Color(a))
 }

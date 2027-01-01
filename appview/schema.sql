@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS users (did TEXT PRIMARY KEY, since INTEGER NOT NULL) 
 -- video: the id of the moving one, which stays in its owner's own repo.
 CREATE TABLE IF NOT EXISTS icons (did TEXT PRIMARY KEY, square INTEGER NOT NULL, video TEXT) WITHOUT ROWID;
 
+-- Profile colors people picked (their profile record's colors[0], as 0xRRGGBB).
+-- Asked for a page's posters at once (POST /colors), by key: never the table.
+CREATE TABLE IF NOT EXISTS colors (did TEXT PRIMARY KEY, color INTEGER NOT NULL) WITHOUT ROWID;
+
 -- Themes people published. look: what its card shows (records.js, themeRow);
 -- the pictures stay in their owner's own repo.
 CREATE TABLE IF NOT EXISTS themes (
