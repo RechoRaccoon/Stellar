@@ -241,9 +241,11 @@ private fun HomeSections(saved: List<BskyFeedInfo>, tint: Color, onOpenSearch: (
                                         val uri = key as String
                                         dragged?.let(LocalData::saveHomeFeedOrder); dragged = null
                                         val built = LocalData.localFeed(uri)
-                                        if (built == null) onRemoveFeed(uri)
-                                        // (One you made is gone for good, so that's asked first.)
-                                        else LocalOverlays.confirm = ConfirmRequest(deleteFeedTitle(built.name), "", "Delete", tint) { LocalData.deleteLocalFeed(built.id) }
+                                        // (Asked first, whichever it is.)
+                                        val name = built?.name ?: pinned.firstOrNull { it.uri == uri }?.displayName.orEmpty()
+                                        LocalOverlays.confirm = ConfirmRequest(removeFeedTitle(name), "", "Remove", tint) {
+                                            if (built == null) onRemoveFeed(uri) else LocalData.deleteLocalFeed(built.id)
+                                        }
                                     },
                                     onDone = {
                                         val held = sort.landing as? String

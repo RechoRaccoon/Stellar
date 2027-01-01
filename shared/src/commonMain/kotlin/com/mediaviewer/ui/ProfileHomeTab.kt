@@ -37,6 +37,9 @@ private val ALWAYS_SHOWN = setOf("posts", "reposts", "likes")
 /** Asked before a feed goes: by its name, if it has one. */
 internal fun deleteFeedTitle(name: String): String = if (name.isBlank()) "Delete this feed?" else "Delete \"$name\"?"
 
+/** v4 Home: asked before a feed leaves your feeds (any feed), by its name. */
+internal fun removeFeedTitle(name: String): String = if (name.isBlank()) "Remove this feed?" else "Remove \"$name\"?"
+
 private fun openHomeBuilder(feed: LocalFeed) {
     LocalOverlays.feedBuilderForHome = true
     LocalOverlays.feedBuilder = feed
