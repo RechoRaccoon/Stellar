@@ -82,6 +82,8 @@ object Dock {
     /** Bumped by the Home button: the Hub leaves its Settings and Customize
      *  Hub pages for its main one. */
     var homeRequest by mutableStateOf(0)
+    /** Home tapped while on it: back to its top. */
+    var homeFromTop by mutableStateOf(0)
 
     /** The tab that was tapped last (see MainViewModel.dockTabHere). */
     var tab by mutableStateOf(DockTab.HOME)

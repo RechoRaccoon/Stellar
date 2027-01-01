@@ -548,8 +548,12 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         val v4 = com.mediaviewer.util.UiToggles.v4Ui
         if (space != null && v4) item(key = "name") {
             // (How many are in it at its right, level with the name.)
-            Row(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(space.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // (The font's own room above and below its letters trimmed, so the
+            // gap under the name is the one over it.)
+            Row(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(space.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    style = androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(lineHeight = 22.sp,
+                        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both))))
                 if (space.memberCount > 0) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp)) {
                     PlainText(formatCount(space.memberCount), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(4.dp))

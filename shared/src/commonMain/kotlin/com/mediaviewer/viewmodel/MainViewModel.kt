@@ -2387,7 +2387,24 @@ class MainViewModel(
         if (!_bskyLoggedIn.value) return
         if (menuPageIsGone()) { com.mediaviewer.ui.Dock.menuPage = null; com.mediaviewer.ui.Dock.tab = com.mediaviewer.ui.DockTab.HOME }
         val here = dockTabHere()
-        if (tab == here) return
+        // Tapped again, the tab it's on: closed and opened from its start
+        // (where it was is forgotten, not kept for later).
+        if (tab == here) {
+            if (tab == com.mediaviewer.ui.DockTab.CREATE) return
+            tapHaptic()
+            com.mediaviewer.ui.Dock.taps++
+            tabPlaces.remove(tab)
+            closeDmThread()
+            dockToHub()
+            com.mediaviewer.ui.Dock.menuPage = null
+            when (tab) {
+                com.mediaviewer.ui.DockTab.HOME -> { com.mediaviewer.ui.Dock.homeRequest++; com.mediaviewer.ui.Dock.homeFromTop++ }
+                com.mediaviewer.ui.DockTab.INBOX -> openInbox()
+                com.mediaviewer.ui.DockTab.DMS -> openDmInbox()
+                else -> openOwnProfile()
+            }
+            return
+        }
         tapHaptic()
         com.mediaviewer.ui.Dock.taps++
         if (here != com.mediaviewer.ui.DockTab.CREATE) {

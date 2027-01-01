@@ -1868,7 +1868,10 @@ fun ProfileOverlay(
                 onClose = { viewingBanner = false }
             )
         }
-        edit?.let { ProfileEditPopups(it, author, profile, liquidGlass, blended, backdrop, onLeave = ::leaveEdit) }
+        // (v4: not on the page's recording, which is of the list as it lies under
+        // its own glass, not of the blurred page behind a popup: bent, it
+        // showed the page's words sharp and out of place.)
+        edit?.let { ProfileEditPopups(it, author, profile, liquidGlass, blended, if (v4) null else backdrop, onLeave = ::leaveEdit) }
         if (editingProfile) {
             EditProfileDialog(
                 author = author, profile = profile, tint = blended, liquidGlass = liquidGlass,

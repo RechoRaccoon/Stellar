@@ -16,8 +16,10 @@ import com.mediaviewer.platform.sharedPreferences
  * Show Post to see one) or Hide (left out everywhere). Bluesky's own label
  * settings aren't used at all.
  *
- * iOS: the Bluesky account's moderation settings (bsky.app → Settings →
- * Moderation), as the App Store requires:
+ * iOS: the same as Android now (Stellar is sideloaded there, not on the App
+ * Store). What follows is how it used to follow the Bluesky account's
+ * moderation settings (bsky.app → Settings → Moderation), kept in case it's
+ * wanted again (see [followsBluesky]):
  *  - NSFW content not enabled → shown blurred and locked; opened, it says
  *    how to enable NSFW content on Bluesky, with a button to its settings.
  *  - Enabled → each label does what the account set: Show (shown), Warn
@@ -31,8 +33,10 @@ object AdultContentPolicy {
 
     enum class Visibility { SHOW, WARN, HIDE }
 
-    /** True on iOS: the Bluesky account's settings decide. */
-    val followsBluesky: Boolean get() = com.mediaviewer.platform.currentPlatform == com.mediaviewer.platform.PlatformKind.IOS
+    /** Whether the Bluesky account's settings decide (as the App Store would
+     *  need). Never now: on every platform it's Stellar's own NSFW Posts
+     *  setting, showing everything unless it's changed. */
+    val followsBluesky: Boolean get() = false
 
     /** The adult labels Stellar follows, with Bluesky's defaults. */
     private val DEFAULTS = linkedMapOf(

@@ -202,7 +202,7 @@ private fun ProfilePage(selfDid: String) = WithDock(selfDid) { ProfileOnly(selfD
 
 // ── Home: v2's Hub, v3/v4's feeds as stacks ─────────────────────────────
 private val feeds = listOf("Following", "Art", "Furry Art", "Games", "Space", "Mutuals").mapIndexed { i, n ->
-    com.mediaviewer.model.BskyFeedInfo(uri = "at://did:plc:feeds/app.bsky.feed.generator/f$i", displayName = n)
+    com.mediaviewer.model.BskyFeedInfo(uri = "at://did:plc:feeds/app.bsky.feed.generator/f$i", displayName = n, pinned = true)
 }
 private val homeStacks = kotlinx.coroutines.flow.MutableStateFlow(feeds.mapIndexed { i, f ->
     f.uri to MainViewModel.FeedStack(posts = posts().drop(i).take(4) + posts().take(i), loadedAt = 1L)
@@ -502,6 +502,15 @@ fun main(args: Array<String>) {
             repeat(10) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
             scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, -1f)); scene.render(t); t += 16_000_000L
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+        }
+        // (Home: a feed held, then dragged along, to see it move.)
+        System.getenv("SHOT_DRAG")?.split(',')?.map { it.toFloat() }?.let { (x, y, dx, dy) ->
+            var at = androidx.compose.ui.geometry.Offset(x * d, y * d)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at); scene.render(t); t += 16_000_000L
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at)
+            repeat(50) { scene.render(t); t += 16_000_000L; Thread.sleep(16) }
+            repeat(20) { at += androidx.compose.ui.geometry.Offset(dx * d / 20, dy * d / 20); scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at); scene.render(t); t += 16_000_000L; Thread.sleep(16) }
+            repeat(10) { scene.render(t); t += 16_000_000L; Thread.sleep(16) }
         }
         if (page.startsWith("hometop") || page == "homescroll") {
             repeat(if (page == "homescroll") 12 else 4) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
