@@ -74,6 +74,14 @@ import kotlinx.coroutines.launch
  * [flightPart]), which aren't drawn themselves until it lands.
  */
 object StackFlight {
+    /**
+     * Opening a stack into the Timeline sub-tab (and going back to it): the
+     * whole post, its name, words and buttons too, grows out of the card's
+     * picture, instead of only its picture flying. False: only the picture,
+     * as it was before.
+     */
+    const val WHOLE_ROWS = true
+
     /** One end of a card's way: a thing that's on the screen. */
     internal class End(
         val id: String, val layer: GraphicsLayer, val corner: Float, val lean: Float, val words: Boolean,
@@ -98,7 +106,10 @@ object StackFlight {
         /** A post opened from here flies from it. False: only a stack's
          *  cards land on it (a Timeline post's words, which aren't laid out
          *  as its card in the Timeline is). */
-        val opensPost: Boolean = true
+        val opensPost: Boolean = true,
+        /** It's all of a Timeline sub-tab's post, which grows out of the
+         *  stack's card (see [WHOLE_ROWS]). */
+        val whole: Boolean = false
     ) {
         var at: LayoutCoordinates? = null
         /** [focus], as a share of all of it. */
@@ -182,10 +193,12 @@ object StackFlight {
     internal var profileHidden = false
     internal fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
     // (Where a post shows each of its pictures, its first.)
-    internal fun tile(id: String): End? = onPage.filter { it.id == id && shown(it) }.let { all -> all.firstOrNull { it.picture() == 0 } ?: all.lastOrNull() }
+    internal fun tile(id: String): End? = onPage.filter { it.id == id && shown(it) && !inRow(it) }.let { all -> all.firstOrNull { it.picture() == 0 } ?: all.lastOrNull() }
     /** Every place the post [id] is on the page: one for each of its pictures
      *  where they're all shown (the Timeline sub-tab), or just the one. */
     internal fun tiles(id: String): List<End> = onPage.filter { it.id == id && shown(it) }
+    /** A part of a post that goes as all of it does ([End.whole]). */
+    internal fun inRow(end: End) = WHOLE_ROWS && !end.whole && onPage.any { it.whole && it.id == end.id && it.page == end.page }
     /** Where each of a masonry's tiles is, also one that's too far off to be
      *  drawn (so it's no [End]). Only Search's, which looks for one there. */
     internal val far = HashMap<String, LayoutCoordinates>()
@@ -248,7 +261,7 @@ internal val LocalFlightPage = staticCompositionLocalOf { "" }
  *  [icon]: it's a profile icon of that shape, all the way. */
 internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((LayoutCoordinates) -> Rect?)? = null, icon: Shape? = null, opensPost: Boolean = true,
     /** The corner it's drawn with, so it flies from (and back to) that one. */
-    corner: Dp = 0.dp, picture: () -> Int = { 0 }): Modifier = composed {
+    corner: Dp = 0.dp, whole: Boolean = false, picture: () -> Int = { 0 }): Modifier = composed {
     if (!com.mediaviewer.util.UiToggles.v3Ui || !LocalFlightTiles.current) return@composed Modifier
     val layer = rememberGraphicsLayer()
     val page = LocalFlightPage.current
@@ -256,8 +269,8 @@ internal fun Modifier.flightTile(id: String, words: Boolean = false, focus: ((La
     val row = focus != null
     val round = icon == com.mediaviewer.ui.theme.AvatarShape
     val corner = if (round || com.mediaviewer.util.UiToggles.squareCorners) 0f else with(LocalDensity.current) { (if (icon == null) corner else 12.dp).toPx() }
-    val end = remember(id, layer, words, page, row, round, corner, opensPost) {
-        StackFlight.End(id, layer, corner, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null, round = round, lined = false, opensPost = opensPost)
+    val end = remember(id, layer, words, page, row, round, corner, opensPost, whole) {
+        StackFlight.End(id, layer, corner, 0f, words, page, picture, focus = if (row) ({ part?.invoke(it) }) else null, round = round, lined = false, opensPost = opensPost, whole = whole)
     }
     DisposableEffect(end) { StackFlight.onPage.add(end); onDispose { StackFlight.onPage.remove(end) } }
     drawnUnlessAway(end)
@@ -350,7 +363,7 @@ fun StackFlightHost() {
                 // (Every picture of it, where the page shows them all.)
                 StackFlight.Kind.OPEN_POST -> f.tiles(request.key).filter { it.opensPost }
                 StackFlight.Kind.CLOSE_POST -> f.parts(request.key)
-                StackFlight.Kind.RELAYOUT -> f.onPage.filter { it.page == request.key && f.shown(it) && it.seen()?.overlaps(screen[0]) == true }
+                StackFlight.Kind.RELAYOUT -> f.onPage.filter { it.page == request.key && !it.whole && f.shown(it) && it.seen()?.overlaps(screen[0]) == true }
             }.filter { it.place() != null }
             // Both at once: neither may keep the tap waiting.
             val tools = if (kind != StackFlight.Kind.CLOSE_POST) emptyList() else f.over.filter { o ->
@@ -373,9 +386,11 @@ fun StackFlightHost() {
             // Leaving a stack's page, everything else it shows goes back
             // behind the stack too. (Out of the screen's own picture: that's
             // one, not one for each of them.)
-            val others = if (kind != StackFlight.Kind.CLOSE_STACK || before == null || sources.isEmpty()) emptyList() else {
+            // (Also when the stack's own posts are scrolled off it: all on the
+            // screen go back into it all the same.)
+            val others = if (kind != StackFlight.Kind.CLOSE_STACK || before == null || stack == null) emptyList() else {
                 val scale = before.width / screen[0].width.coerceAtLeast(1f)
-                f.onPage.filter { it.page == request.key && it.id !in stack!!.cards }.mapNotNull { end ->
+                f.onPage.filter { it.page == request.key && it.id !in stack!!.cards && !f.inRow(it) }.mapNotNull { end ->
                     val seen = end.seen()?.intersect(screen[0])?.takeIf { it.width > 1f && it.height > 1f } ?: return@mapNotNull null
                     val cut = seen.translate(-screen[0].topLeft).let { Rect(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
                     // (Of a row that's half off the screen, only what's seen: its cover is that much off it.)
@@ -405,7 +420,7 @@ fun StackFlightHost() {
             fun landings(): List<Pair<Leaving?, StackFlight.End>> = when (kind) {
                 // (Each to where the same picture of the same post is now.)
                 StackFlight.Kind.RELAYOUT -> sources.mapNotNull { s ->
-                    f.onPage.firstOrNull { it !== s.end && it.page == request.key && it.id == s.end.id && it.picture() == s.end.picture() && it.place() != null }?.let { s to it }
+                    f.onPage.firstOrNull { it !== s.end && !it.whole && it.page == request.key && it.id == s.end.id && it.picture() == s.end.picture() && it.place() != null }?.let { s to it }
                 }
                 StackFlight.Kind.OPEN_STACK -> sources.mapNotNull { s -> f.tile(s.end.id)?.let { s to it } }
                 StackFlight.Kind.CLOSE_STACK -> sources.mapNotNull { s -> f.onStack[f.cardKey(stack!!.stack, s.end.id)]?.takeIf { it.place() != null }?.let { s to it } }
@@ -451,13 +466,14 @@ fun StackFlightHost() {
                     val back = sources.lastOrNull()?.place
                     if (back == null || lands.isEmpty()) emptyList() else {
                         val landed = lands.map { it.second }
-                        f.onPage.filter { it.page == page && it !in landed && it.seen()?.overlaps(screen[0]) == true }.mapNotNull { end ->
+                        f.onPage.filter { it.page == page && it !in landed && !f.inRow(it) && (it.id !in landed.map { l -> l.id }) && it.seen()?.overlaps(screen[0]) == true }.mapNotNull { end ->
                             StackFlight.Card(null, null, back, end.place() ?: return@mapNotNull null, end, opens = true, words = false, still = false, cover = end.share())
                         }
                     }
                 }
                 StackFlight.Kind.CLOSE_STACK -> {
                     val back = lands.lastOrNull()?.second?.place()
+                        ?: stack?.cards.orEmpty().asReversed().firstNotNullOfOrNull { f.onStack[f.cardKey(stack!!.stack, it)]?.place() }
                     if (back == null) emptyList()
                     else others.map { StackFlight.Card(it.picture, it.cut, it.place, back, null, opens = false, words = false, still = false, cover = it.cover) }
                 }

@@ -138,6 +138,11 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
     Column(
         Modifier.fillMaxWidth()
             .offWhileEdited(edited)
+            // (All of it grows out of a stack's card, from where its first
+            // picture, or its words, is: see StackFlight.WHOLE_ROWS.)
+            .then(if (StackFlight.WHOLE_ROWS) Modifier.flightTile(item.id, opensPost = false, whole = true, focus = { row ->
+                StackFlight.onPage.firstOrNull { it.id == item.id && !it.whole && it.picture() == 0 }?.at?.takeIf { it.isAttached }?.let { row.localBoundingBoxOf(it) }
+            }) else Modifier)
             .clickable { tap(); onOpen() }
             .padding(start = PROFILE_EDGE + 6.dp, end = PROFILE_EDGE + 9.dp, top = 8.dp)
     ) {

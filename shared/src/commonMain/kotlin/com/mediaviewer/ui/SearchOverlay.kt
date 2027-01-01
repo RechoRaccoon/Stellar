@@ -623,7 +623,12 @@ fun SearchOverlay(
                             val dragSelect = rememberDragSelect(taggedList, remember(likedTagResults, taggedKind) { likedTagResults.filter { taggedKind.matches(it) } })
                             CompositionLocalProvider(LocalPostSelectable provides true, LocalDragSelect provides dragSelect) {
                             LazyColumn(Modifier.fillMaxSize().dragSelects(dragSelect), state = taggedList, contentPadding = PaddingValues(top = postGap(4.dp), bottom = listEnd(96.dp))) {
-                                sharedPostResults(
+                                // (v4: All is the Timeline layout, as in feeds.)
+                                if (com.mediaviewer.util.UiToggles.v4Ui && taggedKind == PostKindFilter.ALL && wideDp == 0) postsTimelineRows(
+                                    likedTagResults, taggedLoadingMore, profileTint,
+                                    onTapItem = { list, i -> list.getOrNull(i)?.let { item -> likedTagResults.indexOf(item).takeIf { it >= 0 }?.let(onOpenLikedPost) } },
+                                    onLoadMore = onLoadMoreTagged
+                                ) else sharedPostResults(
                                     wideDp = wideDp,
                                     items = likedTagResults, loading = taggedLoadingMore, filter = taggedKind,
                                     gridMode = resultsGridMode(gridScreen, taggedKind), tint = profileTint, liquidGlass = liquidGlass,
@@ -764,7 +769,12 @@ fun SearchOverlay(
                             CompositionLocalProvider(LocalPostSelectable provides true, LocalDragSelect provides dragSelect) {
                             ComeBackTo(cameFrom, PostsSearchPlace.list, state.posts.filter { postsKind.matches(it) }) { resultsAt[0] }
                             LazyColumn(Modifier.fillMaxSize().dragSelects(dragSelect), state = PostsSearchPlace.list, contentPadding = PaddingValues(top = postGap(4.dp), bottom = listEnd(96.dp))) {
-                                sharedPostResults(
+                                // (v4: All is the Timeline layout, as in feeds.)
+                                if (com.mediaviewer.util.UiToggles.v4Ui && postsKind == PostKindFilter.ALL && wideDp == 0) postsTimelineRows(
+                                    state.posts, state.loadingMorePosts, profileTint,
+                                    onTapItem = { list, i -> list.getOrNull(i)?.let { item -> state.posts.indexOf(item).takeIf { it >= 0 }?.let(onOpenPost) } },
+                                    onLoadMore = onLoadMorePosts
+                                ) else sharedPostResults(
                                     wideDp = wideDp,
                                     items = state.posts, loading = state.loadingMorePosts, filter = postsKind,
                                     gridMode = resultsGridMode(gridScreen, postsKind), tint = profileTint, liquidGlass = liquidGlass,

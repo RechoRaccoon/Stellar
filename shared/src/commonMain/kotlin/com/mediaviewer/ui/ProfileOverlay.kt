@@ -3777,7 +3777,8 @@ private fun LazyListScope.profileResultsContent(
         }
         MainViewModel.ProfileTab.REVIEWS -> {
             val reviews = (tabState?.reviews ?: emptyList()).filter { reviewKindFilter.matchesReview(it) }
-            if (com.mediaviewer.util.UiToggles.v3Ui) posterRows(reviews, "review", Landscape.posterLanes(wideDp), { it.uri }) { review, cell -> ReviewCard(review, profileTint, onOpenReview, cell) }
+            // (v3: as Search's Titles are, each with its own stars.)
+            if (com.mediaviewer.util.UiToggles.v3Ui) titleRows(reviews, "review", Landscape.posterLanes(wideDp), { it.uri }) { review, cell -> ReviewTile(review, profileTint, onOpenReview, cell) }
             else landscapeGridRows(reviews, Landscape.textCardLanes(wideDp), key = { "review_${it.uri}" },
                 rowModifier = Modifier.padding(horizontal = 6.dp), spacing = 0.dp) { review, cell ->
                 ReviewRow(review = review, liquidGlass = liquidGlass, onOpenReview = onOpenReview,
@@ -3786,7 +3787,8 @@ private fun LazyListScope.profileResultsContent(
         }
         MainViewModel.ProfileTab.BACKLOG -> {
             val backlog = (tabState?.backlog ?: emptyList()).filter { reviewKindFilter.matchesBacklog(it) }
-            profileBacklogGridRows(items = backlog, liquidGlass = liquidGlass, onOpenTitle = onOpenTitle,
+            if (com.mediaviewer.util.UiToggles.v3Ui) titleRows(backlog, "backlog", Landscape.posterLanes(wideDp), { it.uri }) { item, cell -> BacklogTile(item, profileTint, onOpenTitle, cell) }
+            else profileBacklogGridRows(items = backlog, liquidGlass = liquidGlass, onOpenTitle = onOpenTitle,
                 columns = Landscape.posterLanes(wideDp))
         }
         MainViewModel.ProfileTab.VODS -> {
@@ -5489,6 +5491,68 @@ private fun <T> LazyListScope.posterRows(items: List<T>, name: String, columns: 
             row.forEach { card(it, Modifier.weight(1f)) }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+}
+
+/** v3: titles as Search's Titles tab has them: [columns] to a line, from edge
+ *  to edge, 1dp apart. */
+private fun <T> LazyListScope.titleRows(items: List<T>, name: String, columns: Int, uri: (T) -> String, card: @Composable (T, Modifier) -> Unit) {
+    val rows = items.chunked(columns)
+    itemsIndexed(rows, key = { i, row -> "${name}_titles_${columns}_${i}_${row.firstOrNull()?.let(uri) ?: i}" }) { i, row ->
+        Row(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 1.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            row.forEach { card(it, Modifier.weight(1f)) }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+/** v3: a title's tile as Search's Titles tab draws it (see TitleTile): its
+ *  cover, its name where there's none, and a bar in the color under it. */
+@Composable
+private fun ProfileTitleTile(cover: String?, title: String, year: String?, tint: Color, flight: String, onClick: () -> Unit, modifier: Modifier, bar: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val tap = rememberHapticTap()
+    Column(modifier.flightTile(flight).v3Surface(tint).clickable { tap(); onClick() }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f), contentAlignment = Alignment.Center) {
+            Text(
+                listOfNotNull(title, year).joinToString("\n"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp)
+            )
+            if (cover != null) AsyncImage(model = pictureAt(cover), contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color.Black))
+        }
+        Row(
+            Modifier.fillMaxWidth().height(28.dp).v3Surface(tint, filled = true), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally), content = bar
+        )
+    }
+}
+
+/** v3: one review, its own stars in the bar. */
+@Composable
+private fun ReviewTile(review: PopfeedReview, tint: Color, onOpen: (PopfeedReview) -> Unit, modifier: Modifier) {
+    val cover = rememberTitleCover(
+        review.mediaImageUrl ?: review.mediaBackdropUrl, review.mediaTitle, review.mediaCategory, review.identifiersJson,
+        review.releaseDate, review.mainCredit, review.imdbId
+    )
+    ProfileTitleTile(cover, review.mediaTitle, review.releaseDate.take(4).ifBlank { null }, tint, review.uri, { onOpen(review) }, modifier) {
+        val rating = review.ratingOutOf5
+        repeat(5) { i ->
+            Icon(
+                when { rating >= i + 0.75f -> Icons.Filled.Star; rating >= i + 0.25f -> Icons.Filled.StarHalf; else -> Icons.Filled.StarBorder },
+                contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+/** v3: one title on the Backlog, its name in the bar. */
+@Composable
+private fun BacklogTile(item: PopfeedBacklogItem, tint: Color, onOpen: (PopfeedBacklogItem) -> Unit, modifier: Modifier) {
+    val cover = rememberTitleCover(
+        item.imageUrl ?: item.mediaBackdropUrl, item.title, item.mediaCategory, item.identifiersJson,
+        item.releaseDate, item.mainCredit, item.imdbId
+    )
+    ProfileTitleTile(cover, item.title, item.releaseDate.take(4).ifBlank { null }, tint, item.uri, { onOpen(item) }, modifier) {
+        Text(item.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
