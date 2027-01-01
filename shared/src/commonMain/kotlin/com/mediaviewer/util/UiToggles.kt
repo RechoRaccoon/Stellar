@@ -444,8 +444,10 @@ object UiToggles {
      *  app would wear the signed-in account's profile color, it wears
      *  [overrideColor] instead (the account's own profile page keeps its
      *  real colors). */
-    var overrideAppColors by mutableStateOf(false)
-        private set
+    private var overrideChosen by mutableStateOf(false)
+    /** (v3 has no such option: the profile color is the one way. What v2 had
+     *  picked is kept for v2.) */
+    val overrideAppColors: Boolean get() = overrideChosen && !v3Ui
     /** ARGB. Defaults to the Stellar logo pink. */
     var overrideColor by mutableStateOf(0xFFFF4FA1.toInt())
         private set
@@ -699,7 +701,7 @@ object UiToggles {
             // the first account that signs in.
             val legacyOn = p.getBoolean(KEY_OVERRIDE_COLORS, false)
             val legacyColor = p.getInt(KEY_OVERRIDE_COLOR, 0xFFFF4FA1.toInt())
-            overrideAppColors = legacyOn
+            overrideChosen = legacyOn
             overrideColor = legacyColor
             if (did.isNotBlank()) {
                 p.edit().putBoolean(KEY_OVERRIDE_LEGACY_CLAIMED, true)
@@ -709,12 +711,12 @@ object UiToggles {
             }
             return
         }
-        overrideAppColors = p.getBoolean(acct(KEY_OVERRIDE_COLORS, did), false)
+        overrideChosen = p.getBoolean(acct(KEY_OVERRIDE_COLORS, did), false)
         overrideColor = p.getInt(acct(KEY_OVERRIDE_COLOR, did), 0xFFFF4FA1.toInt())
     }
 
     fun updateOverrideAppColors(enabled: Boolean) {
-        overrideAppColors = enabled
+        overrideChosen = enabled
         prefs?.edit()?.putBoolean(acct(KEY_OVERRIDE_COLORS, overrideDid), enabled)
             ?.putInt(acct(KEY_OVERRIDE_COLOR, overrideDid), overrideColor)?.apply()
     }
@@ -722,7 +724,7 @@ object UiToggles {
     fun updateOverrideColor(argb: Int) {
         overrideColor = argb or 0xFF000000.toInt()
         prefs?.edit()?.putInt(acct(KEY_OVERRIDE_COLOR, overrideDid), overrideColor)
-            ?.putBoolean(acct(KEY_OVERRIDE_COLORS, overrideDid), overrideAppColors)?.apply()
+            ?.putBoolean(acct(KEY_OVERRIDE_COLORS, overrideDid), overrideChosen)?.apply()
     }
 
     /** Resizes the landscape bar while pinching; [save] once the pinch ends. */

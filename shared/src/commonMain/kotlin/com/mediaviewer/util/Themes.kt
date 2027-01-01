@@ -104,7 +104,7 @@ object ThemeStore {
         ThemeSlot("link", "Link"), ThemeSlot("lock", "Lock"), ThemeSlot("hide", "VisibilityOff"), ThemeSlot("show", "Visibility"),
         ThemeSlot("time", "Schedule", "History", "WatchLater"), ThemeSlot("book", "MenuBook", "AutoStories", "Article"),
         ThemeSlot("list", "List", "ViewList", "FormatListBulleted"), ThemeSlot("folder", "Folder"), ThemeSlot("palette", "Palette", "FormatPaint"),
-        ThemeSlot("world", "Public", "Language"), ThemeSlot("pets", "Pets"), ThemeSlot("cloud", "Cloud"), ThemeSlot("grid", "GridView", "Apps", "GridOn"),
+        ThemeSlot("world", "Public", "Language"), ThemeSlot("pets", "Pets"), ThemeSlot("cloud", "Cloud"), ThemeSlot("grid", "GridView", "Apps", "GridOn"), ThemeSlot("timeline", "ViewAgenda"),
         ThemeSlot("refresh", "Refresh", "Autorenew", "Sync", "Replay"),
         ThemeSlot("addto", "PlaylistAdd"), ThemeSlot("archive", "Inventory2", "Inventory", "Unarchive", "Archive"),
         ThemeSlot("note", "StickyNote2", "Notes", "EditNote"), ThemeSlot("quote", "FormatQuote"), ThemeSlot("up", "ArrowUpward", "KeyboardArrowUp"),

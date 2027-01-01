@@ -488,7 +488,19 @@ fun rememberProfileColors(
     // color too, like the rest of the app. Everybody else sees your real one.)
     if (com.mediaviewer.util.UiToggles.v3Ui && com.mediaviewer.util.UiToggles.overrideAppColors && did.isNotBlank() && did == SelfProfileColors.did)
         return ProfileColors(Color(com.mediaviewer.util.UiToggles.overrideColor))
+    ColorPreview.color?.let { if (did.isNotBlank() && did == ColorPreview.did) return ProfileColors(it) }
     return picked ?: colors
+}
+
+/**
+ * The color being picked for your profile while it's edited, worn at once
+ * everywhere your color is, before it's saved: one state read, nothing
+ * looked up or written while the wheel turns. Cleared when editing ends,
+ * and put back to what was picked before on Cancel.
+ */
+object ColorPreview {
+    var did by mutableStateOf<String?>(null)
+    var color by mutableStateOf<Color?>(null)
 }
 
 /** The profile color a supporter chose for themselves, if any (what's

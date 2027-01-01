@@ -11,6 +11,8 @@ import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Favorite
@@ -798,8 +800,23 @@ fun GridScreen(
         // where a profile's Follow / Edit is.
         // (Landscape: Back is the side list's own, so there's only the one.)
         val floatingBack = onBack != null && wideDp <= 0
-        if (floatingBack || PostSelection.active) Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth()
+        // v4: Timeline or Media, at the far right, from where it is to the same
+        // place in the other, every post on the screen flying to its spot.
+        val layoutToggle = com.mediaviewer.util.UiToggles.v4Ui && exploreLayout == null && wideDp <= 0 && items.isNotEmpty() && !PostSelection.active
+        fun toggleLayout() {
+            val next = if (kind == PostKindFilter.MEDIA) PostKindFilter.ALL else PostKindFilter.MEDIA
+            com.mediaviewer.util.UiToggles.updateFeedMedia(next == PostKindFilter.MEDIA)
+            StackFlight.relayout(StackFlight.GRID) { pendingAnchor = middleAnchor(gridState); kind = next }
+        }
+        // (v4: Back, Jump to top and the layout's button go while scrolling
+        // down and come back scrolling up, or at the top.)
+        val fixedShown = rememberShownScrollingUp(gridState)
+        if (floatingBack || PostSelection.active || layoutToggle) androidx.compose.animation.AnimatedVisibility(
+            fixedShown || PostSelection.active, Modifier.align(Alignment.TopStart),
+            enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.slideInVertically(com.mediaviewer.ui.theme.motion()) { -it },
+            exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.slideOutVertically(com.mediaviewer.ui.theme.motion()) { -it }
+        ) { Row(
+            Modifier.fillMaxWidth()
                 .padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance())
                 .padding(start = 12.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -820,10 +837,15 @@ fun GridScreen(
             else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->
                 ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit") { LocalOverlays.feedBuilder = made }
             }
-        }
+            if (layoutToggle) {
+                Spacer(Modifier.width(8.dp))
+                // (What it turns it into.)
+                ProfileBackBubble(liquidGlass, tint, backdrop, image = if (kind == PostKindFilter.MEDIA) Icons.Default.ViewAgenda else Icons.Default.GridView, label = if (kind == PostKindFilter.MEDIA) "Timeline" else "Media") { toggleLayout() }
+            }
+        } }
         // Back-to-top arrow, same as on profiles (glass that blurs the grid).
         androidx.compose.animation.AnimatedVisibility(
-            visible = showScrollTop,
+            visible = showScrollTop && fixedShown,
             // (Level with Back: the same top, and the same size.)
             modifier = Modifier.align(Alignment.TopCenter).padding(start = if (wideDp > 0) rememberSideListWidth() else 0.dp, top = rememberTopCutoutClearance()),
             enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
@@ -836,6 +858,28 @@ fun GridScreen(
             }
         }
     }
+}
+
+/**
+ * v4: whether what's fixed over a list (Back, Jump to top) shows: not while
+ * it's scrolled down, again as soon as it's scrolled up, and at its top.
+ * Always in v3.
+ */
+@Composable
+internal fun rememberShownScrollingUp(state: LazyStaggeredGridState): Boolean {
+    var shown by remember { mutableStateOf(true) }
+    if (!com.mediaviewer.util.UiToggles.v4Ui) return true
+    LaunchedEffect(state) {
+        var was = 0 to 0
+        androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }.collect { now ->
+            val atTop = now.first == 0 && now.second < 8
+            val down = now.first > was.first || (now.first == was.first && now.second > was.second + 6)
+            val up = now.first < was.first || (now.first == was.first && now.second < was.second - 6)
+            if (atTop || up) shown = true else if (down) shown = false
+            if (down || up || atTop) was = now
+        }
+    }
+    return shown
 }
 
 /** Saved Posts › Sort, by its number (see MainViewModel.setSavedSort). */

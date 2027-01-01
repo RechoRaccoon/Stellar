@@ -1,5 +1,8 @@
 package com.mediaviewer.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.layout.layout
+import com.mediaviewer.ui.compat.platformNavBarSpace
 import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,6 +46,7 @@ import com.mediaviewer.ui.theme.Icon
 import com.mediaviewer.ui.theme.ink
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -377,7 +381,16 @@ internal fun EditProfileBubble(edit: ProfileEdit?, liquidGlass: Boolean, tint: C
 @Composable
 internal fun ProfileEditDock(edit: ProfileEdit, tint: Color) {
     val tap = rememberHapticTap()
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+    // (Down over the navigation bar's room too, as the dock is, not stopping
+    // short of the bottom; the words stay in the dock's own height.)
+    val below = WindowInsets.platformNavBarSpace.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    Row(
+        Modifier.fillMaxSize().layout { m, c ->
+            val p = m.measure(c.copy(minHeight = c.minHeight + below, maxHeight = c.maxHeight + below))
+            layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
+        },
+        horizontalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
         listOf("Profile Color", "Profile Effect").forEachIndexed { i, label ->
             Box(
                 Modifier.weight(1f).fillMaxHeight().dockCell(tint).clickable(enabled = !edit.busy) {
@@ -385,8 +398,12 @@ internal fun ProfileEditDock(edit: ProfileEdit, tint: Color) {
                     if (!Supporter.active) Supporter.openPage()
                     else if (i == 0) edit.colorOpen = true else edit.effectOpen = true
                 },
-                contentAlignment = Alignment.Center
-            ) { Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(Modifier.fillMaxWidth().height(Dock.HEIGHT), contentAlignment = Alignment.Center) {
+                    Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -407,8 +424,17 @@ internal fun ProfileEditPopups(
     }
     // (What the profile wears without a color picked: where the wheel starts.)
     val own = rememberProfileTint(profile?.bannerUrl, author.avatarUrl)
+    // (What's picked shows on the profile and everywhere your color is while
+    // it's edited; the wheel shows it as it turns. Cancel puts back what was
+    // there, leaving takes it away.)
+    val picked = edit.style.colorA
+    LaunchedEffect(picked, edit.colorOpen) {
+        if (!edit.colorOpen) { ColorPreview.did = author.did; ColorPreview.color = picked?.let { Color(it) } }
+    }
+    androidx.compose.runtime.DisposableEffect(author.did) { onDispose { ColorPreview.color = null; ColorPreview.did = null } }
     if (edit.colorOpen) ColorWheelDialog(
         initial = edit.style.colorA?.let { Color(it) } ?: ownSelfTint(own), title = "Profile Color",
+        onChange = { ColorPreview.did = author.did; ColorPreview.color = it },
         onDismiss = { edit.colorOpen = false },
         // (Both of the record's colors, for versions that still read two.)
         onPick = { c -> edit.style = edit.style.copy(colorA = c.toArgb(), colorB = c.toArgb()); edit.colorOpen = false },

@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,9 @@ fun ColorWheelDialog(
     onDismiss: () -> Unit,
     onPick: (Color) -> Unit,
     /** Non-null: a Reset button, back to the color that was there before any was picked. */
-    onReset: (() -> Unit)? = null
+    onReset: (() -> Unit)? = null,
+    /** Told the color as the wheel turns, to show it before it's picked. */
+    onChange: ((Color) -> Unit)? = null
 ) {
     val tap = rememberHapticTap()
     val view = com.mediaviewer.ui.compat.rememberPlatformView()
@@ -82,6 +85,12 @@ fun ColorWheelDialog(
     var sat by remember { mutableFloatStateOf(start[1]) }
     var value by remember { mutableFloatStateOf(start[2].coerceAtLeast(0.05f)) }
     fun current() = Color(com.mediaviewer.ui.compat.PlatformColor.HSVToColor(floatArrayOf(hue, sat, value)))
+    if (onChange != null) {
+        val tell by androidx.compose.runtime.rememberUpdatedState(onChange)
+        LaunchedEffect(Unit) {
+            androidx.compose.runtime.snapshotFlow { floatArrayOf(hue, sat, value).toList() }.collect { tell(current()) }
+        }
+    }
     fun hexOf(c: Color) = "%06X".jformat(c.toArgb() and 0xFFFFFF)
     var hex by remember { mutableStateOf(hexOf(initial)) }
     var hexError by remember { mutableStateOf(false) }

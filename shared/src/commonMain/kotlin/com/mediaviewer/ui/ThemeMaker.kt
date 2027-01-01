@@ -108,7 +108,7 @@ private val SLOT_ICONS: Map<String, Pair<String, ImageVector>> = mapOf(
     "show" to ("Show" to Icons.Default.Visibility), "time" to ("History" to Icons.Default.Schedule), "book" to ("Blogs" to Icons.AutoMirrored.Filled.MenuBook),
     "list" to ("Lists" to Icons.AutoMirrored.Filled.List), "folder" to ("Folders" to Icons.Default.Folder), "palette" to ("Appearance" to Icons.Default.Palette),
     "world" to ("Language" to Icons.Default.Public), "pets" to ("Pets" to Icons.Default.Pets), "cloud" to ("Data" to Icons.Default.Cloud),
-    "grid" to ("Grid" to Icons.Default.GridView), "refresh" to ("Refresh" to Icons.Default.Refresh),
+    "grid" to ("Grid" to Icons.Default.GridView), "timeline" to ("Timeline" to Icons.Default.ViewAgenda), "refresh" to ("Refresh" to Icons.Default.Refresh),
     "addto" to ("Add To" to Icons.AutoMirrored.Filled.PlaylistAdd), "archive" to ("Archive" to Icons.Default.Inventory2), "note" to ("Notes" to Icons.Default.StickyNote2),
     "quote" to ("Quote" to Icons.Default.FormatQuote), "up" to ("Up" to Icons.Default.ArrowUpward), "down" to ("Down" to Icons.Default.ArrowDownward),
     "next" to ("Next" to Icons.AutoMirrored.Filled.ArrowForward), "right" to ("Right" to Icons.Default.ChevronRight), "left" to ("Left" to Icons.Default.ChevronLeft),

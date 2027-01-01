@@ -1051,8 +1051,9 @@ internal fun SettingsPageContent(
             }
             // Override App Colors: everywhere the app would wear your profile
             // color, it wears the color picked here instead. Your own profile
-            // page keeps its real colors.
-            On(SettingsGroup.APPEARANCE) {
+            // page keeps its real colors. (v2 only: in v3 the profile color is
+            // the one way.)
+            if (!v3) On(SettingsGroup.APPEARANCE) {
             SettingsBubble(liquidGlass, tint, backdrop) {
                 var showWheel by remember { mutableStateOf(false) }
                 val overrideOn = com.mediaviewer.util.UiToggles.overrideAppColors

@@ -133,7 +133,7 @@ object StackFlight {
         /** What was behind its words on the old page (see [End.fill]). */
         val fill: Color = Color.Black)
     internal class Request(val kind: Kind, val key: String, val change: () -> Unit)
-    internal enum class Kind { OPEN_STACK, CLOSE_STACK, OPEN_POST, CLOSE_POST }
+    internal enum class Kind { OPEN_STACK, CLOSE_STACK, OPEN_POST, CLOSE_POST, RELAYOUT }
 
     /** A stack that's open: its cards, front one first. By the page it opened,
      *  as each of the dock's tabs can have one. */
@@ -180,7 +180,7 @@ object StackFlight {
     internal fun lands(stack: String, id: String) = onStack[cardKey(stack, id)]?.away == true
     /** The profile waits, not drawn, behind a post opened from it. */
     internal var profileHidden = false
-    private fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
+    internal fun shown(end: End) = !(profileHidden && end.page == PROFILE) && end.place() != null
     // (Where a post shows each of its pictures, its first.)
     internal fun tile(id: String): End? = onPage.filter { it.id == id && shown(it) }.let { all -> all.firstOrNull { it.picture() == 0 } ?: all.lastOrNull() }
     /** Every place the post [id] is on the page: one for each of its pictures
@@ -209,6 +209,10 @@ object StackFlight {
 
     /** [change] goes back from the post [id] to the grid it's in. */
     fun closePost(id: String, change: () -> Unit) = go(Kind.CLOSE_POST, id, change)
+
+    /** [change] lays the page [page] out another way (Timeline or Media):
+     *  every post on the screen flies from where it is to where it is then. */
+    fun relayout(page: String, change: () -> Unit) = go(Kind.RELAYOUT, page, change)
 
     /** Set while pages are being left all at once ([atOnce]). */
     internal var skipped = false
@@ -346,6 +350,7 @@ fun StackFlightHost() {
                 // (Every picture of it, where the page shows them all.)
                 StackFlight.Kind.OPEN_POST -> f.tiles(request.key).filter { it.opensPost }
                 StackFlight.Kind.CLOSE_POST -> f.parts(request.key)
+                StackFlight.Kind.RELAYOUT -> f.onPage.filter { it.page == request.key && f.shown(it) && it.seen()?.overlaps(screen[0]) == true }
             }.filter { it.place() != null }
             // Both at once: neither may keep the tap waiting.
             val tools = if (kind != StackFlight.Kind.CLOSE_POST) emptyList() else f.over.filter { o ->
@@ -398,6 +403,10 @@ fun StackFlightHost() {
             // old one's picture, before anything moves. (A page that's slow
             // to show the cards gets a moment more.)
             fun landings(): List<Pair<Leaving?, StackFlight.End>> = when (kind) {
+                // (Each to where the same picture of the same post is now.)
+                StackFlight.Kind.RELAYOUT -> sources.mapNotNull { s ->
+                    f.onPage.firstOrNull { it !== s.end && it.page == request.key && it.id == s.end.id && it.picture() == s.end.picture() && it.place() != null }?.let { s to it }
+                }
                 StackFlight.Kind.OPEN_STACK -> sources.mapNotNull { s -> f.tile(s.end.id)?.let { s to it } }
                 StackFlight.Kind.CLOSE_STACK -> sources.mapNotNull { s -> f.onStack[f.cardKey(stack!!.stack, s.end.id)]?.takeIf { it.place() != null }?.let { s to it } }
                 // The picture the tile was showing goes to its own place, the
@@ -421,7 +430,7 @@ fun StackFlightHost() {
             var frames = 0
             while (frames < 2 || (frames < 8 && landings().size < sources.size)) { withFrameNanos { }; frames++ }
             val lands = landings()
-            val opens = kind == StackFlight.Kind.OPEN_STACK || kind == StackFlight.Kind.OPEN_POST
+            val opens = kind == StackFlight.Kind.OPEN_STACK || kind == StackFlight.Kind.OPEN_POST || kind == StackFlight.Kind.RELAYOUT
             val cards = lands.mapIndexedNotNull { i, (was, end) ->
                 val from = was ?: sources.first()
                 // (The post's other pictures only go behind the one its tile shows.)
