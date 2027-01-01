@@ -247,7 +247,7 @@ object ProfileColorStore {
         val p = prefs ?: return null
         // (What was worked out before the color leaned to the vivid ones shows
         // until it's worked out again: "v2:" isn't there for it, so it is.)
-        val c = p.getInt("c2:$did", 0).takeIf { it != 0 } ?: p.getInt("c:$did", 0)
+        val c = p.getInt("c3:$did", 0).takeIf { it != 0 } ?: p.getInt("c2:$did", 0).takeIf { it != 0 } ?: p.getInt("c:$did", 0)
         if (c == 0) return null
         return ProfileColors(Color(c)).also { com.mediaviewer.platform.synchronizedCompat(mem) { mem[did] = it } }
     }
@@ -256,7 +256,7 @@ object ProfileColorStore {
         if (did.isBlank()) return
         val old = com.mediaviewer.platform.synchronizedCompat(mem) { mem.put(did, colors) }
         if (old == colors) return
-        prefs?.edit()?.putInt("c2:$did", colors.own.toArgb())?.apply()
+        prefs?.edit()?.putInt("c3:$did", colors.own.toArgb())?.apply()
     }
 
     /** The stored color, when it was worked out from this same [avatarUrl]
@@ -266,7 +266,7 @@ object ProfileColorStore {
     fun fresh(did: String, avatarUrl: String?): ProfileColors? {
         if (did.isBlank()) return null
         val p = prefs ?: return null
-        val checked = p.getString("v2:$did", null) ?: return null
+        val checked = p.getString("v3:$did", null) ?: return null
         val at = checked.substringAfterLast('|').toLongOrNull() ?: return null
         if (checked.substringBeforeLast('|') != avatarUrl.orEmpty()) return null
         val now = com.mediaviewer.platform.currentTimeMillis() / 1000
@@ -278,7 +278,7 @@ object ProfileColorStore {
     fun checked(did: String, avatarUrl: String?) {
         if (did.isBlank()) return
         val now = com.mediaviewer.platform.currentTimeMillis() / 1000
-        prefs?.edit()?.putString("v2:$did", avatarUrl.orEmpty() + "|" + now)?.apply()
+        prefs?.edit()?.putString("v3:$did", avatarUrl.orEmpty() + "|" + now)?.apply()
     }
 
     private const val FRESH_SECONDS = 24L * 60 * 60
@@ -363,7 +363,11 @@ suspend fun fetchProfileColors(
         runCatching { ProfileColorStore.banner(did) }.onSuccess { banner = it; known = true }
     }
     if (!known) return ProfileColorStore.get(did) ?: ProfileColors(fetchProfileColor(context, avatarUrl, null))
-    val c = fetchProfileColor(context, avatarUrl, banner)
+    // (A video banner or icon: its still, which is what's seen, rather than
+    // the Bluesky picture, which can be another one altogether.)
+    val style = com.mediaviewer.util.ProfileStyles.peek(did)
+    suspend fun stillUrl(cid: String?) = cid?.let { runCatching { com.mediaviewer.worker.BlueskyBlobResolver.resolveBlobUrl(did, it) }.getOrNull() }
+    val c = fetchProfileColor(context, stillUrl(style?.iconVideo?.still) ?: avatarUrl, stillUrl(style?.bannerVideo?.still) ?: banner)
     // (Grey means neither picture could be read: not worth keeping as checked.)
     return ProfileColors(c).also { ProfileColorStore.put(did, it); if (c != PlaceholderGrey) ProfileColorStore.checked(did, avatarUrl) }
 }
@@ -405,7 +409,9 @@ private suspend fun workOutProfileColor(context: com.mediaviewer.platform.Platfo
     // 60, and the same color. The banner has no small one that's any faster.)
     val pixels = kotlinx.coroutines.coroutineScope {
         listOf(avatarUrl?.replace("/img/avatar/", "/img/avatar_thumbnail/"), bannerUrl).filterNot { it.isNullOrBlank() }.map { url ->
-            async { runCatching { com.mediaviewer.ui.compat.samplePixels(context, url!!, 24) }.getOrNull() }
+            // (48 across: thin bright lines, like a name in a banner, aren't
+            // blurred away into what's around them.)
+            async { runCatching { com.mediaviewer.ui.compat.samplePixels(context, url!!, 48) }.getOrNull() }
         }.mapNotNull { it.await() }
     }
     if (pixels.isEmpty()) return PlaceholderGrey
@@ -421,9 +427,9 @@ private suspend fun workOutProfileColor(context: com.mediaviewer.platform.Platfo
  * scores how much of the two images it covers times how vivid it is, so a
  * small splash of bright color can beat a big dull background, but not a
  * big bright one. Greys, blacks and whites only win when there's hardly any
- * color at all. The winner is its group's pixels averaged leaning hard to the
- * most vivid of them (each counts by its vividness cubed): the same color as
- * the picture's, as its brightest parts have it, not faded by its shadows.
+ * color at all. The winner is the most vivid fifth of its group's pixels,
+ * averaged (each counting by its vividness squared): the same color as the
+ * picture's, as its brightest parts have it, not faded by its shadows.
  */
 internal fun profileColorOf(images: List<IntArray>): Color? {
     val bins = 24
@@ -467,8 +473,35 @@ internal fun profileColorOf(images: List<IntArray>): Color? {
     }
     if (best < 0) return null
     if (best != bins && lean[best] > 0f) {
-        val m = lean[best]
-        return Color(red = (lr[best] / m / 255f).coerceIn(0f, 1f), green = (lg[best] / m / 255f).coerceIn(0f, 1f), blue = (lb[best] / m / 255f).coerceIn(0f, 1f), alpha = 1f)
+        // The most vivid fifth of the winner's pixels (by how much of the
+        // images they cover), each counted by its vividness squared.
+        val mine = ArrayList<FloatArray>()
+        for (pixels in images) {
+            if (pixels.isEmpty()) continue
+            val w = 1f / pixels.size
+            for (p in pixels) {
+                if ((p ushr 24) < 128) continue
+                val pr = (p shr 16) and 0xFF; val pg = (p shr 8) and 0xFF; val pb = p and 0xFF
+                val max = maxOf(pr, pg, pb); val min = minOf(pr, pg, pb)
+                val v = max / 255f
+                val sat = if (max == 0) 0f else (max - min).toFloat() / max
+                if (sat < 0.2f || v < 0.16f) continue
+                val d = (max - min).toFloat()
+                var h = when (max) { pr -> ((pg - pb) / d) % 6f; pg -> (pb - pr) / d + 2f; else -> (pr - pg) / d + 4f } / 6f
+                if (h < 0f) h += 1f
+                if ((h * bins).toInt().coerceIn(0, bins - 1) == best) mine += floatArrayOf(sat * v, w, pr.toFloat(), pg.toFloat(), pb.toFloat())
+            }
+        }
+        mine.sortByDescending { it[0] }
+        val goal = count[best] * 0.2f
+        var seen = 0f; var m = 0f; var cr = 0f; var cg = 0f; var cb = 0f
+        for (px in mine) {
+            val k = px[1] * px[0] * px[0]
+            m += k; cr += k * px[2]; cg += k * px[3]; cb += k * px[4]
+            seen += px[1]
+            if (seen >= goal) break
+        }
+        if (m > 0f) return Color(red = (cr / m / 255f).coerceIn(0f, 1f), green = (cg / m / 255f).coerceIn(0f, 1f), blue = (cb / m / 255f).coerceIn(0f, 1f), alpha = 1f)
     }
     val n = count[best]
     return Color(red = r[best] / n / 255f, green = g[best] / n / 255f, blue = b[best] / n / 255f, alpha = 1f)

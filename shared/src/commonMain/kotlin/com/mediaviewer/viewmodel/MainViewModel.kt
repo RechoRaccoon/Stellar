@@ -13009,10 +13009,14 @@ class MainViewModel(
         if (bskyToken.isBlank() || me.isBlank()) return "Sign in to Bluesky first"
         val service = runCatching { appView.describeFeeds().body()?.did }.getOrNull()?.takeIf { it.startsWith("did:web:") }
             ?: return "The AppView didn't answer"
-        val record = mapOf(
-            "\$type" to "app.bsky.feed.generator", "did" to service, "displayName" to "Stellar",
-            "description" to "Posts from Stellar", "createdAt" to com.mediaviewer.platform.nowIsoString()
-        )
+        // (Its picture: Stellar's app icon, uploaded with it each time.)
+        val icon = runCatching { com.mediaviewer.resources.Res.readBytes("files/stellar_feed_icon.jpg") }.getOrNull()
+            ?.let { bskyRepo.uploadRawBlob(bskyToken, it, "image/jpeg").getOrNull() }
+        val record = buildMap<String, Any> {
+            put("\$type", "app.bsky.feed.generator"); put("did", service); put("displayName", "Stellar")
+            put("description", "Posts from Stellar"); put("createdAt", com.mediaviewer.platform.nowIsoString())
+            icon?.let { put("avatar", mapOf("\$type" to "blob", "ref" to mapOf("\$link" to it.ref.link), "mimeType" to it.mimeType.ifBlank { "image/jpeg" }, "size" to it.size)) }
+        }
         var result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
         if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
         return result.fold({ "Published the Stellar feed" }, { "Couldn't publish it: ${it.message}" })
