@@ -1,5 +1,7 @@
 package com.mediaviewer.ui
 
+import androidx.compose.ui.draw.clip
+import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,9 +151,13 @@ internal fun androidx.compose.foundation.layout.BoxScope.StackTrash(sort: DragSo
 ) {
     val gulp by animateFloatAsState(if (sort.overTrash) 1.35f else 1f, Motion.bounce(), label = "trashGulp")
     val fill by animateColorAsState(v3Cell(sort.overTrash, tint), motion(), label = "trash")
+    // (v4: glass with the one corner, a little above the dock, filled more
+    // with the color while something's over it.)
+    val v4 = com.mediaviewer.util.UiToggles.v4Ui
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier.fillMaxWidth().height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
-            .background(fill).border(1.dp, v3Fill(tint)),
+        Modifier.fillMaxWidth().then(if (v4) Modifier.padding(bottom = 8.dp) else Modifier).height(Dock.HEIGHT).onGloballyPositioned { sort.trash = it.boundsInRoot() }
+            .then(if (v4) Modifier.clip(shape).glassSheen(v3Fill(tint).copy(alpha = if (sort.overTrash) 1f else 0.7f), shape) else Modifier.background(fill).border(1.dp, v3Fill(tint))),
         contentAlignment = Alignment.Center
     ) { Icon(Icons.Default.Delete, contentDescription = tr("Remove"), tint = Color.White, modifier = Modifier.size(26.dp).graphicsLayer {
         // (It swells as it swallows something.)

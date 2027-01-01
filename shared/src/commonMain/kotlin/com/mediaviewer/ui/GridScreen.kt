@@ -880,6 +880,8 @@ private fun rememberShownScrollingUp(key: Any, where: () -> Pair<Int, Int>): Boo
     LaunchedEffect(key) {
         var was = 0 to 0
         androidx.compose.runtime.snapshotFlow(where).collect { now ->
+            // (The layout swapped, or posts flying: it moved, nobody scrolled.)
+            if (StackFlight.running || StackFlight.request != null) { was = now; return@collect }
             val atTop = now.first == 0 && now.second < 8
             val down = now.first > was.first || (now.first == was.first && now.second > was.second + 6)
             val up = now.first < was.first || (now.first == was.first && now.second < was.second - 6)

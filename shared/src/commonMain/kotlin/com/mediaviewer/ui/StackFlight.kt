@@ -386,7 +386,10 @@ fun StackFlightHost() {
                     o.spot = o.place()
                     launch { o.picture = runCatching { o.layer.toImageBitmap() }.getOrNull() }
                 }
-                val whole = async { runCatching { view.captureScreen() }.getOrNull() }
+                // (Only closing a stack cuts the other posts out of the old
+                // screen's picture; otherwise it just fades, and a smaller one,
+                // quicker to take, doesn't hold the start up as long.)
+                val whole = async { runCatching { if (kind == StackFlight.Kind.CLOSE_STACK) view.captureScreen() else view.captureScreenForFade() ?: view.captureScreen() }.getOrNull() }
                 val cards = leaving.map { end ->
                     async {
                         val picture = if (end.still) null else runCatching { end.layer.toImageBitmap() }.getOrNull()
@@ -556,8 +559,10 @@ fun StackFlightHost() {
                     // (Not before they're drawn on top of it.)
                     if (StackFlight.flying.isNotEmpty()) StackFlight.left.forEach { p ->
                         val edge = if (p.lined) 2.dp.toPx() else 0f
+                        // (Cut out, so the page under it shows there: black, the
+                        // cards behind a stack's front one peeked out as shapes.)
                         placed(p.center - origin[0], p.size, p.lean) {
-                            drawRoundRect(Color.Black, Offset(-edge, -edge), Size(p.size.width + 2 * edge, p.size.height + 2 * edge), CornerRadius(p.corner + edge))
+                            drawRoundRect(Color.Black, Offset(-edge, -edge), Size(p.size.width + 2 * edge, p.size.height + 2 * edge), CornerRadius(p.corner + edge), blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                         }
                     }
                 }
