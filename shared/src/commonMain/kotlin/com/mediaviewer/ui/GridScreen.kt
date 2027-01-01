@@ -512,7 +512,7 @@ fun GridScreen(
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.kinds")) {
                 // (v4 on a phone held upright: the layout's own button swaps
                 // Timeline and Media, so only Sort is here.)
-                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = if (topSort) null else sorts, kinds = !(com.mediaviewer.util.UiToggles.v4Ui && exploreLayout == null && wideDp <= 0) || builtFeed) { newKind ->
+                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = if (topSort) null else sorts, kinds = true) { newKind ->
                     if (com.mediaviewer.util.UiToggles.v4Ui) com.mediaviewer.util.UiToggles.updateFeedMedia(newKind.profileParent() == PostKindFilter.MEDIA)
                     if (newKind != kind) {
                         pendingAnchor = middleAnchor(gridState)
@@ -853,10 +853,17 @@ fun GridScreen(
             else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->
                 ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit") { LocalOverlays.feedBuilder = made }
             }
-            if (layoutToggle) {
-                Spacer(Modifier.width(8.dp))
-                // (The layout it's in.)
-                ProfileTextBubble(liquidGlass, tint, backdrop, if (kind == PostKindFilter.MEDIA) "Media" else "Timeline") { toggleLayout() }
+            // (The layout it's in: only once Jump to top is there, the row's
+            // Timeline and Media being scrolled away by then.)
+            if (layoutToggle) androidx.compose.animation.AnimatedVisibility(
+                visible = showScrollTop,
+                enter = androidx.compose.animation.fadeIn(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+                exit = androidx.compose.animation.fadeOut(com.mediaviewer.ui.theme.motion()) + androidx.compose.animation.scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+            ) {
+                Row {
+                    Spacer(Modifier.width(8.dp))
+                    ProfileTextBubble(liquidGlass, tint, backdrop, if (kind == PostKindFilter.MEDIA) "Media" else "Timeline") { toggleLayout() }
+                }
             }
         } }
         // v4: Sort, in the middle of the top row, till Jump to top takes its place.
