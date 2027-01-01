@@ -99,6 +99,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -693,10 +695,17 @@ internal fun ChannelPane(
         LaunchedEffect(nearEnd, messages.size) { if (messages.isNotEmpty() && nearEnd >= messages.size - 5) c.loadOlder() }
         // (Clipped: a message swiped aside slides under the channel list's
         // edge, not over it.)
+        // v4: the messages go on under the message box, which is glass in the
+        // dock's place, bending them (recorded for it).
+        val v4 = com.mediaviewer.util.UiToggles.v4Ui && liquidGlass
+        val listLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val listAt = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+        val listBackdrop = remember(listLayer) { GlassBackdrop(listLayer) { listAt[0]?.takeIf { it.isAttached }?.positionInRoot() ?: androidx.compose.ui.geometry.Offset.Zero } }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            Box(if (v4) Modifier.fillMaxSize().onPlaced { listAt[0] = it }.recordBackdrop(listLayer, followsGradient = false) else Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(), state = list, reverseLayout = true,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 8.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 8.dp + if (v4) with(density) { composer.heightPx.toDp() } else 0.dp)
             ) {
                 itemsIndexed(messages, key = { _, m -> m.author.did + "/" + m.rkey }) { i, m ->
                     // A new author (or a pause of over five minutes) starts a
@@ -713,8 +722,12 @@ internal fun ChannelPane(
                     )
                 }
             }
+            }
+            if (v4) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Composer(c, composer, emojiFloating, liquidGlass, tint, listBackdrop, selfAvatarUrl, selfDid, onSignInAgain)
+            }
         }
-        Composer(c, composer, emojiFloating, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, onSignInAgain)
+        if (!v4) Composer(c, composer, emojiFloating, liquidGlass, tint, backdrop, selfAvatarUrl, selfDid, onSignInAgain)
     }
     val composerHeight = with(density) { composer.heightPx.toDp() }
     if ((composer.emojiOpen || composer.gifOpen) && emojiFloating) {
@@ -785,13 +798,18 @@ private fun gapMinutes(a: String, b: String): Long = runCatching {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(
-    m: ColibriMessage, head: Boolean, c: CommunitiesController,
+    m: ColibriMessage, grouped: Boolean, c: CommunitiesController,
     selfAvatarUrl: String?, selfDid: String,
     onReply: () -> Unit, onEdit: () -> Unit,
     onLongPress: (androidx.compose.ui.geometry.Rect) -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenLink: (String) -> Unit
 ) {
+    // v4: each message as a post of the Timeline layout is: its author's
+    // shade and stars behind it, their picture, name, handle and when, and a
+    // line in their color under it. (Never grouped under the one before.)
+    val v4 = com.mediaviewer.util.UiToggles.v4Ui
+    val head = grouped || v4
     val mine = m.author.did == selfDid
     val avatar = m.author.avatar ?: if (mine) selfAvatarUrl else null
     val nameTint = rememberAuthorProfileTint(m.author.did, avatar)
@@ -850,6 +868,10 @@ private fun MessageRow(
                 }
             }
     ) {
+        if (v4) {
+            SpaceSky(nameTint, fixed = true, modifier = Modifier.matchParentSize())
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(v3Fill(nameTint)))
+        }
         val progress = (-dragX.value / replyPx).coerceIn(0f, 1f)
         if (progress > 0f) Box(
             Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(30.dp)
@@ -870,9 +892,11 @@ private fun MessageRow(
                 // (combinedClickable gives the long-press haptic itself.)
                 onLongClick = { bounds[0]?.let(onLongPress) }
             )
-            .padding(start = 12.dp, end = 12.dp, top = if (head) 10.dp else 1.dp, bottom = 1.dp)
+            .then(if (v4) Modifier.padding(start = PROFILE_EDGE + 6.dp, end = PROFILE_EDGE + 9.dp, top = 8.dp, bottom = 10.dp)
+                else Modifier.padding(start = 12.dp, end = 12.dp, top = if (head) 10.dp else 1.dp, bottom = 1.dp))
     ) {
-        Box(Modifier.width(38.dp)) {
+        val pic = if (v4) 42.dp else 38.dp
+        Box(Modifier.width(pic)) {
             if (head) {
                 // Their Stellar style (video icon, square icon), read once
                 // when their message first comes on screen (see glance).
@@ -882,7 +906,7 @@ private fun MessageRow(
                 val style = if (v3) null else com.mediaviewer.util.ProfileStyles.of(m.author.did)
                 val shape = profileIconShape(m.author.did)
                 Box(
-                    Modifier.size(38.dp).clip(shape).background(shade(nameTint, Color.Black, 0.3f))
+                    Modifier.size(pic).clip(shape).background(shade(nameTint, Color.Black, 0.3f))
                         .clickable { onOpenProfile(m.author.did) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -893,7 +917,7 @@ private fun MessageRow(
                     style?.iconVideo?.cid?.let { cid ->
                         ProfileBannerVideo(
                             m.author.did, cid, Modifier.fillMaxSize().clip(shape),
-                            cornerPercent = cornerPercentOf(shape, 38.dp)
+                            cornerPercent = cornerPercentOf(shape, pic)
                         )
                     }
                 }
@@ -911,7 +935,14 @@ private fun MessageRow(
                     )
                 }
             }
-            if (head) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (v4) Row(verticalAlignment = Alignment.CenterVertically) {
+                NameAndHandle(Modifier.weight(1f, fill = false).clickable { onOpenProfile(m.author.did) }, gap = 4.dp) {
+                    com.mediaviewer.ui.theme.PlainText(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (m.author.handle.isNotBlank()) com.mediaviewer.ui.theme.PlainText("@${m.author.handle}", color = DimGray, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                com.mediaviewer.ui.theme.PlainText(" · " + com.mediaviewer.util.formatRelativeTime(m.createdAt), color = DimGray, fontSize = 15.sp, maxLines = 1)
+            }
+            else if (head) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, color = shadeText(nameTint, 0.45f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                         .clickable { onOpenProfile(m.author.did) })
@@ -944,7 +975,8 @@ private fun MessageRow(
             }
             else if (m.text.isNotBlank() && loneMedia == null) DmMessageText(
                 m.text, facets, color = Color.White.copy(alpha = if (m.pending) 0.6f else 0.95f),
-                fontSize = 14.sp, lineHeight = 20.sp
+                fontSize = if (v4) 15.sp else 14.sp, lineHeight = 20.sp,
+                modifier = if (v4) Modifier.padding(top = 2.dp) else Modifier
             )
             // Pictures and videos together, as Colibri lays them out.
             m.attachments.filter { it.mimeType.startsWith("image/") || it.isVideo }.takeIf { it.isNotEmpty() }?.let { pics ->
@@ -1529,8 +1561,11 @@ private fun Composer(
     // place instead.)
     val menusInPlace = com.mediaviewer.util.UiToggles.v3Ui && !emojiFloating
     val menuPlace = rememberMenuPlace(emojiOpen && menusInPlace, emojiEditing, gifOpen && menusInPlace)
+    // (v4: glass from its top down to the screen's edge, as the dock is.)
+    val glassBox = com.mediaviewer.util.UiToggles.v4Ui && liquidGlass && backdrop != null
     Column(
         Modifier.fillMaxWidth()
+            .then(if (glassBox) Modifier.liquidGlassBehind(backdrop!!, glassTint(tint), edges = GlassEdges.TOP) else Modifier)
             .onSizeChanged { state.heightPx = it.height }
             .windowInsetsPadding(
                 // (The emoji menu keeps itself clear of the nav bar, inside
@@ -1574,7 +1609,7 @@ private fun Composer(
         }
         // The shared message box: pictures on the left (not while editing:
         // an edit keeps the message's own), emoji, GIFs and Send on the right.
-        MessageInputBox(
+        CompositionLocalProvider(LocalBareInput provides glassBox) { MessageInputBox(
             liquidGlass = liquidGlass, tint = tint, backdrop = backdrop,
             canSend = canSend, sending = c.sending, onSend = { send() },
             modifier = if (com.mediaviewer.util.UiToggles.v3Ui) Modifier else Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1644,7 +1679,7 @@ private fun Composer(
                 if (field.text.isEmpty()) Text("Message #${c.channel?.name.orEmpty()}", color = DimGray, fontSize = 14.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
-        }
+        } }
         @Composable
         fun Menus() {
         // Portrait: the GIF picker where the keyboard was (above the

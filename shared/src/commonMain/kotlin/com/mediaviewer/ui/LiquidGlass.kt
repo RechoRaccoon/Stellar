@@ -388,7 +388,10 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             val flyingNow = StackFlight.flying.isNotEmpty()
             if (flyingNow) StackFlight.moved
             val flight = StackFlight.flightBackdrop?.takeIf { flyingNow && StackFlight.inOver > 0 && StackFlight.inCards == 0 && !it.layer.isReleased }
-            val backdrop = flight ?: backdrop
+            // (The page under it first, then the flying cards over that: the
+            // cards alone were nothing where none was flying, the top bar
+            // above all, and it went dark and solid.)
+            val under = backdrop
             LiquidGlass.drawn++
             moved.intValue
             val blur = LiquidGlass.blur.toPx()
@@ -400,12 +403,16 @@ fun Modifier.liquidGlassBehind(backdrop: GlassBackdrop, tint: Color, shape: Shap
             glass.setOutline(outline)
             glass.clip = true
             val at = givenAt?.invoke() ?: place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
-            val delta = at - backdrop.originInRoot()
-            val inside = backdrop.layer in LiquidGlass.recording
+            val delta = at - under.originInRoot()
+            val inside = under.layer in LiquidGlass.recording
             // (Drawn again whenever its backdrop is: see LiquidGlass.versionOf.)
-            if (!inside) LiquidGlass.versionOf(backdrop.layer).intValue
+            if (!inside) LiquidGlass.versionOf(under.layer).intValue
             glass.record {
-                if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!backdrop.layer.isReleased) drawLayer(backdrop.layer) } }
+                if (!inside) clipRect { translate(-delta.x, -delta.y) { if (!under.layer.isReleased) drawLayer(under.layer) } }
+                if (flight != null) {
+                    val d = at - flight.originInRoot()
+                    clipRect { translate(-d.x, -d.y) { drawLayer(flight.layer) } }
+                }
                 if (!bends || inside) {
                     drawRect(Color.Black.copy(alpha = 1f - LiquidGlass.DIM))
                     drawRect(tint.copy(alpha = LiquidGlass.TINT))

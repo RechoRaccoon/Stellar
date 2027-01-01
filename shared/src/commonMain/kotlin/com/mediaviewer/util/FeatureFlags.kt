@@ -19,11 +19,9 @@ package com.mediaviewer.util
 object FeatureFlags {
     const val LIVE_LINK_ENABLED: Boolean = false
 
-    /** e621 mode (login, Hot/Search/Favorites/Following). Android, the
-     *  desktop app and the web: the iOS build leaves it out entirely (App
-     *  Store guideline 1.1.4). */
-    val E621_ENABLED: Boolean
-        get() = com.mediaviewer.platform.currentPlatform != com.mediaviewer.platform.PlatformKind.IOS
+    /** e621 mode (login, Hot/Search/Favorites/Following). Everywhere, iOS
+     *  too: it's sideloaded, not on the App Store. */
+    val E621_ENABLED: Boolean get() = true
 
     /**
      * Every former supporter benefit is free for everyone. Only the pink
