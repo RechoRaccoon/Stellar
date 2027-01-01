@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -88,7 +90,9 @@ class TimelineFeedActions(
     val save: (MediaItem) -> Unit, val share: (MediaItem) -> Unit, val download: (MediaItem) -> Unit,
     val addToList: (MediaItem) -> Unit, val report: (MediaItem) -> Unit, val block: (MediaItem) -> Unit,
     val delete: (MediaItem) -> Unit, val selfDid: () -> String,
-    val openProfile: (com.mediaviewer.model.AuthorInfo) -> Unit = {}
+    val openProfile: (com.mediaviewer.model.AuthorInfo) -> Unit = {},
+    /** Show more (true) or less like this, and whether the feed can be told. */
+    val moreLike: (MediaItem, Boolean) -> Unit = { _, _ -> }, val feedback: () -> Boolean = { false }
 )
 
 internal fun LazyListScope.postsTimelineRows(
@@ -200,7 +204,7 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
     // (Each picture flies to its own place: StackFlight matches them by number.)
     @Composable
     fun Picture(url: String, modifier: Modifier) = Box(
-        modifier.flightTile(item.id) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black).border(1.dp, fill, shape)
+        modifier.flightTile(item.id) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black)
     ) {
         SoonPicture(url)
         if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
@@ -321,6 +325,10 @@ private fun TimelineFeedMore(item: MediaItem, tint: Color, act: TimelineFeedActi
     val own = act != null && item.author.did == act.selfDid()
     // (Label, icon, keeps the list open, what it does.)
     val choices = buildList<Pair<Triple<String, ImageVector, Boolean>, () -> Unit>> {
+        // (First, as in the Timeline's More. Dimmed where the feed can't be
+        // told, and it says so.)
+        add(Triple("Show more like this", Icons.Default.ThumbUp, false) to { act?.moreLike?.invoke(item, true); Unit })
+        add(Triple("Show less like this", Icons.Default.ThumbDown, false) to { act?.moreLike?.invoke(item, false); Unit })
         add(Triple("Download", Icons.Default.Download, false) to { act?.download?.invoke(item); Unit })
         if (!own) {
             add(Triple("Add To", Icons.Filled.PlaylistAdd, false) to { act?.addToList?.invoke(item); Unit })
@@ -340,16 +348,23 @@ private fun TimelineFeedMore(item: MediaItem, tint: Color, act: TimelineFeedActi
     Box {
         TimelineFeedButton(Icons.Default.Menu, "More", 0, open, tint) { open = !open }
         if (open) androidx.compose.ui.window.Popup(place, onDismissRequest = { open = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-            Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).v3Surface(tint).border(1.dp, v3Fill(tint))) {
+            val canTellHere = act?.feedback?.invoke() == true
+            // (v4's dropdown: glass, its choices coming out one by one.)
+            if (com.mediaviewer.util.UiToggles.v4Ui) DropList(
+                choices.map { (what, _) -> DropItem(what.first, what.second, dim = !canTellHere && (what.first == "Show more like this" || what.first == "Show less like this")) }, null, tint
+            ) { i -> val (what, run) = choices[i]; if (!what.third) open = false; run() }
+            else Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max).v3Surface(tint).border(1.dp, v3Fill(tint))) {
+                val canTell = act?.feedback?.invoke() == true
                 choices.forEach { (what, run) ->
                     val (label, icon, stays) = what
+                    val dim = !canTell && (label == "Show more like this" || label == "Show less like this")
                     Row(
                         Modifier.fillMaxWidth().height(44.dp).background(v3Bar(tint)).border(0.5.dp, v3Fill(tint))
                             .clickable { tap(); if (!stays) open = false; run() }.padding(start = 14.dp, end = 18.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text(label, color = Color.White, fontSize = 14.sp, maxLines = 1)
+                        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = if (dim) 0.4f else 1f), modifier = Modifier.size(18.dp))
+                        Text(label, color = Color.White.copy(alpha = if (dim) 0.4f else 1f), fontSize = 14.sp, maxLines = 1)
                     }
                 }
             }

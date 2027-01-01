@@ -122,6 +122,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -2168,6 +2172,39 @@ private fun ScrollToTopBubble(liquidGlass: Boolean, tint: Color, backdrop: Glass
     }
 }
 
+/**
+ * v4: the room beside the camera, over a profile's banner. It's the banner
+ * itself, mirrored up from the line where the two meet and run through the
+ * glass's shader (bent, a little darker, a touch of [tint]), so the banner
+ * seems to go on in a pane of glass there. Redrawn whenever the banner is
+ * (a video banner moves in it too). Without the shader: the reflection,
+ * dimmed.
+ */
+@Composable
+private fun NotchReflection(banner: GlassBackdrop?, tint: Color, height: Dp) {
+    val bends = LiquidGlass.bends
+    Box(
+        Modifier.fillMaxWidth().height(height)
+            .graphicsLayer {
+                renderEffect = if (banner != null && bends) liquidGlassEffect(
+                    size.width, size.height, 0f, LiquidGlass.EDGE.toPx(), LiquidGlass.BEND.toPx() * 1.4f,
+                    v3Fill(tint), LiquidGlass.TINT, LiquidGlass.DIM, 0f, GlassEdges.TOP_AND_BOTTOM, GlassLight.BOTTOM
+                ) else null
+                clip = true
+            }
+            .drawBehind {
+                if (banner == null || banner.layer.isReleased) { drawRect(v3SpaceColor(tint)); return@drawBehind }
+                // (Drawn again with the banner.)
+                LiquidGlass.versionOf(banner.layer).intValue
+                // y here is the banner at (height − y): mirrored at the bottom edge.
+                withTransform({ scale(1f, -1f, pivot = androidx.compose.ui.geometry.Offset(0f, size.height)) }) {
+                    translate(0f, size.height) { drawLayer(banner.layer) }
+                }
+                if (!bends) drawRect(Color.Black.copy(alpha = 0.35f))
+            }
+    )
+}
+
 /** Intercepts the system back gesture/button while the overlay is up. */
 @Composable
 private fun BackHandler(onClose: () -> Unit) {
@@ -2233,6 +2270,10 @@ private fun ProfileHeaderSection(
         // platform and orientation: whatever picture was uploaded is cropped
         // to it, as Bluesky shows it. Tapped, it opens whole.
         val bannerAspect = BANNER_VIDEO_ASPECT
+        // v4: the banner starts under the camera, not behind it; the room
+        // above it is the banner again, reflected up from where they meet and
+        // bent by the glass (see NotchReflection).
+        if (com.mediaviewer.util.UiToggles.v4Ui && !rememberLandscape()) NotchReflection(bannerBackdrop, bannerColor, rememberTopCutoutClearance())
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val bannerHeight = maxWidth / bannerAspect
         Box(Modifier.fillMaxWidth().height(bannerHeight)) {

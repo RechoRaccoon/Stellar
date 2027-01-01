@@ -2711,5 +2711,6 @@
 "Glass Blur": "ガラスのぼかし",
 "{0} users": "{0}人のユーザー",
 "{0} online": "{0}人がオンライン",
-"Post Caption": "投稿のキャプション"
+"Post Caption": "投稿のキャプション",
+"This feed doesn't support this feature": "このフィードはこの機能に対応していません"
 }

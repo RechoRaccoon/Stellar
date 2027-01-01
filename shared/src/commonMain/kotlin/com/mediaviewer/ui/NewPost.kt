@@ -248,6 +248,8 @@ fun NewPostScreen(
     val fields = remember { HashMap<Long, FocusRequester>() }
     fun field(id: Long) = fields.getOrPut(id) { FocusRequester() }
     var refocus by remember { mutableStateOf(0) }
+    // (Opened, it's ready to type in: the keyboard's up at once.)
+    LaunchedEffect(showing) { if (showing && !tagging && asking == null) refocus++ }
     LaunchedEffect(refocus) {
         if (refocus == 0) return@LaunchedEffect
         // (One that was just made is there a frame later.)

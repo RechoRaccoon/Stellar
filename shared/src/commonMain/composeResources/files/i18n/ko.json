@@ -2711,5 +2711,6 @@
 "Glass Blur": "유리 흐림",
 "{0} users": "사용자 {0}명",
 "{0} online": "{0}명 접속 중",
-"Post Caption": "게시물 캡션"
+"Post Caption": "게시물 캡션",
+"This feed doesn't support this feature": "이 피드는 이 기능을 지원하지 않습니다"
 }

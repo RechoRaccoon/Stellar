@@ -489,7 +489,8 @@ fun MainFeedScreen(
     val commentWanted = LocalOverlays.commentOnOpen
     LaunchedEffect(commentWanted, currentItem?.id, screenState) {
         if (commentWanted == null || screenState != ScreenState.FEED || currentItem?.id != commentWanted) return@LaunchedEffect
-        kotlinx.coroutines.delay(Motion.FLIGHT.toLong() + 40)
+        // (As soon as it's there: waiting for its flight to end was slow.)
+        kotlinx.coroutines.delay(40)
         LocalOverlays.commentOnOpen = null
         LocalOverlays.typeComment = true
         onSetScreen(ScreenState.COMMENTS)
@@ -981,6 +982,8 @@ fun MainFeedScreen(
             visible = commentsOpen,
             enter = if (reducedAnimations) EnterTransition.None
                 else if (isLandscape) slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it }
+                // (Opened by a Timeline list's Reply: quicker, the box waiting to be typed in.)
+                else if (LocalOverlays.typeComment) slideInVertically(tween(Motion.LARGE)) { it }
                 else slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
             exit = if (reducedAnimations) ExitTransition.None
                 else if (isLandscape) slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it }
@@ -1996,7 +1999,8 @@ private fun PostContent(
                                             else if (com.mediaviewer.util.Supporter.active) LocalOverlays.editWarningOpen = true
                                             else com.mediaviewer.util.Supporter.openPage()
                                         }
-                                        QuickAction.TOP_LEFT     -> if (appMode == AppMode.BLUESKY) onDownloadGif()
+                                        // (v3: Show more like this, which says so where the feed can't be told.)
+                                        QuickAction.TOP_LEFT     -> if (appMode == AppMode.BLUESKY) { if (com.mediaviewer.util.UiToggles.v3Ui) onShowMoreLikeThis() else onDownloadGif() }
                                         null -> {}
                                     }
                                     menuCenter = null; hoveredAction = null
@@ -2363,7 +2367,7 @@ private fun PostContent(
         // since both are plain fillMaxSize with no offset) keeps `menuCenter`'s
         // coordinates valid while no longer feeding back into its own source layer.
         val mc = menuCenter
-        if (com.mediaviewer.util.UiToggles.v3Ui) ShortcutsWheel(mc, hoveredAction, appMode, item, dominantColor, isOwnPost, glassBackdrop)
+        if (com.mediaviewer.util.UiToggles.v3Ui) ShortcutsWheel(mc, hoveredAction, appMode, item, dominantColor, isOwnPost, glassBackdrop, feedback = supportsFeedInteractions)
         else if (mc != null) QuickActionMenu(center = mc, hoveredAction = hoveredAction, appMode = appMode, item = item, liquidGlass = liquidGlass, dominantColor = dominantColor, backdrop = glassBackdrop, isOwnPost = isOwnPost)
 
         // Video controls bar: same crash-avoidance reasoning as QuickActionMenu
@@ -3190,7 +3194,9 @@ private fun quickActions(appMode: AppMode, item: MediaItem, dominantColor: Color
         if (isOwnPost) Triple(QuickAction.BOTTOM_LEFT, Icons.Default.Edit, Color.White)
         else Triple(QuickAction.BOTTOM_LEFT,  Icons.Default.Block,    if (item.isBlocked) Color(0xFFE0245E) else Color.White),
         Triple(QuickAction.LEFT,         Icons.Filled.Bookmark,  if (item.isBookmarked) vividAccent(dominantColor) else Color.White),
-        Triple(QuickAction.TOP_LEFT,     Icons.Default.Download, if (item.isGifDownloaded) vividAccent(dominantColor) else Color.White) // rendered as "GIF" text, see below
+        // (v3: Show more like this. v2: a GIF, rendered as its word, see QuickActionMenu.)
+        if (com.mediaviewer.util.UiToggles.v3Ui) Triple(QuickAction.TOP_LEFT, Icons.Default.ThumbUp, Color.White)
+        else Triple(QuickAction.TOP_LEFT,     Icons.Default.Download, if (item.isGifDownloaded) vividAccent(dominantColor) else Color.White)
     ) else listOf(
         Triple(QuickAction.TOP,    Icons.Default.ArrowUpward,   if (item.e621UserVote == 1) vividAccent(dominantColor) else Color.White),
         Triple(QuickAction.RIGHT,  Icons.Filled.Star,           if (item.isBookmarked) vividAccent(dominantColor) else Color.White),
@@ -3216,7 +3222,7 @@ private fun QuickAction.direction(): Offset = when (this) {
  * The one the finger is on swells and lights up, with a tick.
  */
 @Composable
-private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppMode, item: MediaItem, tint: Color, isOwnPost: Boolean, backdrop: GlassBackdrop? = null) {
+private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppMode, item: MediaItem, tint: Color, isOwnPost: Boolean, backdrop: GlassBackdrop? = null, feedback: Boolean = true) {
     val out = remember { Animatable(0f) }
     var at by remember { mutableStateOf(Offset.Zero) }
     // (What was picked, for the way back in: by then nothing's under the finger.)
@@ -3255,12 +3261,13 @@ private fun ShortcutsWheel(center: Offset?, hovered: QuickAction?, appMode: AppM
                 contentAlignment = Alignment.Center
             ) {
                 val ink = if (isHovered) fill else Color.White
-                if (action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY) Text(
-                    "GIF", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    modifier = if (com.mediaviewer.platform.PlatformFeature.GIF_EXPORT.isAvailable) Modifier else Modifier.grayedOut()
-                ) else Icon(
+                // (Show more like this, where the feed can't be told: dimmed,
+                // still there to pick, and it says so.)
+                val dim = action == QuickAction.TOP_LEFT && appMode == AppMode.BLUESKY && !feedback
+                Icon(
                     icon, contentDescription = null, tint = if (on) fill else ink,
                     modifier = (if (on && !isHovered) Modifier.background(Color.White, shape) else Modifier).size(28.dp).padding(2.dp)
+                        .graphicsLayer { alpha = if (dim) 0.4f else 1f }
                 )
             }
         }

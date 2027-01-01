@@ -253,7 +253,7 @@ fun CommentsSheet(
     LaunchedEffect(Unit) {
         if (!LocalOverlays.typeComment) return@LaunchedEffect
         LocalOverlays.typeComment = false
-        kotlinx.coroutines.delay(360)
+        kotlinx.coroutines.delay(120)
         runCatching { commentFocus.requestFocus() }
         keyboardController?.show()
     }

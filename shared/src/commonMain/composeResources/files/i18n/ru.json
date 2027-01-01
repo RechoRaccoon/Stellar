@@ -2711,5 +2711,6 @@
 "Glass Blur": "Размытие стекла",
 "{0} users": "Пользователей: {0}",
 "{0} online": "В сети: {0}",
-"Post Caption": "Подпись к публикации"
+"Post Caption": "Подпись к публикации",
+"This feed doesn't support this feature": "Эта лента не поддерживает эту функцию"
 }

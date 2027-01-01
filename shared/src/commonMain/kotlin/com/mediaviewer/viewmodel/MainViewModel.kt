@@ -9130,9 +9130,12 @@ class MainViewModel(
     // Fire-and-forget from the UI's point of view — there's no per-post state
     // to reflect back (unlike like/repost/bookmark), so a failure here is
     // silent aside from the error banner; nothing needs reverting.
-    fun sendShowMoreLikeThisForCurrentItem() {
-        val item = currentItem.value ?: return
+    fun sendShowMoreLikeThisForCurrentItem(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
+        // (Asked for where the feed can't be told: the shortcuts wheel's and the
+        // Timeline sub-tab's button is there all the same, dimmed.)
+        if (!supportsFeedInteractions.value) { showToast(com.mediaviewer.i18n.tr("This feed doesn't support this feature")); return }
         val generatorDid = _selectedFeedUri.value?.let { _feedGeneratorDid.value[it] }
         viewModelScope.launch(ioDispatcher) {
             withBskySession { bskyRepo.sendFeedInteraction(it, _bskyDid.value, item.postUri, wantMore = true, feedContext = item.feedContext, generatorDid = generatorDid) }
@@ -9141,9 +9144,12 @@ class MainViewModel(
         }
     }
 
-    fun sendShowLessLikeThisForCurrentItem() {
-        val item = currentItem.value ?: return
+    fun sendShowLessLikeThisForCurrentItem(target: MediaItem? = null) {
+        val item = target ?: currentItem.value ?: return
         if (isE621(item)) return
+        // (Asked for where the feed can't be told: the shortcuts wheel's and the
+        // Timeline sub-tab's button is there all the same, dimmed.)
+        if (!supportsFeedInteractions.value) { showToast(com.mediaviewer.i18n.tr("This feed doesn't support this feature")); return }
         val generatorDid = _selectedFeedUri.value?.let { _feedGeneratorDid.value[it] }
         viewModelScope.launch(ioDispatcher) {
             withBskySession { bskyRepo.sendFeedInteraction(it, _bskyDid.value, item.postUri, wantMore = false, feedContext = item.feedContext, generatorDid = generatorDid) }
