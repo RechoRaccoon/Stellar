@@ -1660,8 +1660,10 @@ fun ProfileOverlay(
             val fixedGlass = if (com.mediaviewer.util.UiToggles.v4Ui) null else backdrop
             val fixedRow = @Composable { Row(
                 (if (fixedSplit && !selecting) Modifier else Modifier.align(Alignment.TopStart)).fillMaxWidth()
-                    .hiddenBy(hideFixed)
-                    .then(if (!ownV3 || stackOpen || selecting) Modifier else leaving)
+                    // (v4: on every profile they're the page's, and go with it as
+                    // it scrolls, not coming back till its top does.)
+                    .then(if (v4) Modifier else Modifier.hiddenBy(hideFixed))
+                    .then(if ((!ownV3 && !v4) || stackOpen || selecting) Modifier else leaving)
                     .padding(top = rememberTopCutoutClearance())
                     .padding(top = profileFixedRowGap(layout), start = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically

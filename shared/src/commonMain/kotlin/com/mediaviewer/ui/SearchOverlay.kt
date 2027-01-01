@@ -297,7 +297,9 @@ fun SearchOverlay(
     LaunchedEffect(isPosts, supporter) { if (isPosts && supporter) onLoadTrending() }
     // Livestreams: loaded (once, like the Hub's row) when the tab is showing.
     val isLive = state.filter == MainViewModel.SearchFilter.LIVESTREAMS
-    LaunchedEffect(isLive) { if (isLive) onLoadLive() }
+    // (v4's All has a row of who's live that the words find, so it asks too.)
+    val allLive = com.mediaviewer.util.UiToggles.v4Ui && state.filter == MainViewModel.SearchFilter.ALL && state.hasSearched && state.query.isNotBlank()
+    LaunchedEffect(isLive || allLive) { if (isLive || allLive) onLoadLive() }
     // Leaving Search closes the browser page for good (popped-out windows
     // are separate and stay).
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { BrowserHome.close() } }
@@ -369,7 +371,11 @@ fun SearchOverlay(
             // they're two separately-positioned elements.
             // Same size, spacing and position as the Hub's search bar (the
             // back button lives up in the camera row instead, see below).
-            val tabs = MainViewModel.SearchFilter.entries.filter { filter ->
+            val tabs = MainViewModel.SearchFilter.entries.let { all ->
+                // (v4: e621 between Tagged and Titles.)
+                if (!com.mediaviewer.util.UiToggles.v4Ui) all
+                else all.filter { it != MainViewModel.SearchFilter.E621 }.toMutableList().apply { add(indexOf(MainViewModel.SearchFilter.TITLES), MainViewModel.SearchFilter.E621) }
+            }.filter { filter ->
                 // Item 14: e621 filter only shows once logged into e621.
                 // (Tagged is always there: it searches everyone's tags.)
                 !(filter == MainViewModel.SearchFilter.E621 && !e621LoggedIn) &&
@@ -686,7 +692,8 @@ fun SearchOverlay(
                                 onSelectFilter(MainViewModel.SearchFilter.LIKED_TAGS)
                             },
                             onOpenFeed = onOpenFeed, onFeedAction = onListEntryAction, onOpenListEntry = onOpenListEntry,
-                            onOpenTitle = { com.mediaviewer.util.RecentAccountSearches.recordQuery(state.query); onOpenTitle(it) }
+                            onOpenTitle = { com.mediaviewer.util.RecentAccountSearches.recordQuery(state.query); onOpenTitle(it) },
+                            live = if (allLive) remember(liveFriends, blueskyLiveNow, state.query) { combineLiveSources(liveFriends, blueskyLiveNow).filter { it.matches(state.query) } } else emptyList()
                         )
                     }
                     // All, before searching: the accounts you opened (a row
@@ -1253,6 +1260,28 @@ private fun LivestreamsResults(
     }
     val placeholders = shown.isEmpty() && (loading || !settled)
     if (shown.isEmpty() && !placeholders) { EmptyResultsText(); return }
+    // v4: two across, touching, 1dp apart, from edge to edge; nothing stands
+    // in for them while they're looked up.
+    if (com.mediaviewer.util.UiToggles.v4Ui) {
+        if (placeholders) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 1.5.dp) }; return }
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        val nearEndGrid by remember {
+            androidx.compose.runtime.derivedStateOf {
+                val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                last >= gridState.layoutInfo.totalItemsCount - 4
+            }
+        }
+        LaunchedEffect(nearEndGrid, all.size) { if (nearEndGrid) onLoadMore() }
+        val lanes = if (rememberLandscape()) Landscape.videoCardLanes(rememberLandscapeWidthDp()).coerceAtLeast(2) else 2
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            androidx.compose.foundation.lazy.grid.GridCells.Fixed(lanes), Modifier.fillMaxSize(), state = gridState,
+            contentPadding = PaddingValues(bottom = listEnd(96.dp)),
+            horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            items(shown.size, key = { shown[it].liveKey() }) { i -> LiveCard(shown[i], liquidGlass, { _, _, _ -> }, onOpenProfile, width = Dp.Unspecified) }
+        }
+        return
+    }
     val columns = if (rememberLandscape()) Landscape.videoCardLanes(rememberLandscapeWidthDp()).coerceAtLeast(2) else 1
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val nearEnd by remember {
@@ -1719,6 +1748,8 @@ private fun SearchAllResults(
     onOpenE621Post: (MediaItem) -> Unit = {},
     onSeeAll: (MainViewModel.SearchFilter) -> Unit,
     onOpenTitle: (com.mediaviewer.network.AppView.Title) -> Unit = {},
+    /** Who's live that the words find (v4). */
+    live: List<LiveCardSource> = emptyList(),
     onOpenTag: (String) -> Unit,
     onOpenFeed: (com.mediaviewer.model.ProfileListEntry) -> Unit,
     onFeedAction: (com.mediaviewer.model.ProfileListEntry) -> Unit,
@@ -1729,7 +1760,7 @@ private fun SearchAllResults(
     val side = 0.dp
     val wide = rememberLandscapeWidthDp() > 0
     val nothing = state.accounts.isEmpty() && state.posts.isEmpty() && state.allTagged.isEmpty() && state.e621.isEmpty() &&
-        state.feeds.isEmpty() && state.starterPacks.isEmpty() && state.titles.isEmpty()
+        state.feeds.isEmpty() && state.starterPacks.isEmpty() && state.titles.isEmpty() && live.isEmpty()
     if (nothing) { EmptyResultsText(); return }
     val accent = if (com.mediaviewer.util.UiToggles.v3Ui) tint else shade(tint, Color.White, 0.5f)
 
@@ -1808,6 +1839,20 @@ private fun SearchAllResults(
                 ) {
                     items(titles.size, key = { "all_title_" + titles[it].id }) { i ->
                         Box(Modifier.width(if (wide) 150.dp else 112.dp)) { TitleTile(titles[i], tint) { onOpenTitle(titles[i]) } }
+                    }
+                }
+            }
+        }
+        // (Who's live, as the Livestreams tab has them: the last row before the lists.)
+        if (live.isNotEmpty()) {
+            item(key = "all_live_h") { Header("Livestreams", onAll = { onSeeAll(MainViewModel.SearchFilter.LIVESTREAMS) }) }
+            item(key = "all_live") {
+                com.mediaviewer.ui.compat.LazyRow(
+                    contentPadding = PaddingValues(horizontal = postGap(SEARCH_EDGE)),
+                    horizontalArrangement = Arrangement.spacedBy(postGap(8.dp))
+                ) {
+                    items(live.size, key = { "all_live_" + live[it].liveKey() }) { i ->
+                        Box(Modifier.width(if (wide) 260.dp else 200.dp)) { LiveCard(live[i], liquidGlass, { _, _, _ -> }, onOpenAccount, width = Dp.Unspecified) }
                     }
                 }
             }

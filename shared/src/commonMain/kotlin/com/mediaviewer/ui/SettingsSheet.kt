@@ -2420,6 +2420,34 @@ internal fun LiveCard(
     // Same bubble as the Mutuals row: the streamer's own picture tint.
     val bubbleTint = if (accountAvatarUrl != null) rememberDominantColor(accountAvatarUrl) else tint
     val thumbShape = RoundedCornerShape(12.dp)
+    // v4, Search's Livestreams: a cell of a grid two across, touching the
+    // ones beside it: the picture from edge to edge, then who and what on
+    // the bar's shade.
+    if (com.mediaviewer.util.UiToggles.v4Ui && width == Dp.Unspecified) {
+        val fallback = when (source) {
+            is LiveCardSource.BlueskyLive -> source.stream.fallbackThumbUrl
+            is LiveCardSource.Streamplace -> source.stream.fallbackThumbUrl
+        }
+        val tries = remember(thumbUrl, fallback, accountAvatarUrl) { listOfNotNull(thumbUrl, fallback, accountAvatarUrl).filter { it.isNotBlank() }.distinct() }
+        var attempt by remember(tries) { mutableStateOf(0) }
+        Column(modifier.fillMaxWidth().background(v3Bar(tint)).clickable { tap(); onClick() }) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+                tries.getOrNull(attempt)?.let { shown ->
+                    AsyncImage(model = shown, contentDescription = null, contentScale = ContentScale.Crop, onError = { attempt++ }, modifier = Modifier.fillMaxSize())
+                }
+                LiveCoverBadge("Live", Modifier.align(Alignment.BottomStart).padding(6.dp), dot = LikeRed)
+                LiveCoverBadge(badgeText, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+            }
+            Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconPicture(author.did, accountAvatarUrl, Modifier.size(28.dp).clip(iconShape(author.did)).clickable { tap(); onOpenProfile(author) })
+                Column(Modifier.weight(1f)) {
+                    Text(title.ifBlank { "Live now" }, color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(accountName, color = DimGray, fontSize = 11.sp, lineHeight = LIVE_NAME_LINE, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        return
+    }
     Column(modifier.liveCardWidth(width).clip(thumbShape).clickable { tap(); onClick() }) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(thumbShape)

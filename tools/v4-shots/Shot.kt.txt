@@ -486,6 +486,16 @@ fun main(args: Array<String>) {
         if (page == "ownscroll") {
             repeat((System.getenv("SHOT_SCROLL") ?: "1").toInt()) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+            // (Scrolled back up a little, then a tap somewhere: to try the buttons.)
+            repeat((System.getenv("SHOT_UP") ?: "0").toInt()) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, -1f)); scene.render(t); t += 16_000_000L }
+            repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+            System.getenv("SHOT_TAP")?.split(',')?.let { (x, y) ->
+                val at = androidx.compose.ui.geometry.Offset(x.toFloat() * d, y.toFloat() * d)
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at); scene.render(t); t += 16_000_000L
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at); scene.render(t); t += 16_000_000L; Thread.sleep(60)
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, at)
+                repeat(40) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+            }
         }
         if (page == "feed") {
             repeat(8) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }

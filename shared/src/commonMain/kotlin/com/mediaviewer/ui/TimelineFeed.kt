@@ -109,6 +109,9 @@ internal fun LazyListScope.postsTimelineRows(
 ) {
     itemsIndexed(items, key = { i, item -> "timeline_${item.id}_$i" }) { i, item ->
         if (!loading && i >= items.size - 4) LaunchedEffect(i, items.size) { onLoadMore() }
+        // (Whoever they're by, asked for together: a repost's poster isn't one
+        // whose color anything else had asked for, so it stayed black.)
+        if (i == 0) LaunchedEffect(items) { ProfileColorStore.learnBanners(items.map { it.author.did to it.author.avatarUrl }) }
         if (wide) Box(Modifier.fillMaxWidth()) {
             Box(Modifier.widthIn(max = com.mediaviewer.util.UiToggles.timelineWidthDp.dp)) { TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) }) }
         } else TimelineFeedPost(item, tint, onOpen = { onTapItem(items, i) })
@@ -154,8 +157,9 @@ internal fun TimelineFeedPost(item: MediaItem, pageTint: Color, onOpen: () -> Un
             .then(if (StackFlight.WHOLE_ROWS) Modifier.flightTile(item.id, opensPost = false, whole = true, focus = { row ->
                 StackFlight.onPage.firstOrNull { it.id == item.id && !it.whole && it.picture() == 0 }?.at?.takeIf { it.isAttached }?.let { row.localBoundingBoxOf(it) }
             }) else Modifier)
-            // (Held, it opens too.)
-            .combinedClickable(onLongClick = { tap(); onOpen() }) { tap(); onOpen() }
+            // (Held, it opens too: as soon as it's held, with no ripple
+            // spreading over it first.)
+            .combinedClickable(interactionSource = null, indication = null, onLongClick = { tap(); onOpen() }) { tap(); onOpen() }
             .padding(start = PROFILE_EDGE + 6.dp, end = PROFILE_EDGE + 9.dp, top = 8.dp)
     ) {
         // Who reposted it, over the post (as Bluesky's reason line).
@@ -241,7 +245,7 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
         modifier.flightTile(item.id, corner = 12.dp) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black)
     ) {
         SoonPicture(url)
-        if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+        if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(fill), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }

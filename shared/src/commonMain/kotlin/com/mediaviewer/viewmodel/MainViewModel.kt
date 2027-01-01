@@ -5480,6 +5480,8 @@ class MainViewModel(
             // Everything is persisted (DataStore's edit{} returns only once
             // the write is on disk) — now cold-start into the new account.
             com.mediaviewer.util.Onboarding.skipNextOpenCount()
+            // (Back on the same tab of the dock, as the new account.)
+            com.mediaviewer.util.Onboarding.reopenTabAfterRestart(dockTabHere().name)
             platform.restartApp()
             // Only reached if the relaunch couldn't be started.
             _accountSwitching.value = false

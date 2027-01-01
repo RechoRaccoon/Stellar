@@ -145,6 +145,11 @@ object Onboarding {
         prefs?.edit()?.putBoolean(KEY_SKIP_NEXT, true)?.commit()
     }
 
+    /** The dock's tab to be on again once the app has restarted into another
+     *  account (see MainViewModel.switchBskyAccount), once. */
+    fun reopenTabAfterRestart(name: String) { prefs?.edit()?.putString("reopen_tab", name)?.commit() }
+    fun takeReopenTab(): String? = prefs?.getString("reopen_tab", null)?.also { prefs?.edit()?.remove("reopen_tab")?.apply() }
+
     fun markSupportPopupShown() {
         supportPopupDue = false
         prefs?.edit()?.putBoolean(KEY_SUPPORT_SHOWN, true)?.putInt(KEY_SUPPORT_MILESTONE, supportMilestone(openCount))?.apply()

@@ -316,6 +316,12 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
     SideEffect { com.mediaviewer.ui.SpaceSkyControl.paused = vrmModeOpen || cameraModeOpen }
     // A bsky.app/profile/... link Stellar was opened with: open that
     // profile once the app has started up (and you're signed in).
+    // Switched to another account: the tab of the dock it was switched on.
+    LaunchedEffect(appInitialized, bskyLoggedIn) {
+        if (!appInitialized || !bskyLoggedIn) return@LaunchedEffect
+        val tab = com.mediaviewer.util.Onboarding.takeReopenTab()?.let { n -> DockTab.entries.firstOrNull { it.name == n } } ?: return@LaunchedEffect
+        if (tab != DockTab.HOME && tab != DockTab.CREATE) viewModel.openDockTab(tab)
+    }
     LaunchedEffect(pendingProfileLink, appInitialized, bskyLoggedIn) {
         val actor = pendingProfileLink ?: return@LaunchedEffect
         if (!appInitialized) return@LaunchedEffect

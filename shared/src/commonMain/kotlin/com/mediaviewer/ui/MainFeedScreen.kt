@@ -4668,7 +4668,8 @@ private fun MultiImageGrid(
                                 }
                             }
                             // (Over the picture, which reaches the corners.)
-                            if (v3) Box(Modifier.matchParentSize().border(1.dp, v3Fill(outline), shape))
+                            // (v4: no outline, as its single pictures have none.)
+                            if (v3 && !com.mediaviewer.util.UiToggles.v4Ui) Box(Modifier.matchParentSize().border(1.dp, v3Fill(outline), shape))
                         }
                     }
                 }

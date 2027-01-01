@@ -217,7 +217,9 @@ fun Modifier.v3PostFill(tint: Color): Modifier = composed {
     val fill = v3Fill(tint)
     if (!LocalPostDividers.current) return@composed this.background(v3Bar(tint))
     var atEdge by remember { mutableStateOf(false) }
-    this.onPlaced { atEdge = it.positionInRoot().x + it.size.width >= it.findRootCoordinates().size.width - 1 }
+    // (Placed while it was being taken away, in a list going by fast, it isn't
+    // attached any more, and asking where it is then crashed.)
+    this.onPlaced { if (it.isAttached) atEdge = it.positionInRoot().x + it.size.width >= it.findRootCoordinates().size.width - 1 }
         .background(v3Bar(tint)).drawWithContent {
             drawContent()
             val line = 1.dp.toPx()

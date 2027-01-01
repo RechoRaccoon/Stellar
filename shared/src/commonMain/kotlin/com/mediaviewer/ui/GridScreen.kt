@@ -29,6 +29,7 @@ import com.mediaviewer.i18n.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawBehind
@@ -962,11 +963,16 @@ internal fun rememberScrollHide(atTop: () -> Boolean): ScrollHide? {
 }
 
 /** Moves with [hide] (see [ScrollHide]); gone, it lets taps through. */
-internal fun Modifier.hiddenBy(hide: ScrollHide?): Modifier = if (hide == null) this else this
-    .graphicsLayer { translationY = -hide.hidden; alpha = 1f - hide.fraction }
-    .pointerInput(hide) {
-        awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (hide.fraction > 0.5f) e.changes.forEach { it.consume() } } }
-    }
+internal fun Modifier.hiddenBy(hide: ScrollHide?): Modifier = if (hide == null) this else composed {
+    // (Only mostly gone does it keep taps from what's in it, and only then is
+    // it there to be touched at all: always there, a row as wide as the
+    // screen took every tap at its height from the buttons beside it.)
+    val gone by remember(hide) { androidx.compose.runtime.derivedStateOf { hide.fraction > 0.5f } }
+    this.graphicsLayer { translationY = -hide.hidden; alpha = 1f - hide.fraction }
+        .then(if (!gone) Modifier else Modifier.pointerInput(hide) {
+            awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } } }
+        })
+}
 
 /** What's in it is put together again on its own, when only what it reads
  *  changes, not with the whole page around it. */
