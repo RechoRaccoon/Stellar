@@ -83,8 +83,7 @@ internal fun PageActions(
                         Text(action.label, color = if (action.on) fill else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.padding(horizontal = 16.dp))
                     }
-                    return@key
-                }
+                } else {
                 Box(
                     (if (words) Modifier.fillMaxWidth() else Modifier.width(48.dp)).height(TIMELINE_BAR).v3Surface(tint, filled = true, shape = shape)
                         .clickable(interactionSource = press, indication = null) { tap(); if (action.move == ButtonMove.FLIP) presses++; action.onClick() },
@@ -100,6 +99,7 @@ internal fun PageActions(
                         }
                         if (words) Text(action.label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
+                }
                 }
             }
         }
