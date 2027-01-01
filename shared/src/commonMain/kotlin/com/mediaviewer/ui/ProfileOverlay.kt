@@ -7886,6 +7886,8 @@ fun PostKindSubTabRow(
      *  profile): an empty one keeps loading further results to fill it. */
     showAll: Boolean = false,
     sort: SortChoices? = null,
+    /** False: no Timeline and Media (a feed's own button swaps them), only Sort. */
+    kinds: Boolean = true,
     onSelect: (PostKindFilter) -> Unit
 ) {
     // The same row profiles have: All, Media, Text Posts, with the round
@@ -7894,6 +7896,10 @@ fun PostKindSubTabRow(
     val shown = when (selected) {
         PostKindFilter.HORIZONTAL_VIDEOS, PostKindFilter.VERTICAL_VIDEOS -> PostKindFilter.VIDEOS
         else -> selected
+    }
+    if (!kinds && com.mediaviewer.util.UiToggles.v4Ui) {
+        if (sort != null) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).padding(end = PROFILE_EDGE), horizontalArrangement = Arrangement.End) { SortCell(sort, tint, chip = true) }
+        return
     }
     PostKindRowWithFacets(shown, liquidGlass, tint, onSelect, sort = sort)
 }

@@ -499,7 +499,9 @@ fun GridScreen(
             // ── Content-type sub-tabs ──────────────────────────────────────
             if (items.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().tipAnchor("ex.kinds")) {
-                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = sorts) { newKind ->
+                // (v4 on a phone held upright: the layout's own button swaps
+                // Timeline and Media, so only Sort is here.)
+                PostKindSubTabRow(items, kind, liquidGlass, tint, sort = sorts, kinds = !(com.mediaviewer.util.UiToggles.v4Ui && exploreLayout == null && wideDp <= 0)) { newKind ->
                     if (com.mediaviewer.util.UiToggles.v4Ui) com.mediaviewer.util.UiToggles.updateFeedMedia(newKind.profileParent() == PostKindFilter.MEDIA)
                     if (newKind != kind) {
                         pendingAnchor = middleAnchor(gridState)
