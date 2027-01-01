@@ -45,6 +45,9 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
      *  in it picked none. */
     suspend fun colors(dids: List<String>): Response<ColorsAnswer> = call("POST", "colors", body = json(mapOf("dids" to dids)))
 
+    /** The feeds this AppView makes (the Stellar feed), as Bluesky reads them. */
+    suspend fun describeFeeds(): Response<FeedsAnswer> = call("GET", "xrpc/app.bsky.feed.describeFeedGenerator")
+
     /** Everyone whose profile icon is square or moves. */
     suspend fun icons(): Response<IconsAnswer> = call("GET", "icons")
 
@@ -86,6 +89,9 @@ class AppView(baseUrl: String = URL, profile: HttpProfile = HttpProfile.ROCKSKY)
      *  open, so a day's stay under the free plan's limits). */
     @Serializable data class OnlineAnswer(val users: Int? = null, val online: Int? = null, val every: Int? = null)
     @Serializable data class IconsAnswer(val icons: List<Icon> = emptyList())
+    @Serializable data class FeedsAnswer(val did: String = "", val feeds: List<Feed> = emptyList()) {
+        @Serializable data class Feed(val uri: String = "")
+    }
     @Serializable data class ColorsAnswer(val colors: Map<String, String> = emptyMap())
     @Serializable data class Title(
         val id: Long = 0, val kind: String = "", val title: String = "", val year: Int? = null,

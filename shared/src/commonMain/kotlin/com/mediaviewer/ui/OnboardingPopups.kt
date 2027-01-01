@@ -33,6 +33,7 @@ import com.mediaviewer.ui.theme.CircleShape
 import com.mediaviewer.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Check
 import com.mediaviewer.ui.theme.CircularProgressIndicator
 import com.mediaviewer.ui.theme.Icon
 import androidx.compose.material3.Switch
@@ -212,6 +213,15 @@ fun OnboardingPopupHost(
 /** The popups' shared panel: the app's dark, profile-colored popup surface. */
 @Composable
 private fun OnboardingPanel(tint: Color, content: @Composable () -> Unit) {
+    // (v4: the app's glass popup, with the one corner.)
+    if (com.mediaviewer.util.UiToggles.v4Ui) {
+        Box(
+            Modifier.padding(horizontal = 18.dp).widthIn(max = 420.dp).fillMaxWidth()
+                .popupPanel(tint, RoundedCornerShape(12.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+        ) { content() }
+        return
+    }
     val shape = RoundedCornerShape(26.dp)
     val panel = lerp(Color(0xFF101014), tint, 0.18f)
     Box(
@@ -241,13 +251,18 @@ private fun WelcomeContent(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(10.dp))
-        WelcomeQuestion("Would you like to add these feeds?", tint)
-        state.feeds.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
-        Spacer(Modifier.height(8.dp))
-        WelcomeQuestion("Would you like to follow these accounts?", tint)
-        state.accounts.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
+        // (Only what isn't added, followed or joined yet is asked about.)
+        if (state.feeds.isNotEmpty()) {
+            WelcomeQuestion("Would you like to add these feeds?", tint)
+            state.feeds.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
+        }
+        if (state.accounts.isNotEmpty()) {
+            if (state.feeds.isNotEmpty()) Spacer(Modifier.height(8.dp))
+            WelcomeQuestion("Would you like to follow these accounts?", tint)
+            state.accounts.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
+        }
         if (state.spaces.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            if (state.feeds.isNotEmpty() || state.accounts.isNotEmpty()) Spacer(Modifier.height(8.dp))
             WelcomeQuestion("Would you like to join the Stellar Space Station Colibri space?", tint)
             state.spaces.forEach { WelcomeRow(it, tint, isOn(it.key), enabled = !state.applying) { on -> onToggle(it.key, on) } }
         }
@@ -271,6 +286,7 @@ private fun WelcomeRow(
     entry: MainViewModel.WelcomeEntry, tint: Color, on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit
 ) {
     val tap = rememberHapticTap()
+    if (com.mediaviewer.util.UiToggles.v4Ui) { WelcomeRowV4(entry, tint, on, enabled, onToggle); return }
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape)
@@ -331,9 +347,63 @@ private fun WelcomeRow(
     }
 }
 
+/**
+ * v4's row: glass with the one corner, filled with the color while it's on,
+ * its picture at the start (an account's round), and at the end the lit
+ * check a liked post's button has, or an empty cell.
+ */
+@Composable
+private fun WelcomeRowV4(entry: MainViewModel.WelcomeEntry, tint: Color, on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    val tap = rememberHapticTap()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).popupCell(tint, shape, on) { this }
+            .clickable(enabled = enabled) { tap(); onToggle(!on) }
+            .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val coverShape = if (entry.round) com.mediaviewer.ui.theme.AvatarShape else RoundedCornerShape(12.dp)
+        Box(Modifier.size(40.dp).clip(coverShape).background(v3Fill(tint)), contentAlignment = Alignment.Center) {
+            Text(entry.title.take(1), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (!entry.imageUrl.isNullOrBlank()) AsyncImage(
+                model = entry.imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            // (The name whole; what's after it gives way first.)
+            NameAndHandle(Modifier, gap = 5.dp) {
+                Text(entry.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    (if (entry.round || entry.badge != null) "" else "by ") + entry.by + (entry.badge?.let { " ($it)" } ?: ""),
+                    color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(entry.description, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        val cell = RoundedCornerShape(8.dp)
+        Box(
+            Modifier.size(24.dp).clip(cell).then(if (on) Modifier.background(Color.White, cell) else Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), cell)),
+            contentAlignment = Alignment.Center
+        ) { if (on) Icon(androidx.compose.material.icons.Icons.Default.Check, contentDescription = null, tint = v3Fill(tint), modifier = Modifier.size(18.dp)) }
+    }
+}
+
 /** The popups' closing button: as wide as the popup. */
 @Composable
 private fun OnboardingWideButton(label: String, tint: Color, busy: Boolean = false, onClick: () -> Unit) {
+    if (com.mediaviewer.util.UiToggles.v4Ui) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(
+            Modifier.fillMaxWidth().height(46.dp).popupButtonFill(tint, shape, strong = true).clickable(enabled = !busy, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            else Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        return
+    }
     Box(
         Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(23.dp))
             .background(Brush.horizontalGradient(listOf(shade(tint, Color.White, 0.18f), tint, shade(tint, Color.Black, 0.15f))))

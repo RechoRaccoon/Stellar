@@ -2101,6 +2101,28 @@ internal fun SettingsPageContent(
                         color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp,
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
                     )
+                    // (The feed's record goes on the owner's account: nobody else
+                    // sees this.)
+                    if (com.mediaviewer.util.Moderation.role == "owner") {
+                        BubbleDivider()
+                        val feedContext = com.mediaviewer.ui.compat.LocalContext.current
+                        val feedScope = rememberCoroutineScope()
+                        var publishing by remember { mutableStateOf(false) }
+                        BubbleRow {
+                            RowLabel("Publish Stellar Feed", Modifier.weight(1f))
+                            PillButton(if (publishing) "Working…" else "Publish", {
+                                val run = com.mediaviewer.util.UiToggles.devPublishStellarFeed
+                                if (!publishing && run != null) {
+                                    publishing = true
+                                    feedScope.launch {
+                                        val message = runCatching { run() }.getOrElse { "Couldn't publish it: ${it.message}" }
+                                        publishing = false
+                                        com.mediaviewer.ui.compat.Toast.makeText(feedContext, message, com.mediaviewer.ui.compat.Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            })
+                        }
+                    }
                     BubbleDivider()
                     BubbleRow {
                         RowLabel("Hide Dev Tools", Modifier.weight(1f))

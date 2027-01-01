@@ -496,6 +496,8 @@ object UiToggles {
     /** Dev Tools → Repair Review Covers: set by the view model (which holds
      *  the sign-in); gives back what to tell the person. */
     var devRepairReviewCovers: (suspend () -> String)? = null
+    /** Dev Tools → Publish Stellar Feed (the owner only): what to tell them after. */
+    var devPublishStellarFeed: (suspend () -> String)? = null
 
     /** Bumped to send the Hub straight to Settings → Support Stellar (a
      *  profile's "Supporter" label); the Hub sets it back to 0. */

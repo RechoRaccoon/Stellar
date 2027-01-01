@@ -17,6 +17,11 @@
 //   GET  /themes[?cursor=]                 themes people published, newest first
 //   GET  /themes?uri=at://…                one of them, removed or not
 //   GET  /stats
+//   The Stellar feed (a Bluesky feed generator): every post made in Stellar,
+//   newest first.
+//   GET  /.well-known/did.json             who this service is, for Bluesky
+//   GET  /xrpc/app.bsky.feed.describeFeedGenerator
+//   GET  /xrpc/app.bsky.feed.getFeedSkeleton?feed=&limit=&cursor=
 //   POST /online {"id": "…"}               this app is open: how many people have
 //                                          used Stellar, and how many have it open
 //   …and moderation: see mod.js
@@ -37,6 +42,9 @@ const answer = (body, seconds = 60) => new Response(JSON.stringify(body), { head
 const answerOne = (body) => new Response(JSON.stringify(body), { headers: { ...HEADERS, "Cache-Control": "no-store" } });
 const failed = (error, status) => new Response(JSON.stringify({ error }), { status, headers: { ...HEADERS, "Cache-Control": "no-store" } });
 class Bad extends Error {}
+/** The Stellar feed's record, on the owner's account (see the Dev Tools' Publish
+ *  Stellar Feed). */
+const feedUri = (owner) => `at://${owner}/app.bsky.feed.generator/stellar`;
 
 const TITLE = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, CASE WHEN t.rated THEN round(1.0 * t.stars / t.rated, 1) END AS rating, (SELECT c.did || '/' || c.cid FROM covers c WHERE c.title = t.id) AS cover";
 const OF = "t.id, t.kind, t.title, t.year, t.ids, t.reviews, (SELECT c.did || '/' || c.cid FROM covers c WHERE c.title = t.id) AS cover";
@@ -227,6 +235,37 @@ const ROUTES = {
     if (!dids.length) return answer({ colors: {} }, 300);
     const { results } = await DB.prepare("SELECT did, color FROM colors WHERE did IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(dids)).all();
     return answer({ colors: Object.fromEntries(results.map((r) => ["" + r.did, "#" + r.color.toString(16).padStart(6, "0")])) }, 300);
+  },
+
+  // ── The Stellar feed ──
+  "GET /.well-known/did.json": async (_, { SERVICE_DID }, request) => answer({
+    "@context": ["https://www.w3.org/ns/did/v1"],
+    id: SERVICE_DID,
+    service: [{ id: "#bsky_fg", type: "BskyFeedGenerator", serviceEndpoint: new URL(request.url).origin }],
+  }, 3600),
+
+  "GET /xrpc/app.bsky.feed.describeFeedGenerator": async (_, { SERVICE_DID, OWNER_DID }) =>
+    answer({ did: SERVICE_DID, feeds: OWNER_DID ? [{ uri: feedUri(OWNER_DID) }] : [] }, 3600),
+
+  // (A page of it: read newest first by the posts' time, one index, never the
+  // table. Whoever can't use the app or post now is left out.)
+  "GET /xrpc/app.bsky.feed.getFeedSkeleton": async (q, { DB, OWNER_DID }) => {
+    if (!OWNER_DID || q.get("feed") !== feedUri(OWNER_DID)) throw new Bad("feed: the Stellar feed's");
+    const limit = Math.min(100, Math.max(1, Number.parseInt(q.get("limit") ?? "30", 10) || 30));
+    const [at, did, rkey] = (q.get("cursor") ?? "").split("|");
+    const after = /^\d+$/.test(at ?? "") && isDid(did) && /^[a-z2-7]{13}$/.test(rkey ?? "");
+    const { results } = await (after
+      ? DB.prepare("SELECT did, rkey, at FROM posts WHERE (at, did, rkey) < (?1, ?2, ?3) ORDER BY at DESC, did DESC, rkey DESC LIMIT ?4").bind(Number(at), did, rkey, limit)
+      : DB.prepare("SELECT did, rkey, at FROM posts ORDER BY at DESC, did DESC, rkey DESC LIMIT ?1").bind(limit)).all();
+    const now = Math.floor(Date.now() / 1000);
+    const who = [...new Set(results.map((r) => r.did))];
+    const stopped = new Set(who.length ? (await DB.prepare("SELECT did, limits FROM actions WHERE did IN (SELECT value FROM json_each(?1)) AND undone_at IS NULL AND (until IS NULL OR until > ?2)").bind(JSON.stringify(who), now).all())
+      .results.filter((r) => JSON.parse(r.limits).some((l) => l === "app" || l === "posting")).map((r) => r.did) : []);
+    const last = results.at(-1);
+    return answer({
+      feed: results.filter((r) => !stopped.has(r.did)).map((r) => ({ post: `at://${r.did}/app.bsky.feed.post/${r.rkey}` })),
+      cursor: results.length === limit && last ? `${last.at}|${last.did}|${last.rkey}` : undefined,
+    }, 30);
   },
 
   "GET /themes": async (q, { DB }) => {

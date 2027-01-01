@@ -4981,6 +4981,7 @@ class MainViewModel(
         com.mediaviewer.ui.LocalOverlays.profileMenuOpen = false
         com.mediaviewer.ui.LocalOverlays.othersMenu = null
         com.mediaviewer.util.UiToggles.devRepairReviewCovers = { repairReviewCovers() }
+        com.mediaviewer.util.UiToggles.devPublishStellarFeed = { publishStellarFeed() }
         // Feature (this session): a single collector, rather than touching
         // every one of this file's many `_screenState.value =
         // ScreenState.FEED` call sites individually (setScreen, login,
@@ -12995,67 +12996,105 @@ class MainViewModel(
 
     private val welcomeFeedForYou = "feed:for-you"
     private val welcomeFeedSupporters = "feed:supporters"
-    private val welcomeFollowStellar = "follow:stellar"
+    private val welcomeFeedStellar = "feed:stellar"
     private val welcomeFollowRecho = "follow:recho"
     private val welcomeJoinRaccoonArmy = "space:raccoon-army"
 
+    /** Dev Tools → Publish Stellar Feed: the feed's record on this (the
+     *  owner's) account, pointing Bluesky at the AppView, which makes it.
+     *  Written again, it only changes its name and words. */
+    suspend fun publishStellarFeed(): String {
+        val me = _bskyDid.value
+        if (bskyToken.isBlank() || me.isBlank()) return "Sign in to Bluesky first"
+        val service = runCatching { appView.describeFeeds().body()?.did }.getOrNull()?.takeIf { it.startsWith("did:web:") }
+            ?: return "The AppView didn't answer"
+        val record = mapOf(
+            "\$type" to "app.bsky.feed.generator", "did" to service, "displayName" to "Stellar",
+            "description" to "Every post made in Stellar, newest first.", "createdAt" to com.mediaviewer.platform.nowIsoString()
+        )
+        var result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
+        if (result.isFailure && refreshBskyTokenIfPossible()) result = bskyRepo.putRepoRecord(bskyToken, me, "app.bsky.feed.generator", "stellar", record)
+        return result.fold({ "Published the Stellar feed" }, { "Couldn't publish it: ${it.message}" })
+    }
+
+    /** The Stellar feed's at:// URI, as the AppView says it (it's on the
+     *  owner's account, which the app doesn't know). null: not known. */
+    private var stellarFeedUri: String? = null
+
     /** Opens the welcome popup (once per account — see Onboarding; Dev
-     *  Tools can show it again). Covers and avatars are filled in as they
-     *  arrive. */
+     *  Tools can show it again). It offers only what this account isn't in
+     *  yet (a feed it saved, someone it follows, the space it joined), and
+     *  doesn't open at all when that's everything. */
     fun openWelcome() {
         if (_welcome.value != null || _tutorialOpen.value || !_bskyLoggedIn.value) return
         val official = com.mediaviewer.util.StellarOfficial
-        _welcome.value = WelcomeState(
-            feeds = listOfNotNull(
+        val me = _bskyDid.value
+        viewModelScope.launch(ioDispatcher) {
+            val (saved, stellar, recho, inArmy) = coroutineScope {
+                val saved = async { bskyRepo.getSavedFeeds(bskyToken, me).getOrNull()?.map { it.uri }?.toSet() ?: _availableFeeds.value.map { it.uri }.toSet() }
+                val stellar = async {
+                    runCatching { appView.describeFeeds().body()?.feeds?.firstOrNull()?.uri }.getOrNull()
+                        ?.let { uri -> bskyRepo.getFeedGeneratorInfo(bskyToken, uri).getOrNull() }
+                }
+                val recho = async { bskyRepo.getProfileBasics(bskyToken, official.RECHO_HANDLE).getOrNull() }
+                val inArmy = async { communities.inRaccoonArmy() == true }
+                listOf(saved.await(), stellar.await(), recho.await(), inArmy.await())
+            }
+            @Suppress("UNCHECKED_CAST") val savedUris = saved as Set<String>
+            val stellarFeed = stellar as com.mediaviewer.model.BskyFeedGeneratorView?
+            val rechoProfile = recho as com.mediaviewer.model.AuthorInfo?
+            stellarFeedUri = stellarFeed?.uri
+            val feeds = listOfNotNull(
                 WelcomeEntry(
                     welcomeFeedForYou, "For You", "@" + official.FOR_YOU_FEED_BY,
                     "Recommended feed for Stellar due to it's accurate, algorithmic nature."
-                ),
+                ).takeIf { official.FOR_YOU_FEED_URI !in savedUris },
+                stellarFeed?.takeIf { it.uri !in savedUris }?.let { f ->
+                    WelcomeEntry(
+                        welcomeFeedStellar, f.displayName.ifBlank { "Stellar" }, "@" + (f.creator?.handle ?: official.RECHO_HANDLE),
+                        f.description?.takeIf { it.isNotBlank() } ?: "Every post made in Stellar, newest first.", imageUrl = f.avatar
+                    )
+                },
                 // (Switched off with FeatureFlags.SUPPORTERS_FEED_ENABLED.)
                 WelcomeEntry(
                     welcomeFeedSupporters, "Stellar Supporters", "@" + official.STELLAR_HANDLE,
                     "A feed of people who support Stellar financially!!"
-                ).takeIf { com.mediaviewer.util.FeatureFlags.SUPPORTERS_FEED_ENABLED }
-            ),
-            accounts = listOf(
-                WelcomeEntry(
-                    welcomeFollowStellar, "Stellar", "@" + official.STELLAR_HANDLE,
-                    "Stellar's official account!! Follow to keep up to date with all things Stellar!!", round = true
-                ),
+                ).takeIf { com.mediaviewer.util.FeatureFlags.SUPPORTERS_FEED_ENABLED && official.SUPPORTERS_LIST_URI !in savedUris }
+            )
+            val accounts = listOfNotNull(
                 WelcomeEntry(
                     welcomeFollowRecho, "Recho Raccoon", "@" + official.RECHO_HANDLE,
-                    "The developer of Stellar!!", round = true
-                )
-            ),
+                    "The developer of Stellar!!", imageUrl = rechoProfile?.avatarUrl, round = true
+                ).takeIf { rechoProfile == null || (!rechoProfile.isFollowing && rechoProfile.did != me) }
+            )
             // (Colibri's own rule is 18+: shown, not checked.)
-            spaces = listOf(
+            val spaces = listOfNotNull(
                 WelcomeEntry(
                     welcomeJoinRaccoonArmy, official.RACCOON_ARMY_NAME, "Colibri",
                     "The greatest Army in the Atmosphere!!", badge = "18+"
-                )
+                ).takeIf { !(inArmy as Boolean) }
             )
-        )
-        fun setImage(key: String, url: String?) {
-            if (url.isNullOrBlank()) return
-            val cur = _welcome.value ?: return
-            _welcome.value = cur.copy(
-                feeds = cur.feeds.map { if (it.key == key) it.copy(imageUrl = url) else it },
-                accounts = cur.accounts.map { if (it.key == key) it.copy(imageUrl = url) else it },
-                spaces = cur.spaces.map { if (it.key == key) it.copy(imageUrl = url) else it }
-            )
-        }
-        viewModelScope.launch(ioDispatcher) {
-            launch { setImage(welcomeFeedForYou, bskyRepo.getFeedGeneratorInfo(bskyToken, official.FOR_YOU_FEED_URI).getOrNull()?.avatar) }
-            if (com.mediaviewer.util.FeatureFlags.SUPPORTERS_FEED_ENABLED) launch { setImage(welcomeFeedSupporters, bskyRepo.getListInfo(bskyToken, official.SUPPORTERS_LIST_URI).getOrNull()?.avatarUrl) }
-            launch { setImage(welcomeFollowStellar, bskyRepo.getProfileBasics(bskyToken, official.STELLAR_DID).getOrNull()?.avatarUrl) }
-            launch { setImage(welcomeFollowRecho, bskyRepo.getProfileBasics(bskyToken, official.RECHO_HANDLE).getOrNull()?.avatarUrl) }
-            launch {
-                // Already in it (from any app): no switch for joining it.
-                if (communities.inRaccoonArmy() == true) {
-                    _welcome.value?.let { cur -> _welcome.value = cur.copy(spaces = cur.spaces.filter { it.key != welcomeJoinRaccoonArmy }) }
+            withContext(Dispatchers.Main) {
+                // (In all of it already: nothing to offer.)
+                if (feeds.isEmpty() && accounts.isEmpty() && spaces.isEmpty()) {
+                    com.mediaviewer.util.Onboarding.markWelcomed(me)
+                    com.mediaviewer.util.UiToggles.devWelcomePreview = false
+                    return@withContext
                 }
+                if (_welcome.value == null && !_tutorialOpen.value) _welcome.value = WelcomeState(feeds, accounts, spaces)
             }
-            launch {
+            fun setImage(key: String, url: String?) {
+                if (url.isNullOrBlank()) return
+                val cur = _welcome.value ?: return
+                _welcome.value = cur.copy(
+                    feeds = cur.feeds.map { if (it.key == key) it.copy(imageUrl = url) else it },
+                    accounts = cur.accounts.map { if (it.key == key) it.copy(imageUrl = url) else it },
+                    spaces = cur.spaces.map { if (it.key == key) it.copy(imageUrl = url) else it }
+                )
+            }
+            if (feeds.any { it.key == welcomeFeedForYou }) launch { setImage(welcomeFeedForYou, bskyRepo.getFeedGeneratorInfo(bskyToken, official.FOR_YOU_FEED_URI).getOrNull()?.avatar) }
+            if (feeds.any { it.key == welcomeFeedSupporters }) launch { setImage(welcomeFeedSupporters, bskyRepo.getListInfo(bskyToken, official.SUPPORTERS_LIST_URI).getOrNull()?.avatarUrl) }
+            if (spaces.isNotEmpty()) launch {
                 // The space's picture, from its invite (needs this sign-in's
                 // Colibri permission; the row shows its initial without).
                 val (space, code) = com.mediaviewer.repository.Colibri.parseInvite(official.RACCOON_ARMY_INVITE) ?: return@launch
@@ -13088,6 +13127,12 @@ class MainViewModel(
                     }
                     // Added pinned — or, when it's already saved, pinned and
                     // moved to the top (addSavedFeed handles both).
+                    // (The Stellar feed: under For You.)
+                    val stellarUri = stellarFeedUri
+                    if (stellarUri != null && welcomeFeedStellar in selected && _availableFeeds.value.none { it.uri == stellarUri && it.pinned }) {
+                        bskyRepo.addSavedFeed(bskyToken, stellarUri, pinned = true, atFront = true)
+                            .onSuccess { feedsChanged = true }
+                    }
                     if (welcomeFeedForYou in selected && _availableFeeds.value.none { it.uri == official.FOR_YOU_FEED_URI && it.pinned }) {
                         bskyRepo.addSavedFeed(bskyToken, official.FOR_YOU_FEED_URI, pinned = true, atFront = true)
                             .onSuccess { feedsChanged = true }
@@ -13098,7 +13143,6 @@ class MainViewModel(
                     if (profile.did == me || profile.isFollowing) return
                     bskyRepo.followUser(bskyToken, me, profile.did)
                 }
-                if (welcomeFollowStellar in selected) follow(official.STELLAR_DID)
                 if (welcomeFollowRecho in selected) follow(official.RECHO_HANDLE)
                 if (welcomeJoinRaccoonArmy in selected) communities.joinRaccoonArmy(openIfNeeded = false)
                 if (feedsChanged) loadAvailableFeeds()
