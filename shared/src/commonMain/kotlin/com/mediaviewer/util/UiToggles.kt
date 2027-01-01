@@ -421,10 +421,11 @@ object UiToggles {
 
     /** Dev Tools → Enable Camera/VRM Features: the Camera and VRM pages (the
      *  button around the camera notch) are off unless this is on. */
-    var devCameraVrm by mutableStateOf(false)
-        private set
+    private var cameraVrmChosen by mutableStateOf(false)
+    /** (v4 has no such switch: they're off there, whatever v2 or v3 chose.) */
+    val devCameraVrm: Boolean get() = cameraVrmChosen && !v4Ui
     fun updateDevCameraVrm(on: Boolean) {
-        devCameraVrm = on
+        cameraVrmChosen = on
         prefs?.edit()?.putBoolean(KEY_DEV_CAMERA_VRM, on)?.apply()
     }
 
@@ -656,7 +657,7 @@ object UiToggles {
         hubDividerHeaders = p.getBoolean(KEY_HUB_DIVIDER_HEADERS, !leftTitles)
         hubHeaderLines = p.getBoolean(KEY_HUB_HEADER_LINES, false)
         devGradientButtons = p.getBoolean(KEY_DEV_GRADIENT_BUTTONS, false)
-        devCameraVrm = p.getBoolean(KEY_DEV_CAMERA_VRM, false)
+        cameraVrmChosen = p.getBoolean(KEY_DEV_CAMERA_VRM, false)
         overrideDid = p.getString(KEY_OVERRIDE_ACTIVE_DID, null) ?: ""
         loadOverride(p, overrideDid)
         devToolsUnlocked = p.getBoolean(KEY_DEV_TOOLS_UNLOCKED, false)

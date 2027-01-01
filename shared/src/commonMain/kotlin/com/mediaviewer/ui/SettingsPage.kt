@@ -3386,6 +3386,25 @@ private fun uiVersionName(version: Int): String = when (version) { 4 -> "v4"; 3 
 /** Settings → Glass Blur's name for each of UiToggles.GLASS_BLURS. */
 private fun glassBlurName(i: Int): String = when (i) { 0 -> "None"; 1 -> "Low"; 2 -> "Medium"; else -> "High" }
 
+/** v4: a field from one edge of its bubble to the other, flat, its name
+ *  above it. */
+@Composable
+private fun FlatField(label: String, value: String, onValue: (String) -> Unit, last: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 8.dp)) {
+        Text(label, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
+        BasicTextField(
+            value = value, onValueChange = onValue, singleLine = true,
+            textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 14.sp),
+            cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(imeAction = if (last) ImeAction.Done else ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+            decorationBox = { inner ->
+                Box(Modifier.fillMaxWidth().height(44.dp).background(sunken(0.45f)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { inner() }
+            }
+        )
+    }
+}
+
 /**
  * Dev Tools → the Stellar feed (the owner only): its name, description and
  * cover as it has them, to change and publish again. Its record goes on the
@@ -3411,11 +3430,14 @@ private fun StellarFeedRows() {
                         BubbleRow {
                             RowLabel("Stellar Feed", Modifier.weight(1f))
                             val cover: Any? = coverPicked ?: coverNow
-                            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(onRow(0.08f))) {
-                                if (cover != null) coil3.compose.AsyncImage(model = cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            // (The cover as tall as the buttons beside it.)
+                            Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(onRow(0.08f))) {
+                                    if (cover != null) coil3.compose.AsyncImage(model = cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                PillButton("Import", { pickCover.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             }
-                            Spacer(Modifier.width(6.dp))
-                            PillButton("Import", { pickCover.launch(com.mediaviewer.ui.compat.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             Spacer(Modifier.width(6.dp))
                             PillButton(if (publishing) "Working…" else "Publish", {
                                 val run = com.mediaviewer.util.UiToggles.devPublishStellarFeed
@@ -3430,6 +3452,6 @@ private fun StellarFeedRows() {
                                 }
                             })
                         }
-                        BubbleRow { CompactField(feedName, { feedName = it.take(24) }, "Name", Modifier.weight(1f)) }
-                        BubbleRow { CompactField(feedAbout, { feedAbout = it.take(300) }, "Description", Modifier.weight(1f), imeAction = ImeAction.Done) }
+                        FlatField("Name", feedName, { feedName = it.take(24) })
+                        FlatField("Description", feedAbout, { feedAbout = it.take(300) }, last = true)
                     }
