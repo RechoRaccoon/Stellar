@@ -133,7 +133,49 @@ class CommunitiesController(
         lastDid = did()
         inDms = true
         open = true
+        restoreSaved()
         reload()
+    }
+
+    // ── What was read last time, shown at once while it's read again ──
+
+    @kotlinx.serialization.Serializable
+    private class SavedSpace(val did: String, val name: String, val description: String = "", val picture: String? = null, val banner: String? = null, val memberCount: Int = 0, val isMember: Boolean = true)
+    @kotlinx.serialization.Serializable
+    private class SavedChannels(val categories: List<Pair<String, String>>, val channels: List<SavedChannel>)
+    @kotlinx.serialization.Serializable
+    private class SavedChannel(val name: String, val description: String = "", val voice: Boolean = false, val category: String? = null, val space: String)
+
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    /** A space's channels as last read: shown the moment it's picked. */
+    private val channelCache = HashMap<String, Pair<List<ColibriCategory>, List<ColibriChannel>>>()
+
+    private fun restoreSaved() {
+        if (spaces.isNotEmpty() || loaded) return
+        val saved = com.mediaviewer.util.Onboarding.savedSpaces(did()) ?: return
+        runCatching { json.decodeFromString<List<SavedSpace>>(saved) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { list ->
+            spaces = list.map { ColibriSpace(it.did, it.name, it.description, it.picture, it.banner, it.memberCount, it.isMember) }
+        }
+    }
+
+    private fun saveSpaces(list: List<ColibriSpace>) = runCatching {
+        com.mediaviewer.util.Onboarding.saveSpaces(did(), json.encodeToString(list.map { SavedSpace(it.did, it.name, it.description, it.picture, it.banner, it.memberCount, it.isMember) }))
+    }
+
+    private fun cachedChannels(space: String): Pair<List<ColibriCategory>, List<ColibriChannel>>? =
+        channelCache[space] ?: com.mediaviewer.util.Onboarding.savedChannels(space)?.let { saved ->
+            runCatching { json.decodeFromString<SavedChannels>(saved) }.getOrNull()?.let { c ->
+                (c.categories.map { ColibriCategory(it.first, it.second) } to c.channels.map { ColibriChannel(it.space, it.name, it.description, it.voice, it.category) })
+                    .also { channelCache[space] = it }
+            }
+        }
+
+    private fun keepChannels(space: String, cats: List<ColibriCategory>, chans: List<ColibriChannel>) {
+        if (channelCache[space] == (cats to chans)) return
+        channelCache[space] = cats to chans
+        runCatching {
+            com.mediaviewer.util.Onboarding.saveChannels(space, json.encodeToString(SavedChannels(cats.map { it.rkey to it.name }, chans.map { SavedChannel(it.name, it.description, it.voice, it.category, it.space) })))
+        }
     }
 
     /** The DMs page is gone, or hidden behind a feed opened from it. */
@@ -162,7 +204,8 @@ class CommunitiesController(
         if (lastDid != null && lastDid != did()) reset()
         lastDid = did()
         open = true
-        opening = true
+        restoreSaved()
+        opening = spaces.isEmpty()
         reload()
     }
 
@@ -197,6 +240,7 @@ class CommunitiesController(
         accountReadyFor = null
         gifs = null; gifQuery = ""; gifCategories = null; gifFavorites = null
         gifFavoritesNeedSignIn = false; settings = null; viewer = null
+        channelCache.clear()
     }
 
     private suspend fun <T> authed(block: suspend (String, String) -> T): T = try {
@@ -257,7 +301,13 @@ class CommunitiesController(
                     (if (list.none { it.did == army }) listOfNotNull(armyStandIn()) else emptyList()) + sorted
                 }
                 spaces = shown
+                saveSpaces(shown)
                 savedOrder = shown.filter { it.isMember }.map { it.did }
+                // (The channels of the first few spaces you're in, read ahead:
+                // picking one shows them at once.)
+                shown.filter { it.isMember && it.did !in channelCache }.take(6).forEach { sp ->
+                    launch { runCatching { authed { t, d -> repo.listChannels(t, d, sp.did) } }.getOrNull()?.let { (c, ch) -> keepChannels(sp.did, c, ch) } }
+                }
                 needsSignIn = false
                 loaded = true
                 val keep = selectedSpace?.takeIf { s -> shown.any { it.did == s } }
@@ -347,7 +397,9 @@ class CommunitiesController(
     fun selectSpace(space: String) {
         if (space != selectedSpace) {
             selectedSpace = space
-            channels = emptyList(); categories = emptyList()
+            // (As last read, at once: read again just below.)
+            val cached = cachedChannels(space)
+            categories = cached?.first.orEmpty(); channels = cached?.second.orEmpty()
             channel = null; messages = emptyList(); replyTo = null
             poll?.cancel()
         }
@@ -358,8 +410,10 @@ class CommunitiesController(
             try {
                 if (inDms) runCatching { ensureAccount() }
                 val (cats, chans) = authed { t, d -> repo.listChannels(t, d, space) }
+                keepChannels(space, cats, chans)
                 if (selectedSpace != space) return@launch
-                categories = cats; channels = chans
+                if (categories != cats) categories = cats
+                if (channels != chans) channels = chans
                 // (When a channel opens, the animation waits for its messages too.)
                 openFirstChannelIfWide()
                 if (channel == null) opening = false

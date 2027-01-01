@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mediaviewer.i18n.Text
+import com.mediaviewer.ui.theme.PlainText
 import com.mediaviewer.repository.ColibriChannel
 import com.mediaviewer.repository.ColibriMessage
 import com.mediaviewer.repository.ColibriSpace
@@ -542,8 +543,21 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
                 )
             }
         }
+        // v4: its name and how many are in it, under the banner (as Colibri
+        // has them), then its channels: glass from edge to edge, 1dp apart.
+        val v4 = com.mediaviewer.util.UiToggles.v4Ui
+        if (space != null && v4) item(key = "name") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = PROFILE_EDGE, vertical = 10.dp)) {
+                Text(space.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (space.memberCount > 0) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    PlainText(formatCount(space.memberCount), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Members", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                }
+            }
+        }
         // (v3: a banner says whose it is.)
-        if (space != null && (!v3 || space.banner.isNullOrBlank())) item(key = "name") {
+        if (space != null && !v4 && (!v3 || space.banner.isNullOrBlank())) item(key = "name") {
             Text(
                 space.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = inset.padding(start = if (v3) 0.dp else 4.dp, top = if (v3) 12.dp else 2.dp, bottom = 6.dp)
@@ -552,6 +566,16 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
         // Channels without a category first, then each category's.
         val known = c.categories.map { it.rkey }.toSet()
         val loose = c.channels.filter { it.category == null || it.category !in known }
+        if (v4) {
+            items(loose, key = { "ch:" + it.space }) { ch -> ChannelCell(ch, ch.space == c.channel?.space, tint) { tap(); c.selectChannel(ch) } }
+            c.categories.forEach { cat ->
+                val inCat = c.channels.filter { it.category == cat.rkey }
+                if (inCat.isEmpty()) return@forEach
+                item(key = "cat:" + cat.rkey) { CategoryCell(cat.name, tint) }
+                items(inCat, key = { "ch:" + it.space }) { ch -> ChannelCell(ch, ch.space == c.channel?.space, tint) { tap(); c.selectChannel(ch) } }
+            }
+            return@LazyColumn
+        }
         items(loose, key = { "ch:" + it.space }) { ch -> Box(inset) { ChannelRow(ch, ch.space == c.channel?.space, liquidGlass, tint) { tap(); c.selectChannel(ch) } } }
         c.categories.forEach { cat ->
             val inCat = c.channels.filter { it.category == cat.rkey }
@@ -560,6 +584,37 @@ private fun ChannelList(c: CommunitiesController, liquidGlass: Boolean, tint: Co
             items(inCat, key = { "ch:" + it.space }) { ch -> Box(inset) { ChannelRow(ch, ch.space == c.channel?.space, liquidGlass, tint) { tap(); c.selectChannel(ch) } } }
         }
     }
+}
+
+/** v4: a channel, glass from edge to edge, 1dp under the one before it;
+ *  the open one filled more with the color. */
+@Composable
+private fun ChannelCell(ch: ColibriChannel, selected: Boolean, tint: Color, onClick: () -> Unit) {
+    val alpha = if (ch.voice) 0.4f else 1f
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 1.dp).height(48.dp)
+            .background(v3Cell(selected, tint))
+            .clickable(enabled = !ch.voice, onClick = onClick)
+            .padding(horizontal = PROFILE_EDGE),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // (Voice channels are listed, but calls happen in Colibri itself.)
+        Icon(if (ch.voice) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Tag, contentDescription = null,
+            tint = Color.White.copy(alpha = 0.7f * alpha), modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(ch.name, color = Color.White.copy(alpha = if (selected) 1f else 0.85f * alpha), fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** v4: a category's name, a band of the color from edge to edge above its
+ *  channels (as a profile's dividers are). */
+@Composable
+private fun CategoryCell(name: String, tint: Color) {
+    Box(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 1.dp).height(30.dp).background(v3Fill(tint).copy(alpha = 0.32f)).padding(horizontal = PROFILE_EDGE),
+        contentAlignment = Alignment.CenterStart
+    ) { PlainText(name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable

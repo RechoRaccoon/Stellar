@@ -180,6 +180,13 @@ object Onboarding {
     /** The Communities space [did] last picked (null: never picked one,
      *  so Communities opens on Stellar Space Station). */
     fun lastSpace(did: String): String? = prefs?.getString("last_space_$did", null)
+
+    /** Communities: your spaces, and a space's channels, as last read (JSON),
+     *  shown at once next time while they're read again. */
+    fun savedSpaces(did: String): String? = prefs?.getString("spaces_$did", null)
+    fun saveSpaces(did: String, json: String) { if (did.isNotBlank()) prefs?.edit()?.putString("spaces_$did", json)?.apply() }
+    fun savedChannels(space: String): String? = prefs?.getString("channels_$space", null)
+    fun saveChannels(space: String, json: String) { prefs?.edit()?.putString("channels_$space", json)?.apply() }
     fun setLastSpace(did: String, space: String) {
         if (did.isNotBlank()) prefs?.edit()?.putString("last_space_$did", space)?.apply()
     }

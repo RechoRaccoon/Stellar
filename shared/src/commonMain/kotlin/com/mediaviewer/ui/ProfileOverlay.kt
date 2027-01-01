@@ -3073,7 +3073,7 @@ private fun CountStat(count: Int, label: String, onClick: (() -> Unit)? = null) 
     }
 }
 
-private fun formatCount(n: Int): String = when {
+internal fun formatCount(n: Int): String = when {
     n >= 1_000_000 -> "%.1fM".jformat(n / 1_000_000f)
     n >= 1_000     -> "%.1fK".jformat(n / 1_000f)
     else           -> n.toString()
