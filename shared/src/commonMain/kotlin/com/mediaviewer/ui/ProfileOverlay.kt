@@ -3036,14 +3036,15 @@ private fun ProfileCompactIdentity(
                 }
                 ShrinkToFitRow(Modifier.fillMaxWidth()) {
                     // (v4: the grey the numbers' names are, and their pronouns after it.)
-                    Text(
-                        "@${author.handle}", color = if (com.mediaviewer.util.UiToggles.v4Ui) DimGray else shadeText(linkColor, 0.45f), fontSize = 13.sp,
-                        maxLines = 1, softWrap = false,
-                        modifier = Modifier.copyOnTap("@${author.handle}")
-                    )
-                    profile?.pronouns?.takeIf { it.isNotBlank() }?.let { p ->
-                        Spacer(Modifier.width(8.dp))
-                        com.mediaviewer.ui.theme.PlainText(p, color = if (com.mediaviewer.util.UiToggles.v4Ui) DimGray else shadeText(linkColor, 0.45f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "@${author.handle}", color = if (com.mediaviewer.util.UiToggles.v4Ui) DimGray else shadeText(linkColor, 0.45f), fontSize = 13.sp,
+                            maxLines = 1, softWrap = false,
+                            modifier = Modifier.copyOnTap("@${author.handle}")
+                        )
+                        profile?.pronouns?.takeIf { it.isNotBlank() }?.let { p ->
+                            com.mediaviewer.ui.theme.PlainText(p, color = if (com.mediaviewer.util.UiToggles.v4Ui) DimGray else shadeText(linkColor, 0.45f), fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
                 }
