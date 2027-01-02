@@ -1537,7 +1537,8 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
 
         // Share To / Quote Repost fade (and gently scale) in over the post
         // while its own UI fades away, and reverse that when they close.
-        com.mediaviewer.ui.FadingPopupHost(sendPopupTarget?.takeIf { !feedShareOpen }, Modifier.zIndex(10f)) { target ->
+        // (v4's is drawn over the whole app instead, further down: see there.)
+        com.mediaviewer.ui.FadingPopupHost(sendPopupTarget?.takeIf { !feedShareOpen && !com.mediaviewer.util.UiToggles.v4Ui }, Modifier.zIndex(10f)) { target ->
             SendDmDialog(
                 target          = target,
                 conversations   = dmConversations,
@@ -1547,11 +1548,7 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 liquidGlass     = liquidGlass,
                 // A shared profile wears that profile page's colors.
                 dominantColor   = if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileTint else currentDominantColor,
-                // (v4: the pages as they are behind the dock, always there while
-                // its glass is: the post's or profile's own wasn't always, and
-                // without one the cards fell back to the old sheet.)
-                backdrop        = if (com.mediaviewer.util.UiToggles.v4Ui && com.mediaviewer.ui.glassDock && com.mediaviewer.ui.rememberDockEdge() == com.mediaviewer.ui.DockEdge.BOTTOM) pagesBackdrop
-                    else if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileBackdrop else currentBackdrop,
+                backdrop        = if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileBackdrop else currentBackdrop,
                 selfAvatarUrl   = selfProfile?.author?.avatarUrl,
                 onToggleSelect  = viewModel::toggleSendRecipient,
                 onSend          = viewModel::sendToSelectedRecipients,
@@ -1878,6 +1875,27 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
         // Check for Updates).
         LaunchedEffect(Unit) { com.mediaviewer.util.AppUpdates.check(context) }
         AppUpdatePopup(tint = selfProfileTint, modifier = Modifier.zIndex(14f))
+
+        // v4's Share with: its cards are glass over the pages, so it's drawn out
+        // here, over them, not among them. Inside the layer its glass bends, it
+        // couldn't bend it (it was frosted, solid), and the layer held itself.
+        com.mediaviewer.ui.FadingPopupHost(sendPopupTarget?.takeIf { !feedShareOpen && com.mediaviewer.util.UiToggles.v4Ui }, Modifier.zIndex(10.6f)) { target ->
+            SendDmDialog(
+                target          = target,
+                conversations   = dmConversations,
+                loading         = dmConversationsLoading,
+                selected        = sendPopupSelected,
+                sending         = sendPopupSending,
+                liquidGlass     = liquidGlass,
+                dominantColor   = if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileTint else currentDominantColor,
+                // (The pages as they are behind the dock, recorded while its glass is there.)
+                backdrop        = if (com.mediaviewer.ui.glassDock && com.mediaviewer.ui.rememberDockEdge() == com.mediaviewer.ui.DockEdge.BOTTOM) pagesBackdrop else null,
+                selfAvatarUrl   = selfProfile?.author?.avatarUrl,
+                onToggleSelect  = viewModel::toggleSendRecipient,
+                onSend          = viewModel::sendToSelectedRecipients,
+                onDismiss       = viewModel::dismissSendPopup
+            )
+        }
 
         // A feed being shared (dragged onto the Hub's DMs button): the same
         // "Share with" popup, drawn here so the Hub behind it blurs.
