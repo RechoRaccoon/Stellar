@@ -386,7 +386,8 @@ fun SearchOverlay(
             // Landscape: the tab buttons on the left half and the search bar
             // on the right — the same row, and the same halves, as the
             // Hub's bar and search bar.
-            val sideways = rememberLandscape()
+            // (v4 has no side list: held sideways, Search is as it is upright.)
+            val sideways = rememberLandscape() && !com.mediaviewer.util.UiToggles.v4Ui
             @Composable
             fun SearchBarBlock(m: Modifier, showBack: Boolean = true) {
             if (v3) {
@@ -935,6 +936,11 @@ fun SearchOverlay(
             }
 
         }
+        // (v4, held sideways: the grid's size at the bottom left, where the side list had it.)
+        if (com.mediaviewer.util.UiToggles.v4Ui && rememberLandscape()) GridSizeCard(
+            profileTint, Modifier.align(Alignment.BottomStart).padding(bottom = dockRoom()),
+            cards = state.filter in setOf(MainViewModel.SearchFilter.ACCOUNTS, MainViewModel.SearchFilter.FEEDS, MainViewModel.SearchFilter.STARTER_PACKS)
+        )
 
         // Profile-style interaction bar, trimmed to Refresh + Grid layout.
         if (isWeb) {

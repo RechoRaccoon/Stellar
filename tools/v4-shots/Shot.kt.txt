@@ -214,7 +214,11 @@ private val homeStacks = kotlinx.coroutines.flow.MutableStateFlow(feeds.mapIndex
 }.toMap())
 
 @Composable
-private fun HomePage() = WithDock(me.did, DockTab.HOME) { HomeOnly() }
+private fun HomePage() = WithDock(me.did, DockTab.HOME) {
+    // (Says which feed a tap opened: see SHOT_HOMETAP.)
+    com.mediaviewer.ui.LocalOverlays.openFeedStack = { println("OPENED FEED $it") }
+    HomeOnly()
+}
 
 @Composable
 private fun HomeOnly(onSelectFeed: (String?) -> Unit = {}, reduced: Boolean = true) {
@@ -429,6 +433,8 @@ fun main(args: Array<String>) {
     val w = if (land) 892 else 412; val h = if (land) 412 else 892; val d = 2f
     for (v in versions) for (page in pages) {
         UiToggles.updateUiVersion(v)
+        // (Feeds in Media rather than the Timeline.)
+        UiToggles.updateFeedMedia(System.getenv("SHOT_MEDIA") != null)
         com.mediaviewer.ui.StellarCounts.users = 12481; com.mediaviewer.ui.StellarCounts.online = 63
         com.mediaviewer.ui.LiquidGlass.quality = (System.getenv("SHOT_QUALITY") ?: "2").toInt()
         com.mediaviewer.ui.LiquidGlass.blurOverride = System.getenv("SHOT_BLUR")?.toFloat()?.dp
@@ -520,6 +526,14 @@ fun main(args: Array<String>) {
             repeat(10) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
             scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, -1f)); scene.render(t); t += 16_000_000L
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
+        }
+        // (Home: a tap, to see what it opens.)
+        System.getenv("SHOT_HOMETAP")?.split(',')?.let { (x, y) ->
+            val at = androidx.compose.ui.geometry.Offset(x.toFloat() * d, y.toFloat() * d)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, at); scene.render(t); t += 16_000_000L
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, at); scene.render(t); t += 16_000_000L; Thread.sleep(60)
+            scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, at)
+            repeat(10) { scene.render(t); t += 16_000_000L; Thread.sleep(16) }
         }
         // (Home: a feed held, then dragged along, to see it move.)
         System.getenv("SHOT_DRAG")?.split(',')?.map { it.toFloat() }?.let { (x, y, dx, dy) ->

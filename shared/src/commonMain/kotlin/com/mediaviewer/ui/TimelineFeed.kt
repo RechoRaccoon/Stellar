@@ -243,7 +243,8 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
     // (Each picture flies to its own place: StackFlight matches them by number.)
     @Composable
     fun Picture(url: String, modifier: Modifier) = Box(
-        modifier.flightTile(item.id, corner = 12.dp) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape).background(Color.Black)
+        // (Nothing behind it: a picture that's see-through shows the page, as it does everywhere else.)
+        modifier.flightTile(item.id, corner = 12.dp) { pictures.indexOf(url).coerceAtLeast(0) }.clip(shape)
     ) {
         SoonPicture(url)
         if (item.isVideo) Box(Modifier.align(Alignment.Center).size(44.dp).clip(com.mediaviewer.ui.theme.CircleShape).background(fill), contentAlignment = Alignment.Center) {
@@ -317,7 +318,7 @@ private fun TimelineFeedQuote(quoted: QuotedPost, fill: Color) {
         }
         if (quoted.text.isNotBlank()) PlainText(quoted.text, color = Color.White, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         val picture = quoted.thumbUrl.ifBlank { quoted.mediaUrl }
-        if (picture.isNotBlank()) Box(Modifier.padding(top = 8.dp).fillMaxWidth().aspectRatio((quoted.aspectRatio ?: 1.5f).coerceIn(0.75f, 2f)).clip(shape).background(Color.Black)) {
+        if (picture.isNotBlank()) Box(Modifier.padding(top = 8.dp).fillMaxWidth().aspectRatio((quoted.aspectRatio ?: 1.5f).coerceIn(0.75f, 2f)).clip(shape)) {
             SoonPicture(picture)
         }
     }

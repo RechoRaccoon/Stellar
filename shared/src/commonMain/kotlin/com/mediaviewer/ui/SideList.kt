@@ -128,33 +128,15 @@ fun TimelineEdge(tint: Color, modifier: Modifier = Modifier) =
 /**
  * v4, held sideways: [content] as a column of the Timeline's width (600, as
  * Twitter's, unless dragged otherwise) in the middle of the room there is,
- * between the screen's edge and the dock. A handle shows at each side of it
- * while a mouse is over it or a finger is on it; dragging either one widens
- * or narrows it at both sides at once. A double tap on one puts it back.
+ * between the screen's edge and the dock. At each side is a handle, seen
+ * only while a mouse is over that handle or a finger is on it; dragging
+ * either one widens or narrows it at both sides at once. A double tap on
+ * one puts it back.
  */
 @Composable
 fun CenteredTimeline(tint: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    var hovered by remember { mutableStateOf(false) }
-    var touched by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    val shown by androidx.compose.animation.core.animateFloatAsState(if (hovered || touched || dragging) 1f else 0f, com.mediaviewer.ui.theme.motion(), label = "timelineHandles")
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.fillMaxSize().pointerInput(Unit) {
-            // (Watched only, never taken: the page under it works as always.)
-            awaitPointerEventScope {
-                while (true) {
-                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                    when (e.type) {
-                        androidx.compose.ui.input.pointer.PointerEventType.Enter, androidx.compose.ui.input.pointer.PointerEventType.Move -> if (e.changes.none { it.pressed } && e.changes.firstOrNull()?.type == androidx.compose.ui.input.pointer.PointerType.Mouse) hovered = true
-                        androidx.compose.ui.input.pointer.PointerEventType.Exit -> hovered = false
-                        else -> Unit
-                    }
-                    touched = e.changes.any { it.pressed && it.type != androidx.compose.ui.input.pointer.PointerType.Mouse }
-                }
-            }
-        },
-        contentAlignment = Alignment.TopCenter
-    ) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val room = maxWidth
         val width = com.mediaviewer.util.UiToggles.timelineWidthDp.dp.coerceAtMost(room)
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -164,9 +146,26 @@ fun CenteredTimeline(tint: Color, modifier: Modifier = Modifier, content: @Compo
             @Composable
             fun Handle(side: Float) {
                 val grab = 28.dp
+                // (Seen only while it's pointed at or held: watched, never taken.)
+                var over by remember { mutableStateOf(false) }
+                var held by remember { mutableStateOf(false) }
+                val shown by androidx.compose.animation.core.animateFloatAsState(if (over || held) 1f else 0f, com.mediaviewer.ui.theme.motion(), label = "timelineHandle")
                 Box(
                     Modifier.align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd)
                         .offset(x = grab / 2 * side).fillMaxHeight().width(grab)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                    when (e.type) {
+                                        androidx.compose.ui.input.pointer.PointerEventType.Enter -> over = true
+                                        androidx.compose.ui.input.pointer.PointerEventType.Exit -> over = false
+                                        else -> Unit
+                                    }
+                                    held = e.changes.any { it.pressed }
+                                }
+                            }
+                        }
                         .pointerInput(side) {
                             var dragDp = 0f
                             detectHorizontalDragGestures(
@@ -381,7 +380,8 @@ fun GridSizeSlider(tint: Color, cards: Boolean = false) {
     val saved = if (cards) com.mediaviewer.util.UiToggles.landscapeListColumns else com.mediaviewer.util.UiToggles.landscapeColumns
     fun save(n: Int) = if (cards) com.mediaviewer.util.UiToggles.updateLandscapeListColumns(n) else com.mediaviewer.util.UiToggles.updateLandscapeColumns(n)
     val columns = dragged ?: saved
-    val accent = shade(tint, Color.White, 0.35f)
+    val v4 = com.mediaviewer.util.UiToggles.v4Ui
+    val accent = if (v4) v3Fill(tint) else shade(tint, Color.White, 0.35f)
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Grid Size", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -392,8 +392,8 @@ fun GridSizeSlider(tint: Color, cards: Boolean = false) {
         val min = com.mediaviewer.util.UiToggles.LANDSCAPE_MIN_COLUMNS
         val max = com.mediaviewer.util.UiToggles.LANDSCAPE_MAX_COLUMNS
         val square = com.mediaviewer.util.UiToggles.squareCorners
-        val trackShape = if (square) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(50)
-        val thumbShape = if (square) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(50)
+        val trackShape = if (v4) RoundedCornerShape(12.dp) else if (square) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(50)
+        val thumbShape = if (v4) RoundedCornerShape(12.dp) else if (square) androidx.compose.ui.graphics.RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(50)
         var widthPx by remember { mutableStateOf(1) }
         fun at(x: Float): Int {
             val f = (x / widthPx.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -426,6 +426,15 @@ fun GridSizeSlider(tint: Color, cards: Boolean = false) {
             )
         }
     }
+}
+
+/** v4, sideways: [GridSizeSlider] on a card of glass at the bottom left. */
+@Composable
+fun GridSizeCard(tint: Color, modifier: Modifier = Modifier, cards: Boolean = false) {
+    Box(
+        modifier.padding(12.dp).width(220.dp).glassPanel(true, tint = tint.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) { GridSizeSlider(tint, cards) }
 }
 
 /**

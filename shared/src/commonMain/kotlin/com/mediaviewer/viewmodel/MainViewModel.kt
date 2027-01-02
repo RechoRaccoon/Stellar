@@ -8041,7 +8041,12 @@ class MainViewModel(
     fun openFeedStack(uri: String) {
         noticeE621(com.mediaviewer.util.LocalData.localFeed(uri))
         val people = com.mediaviewer.util.LocalData.localFeed(uri)?.isProfiles == true
-        val stack = if (people) FeedStack() else _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() } ?: return
+        // (v4's Home has no stacks: nothing of the feed is read till it's opened,
+        // so it opens empty and reads its first page. It waited for a stack's
+        // posts before, and did nothing at all without them.)
+        val had = if (people) FeedStack() else _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() }
+        if (had == null && !com.mediaviewer.util.UiToggles.v4Ui) return
+        val stack = had ?: FeedStack()
         clearHomeRowExplore()
         startFeedSort(com.mediaviewer.util.LocalData.localFeed(uri))
         _authorFeedState.value = null
@@ -8060,12 +8065,13 @@ class MainViewModel(
         feedStackSeen[uri]?.let { localFeedSeen += it }
         _mediaItems.value = stack.posts
         _currentIndex.value = 0
-        feedCursor = if (people) null else feedGoesOn(uri, null, stack.cursor, broughtNew = true)
+        feedCursor = if (people || had == null) null else feedGoesOn(uri, null, stack.cursor, broughtNew = true)
         pagerSource = PagerSource.FEED
         com.mediaviewer.ui.GridScrollMemory.forget()
         setScreen(ScreenState.GRID)
         feedStackOpen = true
-        if (feedCursor != null) loadFeed(reset = false)
+        if (had == null && !people) loadFeed(reset = true)
+        else if (feedCursor != null) loadFeed(reset = false)
     }
 
     fun selectFeed(uri: String?) {

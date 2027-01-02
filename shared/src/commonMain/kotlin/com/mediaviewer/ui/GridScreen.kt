@@ -986,6 +986,8 @@ fun GridScreen(
         }
         // (v4: in front of the page, which would cover it.)
         if (pulls && com.mediaviewer.util.UiToggles.v4Ui) PullRefreshMark(pull, Modifier.align(Alignment.TopCenter).zIndex(10f))
+        // (v4, sideways, a grid: its size at the bottom left, where the side list had it.)
+        if (wideDp > 0 && com.mediaviewer.util.UiToggles.v4Ui && !timeline) GridSizeCard(tint, Modifier.align(Alignment.BottomStart).padding(bottom = dockRoom()))
     }
 }
 
