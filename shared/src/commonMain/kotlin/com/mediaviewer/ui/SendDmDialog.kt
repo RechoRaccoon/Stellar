@@ -122,7 +122,9 @@ fun SendDmDialog(
     // v4: no sheet, only the people, each a card of glass over the page (their
     // picture, then name and handle), three across, near the edges; and the
     // message box in the dock's place.
-    if (com.mediaviewer.util.UiToggles.v4Ui && backdrop != null) {
+    // (The cards over the page, the box in the dock's place: put away at the
+    // owner's word, the popup as it was before. Kept, to be had again.)
+    if (SHARE_CARDS && com.mediaviewer.util.UiToggles.v4Ui && backdrop != null) {
         // (Pulled down from its top, it closes.)
         val density = androidx.compose.ui.platform.LocalDensity.current
         val closeAt = with(density) { 90.dp.toPx() }
@@ -391,6 +393,9 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
         }
     }
 }
+
+/** See SendDmDialog: off. */
+private const val SHARE_CARDS = false
 
 /** v4's Share with: one person, a card of glass over the page, their picture
  *  at the start, their name and handle beside it; picked, filled with their color. */

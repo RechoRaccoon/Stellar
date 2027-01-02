@@ -168,13 +168,13 @@ internal fun Modifier.pulledDown(pull: PullRefresh): Modifier = this.graphicsLay
 /** In the room above the page: turns as it's pulled, and on its own while
  *  the page is read. */
 @Composable
-internal fun PullRefreshMark(pull: PullRefresh, modifier: Modifier) {
+internal fun PullRefreshMark(pull: PullRefresh, modifier: Modifier, inRow: Boolean = false) {
     val held = rememberHeld()
     val turn = if (pull.refreshing && !LocalOverlays.reducedAnimations) rememberInfiniteTransition(label = "refresh")
         .animateFloat(0f, 360f, infiniteRepeatable(com.mediaviewer.ui.theme.Motion.asGiven(900, LinearEasing), RepeatMode.Restart), label = "refresh") else null
     Icon(
         Icons.Default.Refresh, contentDescription = tr("Refresh"), tint = Color.White,
-        modifier = modifier.padding(top = rememberTopCutoutClearance() + 8.dp).size(28.dp).graphicsLayer {
+        modifier = modifier.then(if (inRow) Modifier else Modifier.padding(top = rememberTopCutoutClearance() + 8.dp)).size(if (inRow) 22.dp else 28.dp).graphicsLayer {
             val part = (pull.down.value / held).coerceIn(0f, 1f)
             alpha = part
             scaleX = 0.6f + 0.4f * part; scaleY = scaleX
