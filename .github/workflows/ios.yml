@@ -98,12 +98,13 @@ jobs:
             echo "IOS_BUILD_TARGET=iosApp/iosApp.xcodeproj" >> "$GITHUB_ENV"
           fi
 
-      # The release link needs a big heap: 10 GB of the Intel Mac's 14
-      # (6 GB, the gradle.properties default, on a 7 GB macos-15).
+      # The release link needs a big heap: 12 GB of the Intel Mac's 14 (it ran
+      # out at 10 once the app grew), 6 GB on a 7 GB macos-15. A long spell of
+      # collecting is let run rather than stopped as "GC overhead".
       - name: Build Kotlin framework (iPhone)
         run: |
-          if [ "$(uname -m)" = "x86_64" ]; then HEAP=10g; else HEAP=6g; fi
-          gradle :shared:linkReleaseFrameworkIosArm64 --stacktrace "-Dorg.gradle.jvmargs=-Xmx$HEAP -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          if [ "$(uname -m)" = "x86_64" ]; then HEAP=12g; else HEAP=6g; fi
+          gradle :shared:linkReleaseFrameworkIosArm64 --stacktrace "-Dorg.gradle.jvmargs=-Xmx$HEAP -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -XX:-UseGCOverheadLimit -Dfile.encoding=UTF-8"
 
       - name: Build unsigned device app (.ipa)
         run: |
