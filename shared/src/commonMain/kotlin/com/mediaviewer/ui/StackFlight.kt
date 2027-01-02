@@ -670,7 +670,8 @@ private fun DrawScope.fly(card: StackFlight.Card, t: Float, origin: Offset, line
             val turned = ((t - 0.25f) / 0.5f).coerceIn(0f, 1f)
             // (Behind words it turns from the one's color into the other's: the
             // two aren't always the same shape, so some of it is seen beside them.)
-            drawRect(if (card.words) lerp(card.fill, card.end?.fill?.invoke() ?: card.fill, turned) else Color.Black, size = size)
+            // (Nothing behind a picture: a see-through one showed black on its way.)
+            if (card.words) drawRect(lerp(card.fill, card.end?.fill?.invoke() ?: card.fill, turned), size = size)
             // The stack has the middle of the picture the page has all of.
             // So the page's fills the card and the stack's fits inside it:
             // that way the two lie exactly on each other, and nothing is

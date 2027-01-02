@@ -931,7 +931,8 @@ fun GridScreen(
                 else gridScope.launch { gridState.scrollToItem(0); namingFolder = true }
             }
             // (v3: a feed you made. Holding its stack moves it instead.)
-            else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->
+            // (v4: not beside the layout button; the feed's own Edit at the top is enough.)
+            else if (floatingBack && com.mediaviewer.util.UiToggles.v3Ui && !com.mediaviewer.util.UiToggles.v4Ui && authorFeedState == null) com.mediaviewer.util.LocalData.localFeeds.firstOrNull { it.uri == selectedFeedUri }?.let { made ->
                 ProfileBackBubble(liquidGlass, tint, backdrop, image = Icons.Default.Edit, label = "Edit") { LocalOverlays.feedBuilder = made }
             }
             // (The layout it's in: only once Jump to top is there, the row's

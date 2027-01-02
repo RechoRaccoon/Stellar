@@ -1615,6 +1615,22 @@ fun ProfileOverlay(
             }
         }
 
+        // v4, someone else's profile: Back at the top left with Jump to top,
+        // once the page's own Back has scrolled away with it, as a feed has.
+        val ownPage = selfDid.isNotBlank() && author.did == selfDid
+        RecomposesAlone {
+            AnimatedVisibility(
+                visible = v4 && !ownPage && pastTabs && edit == null && !PostSelection.active && fixedShown,
+                modifier = Modifier.align(Alignment.TopStart).hiddenBy(hideFixed)
+                    .padding(top = rememberTopCutoutClearance(), start = 12.dp)
+                    .offset(y = profileFixedRowGap(com.mediaviewer.util.UiToggles.profileLayout)),
+                enter = fadeIn(tween(if (reducedAnimations) 0 else 180)) + scaleIn(com.mediaviewer.ui.theme.motion(), initialScale = 0.8f),
+                exit = fadeOut(tween(if (reducedAnimations) 0 else 180)) + scaleOut(com.mediaviewer.ui.theme.motion(), targetScale = 0.8f)
+            ) {
+                ProfileBackBubble(liquidGlass = liquidGlass, tint = blended, backdrop = backdrop) { if (stackOpen) onOpenStack(null) else onClose() }
+            }
+        }
+
         // v4: Timeline or Media, its icon the one it's in, as a feed's is, at
         // the top right level with Jump to top, once the tabs are scrolled
         // past (what's up there then has scrolled away with the page).

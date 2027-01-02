@@ -2,6 +2,7 @@ package com.mediaviewer.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.offset
@@ -338,14 +339,15 @@ private fun TimelineFeedButtons(item: MediaItem, tint: Color, onReply: () -> Uni
                 LocalOverlays.commentOnOpen = item.id
                 onReply()
             }
+            // (Each with the move its button has in the Timeline: see PostButtonIcon.)
             TimelineFeedButton(
                 Icons.Default.Repeat, "Repost", item.repostCount, item.isReposted || item.isQuoteReposted, tint, Modifier.weight(1f), enabled = !blocked,
-                onLongClick = { act?.quote?.invoke(item) }
+                onLongClick = { act?.quote?.invoke(item) }, move = ButtonMove.TURN
             ) { act?.repost?.invoke(item) }
-            TimelineFeedButton(if (item.isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Like", item.likeCount, item.isLiked, tint, Modifier.weight(1f), enabled = !blocked) { act?.like?.invoke(item) }
+            TimelineFeedButton(Icons.Outlined.FavoriteBorder, "Like", item.likeCount, item.isLiked, tint, Modifier.weight(1f), enabled = !blocked, move = ButtonMove.SPIN, onIcon = Icons.Filled.Favorite) { act?.like?.invoke(item) }
         }
-        TimelineFeedButton(if (item.isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, "Save", 0, item.isBookmarked, tint) { act?.save?.invoke(item) }
-        TimelineFeedButton(Icons.Default.Send, "Share", 0, false, tint) { act?.share?.invoke(item) }
+        TimelineFeedButton(Icons.Outlined.BookmarkBorder, "Save", 0, item.isBookmarked, tint, move = ButtonMove.RISE, onIcon = Icons.Filled.Bookmark) { act?.save?.invoke(item) }
+        TimelineFeedButton(Icons.Default.Send, "Share", 0, false, tint, move = ButtonMove.FLIP) { act?.share?.invoke(item) }
         TimelineFeedMore(item, tint, act)
     }
 }
@@ -354,18 +356,29 @@ private fun TimelineFeedButtons(item: MediaItem, tint: Color, onReply: () -> Uni
 @Composable
 private fun TimelineFeedButton(
     icon: ImageVector, label: String, count: Int, on: Boolean, tint: Color, modifier: Modifier = Modifier,
-    enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit
+    enabled: Boolean = true, onLongClick: (() -> Unit)? = null,
+    /** Its move when pressed, as the Timeline's own button has it (null: none). */
+    move: ButtonMove? = null, onIcon: ImageVector = icon,
+    onClick: () -> Unit
 ) {
     val tap = rememberHapticTap()
+    var presses by remember { mutableStateOf(0) }
     Box(modifier, contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.clip(RoundedCornerShape(12.dp))
-                .combinedClickable(enabled = enabled, onLongClick = onLongClick?.let { { tap(); it() } }) { tap(); onClick() }
+                .combinedClickable(enabled = enabled, onLongClick = onLongClick?.let { { tap(); it() } }) { tap(); if (move == ButtonMove.FLIP) presses++; onClick() }
                 .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box((if (on) Modifier.v3LitCell(tint) else Modifier).padding(3.dp)) {
+            if (move != null) {
+                // (The Timeline's own icon and move, drawn at this row's size.)
+                Box(Modifier.size(24.dp).graphicsLayer { scaleX = 24f / 28f; scaleY = 24f / 28f }.wrapContentSize(unbounded = true)) {
+                    Box(Modifier.size(28.dp)) {
+                        PostButtonIcon(move, icon, on, v3Fill(tint), label, LocalOverlays.reducedAnimations, onIcon, presses)
+                    }
+                }
+            } else Box((if (on) Modifier.v3LitCell(tint) else Modifier).padding(3.dp)) {
                 Icon(icon, contentDescription = com.mediaviewer.i18n.tr(label), tint = if (on) v3LitIcon(tint) else Color.White, modifier = Modifier.size(18.dp))
             }
             if (count > 0) {

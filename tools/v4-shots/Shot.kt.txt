@@ -507,7 +507,7 @@ fun main(args: Array<String>) {
             val line = "%s v%d q${com.mediaviewer.ui.LiquidGlass.quality}: median %.1f ms, p95 %.1f ms".format(page, v, times[times.size / 2], times[(times.size * 0.95).toInt()])
             println(line); File(OUT, "bench.txt").appendText(line + "\n")
         }
-        if (page == "ownscroll") {
+        if (page == "ownscroll" || System.getenv("SHOT_SCROLL") != null) {
             repeat((System.getenv("SHOT_SCROLL") ?: "1").toInt()) { scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(w * d / 2, h * d / 2), scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f)); scene.render(t); t += 16_000_000L }
             repeat(20) { scene.render(t); t += 50_000_000L; Thread.sleep(30) }
             // (Scrolled back up a little, then a tap somewhere: to try the buttons.)

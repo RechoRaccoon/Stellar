@@ -122,8 +122,7 @@ fun SendDmDialog(
     // v4: no sheet, only the people, each a card of glass over the page (their
     // picture, then name and handle), three across, near the edges; and the
     // message box in the dock's place.
-    // (The cards over the page, the box in the dock's place: put away at the
-    // owner's word, the popup as it was before. Kept, to be had again.)
+    // (v4: no sheet, the people over the page. SHARE_CARDS false: the sheet.)
     if (SHARE_CARDS && com.mediaviewer.util.UiToggles.v4Ui && backdrop != null) {
         // (Pulled down from its top, it closes.)
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -157,8 +156,9 @@ fun SendDmDialog(
                             Text("No conversations yet", color = Color.White, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
                         else -> LazyVerticalGrid(
                             columns = GridCells.Fixed(Landscape.lanes(3, rememberLandscapeWidthDp(), 140)),
-                            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = rememberTopCutoutClearance() + 8.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                            // (The same room at the screen's edges as between them.)
+                            contentPadding = PaddingValues(start = SHARE_GAP, end = SHARE_GAP, top = rememberTopCutoutClearance() + SHARE_GAP, bottom = SHARE_GAP),
+                            horizontalArrangement = Arrangement.spacedBy(SHARE_GAP), verticalArrangement = Arrangement.spacedBy(SHARE_GAP),
                             modifier = Modifier.fillMaxSize().nestedScroll(pullToClose)
                         ) {
                             items(conversations, key = { it.member.did }) { convo ->
@@ -394,8 +394,10 @@ private fun RecipientCell(convo: DmConversation, isSelected: Boolean, tint: Colo
     }
 }
 
-/** See SendDmDialog: off. */
-private const val SHARE_CARDS = false
+/** See SendDmDialog. */
+private const val SHARE_CARDS = true
+/** Share with's cards: the room between them, and at the screen's edges. */
+private val SHARE_GAP = 4.dp
 
 /** v4's Share with: one person, a card of glass over the page, their picture
  *  at the start, their name and handle beside it; picked, filled with their color. */
@@ -403,32 +405,29 @@ private const val SHARE_CARDS = false
 private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color, backdrop: GlassBackdrop, onTap: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val theirs = if (!convo.isGroup && convo.member.did.isNotBlank()) rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl) else tint
-    // (The glass is under the words, a layer of its own: on the row itself it
-    // bent its own picture and name along with what's behind, unreadably.)
-    Box(Modifier.fillMaxWidth().height(52.dp).clickable(onClick = onTap)) {
-    Box(Modifier.matchParentSize().liquidGlass(backdrop, glassTint(theirs), shape).glassRim(v3Fill(theirs), shape))
-    // (Picked: filled with their color, over the glass.)
-    if (isSelected) Box(Modifier.matchParentSize().background(v3Fill(theirs), shape))
-    Row(
-        Modifier.matchParentSize().padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.size(36.dp).clip(iconShape(convo.member.did)))
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.weight(1f)) {
-            // (Each shrinks till it fits the card whole, never cut off.)
+    // The old Share with's cell (picture on top, name and handle under it, a
+    // line each), without the sheet behind: each one its own compact pane of
+    // glass over the page, the picture bigger. (The glass is a layer of its
+    // own under them: on them it bent them, unreadably.)
+    Box(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
+        Box(Modifier.matchParentSize().liquidGlass(backdrop, glassTint(theirs), shape).glassRim(v3Fill(theirs), shape))
+        // (Picked: filled with their color, over the glass.)
+        if (isSelected) Box(Modifier.matchParentSize().background(v3Fill(theirs), shape))
+        Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconPicture(convo.member.did, convo.member.avatarUrl, Modifier.fillMaxWidth(0.78f).aspectRatio(1f).clip(iconShape(convo.member.did)))
+            Spacer(Modifier.height(4.dp))
+            // (Each shrinks till it fits whole, never cut off.)
             val base = LocalTextStyle.current
             androidx.compose.foundation.text.BasicText(
                 convo.member.displayName.ifBlank { convo.member.handle }, maxLines = 1,
-                style = base.merge(TextStyle(color = Color.White, fontWeight = FontWeight.SemiBold, lineHeight = 13.sp)),
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 10.sp, stepSize = 0.25.sp)
+                style = base.merge(TextStyle(color = Color.White, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, textAlign = TextAlign.Center)),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 13.sp, stepSize = 0.25.sp)
             )
             if (convo.member.handle.isNotBlank() && !convo.isGroup) androidx.compose.foundation.text.BasicText(
                 "@" + convo.member.handle, maxLines = 1,
-                style = base.merge(TextStyle(color = Color.White.copy(alpha = 0.65f), lineHeight = 11.sp)),
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 8.sp, stepSize = 0.25.sp)
+                style = base.merge(TextStyle(color = Color.White.copy(alpha = 0.65f), lineHeight = 13.sp, textAlign = TextAlign.Center)),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 10.sp, stepSize = 0.25.sp)
             )
         }
-    }
     }
 }

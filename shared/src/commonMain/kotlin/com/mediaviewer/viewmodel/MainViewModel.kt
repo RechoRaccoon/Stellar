@@ -8044,7 +8044,11 @@ class MainViewModel(
         // (v4's Home has no stacks: nothing of the feed is read till it's opened,
         // so it opens empty and reads its first page. It waited for a stack's
         // posts before, and did nothing at all without them.)
-        val had = if (people) FeedStack() else _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() }
+        // (v4: never what a stack kept from before. Those are only read for
+        // v3's Home, so in v4 they stayed as they were, and every time a feed
+        // was opened, even after a refresh and a new start, the same old posts
+        // came back. A feed is read fresh each time it's opened.)
+        val had = if (people) FeedStack() else if (com.mediaviewer.util.UiToggles.v4Ui) null else _feedStacks.value[uri]?.takeIf { it.posts.isNotEmpty() }
         if (had == null && !com.mediaviewer.util.UiToggles.v4Ui) return
         val stack = had ?: FeedStack()
         clearHomeRowExplore()
