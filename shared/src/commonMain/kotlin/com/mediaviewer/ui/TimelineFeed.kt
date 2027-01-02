@@ -306,15 +306,17 @@ private fun TimelineFeedMedia(item: MediaItem, fill: Color) {
 @Composable
 private fun TimelineFeedQuote(quoted: QuotedPost, fill: Color) {
     val shape = RoundedCornerShape(12.dp)
+    // (Filled with its own poster's color, not black.)
+    val theirs = if (quoted.author.did.isNotBlank()) v3Fill(rememberAuthorProfileTint(quoted.author.did, quoted.author.avatarUrl)) else fill
     Column(
-        Modifier.padding(top = 8.dp, bottom = 2.dp).fillMaxWidth().clip(shape).background(v3Bar(fill)).border(1.dp, fill, shape).padding(10.dp)
+        Modifier.padding(top = 8.dp, bottom = 2.dp).fillMaxWidth().clip(shape).background(theirs).padding(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconPicture(quoted.author.did, quoted.author.avatarUrl, Modifier.size(18.dp).clip(iconShape(quoted.author.did)).background(Color.Black))
             Spacer(Modifier.width(6.dp))
             NameAndHandle(gap = 4.dp) {
                 PlainText(quoted.author.displayName.ifBlank { quoted.author.handle }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (quoted.author.handle.isNotBlank()) PlainText("@${quoted.author.handle}", color = DimGray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (quoted.author.handle.isNotBlank()) PlainText("@${quoted.author.handle}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (quoted.text.isNotBlank()) PlainText(quoted.text, color = Color.White, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))

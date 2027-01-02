@@ -3607,6 +3607,8 @@ private fun MediaItem.forTimeline(): MediaItem {
 @Composable
 private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, card: Modifier = Modifier, onOpen: () -> Unit) {
     val sideways = rememberLandscape()
+    // (v4: filled with its own poster's color, not black.)
+    val quotedTint = if (com.mediaviewer.util.UiToggles.v4Ui && quoted.author.did.isNotBlank()) rememberAuthorProfileTint(quoted.author.did, quoted.author.avatarUrl) else null
     val v3 = com.mediaviewer.util.UiToggles.v3Ui
     val topClear = if (v3) TIMELINE_BAR else 104.dp
     val bottomClear = if (v3) topClear else 176.dp
@@ -3642,7 +3644,7 @@ private fun QuotedPostCard(quoted: QuotedPost, tint: Color, blurred: Boolean, ca
                 .wrapContentHeight()
                 .quickTap(quoted.uri) { onOpen() },
             shape = RoundedCornerShape(24.dp),
-            tint = postCardTint(tint)
+            tint = quotedTint ?: postCardTint(tint)
         ) {
             Column(Modifier.fillMaxWidth().padding(pad), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Whose post it is.
