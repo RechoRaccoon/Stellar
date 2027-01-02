@@ -1547,7 +1547,11 @@ private fun AppRootContent(viewModel: MainViewModel, pendingProfileLink: String?
                 liquidGlass     = liquidGlass,
                 // A shared profile wears that profile page's colors.
                 dominantColor   = if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileTint else currentDominantColor,
-                backdrop        = if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileBackdrop else currentBackdrop,
+                // (v4: the pages as they are behind the dock, always there while
+                // its glass is: the post's or profile's own wasn't always, and
+                // without one the cards fell back to the old sheet.)
+                backdrop        = if (com.mediaviewer.util.UiToggles.v4Ui && com.mediaviewer.ui.glassDock && com.mediaviewer.ui.rememberDockEdge() == com.mediaviewer.ui.DockEdge.BOTTOM) pagesBackdrop
+                    else if (target.id.startsWith(com.mediaviewer.viewmodel.MainViewModel.PROFILE_SHARE_PREFIX)) profileBackdrop else currentBackdrop,
                 selfAvatarUrl   = selfProfile?.author?.avatarUrl,
                 onToggleSelect  = viewModel::toggleSendRecipient,
                 onSend          = viewModel::sendToSelectedRecipients,

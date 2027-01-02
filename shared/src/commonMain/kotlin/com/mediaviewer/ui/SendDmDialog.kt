@@ -123,7 +123,8 @@ fun SendDmDialog(
     // picture, then name and handle), three across, near the edges; and the
     // message box in the dock's place.
     // (v4: no sheet, the people over the page. SHARE_CARDS false: the sheet.)
-    if (SHARE_CARDS && com.mediaviewer.util.UiToggles.v4Ui && backdrop != null) {
+    // (Without something to bend, the cards are glass all the same, frosted.)
+    if (SHARE_CARDS && com.mediaviewer.util.UiToggles.v4Ui) {
         // (Pulled down from its top, it closes.)
         val density = androidx.compose.ui.platform.LocalDensity.current
         val closeAt = with(density) { 90.dp.toPx() }
@@ -171,7 +172,7 @@ fun SendDmDialog(
                 Box(
                     Modifier.fillMaxWidth()
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                        .liquidGlassBehind(backdrop, glassTint(tint), edges = GlassEdges.TOP)
+                        .then(if (backdrop != null) Modifier.liquidGlassBehind(backdrop, glassTint(tint), edges = GlassEdges.TOP) else Modifier.v3Surface(tint))
                         .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navBarSpace))
                 ) {
                     CompositionLocalProvider(LocalBareInput provides true) {
@@ -402,7 +403,7 @@ private val SHARE_GAP = 4.dp
 /** v4's Share with: one person, a card of glass over the page, their picture
  *  at the start, their name and handle beside it; picked, filled with their color. */
 @Composable
-private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color, backdrop: GlassBackdrop, onTap: () -> Unit) {
+private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color, backdrop: GlassBackdrop?, onTap: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     val theirs = if (!convo.isGroup && convo.member.did.isNotBlank()) rememberAuthorProfileTint(convo.member.did, convo.member.avatarUrl) else tint
     // The old Share with's cell (picture on top, name and handle under it, a
@@ -410,7 +411,10 @@ private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color,
     // glass over the page, the picture bigger. (The glass is a layer of its
     // own under them: on them it bent them, unreadably.)
     Box(Modifier.fillMaxWidth().clickable(onClick = onTap)) {
-        Box(Modifier.matchParentSize().liquidGlass(backdrop, glassTint(theirs), shape).glassRim(v3Fill(theirs), shape))
+        Box(Modifier.matchParentSize().then(
+            if (backdrop != null) Modifier.liquidGlass(backdrop, glassTint(theirs), shape).glassRim(v3Fill(theirs), shape)
+            else Modifier.glassPanel(true, tint = theirs.copy(alpha = 0.4f), shape = shape)
+        ))
         // (Picked: filled with their color, over the glass.)
         if (isSelected) Box(Modifier.matchParentSize().background(v3Fill(theirs), shape))
         Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -423,9 +427,12 @@ private fun ShareCardV4(convo: DmConversation, isSelected: Boolean, tint: Color,
                 style = base.merge(TextStyle(color = Color.White, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp, textAlign = TextAlign.Center)),
                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 13.sp, stepSize = 0.25.sp)
             )
-            if (convo.member.handle.isNotBlank() && !convo.isGroup) androidx.compose.foundation.text.BasicText(
-                "@" + convo.member.handle, maxLines = 1,
-                style = base.merge(TextStyle(color = Color.White.copy(alpha = 0.65f), lineHeight = 13.sp, textAlign = TextAlign.Center)),
+            // (A group has no handle: its line is kept, empty, so its glass is as
+            // tall as everyone else's.)
+            val handle = convo.member.handle.takeIf { it.isNotBlank() && !convo.isGroup }
+            androidx.compose.foundation.text.BasicText(
+                if (handle != null) "@$handle" else " ", maxLines = 1,
+                style = base.merge(TextStyle(color = Color.White.copy(alpha = if (handle != null) 0.65f else 0f), lineHeight = 13.sp, textAlign = TextAlign.Center)),
                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 10.sp, stepSize = 0.25.sp)
             )
         }
